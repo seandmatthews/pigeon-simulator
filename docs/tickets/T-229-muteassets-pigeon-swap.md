@@ -76,9 +76,20 @@ Quaternius people + Kenney cars the city already uses.
       row); Gate 2 ok=true — `poses=DIVE,FLAP,GLIDE,PECK,STAND,WADDLE` all
       played by the aliased clips, splats=19, eaten=8, 140 fps
 - [ ] **Gate 3 (owner): fly the new bird** — the look pick confirmed in
-      motion, not just in stills (the standing deferral policy applies; the
-      in-game grounded shot is recorded at
-      `docs/tickets/media/t229-in-game-grounded.png`)
+      motion, not just in stills. **The agent frame-step flight pass rode
+      alongside (2026-11-29, session `t229fly`, the T-140 pause/step protocol):
+      all six poses verified in-engine at game speed — STAND (feet planted on
+      the lawn, ground line holds), Idle (subtle held looks), WADDLE (stride +
+      head-thrust compose, no double-bob), GLIDE (wings open, clean flying
+      silhouette), FLAP (wings-up mid-beat distinct from glide), DIVE (the
+      authored clip: wings swept to the flanks, legs trailing — the stooping
+      read), PECK (dip-and-return complete at the retimed 0.4 s), landing
+      (wings fold tight, the face reads friendly). Evidence:
+      `docs/tickets/media/t229-flight-*.png`. Agent verdict: PASS with three
+      style notes for the owner's own flight — the pink legs are quite
+      saturated (toy-bright), the neck texture smears slightly at the
+      mid-peck bend, and the idle is very still (pigeon-true, tunable via
+      `idle_head_bob`). The owner's own flight stays the sign-off.**
 
 ## The bytes (the census, before → after)
 
