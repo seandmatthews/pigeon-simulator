@@ -168,8 +168,13 @@ the owner has authorized, but it is the expensive path.
 - [x] The in-engine render set recorded: every viable candidate + the
       current bird, same three vantages, same 36 cm normalization
 - [x] The animation-gap column filled for every candidate
-- [ ] The owner's pick recorded in this ticket; the implementation
-      ticket(s) minted from the pick
+- [x] **The owner's pick recorded — 2026-11-29: MuteAssets "Low Poly Birds"
+      ($2.99)**, the budget champion (all six verbs + Hit/Death authored,
+      Godot-targeted GLB, Blender 5.2 source, house style). The
+      implementation ticket is minted as
+      [T-229](T-229-muteassets-pigeon-swap.md); the owner purchases the pack
+      ($2.99, itch.io) as the first step — the files are the one thing this
+      repo cannot fetch itself.
 - [x] No repo code changed (docs + evidence probes only; the repo's bird is
       untouched until the pick — `tests/tools/bird_probe.gd` is the one
       committed tool; candidate files stay untracked in scratch)

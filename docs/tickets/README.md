@@ -428,10 +428,11 @@ measurement wire.
 | ID | Ticket | Category | Value | Risk | Status |
 | -- | ------ | -------- | ----- | ---- | ------ |
 | T-223 | [Web-mobile spike: every lever to a phone-workable build, measured — device detection, a streamed map, and the full download census](T-223-web-mobile-spike.md) | platform (spike) | 5 | 1 | done (owner build-order pick open) |
-| T-224 | [The bird hunt: find / import / animate a better pigeon from the internet](T-224-bird-hunt-spike.md) | visual-design (spike) | 5 | 3 | doing (owner re-route 2026-11-29: "the current bird sucks" — sourced replacement now primary, look-driven, animation rebuild authorized; the census's texture law + ETC2 fix ride whichever bird wins) |
+| T-224 | [The bird hunt: find / import / animate a better pigeon from the internet](T-224-bird-hunt-spike.md) | visual-design (spike) | 5 | 3 | done (2026-11-29: 30+ screened, 8 rendered in-engine; **owner picked MuteAssets $2.99**) |
 | T-225 | [Sub-slice the city_visuals boot phase: the one 3.6 s frame becomes N paintable slices](T-225-boot-slice.md) | platform | 4 | 2 | proposed |
 | T-226 | [The adaptive shell: the site knows phone from desktop and serves each the right build](T-226-adaptive-web-shell.md) | platform | 4 | 2 | proposed |
 | T-228 | [The streamed map: boot the spawn region, fetch chunks as you fly](T-228-streamed-map.md) | platform | 5 | 4 | proposed |
+| T-229 | [The MuteAssets pigeon swap: the $2.99 bird becomes the player pigeon](T-229-muteassets-pigeon-swap.md) | visual-design | 5 | 3 | proposed (**blocked on the owner's $2.99 itch purchase** — the files are the one step the repo can't do) |
 
 **The spike's findings (2026-11-28):** first load 82.0 MiB wire; the bird's
 six S3TC textures are 21.34 MiB of the 44 MiB pck (48%) AND ship with zero
@@ -440,7 +441,8 @@ NO compression configured (one Caddy line: first load → ~24.7 MiB); device
 detection verified working in the shell; streaming verified feasible with
 parse measured at 0.55 ms/chunk and the real cost being the all-resident
 gate accounting (the re-derivation list lives in T-228). **2026-11-29
-owner re-route:** the current bird's look failed his bar ("it sucks"), so
-T-224 became the bird-hunt spike — find/import/animate a better pigeon
-(free preferred, ≤ ~$25), animation rebuild authorized; the census's texture
-law (diet + ETC2 fix) rides whichever bird wins.
+owner re-route + pick:** the current bird's look failed his bar ("it
+sucks"), so T-224 became the bird-hunt spike — 30+ screened, 8 rendered
+in-engine — and the owner picked **MuteAssets "Low Poly Birds" ($2.99)**:
+T-229 carries the swap (blocked only on the owner's itch purchase); the
+census's texture law (diet + ETC2 fix) rides whichever bird wins.
