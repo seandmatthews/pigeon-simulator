@@ -77,19 +77,34 @@ Quaternius people + Kenney cars the city already uses.
       played by the aliased clips, splats=19, eaten=8, 140 fps
 - [ ] **Gate 3 (owner): fly the new bird** — the look pick confirmed in
       motion, not just in stills. **The agent frame-step flight pass rode
-      alongside (2026-11-29, session `t229fly`, the T-140 pause/step protocol):
-      all six poses verified in-engine at game speed — STAND (feet planted on
-      the lawn, ground line holds), Idle (subtle held looks), WADDLE (stride +
-      head-thrust compose, no double-bob), GLIDE (wings open, clean flying
-      silhouette), FLAP (wings-up mid-beat distinct from glide), DIVE (the
-      authored clip: wings swept to the flanks, legs trailing — the stooping
-      read), PECK (dip-and-return complete at the retimed 0.4 s), landing
-      (wings fold tight, the face reads friendly). Evidence:
-      `docs/tickets/media/t229-flight-*.png`. Agent verdict: PASS with three
-      style notes for the owner's own flight — the pink legs are quite
-      saturated (toy-bright), the neck texture smears slightly at the
-      mid-peck bend, and the idle is very still (pigeon-true, tunable via
-      `idle_head_bob`). The owner's own flight stays the sign-off.**
+      alongside (2026-11-29, sessions `t229fly`/`t229face`, the T-140
+      pause/step protocol): all six poses verified in-engine at game speed —
+      STAND (feet planted on the lawn, ground line holds), Idle (subtle held
+      looks), WADDLE (stride + head-thrust compose, no double-bob), GLIDE
+      (wings open, clean flying silhouette), FLAP (wings-up mid-beat distinct
+      from glide), DIVE (the authored clip: wings swept to the flanks, legs
+      trailing — the stooping read), PECK (dip-and-return complete at the
+      retimed 0.4 s), landing (wings fold tight, the face reads friendly).**
+
+      **THE FIRST FLIGHT PASS HAD A HOLE THE OWNER'S QUESTION CAUGHT: "and
+      the bird is the right way 'round?" — it wasn't.** The pack's glb is
+      authored facing +Z (the glTF front convention) while the game's yaw
+      treats -Z as forward, so every first-pass frame showed the bird's FACE
+      to the chase camera while it moved away — flying backwards. The agent
+      pass graded pose reads and missed the facing entirely (the
+      fresh-eyes lesson, again: recognition beats inspection in one's own
+      evidence). Fixed by the PI flip on the Model in `_ready`
+      (pigeon_visual.gd — rotations live in scripts per repo convention) and
+      re-verified in motion: walking away shows the back and trailing tail
+      (`t229-facing-ground-back.png`), a 90° turn shows the head leading and
+      the dark-tipped tail trailing (`t229-facing-turn-tail-trails.png`),
+      and the glide shows back + tail-fan toward the camera, head into the
+      flight (`t229-facing-glide.png`). The original backwards-facing
+      evidence frames were removed. Three style notes stand for the owner's
+      own flight: the pink legs are quite saturated (toy-bright), the neck
+      texture smears slightly at the mid-peck bend, and the idle is very
+      still (pigeon-true, tunable via `idle_head_bob`). The owner's own
+      flight stays the sign-off.**
 
 ## The bytes (the census, before → after)
 
