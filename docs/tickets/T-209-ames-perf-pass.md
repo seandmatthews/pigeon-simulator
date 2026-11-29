@@ -40,12 +40,17 @@ web question deserves numbers, not vibes.
       as a follow-up with numbers (the tailgate-zone traffic storm,
       § 2 — not an LOD/band fix, so not fixed here; the follow-up is
       filed as T-214 with the numbers, the A/B and the pointers)
-- [ ] The web-fork one-pager with measurements presented to the owner;
-      his pick recorded (the one-pager is in § 5 with all measurements
-      and was presented through this ticket and the run record; the
-      review signed the ticket off 2026-11-18 WITHOUT recording a
-      pick — the fork stays the owner's open decision, the one
-      criterion open at close, per the T-129 precedent)
+- [x] The web-fork one-pager with measurements presented to the owner;
+      his pick recorded — **PICKED 2026-11-28: Option A (re-diet and
+      redeploy)**, owner words "I would definitely like this to be mobile
+      workable." The work minted as T-223 (the web-mobile spike: full lever
+      inventory, the download census, and the owner's two added questions —
+      device detection and progressive map download), T-224 (the lighter
+      pigeon) and T-225 (the boot slice). Prod redeploy gates on the slim
+      build landing; the testing deploy (T-212) is the measurement wire.
+      (The one-pager had been presented through this ticket and the run
+      record; the review signed off 2026-11-18 WITHOUT a pick — the fork
+      stayed the owner's open decision until this date.)
 - [x] *(Gate 1b)* full suite green (perf gates re-pinned if tuning
       changed values) — 164 PASS / 0 FAIL on the final audited tree;
       no tuning moved, so no re-pins

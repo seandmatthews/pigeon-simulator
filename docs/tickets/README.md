@@ -5,9 +5,12 @@ Verification gates: [`VERIFICATION.md`](../../VERIFICATION.md). Design rationale
 
 ## Current phase
 
-**M4 Ames campaign — drafted, not started** (branch `ames/campaign`): 40 ring
-tickets T-171..T-210 proposed from the master plan; implementation begins with
-T-171 when the owner steers. Historical phase below.
+**M4 Ames campaign — done 2026-11-22** (branch `ames/campaign`): the resident
+world is real Ames, Iowa at every boot — R1–R5 all landed with gates green and
+the entry-hardware bar machine-checked. Open work: the **web-mobile Option A
+build-out** (owner pick 2026-11-28, section at the bottom), T-213 (box gate
+runner, doing), the R6 owner-pick tickets T-216/T-218/T-221/T-222, and the
+owner's deferred Gate-3 flights. Historical phases below.
 
 **M3 waves 1–2 — owner-directed batches from the brainstorm**
 ([`../IDEAS.md`](../IDEAS.md)) — wave 1 (T-121..T-126) landed 2026-10-17/18;
@@ -410,3 +413,25 @@ cross-ring is serial by design. Pipeline runs use `deploy:false` while the
 hosted box is dead.
 | T-212 | [The testing deploy target: the Ames branch at /pigeon-simulator/testing](T-212-testing-deploy-target.md) | tooling | 3 | 1 | done |
 | T-213 | [Box gate runner: the machine gates run on the Ubuntu box](T-213-box-gate-runner.md) | tooling | 4 | 2 | doing |
+
+## Web mobile — the Option A fork (owner pick 2026-11-28)
+
+The web-fork call from T-209 §5 resolved: **Option A — re-diet and redeploy**
+("I would definitely like this to be mobile workable"). T-223 is the spike —
+the full lever inventory with a measured download census, and the owner's two
+added questions answered (device detection at the site; progressive map
+download — boot the campus, fetch chunks as you fly). T-224 and T-225 carry
+the two levers already certain regardless of what the spike finds. Prod
+redeploy gates on the slim build landing; the testing deploy (T-212) is the
+measurement wire.
+
+| ID | Ticket | Category | Value | Risk | Status |
+| -- | ------ | -------- | ----- | ---- | ------ |
+| T-223 | [Web-mobile spike: every lever to a phone-workable build, measured — device detection, a streamed map, and the full download census](T-223-web-mobile-spike.md) | platform (spike) | 5 | 1 | proposed |
+| T-224 | [A lighter pigeon: cut the 29 MB bird to single-digit megabytes — sourced replacement or compressed-in-place, the owner picks the look](T-224-lighter-pigeon.md) | visual-design | 5 | 3 | proposed |
+| T-225 | [Sub-slice the city_visuals boot phase: the one 3.6 s frame becomes N paintable slices](T-225-boot-slice.md) | platform | 4 | 2 | proposed |
+
+**Build order:** T-223's census lands first (T-224's step 1 reads it);
+T-225 runs any time. The spike mints the rest of the set (detection UI, the
+slim-build split, streaming) from its findings — the owner picks the build
+order at the spike's exit.

@@ -15,7 +15,7 @@ proposed since.
 | M2 — the town's pigeon | Goal layer: the invasion gets a uniform and the sandbox gets a win — citizen classes, the favor economy, the favor-max victory, and the HUD that names the prize | All four forks decided (2026-10-11); the forged sequence landed with gates green | done 2026-10-11/12 — T-113 96d09fe, T-114 6b51dc4, T-115 112f8e9, T-116 bfe31fb |
 | M3 — improvement waves | Owner-directed batches from the 2026-10-15/17 brainstorm ([IDEAS.md](IDEAS.md)): waves 1–2 (T-121..T-129), follow-ups (T-130..T-133), the traffic-laws batch (T-134..T-137), the people-rig marathon (T-138..T-146), the complaint batch (T-162..T-166), the dev-tool trio (T-167..T-169), hidden pilot windows (T-170) | every wave's tickets done with gates green | done through 2026-11-07 (the 2026-11-05 owner batch landed all nine) · owner Gate 3 passes deferred and recorded |
 | M4 — the Ames campaign | The city becomes **real Ames, Iowa** at true scale: the ring campaign over the research survey ([references/ames-survey/INDEX.md](references/ames-survey/INDEX.md), master plan [AMES-MASTERPLAN.md](AMES-MASTERPLAN.md)) — R1 the map (data pack, bake, renderer, cutover), R2 the life (traffic, pedestrians, parking, economy), R3 the landmarks (11 heroes + the fidelity walk), R4 the names (venue signs, ghost plaques, blades, plaques, credits), R5 the town (bbox extensions, filler dressing, canopy, tailgates, perf) — 40+ tickets, every one pipeline-implemented, gate-checked and reviewer-played | all ring tickets merged with the entry-hardware bar machine-checked (the gate box's 30 fps floor) | **done 2026-11-22** — T-171..T-215 + T-213/T-216 merged on `ames/campaign`; the grand tour (T-210) merged 78c12ab · owner victory-lap flights deferred and recorded |
-| Open follow-ups | T-216 (cross-platform autoplay determinism — the citizens diverge by platform; proposed by the perf climb), the web-fork decision (T-209's measured one-pager — the hosting is live with a testing door at `/pigeon-simulator/testing`), R6 owner-pick options (master plan §9: day/night bar lighting, traditions easter eggs, VEISHEA remembrance, flight feel, ending relocation) | owner picks | awaiting owner steer |
+| Open follow-ups | T-216 (cross-platform autoplay determinism — the citizens diverge by platform; proposed by the perf climb), the **web-mobile build-out — the web fork PICKED Option A 2026-11-28** (T-223 the spike, T-224 the lighter bird, T-225 the boot slice; the testing door at `/pigeon-simulator/testing` is the measurement wire), R6 owner-pick options (master plan §9: day/night bar lighting, traditions easter eggs, VEISHEA remembrance, flight feel, ending relocation) | owner picks · web-mobile in flight | spike + 2 tickets proposed |
 
 ## Where we are (2026-11-22)
 
@@ -36,7 +36,8 @@ on `ames/campaign` (pushed to origin; the hosted testing door serves it at
 Still open: the owner's victory-lap flights (deferred Gate 3 passes for
 R1's flyover, R2's favor run, R3's postcard, R4's fly-to-your-bar — closable
 by playing the shipped world), T-216 (cross-platform autoplay determinism),
-the web-fork call, and R6's owner-pick options.
+the web-mobile build-out (the fork picked Option A 2026-11-28: T-223–T-225),
+and R6's owner-pick options.
 
 Everything else from the brainstorm stays pitched in
 [IDEAS.md](IDEAS.md) behind its open decision-log forks. New work starts as a

@@ -256,7 +256,10 @@ B-9 perch/verticality and B-4a landmark bonus targets fold here too.
 **Still open (deferred by design):**
 
 5. **Web build after R5:** re-diet and redeploy vs desktop-only —
-   decided at T-209 with measurements in hand.
+   decided at T-209 with measurements in hand. **DECIDED 2026-11-28:
+   re-diet and redeploy (Option A)** — owner words "I would definitely
+   like this to be mobile workable"; the build-out minted as T-223
+   (spike) / T-224 (lighter bird) / T-225 (boot slice).
 6. **R6 options:** pick any of (a) day/night bar-hours lighting,
    (b) traditions easter eggs, (c) VEISHEA remembrance,
    (d) flight feel pass (B-20's slow-bird half), (e) victory-ending
