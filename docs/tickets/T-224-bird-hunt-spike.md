@@ -72,19 +72,107 @@ bucks" read generously).
 - License: CC0/CC-BY/royalty-free only; CC-BY credited in
   `assets/CREDITS.md`; paid licenses' terms recorded beside the asset.
 
+## Findings (2026-11-29 — the spike executed)
+
+### The candidate table
+
+Screening: 30+ candidates across Sketchfab, CGTrader, TurboSquid (403-blocked
+from this environment — rows unverified at page level), BlendKit, itch.io,
+OpenGameArt, poly.pizza. Two researchers; the free-direct ones downloaded and
+parsed (marked verified). Disqualified on license: PSX Pigeon + British Show
+Racer (CC-BY-**NC**), Sketchfab "Free Standard" listings, all white-dove
+wrong-species variants.
+
+**A · Free, no account — downloaded, converted, RENDERED in-engine**
+(probe: `tests/tools/bird_probe.gd`; every bird normalized to a 36 cm body
+on the same stage; close-up renders in `docs/tickets/media/t224-*.png`):
+
+| Candidate | License | Look (close-up) | Tris | Rig | Clips shipped | Gap vs the 6 verbs |
+|---|---|---|---|---|---|---|
+| **Mourning Dove** (Poly by Google, poly.pizza) | CC-BY | **best free look rendered** — clean warm low-poly dove, proper feet/eye | 966 | **none** | none | ALL 6: rig + clips from scratch |
+| dudecon Bird (peripheralarbor.com + Sketchfab) | CC-BY | passable white/dark pigeon, FLYING rest pose | 1,420 | 422-bone feather rig | 2 exported (Flapping, Landing; source claims 5 — idle/gliding/takeoff stashed in the .blend) | 4 (idle, peck, stand, waddle) |
+| Quaternius "Pigeon" (poly.pizza) | CC0 | **a purple cartoon BLOB bird** ("Pigeon_Blob_Eyes" — cute, wrong species-read) | 2,184 | yes (4 bones) | 9: Idle, Walk, Bite_Front, Dance, Death, HitReceive, Jump, No, Yes | flight set (flap/glide/dive) + retexture |
+| OGA mujtaba pigeon (rigged) | CC0 | untextured white, messy bind pose | 1,530 | yes (13 bones) | 3: flap-wings, idle, legs-up | textures + 3-4 clips |
+| OGA gonzalfj bird | CC0 | untextured white flying | 1,428 | yes (19) | 1 | textures + 5 clips |
+| OGA PantherOne bird | CC-BY 3.0 | untextured blob | 324 | yes (10) | 1 | everything |
+| Quaternius "Ernest" / Trash Dove | CC0/CC-BY | toy birds, wrong read | ~1k | none | none | everything |
+
+**B · Free, gated behind a FREE Sketchfab account** (screened via API, not
+rendered): **Pigeon Quest: The Warrior** (Ourka art, CC-BY — 15,360 tris,
+6× 2048² maps, the best free close-range LOOK found, but zero rig → full
+6-clip rebuild), xyina124 Animated pigeon (59.6k tris, 4K textures — as heavy
+as the bird being replaced), kenchoo Pigeon (6.9k tris, 2× 1024², 1 clip),
+plus 6 more CC-BY rows in the run record.
+
+**C · Paid, IN budget (owner purchase):**
+- **MuteAssets "Low Poly Birds" — $2.99** (muteassets.itch.io): 5 birds incl.
+  a pigeon, **10 clips each — Idle, Walk, Peck, Flap, Take Off, Fly, Glide,
+  Land, Hit, Death — the game's six verbs covered almost name-for-name**,
+  Godot-targeted .glb + .blend (Blender 5.2) source, clean commercial
+  license. The budget champion on total effort by a wide margin.
+- SoltorchGames "Animated Low Poly Birds – Lowlands" — $5: mourning dove with
+  **29 clips** (peck, preen, flight...), consistent names, .blend rigs.
+- Inletzone "Super Pigeon" — ~$12-25: 9 clips, 31 bones, 5 skins; caveat:
+  560 faces (subdivision-surface sculpt — bakes needed or it facets in Godot).
+- vertexcat common birds — $7: no rig; skip.
+
+**D · Paid, over budget (the premium option):**
+- **holylights02 "Realistic Animated Rock Pigeon" — $129 list (has hit ~$50
+  on CGTrader sales; verified page 2026-11-29)**: LODs 12,469→954 polys,
+  4K PBR set, royalty-free, **34 named animations — the game's six map 1:1
+  (flying/gliding/descending/eating×3/lookingAround/walking) PLUS `pooping`,
+  landing, takeoff, air+ground turns, attack, sleep/stretch/clean cycles**.
+  Buyer review: "for 50 bucks this is the best option on CGTrader if you're
+  on a budget." The perfect-fit premium pick; ~4K textures will need the
+  T-223 diet either way.
+
+**E · Fallback:** the current bird dieted per T-223 §0 (bird 23 → ~6 MiB,
+zero rig risk) + the ETC2 fix — the do-nothing path if every candidate fails
+the owner's eye.
+
+### What the baseline render showed
+
+The current bird at the same vantage (`t224-baseline_current-closeup.png`):
+a smooth, near-featureless white-gray body, a smeared green neck patch,
+hard slab-like tail plates — the owner's "it sucks" has a face: it reads as a
+plastic ornament, not a pigeon.
+
+### Probe lessons (reusable, paid for in debugging)
+
+- During a SceneTree script's `_init`, nodes do not report in-tree — every
+  `global_transform` silently falls back to LOCAL, dropping baked parent
+  scales (the Quaternius armature's ×100). The probe waits two frames before
+  measuring anything.
+- Skinned candidates need their scale basis from the largest real mesh's
+  global AABB (bind-pose boxes and bone-union heuristics both lie in
+  different directions); degenerate (flat/empty) meshes are skipped, and
+  manual `BIRD_SCALE`/`BIRD_NO_CENTER` overrides exist for stubborn rigs.
+
+### Animation-gap read (the six verbs: dive / flap / glide / peck / stand / waddle)
+
+Only the PAID candidates ship the verb set today: MuteAssets ($2.99, all six
++ Hit/Death), Soltorch ($5, 29 clips), holylights02 ($129, all six + poop).
+Among the free rendered candidates the best cases are dudecon (2 flight
+clips + a working feather rig; 4 ground verbs to author) and the Quaternius
+blob (Idle/Walk/Bite exist; flight + species-look wrong). Every free LOOK
+leader (mourning dove, Pigeon Quest) needs the full rig+clip build — which
+the owner has authorized, but it is the expensive path.
+
 ## Acceptance criteria (spike phase)
 
-- [ ] The candidate table recorded: ≥ 8 screened across ≥ 4 sources, each
+- [x] The candidate table recorded: ≥ 8 screened across ≥ 4 sources, each
       with license / price / poly / textures / clips / format / URL
-- [ ] Every no-login free candidate downloaded and inspected (stats + clip
-      list + license text)
-- [ ] The in-engine render set recorded: every viable candidate + the
-      current bird, same three vantages, same scale reference
-- [ ] The animation-gap column filled for every candidate
+- [x] Every no-login free candidate downloaded and inspected (stats + clip
+      list + license text; two converted .blend→.glb via Blender 5.2.2
+      headless)
+- [x] The in-engine render set recorded: every viable candidate + the
+      current bird, same three vantages, same 36 cm normalization
+- [x] The animation-gap column filled for every candidate
 - [ ] The owner's pick recorded in this ticket; the implementation
       ticket(s) minted from the pick
-- [ ] No repo code changed (docs + scratch probes only; the repo's bird is
-      untouched until the pick)
+- [x] No repo code changed (docs + evidence probes only; the repo's bird is
+      untouched until the pick — `tests/tools/bird_probe.gd` is the one
+      committed tool; candidate files stay untracked in scratch)
 
 ## Verification (proposed)
 
