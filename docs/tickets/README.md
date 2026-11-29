@@ -427,11 +427,18 @@ measurement wire.
 
 | ID | Ticket | Category | Value | Risk | Status |
 | -- | ------ | -------- | ----- | ---- | ------ |
-| T-223 | [Web-mobile spike: every lever to a phone-workable build, measured — device detection, a streamed map, and the full download census](T-223-web-mobile-spike.md) | platform (spike) | 5 | 1 | proposed |
-| T-224 | [A lighter pigeon: cut the 29 MB bird to single-digit megabytes — sourced replacement or compressed-in-place, the owner picks the look](T-224-lighter-pigeon.md) | visual-design | 5 | 3 | proposed |
+| T-223 | [Web-mobile spike: every lever to a phone-workable build, measured — device detection, a streamed map, and the full download census](T-223-web-mobile-spike.md) | platform (spike) | 5 | 1 | done (owner build-order pick open) |
+| T-224 | [A lighter pigeon: cut the 29 MB bird to single-digit megabytes — sourced replacement or compressed-in-place, the owner picks the look](T-224-lighter-pigeon.md) | visual-design | 5 | 3 | proposed (census-routed: compress-in-place) |
 | T-225 | [Sub-slice the city_visuals boot phase: the one 3.6 s frame becomes N paintable slices](T-225-boot-slice.md) | platform | 4 | 2 | proposed |
+| T-226 | [The adaptive shell: the site knows phone from desktop and serves each the right build](T-226-adaptive-web-shell.md) | platform | 4 | 2 | proposed |
+| T-228 | [The streamed map: boot the spawn region, fetch chunks as you fly](T-228-streamed-map.md) | platform | 5 | 4 | proposed |
 
-**Build order:** T-223's census lands first (T-224's step 1 reads it);
-T-225 runs any time. The spike mints the rest of the set (detection UI, the
-slim-build split, streaming) from its findings — the owner picks the build
-order at the spike's exit.
+**The spike's findings (2026-11-28):** first load 82.0 MiB wire; the bird's
+six S3TC textures are 21.34 MiB of the 44 MiB pck (48%) AND ship with zero
+ETC2/ASTC variants (a hard phone defect — iOS has no S3TC); the server has
+NO compression configured (one Caddy line: first load → ~24.7 MiB); device
+detection verified working in the shell; streaming verified feasible with
+parse measured at 0.55 ms/chunk and the real cost being the all-resident
+gate accounting (the re-derivation list lives in T-228). Full lever table in
+the ticket. **Recommended order:** Caddy `encode` (owner-side, immediate) →
+T-224 → T-226 → T-225 → T-228.

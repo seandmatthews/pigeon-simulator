@@ -2,8 +2,8 @@
 
 - **Status:** proposed · **Category:** visual-design · **Value (1-5):** 5 ·
   **Risk (1-5):** 3
-- **Depends on:** T-223's byte census (step 1 reads it — the ticket can start
-  once the census row lands, not the whole spike)
+- **Depends on:** T-223's byte census — **LANDED 2026-11-28** (its §0/§2
+  answer step 1 already)
 - **Refs:** T-108/T-109 (the current bird's adoption + the rig contract) ·
   T-209 §5 lever (1) · owner 2026-11-28: "find and download an open source 3D
   model of a pigeon that costs fewer megabytes"
@@ -17,13 +17,20 @@ owner directed this lever at the Option A pick. The whole desktop download is
 
 ## What
 
-### 1 · Read the census first — what the 29 MB IS decides the route
+### 1 · What the bird cost IS — ANSWERED by the T-223 census (2026-11-28)
 
-If it is dense vertex-colored mesh from the photoreal loop (no textures),
-**decimation + meshopt quantization in place** may reach single digits with a
-near-identical bird. If textures dominate, a sourced model may be simpler and
-better. Both routes priced; they are not exclusive — compress the sculpted
-bird AND hold a sourced candidate, then pick on the render set.
+The census measured it: the bird is **~23 MiB of the 44 MiB pck, of which
+TEXTURES are 21.34 MiB (48% of the whole pck)** — two 2048² normal maps
+(5.33 MiB each) and four 2048² albedo/roughness maps (2.67 MiB each), all
+S3TC — while the mesh+rig scene is just 1.64 MiB (64.7k tris, the 6 T-109
+clips). So the route is decided by data: **compress-in-place** — re-import
+the six textures ETC2/ASTC (mobile-safe; see T-223 §1's defect: the pck ships
+zero ETC2 variants today) with a resolution diet (albedo stays the
+highest-res map; normals 1024²; roughness 1024² or dropped/merged) targets
+~2.5–5 MiB for the whole bird with the sculpt untouched. **The sourced-model
+route demotes to a style option** — no bytes require it. Meshopt on the 1.64
+MiB scn is an optional extra ~0.8 MiB with the T-109 rig contract as the
+tripwire.
 
 ### 2 · The sourced-candidate route (the owner's named ask)
 
@@ -66,9 +73,11 @@ the import presets per the spike's lever inventory.
 - [ ] The side-by-side in-game render set recorded (current vs each option,
       same vantages)
 - [ ] The owner's look-vs-bytes pick recorded BEFORE implementation
-- [ ] The adopted bird's pck share lands at the spike's pinned target (draft:
-      ≤ 5 MB unless the census proves a different honest floor), with the
-      before/after byte table
+- [ ] The adopted bird's pck share lands at ≤ 5 MiB (the census-backed target:
+      textures 21.34 → ~2.5-5 via ETC2/ASTC + the resolution diet; mesh scn
+      1.64 optional −0.8 via meshopt), with the before/after byte table — and
+      the exported pck contains ETC2/ASTC variants (the T-223 §1 defect fixed:
+      zero S3TC-only textures remain in the web export)
 - [ ] The T-109 `drive()` contract holds or its re-derivation is recorded;
       the silhouette and scale Gate 1b rows green on the adopted bird
 - [ ] Full Gate 1b green; Gate 2 `ok=true`
