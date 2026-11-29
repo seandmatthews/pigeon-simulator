@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bp2b07utirpvu"
-path="res://.godot/imported/pigeon_realistic.glb-25648df692cd8de83671e42006561026.scn"
+uid="uid://d1g4ice2yvl21"
+path="res://.godot/imported/pigeon.glb-fb073639e5724a1ab67248d47e1ca96f.scn"
 
 [deps]
 
-source_file="res://assets/models/pigeon_realistic/pigeon_realistic.glb"
-dest_files=["res://.godot/imported/pigeon_realistic.glb-25648df692cd8de83671e42006561026.scn"]
+source_file="res://assets/models/muteassets_pigeon/pigeon.glb"
+dest_files=["res://.godot/imported/pigeon.glb-fb073639e5724a1ab67248d47e1ca96f.scn"]
 
 [params]
 

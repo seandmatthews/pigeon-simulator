@@ -2,24 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cs8nu4qoqpcto"
-path.s3tc="res://.godot/imported/pigeon_realistic_pigeon_roughness.png-acb3b5599bcc5e6262977f5a504dbb9c.s3tc.ctex"
+uid="uid://be3elt51x815c"
+path="res://.godot/imported/pigeon_bird_texture.png-ea22f4638e476c51bb804b1de6799c7e.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
-"md5": "0067f6196f7c9ad000bbafd4aa55748d"
+"md5": "f9b11c9b5e43a36a0ad2a35f1e11de9a"
 }
 
 [deps]
 
-source_file="res://assets/models/pigeon_realistic/pigeon_realistic_pigeon_roughness.png"
-dest_files=["res://.godot/imported/pigeon_realistic_pigeon_roughness.png-acb3b5599bcc5e6262977f5a504dbb9c.s3tc.ctex"]
+source_file="res://assets/models/muteassets_pigeon/pigeon_bird_texture.png"
+dest_files=["res://.godot/imported/pigeon_bird_texture.png-ea22f4638e476c51bb804b1de6799c7e.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -41,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1

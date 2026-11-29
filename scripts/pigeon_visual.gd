@@ -1,17 +1,21 @@
 class_name PigeonVisual
 extends Node3D
 ## The pigeon presentation, driven by the player's flight state machine
-## through `drive()` every physics frame. Since T-109 the visible bird is the
-## rigged realistic Blender pigeon (`assets/models/pigeon_realistic/pigeon_realistic.glb`,
-## instanced at 2.6x with a −0.292 m drop so its feet hold the b6 ground line):
-## state changes crossfade the matching pose clip (glide/dive/waddle/stand),
-## flap impulses and crumb pecks play one-shot overlays, and the stand/waddle
-## clips carry the look-around and head-thrust micro-motion. The T-011 pose
-## engine keeps mirroring the physics state (GLIDE / DIVE / WADDLE / STAND) on
-## the retained pivots exactly as before — the wing and head joint targets stay
-## live for the sim harness, and the ROOT cosmetics still play (grounded squat,
-## waddle bob + sway, peck body lean) on top of the clips. All tunables are
-## @export for live tweaking.
+## through `drive()` every physics frame. Since T-229 the visible bird is the
+## MuteAssets low-poly pigeon (`assets/models/muteassets_pigeon/pigeon.glb`,
+## the owner's T-224 pick, instanced at 2.23x — its body length matches the
+## old sculpt's 0.80 m gameplay read and its feet sit on the model origin, so
+## no ground-line drop is needed). The drive() clip contract is UNCHANGED
+## (pigeon_glide/dive/waddle/stand + the pigeon_flap/pigeon_peck one-shots);
+## at ready the six contract names alias the pack's clips through
+## `_CLIP_SOURCES` (same Animation resources, per-clip retiming: the pack's
+## Peck plays 6x to match `peck_seconds`, Fly 1.6x to match
+## `flap_beat_seconds`; Dive is authored on the pack's rig — the one clip the
+## pack ships nothing for). The wing and head joint targets stay live for the
+## sim harness exactly as before — the pivots keep mirroring the physics
+## state (GLIDE / DIVE / WADDLE / STAND) — and the ROOT cosmetics still play
+## (grounded squat, waddle bob + sway, peck body lean) on top of the clips.
+## All tunables are @export for live tweaking.
 
 ## The base poses — which one is active follows the player's state machine.
 enum Pose { GLIDE, DIVE, WADDLE, STAND }
@@ -27,6 +31,23 @@ const _FLAP_CLIP := "pigeon_flap"
 const _PECK_CLIP := "pigeon_peck"
 const _STATE_BLEND := 0.18 ## Crossfade seconds between pose clips.
 const _OVERLAY_BLEND := 0.05 ## Fast blend in/out for one-shot flap/peck.
+
+## The T-229 clip aliasing: every drive()-contract name maps onto the
+## MuteAssets pack's own clips (same Animation resources, no re-export). The
+## speed column retimes each alias so the pack's clip lengths match the
+## feel constants below: Peck (2.4 s of eat) plays at 6x to land on
+## `peck_seconds` 0.4; Fly (one 0.5 s wingbeat) at 1.6x to land on
+## `flap_beat_seconds` 0.32. Dive is the one clip the pack ships nothing for
+## — authored on its 12-bone rig (wings slerped Glide→Idle 0.65, legs
+## trailing from Fly) inside the committed glb itself.
+const _CLIP_SOURCES := {
+	"pigeon_glide": ["Glide", 1.0],
+	"pigeon_dive": ["Dive", 1.0],
+	"pigeon_waddle": ["Walk", 1.0],
+	"pigeon_stand": ["Idle", 1.0],
+	"pigeon_flap": ["Fly", 1.6],
+	"pigeon_peck": ["Peck", 6.0],
+}
 
 @export_group("Waddle")
 @export var grounded_squat: float = 0.82 ## Root Y scale while grounded — readable "I'm walking now" pose.
@@ -103,6 +124,7 @@ var _head_base_z: float = -0.24 ## Matches HeadPivot's scene position; re-read i
 var _anim: AnimationPlayer ## Inside the rigged sculpt instance; null-safe everywhere.
 var _pose_clip: String = "" ## The state clip currently mirrored; "" until first drive().
 var _overlaying: bool = false ## A one-shot flap/peck clip is playing over the state clip.
+var _clip_speeds: Dictionary = {} ## Contract name → play speed (from _CLIP_SOURCES).
 
 
 @onready var _head: Node3D = $HeadPivot
@@ -131,15 +153,31 @@ func _ready() -> void:
 	if tip_r != null:
 		tip_r.rotation.y = -0.3
 	_head_base_z = _head.position.z
-	## The sculpt's pose clips: hold poses loop (glide/dive are static, stand
+	## The bird's pose clips: hold poses loop (glide/dive are static, stand
 	## carries the look-around, waddle the head-thrust); one-shots don't.
 	_anim = find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if _anim != null:
+		## The T-229 aliasing: register each pack clip under its drive()
+		## contract name (same Animation resource), then the retiming table.
+		var lib := _anim.get_animation_library("")
+		if lib == null and _anim.get_animation_library_list().size() > 0:
+			lib = _anim.get_animation_library(_anim.get_animation_library_list()[0])
+		for contract: String in _CLIP_SOURCES:
+			_clip_speeds[contract] = _CLIP_SOURCES[contract][1]
+			if lib != null and not _anim.has_animation(contract):
+				var src: String = _CLIP_SOURCES[contract][0]
+				if lib.has_animation(src):
+					lib.add_animation(contract, lib.get_animation(src))
 		for clip_name: String in [_STATE_CLIPS[Pose.GLIDE], _STATE_CLIPS[Pose.DIVE],
 				_STATE_CLIPS[Pose.STAND], _STATE_CLIPS[Pose.WADDLE]]:
 			if _anim.has_animation(clip_name):
 				_anim.get_animation(clip_name).loop_mode = Animation.LOOP_LINEAR
 		_anim.animation_finished.connect(_on_clip_finished)
+
+
+## The retimed play speed for a contract clip (1.0 unless the remap retimed it).
+func _play_speed(clip: String) -> float:
+	return _clip_speeds.get(clip, 1.0)
 
 
 ## Mirror the flight state machine (called by the player every physics frame):
@@ -234,7 +272,7 @@ func trigger_flap() -> void:
 	_flap_left = flap_beat_seconds
 	if _anim != null and _anim.has_animation(_FLAP_CLIP):
 		_overlaying = true
-		_anim.play(_FLAP_CLIP, _OVERLAY_BLEND)
+		_anim.play(_FLAP_CLIP, _OVERLAY_BLEND, _play_speed(_FLAP_CLIP))
 
 
 ## Plays the peck — Main wires the bread service's crumb_eaten relay to it.
@@ -242,7 +280,7 @@ func trigger_peck() -> void:
 	_peck_left = peck_seconds
 	if _anim != null and _anim.has_animation(_PECK_CLIP):
 		_overlaying = true
-		_anim.play(_PECK_CLIP, _OVERLAY_BLEND)
+		_anim.play(_PECK_CLIP, _OVERLAY_BLEND, _play_speed(_PECK_CLIP))
 
 
 ## A one-shot overlay burnt out — back to whichever state clip is current.

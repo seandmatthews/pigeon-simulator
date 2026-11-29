@@ -39,6 +39,7 @@ and license as metadata.
 | ----- | ------ | ------- |
 | assets/third-party/quaternius/base_character.glb | "Universal Base Characters Kit" by Quaternius — https://quaternius.itch.io/universal-base-characters (rigged character with the Universal Animation Library clips; imported LIVE via `tools/import_people_rig.gd` — skeleton, per-part skinned meshes and the six whitelisted clips ship; the banned death/hit clips are removed at import and exist nowhere in the packed game). See LICENSE.txt in the same folder. | CC0 |
 | assets/third-party/kenney/carkit/sedan.glb + Textures/colormap.png | "Car Kit" (3.1) by Kenney — https://kenney.nl/assets/car-kit (sedan variant + shared colormap; LICENSE.txt alongside) | CC0 |
+| assets/models/muteassets_pigeon/pigeon.glb | "Low Poly Birds" pigeon by MuteAssets — https://muteassets.itch.io/low-poly-birds (the player pigeon since T-229; 9 pack clips aliased onto the drive() contract + a Dive clip authored on the pack's 12-bone rig via Blender 5.2.2; the pack's buyer license text ships beside the asset as LICENSE.txt) | MuteAssets buyer license (commercial + modification permitted; no standalone asset redistribution) |
 
 ## Fonts (T-197)
 
