@@ -299,7 +299,7 @@ func _run_scenarios() -> void:
 	await _scenario_pigeon_air_poses()
 	await _scenario_pigeon_ground_poses()
 	await _scenario_pigeon_peck()
-	await _scenario_pigeon_realistic_visual()
+	await _scenario_pigeon_muteassets_visual()
 	await _scenario_juice_splat_burst()
 	await _scenario_juice_feather_poof()
 	await _scenario_juice_dust_puff()
@@ -316,6 +316,7 @@ func _run_scenarios() -> void:
 	await _scenario_web_quit_gated() ## T-126 — both branches of the quit seam through the real scenes.
 	await _scenario_stepped_boot_pins() ## T-129 — the stepped city boot: ordered slices, ms trace, the sync rig defaults, the web diet.
 	await _scenario_web_handoff_single_screen() ## T-131 — the web handoff shows ONE warming screen: the shell covers it, the note stands down.
+	await _scenario_web_bird_bytes() ## T-229 — the bird's whole download law: the MuteAssets pigeon ≤ 1.5 MiB, the old sculpt gone.
 	await _scenario_pilot_time_scale() ## T-132 — the pilot's --time-scale slows the world, not the frames; flagless boots stay 1.0.
 	await _scenario_pilot_frame_step() ## T-140 — pause/step/resume + deferred presses, driven through a real recorder in session mode.
 	await _scenario_dev_hunger_lock() ## T-167 — the dev-verb family on the same pilot channel: lock/refill/unlock through _execute_dev, the gate seam, live-channel flow while frozen.
@@ -19188,6 +19189,34 @@ func _scenario_boot_splash_pinned() -> void:
 			"bg=%s show_image=%s menu_bg=%s" % [bg, show_image, menu_bg])
 
 
+## T-229's download law for the bird: the MuteAssets pigeon's whole asset
+## footprint stays tiny — the .glb (mesh + 12-bone rig + 11 clips + the
+## shared 1024² texture embedded) plus its license text together ≤ 1.5 MiB
+## (the T-108 sculpt cost ~23 MiB: a 1.64 MiB scene plus six 2048² S3TC
+## textures — 48% of the whole pck, the T-223 census), and the old sculpt's
+## assets are gone from the tree (git history is the archive, T-108
+## precedent). The ETC2/ASTC variant question lives at EXPORT time — the
+## census over the built pck records what ships; this row pins the source
+## footprint that feeds it.
+func _scenario_web_bird_bytes() -> void:
+	var total := 0
+	var glb_found := false
+	var dir := DirAccess.open("res://assets/models/muteassets_pigeon")
+	if dir != null:
+		for f in dir.get_files():
+			var fa := FileAccess.open("res://assets/models/muteassets_pigeon/" + f, FileAccess.READ)
+			if fa != null:
+				total += fa.get_length()
+				if f.ends_with(".glb"):
+					glb_found = true
+	var old_dir := DirAccess.dir_exists_absolute("res://assets/models/pigeon_realistic")
+	var old_glb := FileAccess.file_exists("res://assets/models/pigeon_realistic/pigeon_realistic.glb")
+	_check("web_bird_bytes",
+			glb_found and total <= 1_572_864 and not old_dir and not old_glb,
+			"bird_bytes=%d (≤ 1572864) glb=%s old_dir=%s old_glb=%s" % [
+					total, glb_found, old_dir, old_glb])
+
+
 ## T-126's quit seam, both branches through the REAL scenes. Desktop branch
 ## (override OFF = shipped default): the title footer names Q and the pause
 ## menu's Quit button is visible. Web branch (override ON): the footer drops
@@ -23160,26 +23189,27 @@ func _rgb(color: Color) -> Vector3:
 	return Vector3(color.r, color.g, color.b)
 
 
-## The presentation (T-109) is the rigged realistic Blender pigeon: one skinned
-## textured mesh instanced from assets/models/pigeon_realistic/pigeon_realistic.glb
-## under the unchanged PigeonVisual drive() contract, carrying the six pose
-## clips the state machine mirrors (glide/dive/stand/waddle holds, flap/peck
-## one-shots). This replaces the T-108 static-mesh check — palette contrast
-## for the sculpt is a Gate 3 read now (VERIFICATION.md, T-108/T-109). The
+## The presentation (T-229, re-pinning the T-109 check) is the MuteAssets
+## low-poly pigeon: one skinned textured mesh instanced from
+## assets/models/muteassets_pigeon/pigeon.glb (2,060 tris, 12 bones, the
+## shared 1024² pack texture embedded) under the UNCHANGED PigeonVisual
+## drive() contract — the six contract clip names alias the pack's own clips
+## at ready (`_CLIP_SOURCES`; Dive authored on the pack rig). Palette
+## contrast for the sculpt is a Gate 3 read (VERIFICATION.md). The
 ## T-026 ground-pair floors and the T-045/T-085 dark-anchor analysis were
 ## properties of the old primitive palette; bring them back as a render-based
 ## scenario if a future sculpt needs automated contrast.
-func _scenario_pigeon_realistic_visual() -> void:
+func _scenario_pigeon_muteassets_visual() -> void:
 	var bird: PigeonVisual = load("res://scenes/pigeon_visual.tscn").instantiate() as PigeonVisual
 	add_child(bird)
 	var model_source := ""
 	for child in bird.get_children():
-		if child.scene_file_path.contains("pigeon_realistic"):
+		if child.scene_file_path.contains("muteassets_pigeon"):
 			model_source = child.scene_file_path
 	var mesh_count := 0
 	for mesh in bird.find_children("*", "MeshInstance3D", true, false):
 		mesh_count += 1
-	## The rig ships the six clips the presentation drives (T-109).
+	## The rig ships the six clips the presentation drives (aliased at ready).
 	var anim: AnimationPlayer = bird.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	var clips := 0
 	if anim != null:
@@ -23195,7 +23225,7 @@ func _scenario_pigeon_realistic_visual() -> void:
 		bird.drive(true, false, false, 1.0 / 60.0) ## Grounded: fold targets.
 	var fold_sweep: float = bird.wing_sweep
 	bird.free()
-	_check("pigeon_realistic_visual",
+	_check("pigeon_muteassets_visual",
 			model_source != "" and mesh_count > 0 and clips == 6
 					and glide_sweep < 0.3 and fold_sweep > 0.7,
 			"source=%s meshes=%d clips=%d/6 glide_sweep=%.2f (< 0.3) fold_sweep=%.2f (> 0.7)" % [

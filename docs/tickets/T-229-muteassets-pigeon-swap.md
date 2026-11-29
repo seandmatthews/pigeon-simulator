@@ -1,6 +1,6 @@
 # T-229 — The MuteAssets pigeon swap: the $2.99 bird becomes the player pigeon
 
-- **Status:** proposed · **Category:** visual-design · **Value (1-5):** 5 ·
+- **Status:** doing · **Category:** visual-design · **Value (1-5):** 5 ·
   **Risk (1-5):** 3
 - **Depends on:** T-224's pick (2026-11-29 — MuteAssets "Low Poly Birds") ·
   **THE OWNER'S $2.99 PURCHASE** at muteassets.itch.io/low-poly-birds (the

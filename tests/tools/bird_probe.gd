@@ -58,6 +58,15 @@ func _init() -> void:
 	print("BIRDPROBE debug: merged=", _combined_aabb(bird), " body=", aabb,
 			" bird.pos=", bird.position)
 
+	# Optional: play one clip before rendering (BIRD_PLAY=<name>) so authored
+	# poses can be judged, not just the rest pose.
+	var anim := _find_anim_player(bird)
+	if anim != null and OS.get_environment("BIRD_PLAY") != "":
+		var clip := OS.get_environment("BIRD_PLAY")
+		if anim.has_animation(clip):
+			anim.play(clip)
+			anim.seek(anim.get_animation(clip).length * 0.5, true)
+
 	# Report what shipped.
 	var info := {"tag": tag, "raw_aabb_size": [aabb.size.x, aabb.size.y, aabb.size.z], "scale": s}
 	var anims := _find_anim_player(bird)

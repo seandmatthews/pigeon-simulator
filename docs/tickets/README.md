@@ -432,7 +432,7 @@ measurement wire.
 | T-225 | [Sub-slice the city_visuals boot phase: the one 3.6 s frame becomes N paintable slices](T-225-boot-slice.md) | platform | 4 | 2 | proposed |
 | T-226 | [The adaptive shell: the site knows phone from desktop and serves each the right build](T-226-adaptive-web-shell.md) | platform | 4 | 2 | proposed |
 | T-228 | [The streamed map: boot the spawn region, fetch chunks as you fly](T-228-streamed-map.md) | platform | 5 | 4 | proposed |
-| T-229 | [The MuteAssets pigeon swap: the $2.99 bird becomes the player pigeon](T-229-muteassets-pigeon-swap.md) | visual-design | 5 | 3 | proposed (**blocked on the owner's $2.99 itch purchase** — the files are the one step the repo can't do) |
+| T-229 | [The MuteAssets pigeon swap: the $2.99 bird becomes the player pigeon](T-229-muteassets-pigeon-swap.md) | visual-design | 5 | 3 | doing (files acquired 2026-11-29; license verified; Dive clip authored; swap in flight) |
 
 **The spike's findings (2026-11-28):** first load 82.0 MiB wire; the bird's
 six S3TC textures are 21.34 MiB of the 44 MiB pck (48%) AND ship with zero
