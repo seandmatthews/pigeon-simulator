@@ -428,7 +428,7 @@ measurement wire.
 | ID | Ticket | Category | Value | Risk | Status |
 | -- | ------ | -------- | ----- | ---- | ------ |
 | T-223 | [Web-mobile spike: every lever to a phone-workable build, measured — device detection, a streamed map, and the full download census](T-223-web-mobile-spike.md) | platform (spike) | 5 | 1 | done (owner build-order pick open) |
-| T-224 | [A lighter pigeon: cut the 29 MB bird to single-digit megabytes — sourced replacement or compressed-in-place, the owner picks the look](T-224-lighter-pigeon.md) | visual-design | 5 | 3 | proposed (census-routed: compress-in-place) |
+| T-224 | [The bird hunt: find / import / animate a better pigeon from the internet](T-224-bird-hunt-spike.md) | visual-design (spike) | 5 | 3 | doing (owner re-route 2026-11-29: "the current bird sucks" — sourced replacement now primary, look-driven, animation rebuild authorized; the census's texture law + ETC2 fix ride whichever bird wins) |
 | T-225 | [Sub-slice the city_visuals boot phase: the one 3.6 s frame becomes N paintable slices](T-225-boot-slice.md) | platform | 4 | 2 | proposed |
 | T-226 | [The adaptive shell: the site knows phone from desktop and serves each the right build](T-226-adaptive-web-shell.md) | platform | 4 | 2 | proposed |
 | T-228 | [The streamed map: boot the spawn region, fetch chunks as you fly](T-228-streamed-map.md) | platform | 5 | 4 | proposed |
@@ -439,6 +439,8 @@ ETC2/ASTC variants (a hard phone defect — iOS has no S3TC); the server has
 NO compression configured (one Caddy line: first load → ~24.7 MiB); device
 detection verified working in the shell; streaming verified feasible with
 parse measured at 0.55 ms/chunk and the real cost being the all-resident
-gate accounting (the re-derivation list lives in T-228). Full lever table in
-the ticket. **Recommended order:** Caddy `encode` (owner-side, immediate) →
-T-224 → T-226 → T-225 → T-228.
+gate accounting (the re-derivation list lives in T-228). **2026-11-29
+owner re-route:** the current bird's look failed his bar ("it sucks"), so
+T-224 became the bird-hunt spike — find/import/animate a better pigeon
+(free preferred, ≤ ~$25), animation rebuild authorized; the census's texture
+law (diet + ETC2 fix) rides whichever bird wins.
