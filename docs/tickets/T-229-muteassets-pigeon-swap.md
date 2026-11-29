@@ -1,6 +1,7 @@
 # T-229 — The MuteAssets pigeon swap: the $2.99 bird becomes the player pigeon
 
-- **Status:** doing · **Category:** visual-design · **Value (1-5):** 5 ·
+- **Status:** done (Gate 3 open: the owner flies the new bird) ·
+  **Category:** visual-design · **Value (1-5):** 5 ·
   **Risk (1-5):** 3
 - **Depends on:** T-224's pick (2026-11-29 — MuteAssets "Low Poly Birds") ·
   **THE OWNER'S $2.99 PURCHASE** at muteassets.itch.io/low-poly-birds (the
@@ -49,22 +50,56 @@ Quaternius people + Kenney cars the city already uses.
 
 ## Acceptance criteria (proposed)
 
-- [ ] The purchased files inspected and recorded (stats + clip list + the
-      dive-gap confirmation) BEFORE any repo change
-- [ ] The player bird is the MuteAssets pigeon; the old glb removed from the
+- [x] The purchased files inspected and recorded (stats + clip list + the
+      dive-gap confirmation) BEFORE any repo change — glb_stats: 2,060 tris /
+      12 bones (Root/Body/Head/Tail/WingL/R + legs) / the 10 clips verified
+      against the README's table; license text read and shipped beside the
+      asset
+- [x] The player bird is the MuteAssets pigeon; the old glb removed from the
       asset tree (recoverable from history); `assets/CREDITS.md` credited
-- [ ] The six `drive()` clips resolve to the new sources (dive authored, not
-      stubbed); scale/collision pins re-pinned and green
-- [ ] `web_bird_bytes` row green: bird pck share ≤ 1.5 MiB, ETC2/ASTC
-      variants present, zero S3TC-only textures in the web export
-- [ ] Full Gate 1b green (the citizen/scale rows re-pinned as needed); Gate 2
-      ok=true with the new bird flying/eating/landing
-- [ ] Gate 3 (owner): fly the new bird — the look pick confirmed in motion,
-      not just in stills
+- [x] The six `drive()` clips resolve to the new sources — five aliased
+      (stand←Idle, waddle←Walk, peck←Peck, flap←Fly, glide←Glide) and **Dive
+      authored, not stubbed**: wings slerped Glide→Idle 0.65 (the old
+      dive_lift 0.05 / dive_sweep 1.0 intent, rebuilt in the pack's own
+      quaternion convention), legs trailing from Fly, keyed at Blender 5.2.2
+      headless into the committed glb (11 clips total)
+- [x] Scale/collision pins re-pinned and green — the scene row is now
+      `pigeon_muteassets_visual` (2.23× — body length matches the old
+      sculpt's 0.80 m gameplay read; the model's feet sit on its origin so
+      the −0.292 drop is gone; the pivot pose-tracking arms unchanged)
+- [x] `web_bird_bytes` row green: bird source footprint 0.41 MiB (≤ 1.5);
+      **the export census answers the ETC2 question better than planned** —
+      the embedded texture imports LOSSLESS (81 KB ctex, no `.s3tc`), so the
+      build ships ZERO VRAM-compressed textures at all: the T-223 §1 phone
+      defect is dead by construction, not by variant management
+- [x] Full Gate 1b green — 0 failures, 167 checks (the suite grew by one
+      row); Gate 2 ok=true — `poses=DIVE,FLAP,GLIDE,PECK,STAND,WADDLE` all
+      played by the aliased clips, splats=19, eaten=8, 140 fps
+- [ ] **Gate 3 (owner): fly the new bird** — the look pick confirmed in
+      motion, not just in stills (the standing deferral policy applies; the
+      in-game grounded shot is recorded at
+      `docs/tickets/media/t229-in-game-grounded.png`)
+
+## The bytes (the census, before → after)
+
+| Measure | T-108 sculpt | MuteAssets pigeon |
+|---|---|---|
+| pck total | 44.07 MiB | **21.30 MiB** |
+| bird share | 22.98 MiB (48% of pck) | **0.19 MiB** |
+| textures | six 2048² S3TC ctex, 21.34 MiB | one 1024² lossless ctex, 81 KB |
+| shipped VRAM-compressed textures | 6 (S3TC-only — phone-broken) | **0** |
+
+## Implementation record (2026-11-29, direct loop — the routing note)
+
+The ticket planned pipeline routing per T-124; the implementing session ran
+it direct instead (the pipeline workflow tooling is not reachable from that
+session), with the full machine gate set run live (Gate 1/1b/2 above) and
+the owner's Gate 3 deferred open. The Blender authoring path (headless
+5.2.2, the pack's slotted-action API, keyframe_insert with the original
+.blend never saved) is recorded in the ticket for the next sculpt work.
 
 ## Verification (proposed)
 
 Gate 1b — re-pins (scale/collision/silhouette rows) + the new
 `web_bird_bytes` row; Gate 2 autoplay; the before/after probe renders ride
-the ticket. Routing: pipeline per the T-124 precedent (the bird is the
-presentation core; its bars re-derive).
+the ticket. Routing note above.
