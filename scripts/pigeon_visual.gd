@@ -153,6 +153,12 @@ func _ready() -> void:
 	if tip_r != null:
 		tip_r.rotation.y = -0.3
 	_head_base_z = _head.position.z
+	## The pack's glb is authored facing +Z (the glTF front convention); the
+	## game's yaw treats -Z as forward, and the T-108 sculpt was authored
+	## -Z-facing — which is why it needed no flip and this one does. Without
+	## the turn the pigeon flies backwards (its face leads the chase camera
+	## while it moves away). Rotations live in scripts per the repo convention.
+	(get_node("Model") as Node3D).rotation.y = PI
 	## The bird's pose clips: hold poses loop (glide/dive are static, stand
 	## carries the look-around, waddle the head-thrust); one-shots don't.
 	_anim = find_child("AnimationPlayer", true, false) as AnimationPlayer
