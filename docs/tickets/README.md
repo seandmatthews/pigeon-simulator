@@ -472,6 +472,7 @@ to confirm at pickup).
 | T-250 | [Hilton Coliseum's medallion reads as a black hole](T-250-hilton-medallion-reads-as-black-hole.md) | heroes | B (by design — may close) | T-190, T-191 | proposed |
 | T-251 | [A pending fell-out swap survives the restart: the car spawner's retry loop trips on a freed car](T-251-fell-out-swap-survives-restart.md) | traffic | B | T-010, T-183 | done |
 | T-252 | [The fleet falls out of the world when the pigeon loiters deep inside a campus block](T-252-fleet-falls-out-inside-campus-block.md) | traffic | B | T-147, T-178, T-183 (pipeline) | proposed |
+| T-253 | [Worrell and Clear Creeks are missing: the named-stream rule is a bread-economy change](T-253-worrell-clear-creeks-missing.md) | water | C | T-174, T-176, T-236 (pipeline) | proposed |
 
 **Found while landing the batch (2026-12-04, T-230's Gate 2):** T-251 and
 T-252. In the windowed autoplay's last four seconds the whole car fleet falls
@@ -479,6 +480,10 @@ out of the world (pre-existing — reproduced on the committed tree), and a
 swap still pending at the restart leaves a freed car in the spawner's retry
 loop, an intermittent `SCRIPT ERROR` in Gate 2. Evidence:
 [`fell-out-autoplay-ab.txt`](../references/qa-2026-12-04/fell-out-autoplay-ab.txt).
+**Found while landing T-236 (2026-12-05):** T-253 — the river's ticket
+default ("every named stream") would have added up to 768 bread spots, so
+the creeks list stayed hard-coded and the generalisation became its own,
+pipeline-routed ticket.
 
 **Grouping at pickup (no order imposed):**
 
@@ -487,7 +492,8 @@ loop, an intermittent `SCRIPT ERROR` in Gate 2. Evidence:
 - *One re-bake cycle covers* T-231, T-235, T-236, T-239 part 2, T-240 and the
   ribbon half of T-248 — all re-pin the same bake-identity rows, so landing
   them together pays that re-pin once.
-- *Feel changes — pipeline:* T-234, T-243 and T-244.
+- *Feel changes — pipeline:* T-234, T-243 and T-244; T-253 moves the
+  bread supply.
 - *Ledgers that move together:* T-242 (every corner-driven count) and T-232
   (the rail pins).
 
