@@ -47,6 +47,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle()
 		get_viewport().set_input_as_handled()
 		return
+	if _settings_open():
+		return ## (T-230) The settings panel is modal over this menu: R / M / Q wait.
 	if event.is_action_pressed("restart"):
 		_request_restart()
 	elif event.is_action_pressed("to_menu"):
@@ -72,26 +74,53 @@ func toggle() -> void:
 		_close_settings() ## (T-122) Closing the menu closes the panel with it.
 
 
-## (T-122) The settings panel — the button shows it, its `closed` signal and
+## (T-122) The settings panel — the button opens it, its `closed` signal and
 ## a menu close hide it. Nothing else here touches Game directly; the panel
 ## owns the write-through. All lookups are bare-rig tolerant (see _ready).
+## (T-230) The menu's own button column hides beneath it; the panel takes
+## focus.
 func _on_settings_pressed() -> void:
-	var panel := get_node_or_null("%SettingsPanel")
-	if panel != null:
-		panel.visible = true
+	var panel := get_node_or_null("%SettingsPanel") as SettingsPanel
+	if panel == null:
+		return
+	_set_body_shown(false)
+	panel.open()
 
 
 func _close_settings() -> void:
 	var panel := get_node_or_null("%SettingsPanel")
 	if panel != null:
 		panel.visible = false
+	_set_body_shown(true)
+	if is_open:
+		var opener := get_node_or_null("%SettingsButton") as Button
+		if opener != null:
+			opener.grab_focus() ## (T-230) the closed panel hands focus back
+
+
+## (T-230) True while the settings panel is up over the menu.
+func _settings_open() -> bool:
+	var panel := get_node_or_null("%SettingsPanel")
+	return panel != null and panel.visible
+
+
+## (T-230) The menu's own body — the centred button column — hides while the
+## settings panel is open: nothing bleeds through it, and keyboard focus
+## cannot walk onto a hidden button. Bare rigs carry no body; that is fine.
+func _set_body_shown(shown: bool) -> void:
+	var body := get_node_or_null("%Center")
+	if body != null:
+		body.visible = shown
 
 
 ## Closes the overlay and unpauses without emitting anything — used by
-## Main's restart path (restart_run unpauses the run itself).
+## Main's restart path (restart_run unpauses the run itself). (T-230) The
+## settings panel and the hidden button column go with it, so the next open
+## finds the plain menu.
 func close() -> void:
 	is_open = false
 	visible = false
+	_close_settings()
 
 
 func _request_restart() -> void:

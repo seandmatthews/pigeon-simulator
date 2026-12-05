@@ -28,6 +28,11 @@ python tests/tools/pilot.py stop --session <id>
 | [`menu-title-credits-overlap.jpg`](menu-title-credits-overlap.jpg) | Title screen with Credits open: the same overlap. | title screen | `click Credits` |
 | [`menu-pause-settings-overlap.jpg`](menu-pause-settings-overlap.jpg) | In a run: Esc, then Settings. The settings panel is drawn over the still-visible pause menu; labels collide. | pause menu | `in a run: key Escape, then activate Settings` |
 | [`hud-pause-ground-hint.jpg`](hud-pause-ground-hint.jpg) | Pause menu: the "Ground:" hint line is as wide as the panel and touches both borders. | pause menu | `in a run: key Escape` |
+| [`menu-title-settings-after.jpg`](menu-title-settings-after.jpg) | **After T-230**: Settings on the title — the title layer is hidden, the panel is opaque with padding, Back holds focus. | title screen | `Down, Enter` |
+| [`menu-title-credits-after.jpg`](menu-title-credits-after.jpg) | **After T-230**: Credits on the title — the same. | title screen | `Down, Down, Enter` |
+| [`menu-title-space-with-credits-after.jpg`](menu-title-space-with-credits-after.jpg) | **After T-230**: one Space with Credits open closed the credits and started nothing — focus is back on the Credits button. | title screen | `from Credits: key Space` |
+| [`menu-pause-menu-after.jpg`](menu-pause-menu-after.jpg) | **After T-230**: the pause menu with padding — the "Ground:" line sits inside the panel. | pause menu | `in a run: key Escape` |
+| [`menu-pause-settings-after.jpg`](menu-pause-settings-after.jpg) | **After T-230**: pause → Settings — the button column is hidden, the panel stands alone over the dim. | pause menu | `pilot call verb: /root/Main/PauseMenu _on_settings_pressed` |
 | [`south-spine-s16-street.jpg`](south-spine-s16-street.jpg) | University Blvd x South 16th area: plain streets, no corner paint or street blades. Also shows the HUD's bare "F" glyph right of the hint line. | (1352, 1252) | `1340,10,1215,180` |
 | [`roofs-ames-high-orbit.jpg`](roofs-ames-high-orbit.jpg) | Ames High School: a white slab under a ~38 m dark gable (four views around the building). | (1429, -1944) | `1429,60,-2030,180` |
 | [`roofs-ames-high-fabric.jpg`](roofs-ames-high-fabric.jpg) | Ames High's dark pyramid among the north-Ames houses; the pigeon over one roof slope. | (1429, -1944) | `1429,40,-1880,0` |

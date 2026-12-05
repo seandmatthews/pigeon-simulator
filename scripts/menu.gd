@@ -33,6 +33,11 @@ const SURVEY_PHOTOGRAPHERS := "Adam Guenther; Alex Hanson; Carl Wycoff; " \
 ## the Fly press and the scene swap.
 @onready var warmup_note: Label = %WarmupNote
 
+## (T-230) The title's own layer — everything a panel would otherwise draw
+## over or let focus walk onto. Hidden while Settings or Credits is open.
+@onready var _title_layer: Array = [%Title, %Subtitle, %HighScoreLabel,
+		%FlyButton, %SettingsButton, %CreditsButton]
+
 var _handing_off: bool = false ## One run handoff per press — guards the await frame against re-entry.
 
 
@@ -67,6 +72,8 @@ func _fade_web_loader() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _overlay_open():
+		return ## (T-230) A panel is modal: no Space / pad Start / Q behind it (Esc stays inert — T-097).
 	if event.is_action_pressed("flap"):
 		_start_run()
 	elif event is InputEventJoypadButton and event.is_action_pressed("pause"):
@@ -77,9 +84,25 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_tree().quit()
 
 
+## (T-230) True while Settings or Credits is up — the modal guard both input
+## paths and the sim harness read.
+func _overlay_open() -> bool:
+	return %SettingsPanel.visible or %CreditsPanel.visible
+
+
+## (T-230) Hide or show the title's own layer while a panel is open: nothing
+## bleeds through the panel, and keyboard focus cannot walk onto a hidden
+## button (the viewport skips invisible controls when it resolves arrows).
+func _show_title_layer(shown: bool) -> void:
+	for c: CanvasItem in _title_layer:
+		c.visible = shown
+
+
 ## (T-122) The title screen hosts the same settings panel as the pause menu.
+## (T-230) The layer beneath hides; the panel takes focus.
 func _on_settings_pressed() -> void:
-	%SettingsPanel.visible = true
+	_show_title_layer(false)
+	%SettingsPanel.open()
 
 
 ## (T-197) The credits screen — the three attribution classes: OSM map data,
@@ -88,12 +111,15 @@ func _on_settings_pressed() -> void:
 ## ODBL-NOTE.md's law that nothing retypes it).
 func _open_credits() -> void:
 	%SettingsPanel.visible = false ## One overlay at a time.
+	_show_title_layer(false)
 	%CreditsPanel.visible = true
 	%BackButton.grab_focus()
 
 
 func _close_credits() -> void:
 	%CreditsPanel.visible = false
+	_show_title_layer(true)
+	%CreditsButton.grab_focus() ## (T-230) the closed panel hands focus back
 
 
 ## The credits text, assembled from the three attribution classes (plain
@@ -115,6 +141,8 @@ func _credits_text() -> String:
 
 func _close_settings() -> void:
 	%SettingsPanel.visible = false
+	_show_title_layer(true)
+	%SettingsButton.grab_focus() ## (T-230) the closed panel hands focus back
 
 
 ## (T-131) The web handoff's feedback is the export shell's loader — showing
