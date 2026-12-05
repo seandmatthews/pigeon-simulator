@@ -14790,13 +14790,12 @@ func _scenario_venue_signs_tier1() -> void:
 		"ajs_ultra_lounge": "Chamberlain Street", "outlaws": "Chamberlain Street",
 		"cafe_beaudelaire": "Lincoln Way", "jeffs_pizza_shop": "Lincoln Way",
 		"mr_burrito": "Lincoln Way", "great_plains_sauce_dough": "Douglas Avenue",
-		## (T-204 re-pin) Hickory's survey address stays 1404 S Duff, but the
-		## bbox south landed the building and the pack's street naming
-		## splits: the S Duff polyline ends at Meadow Lane's intersection,
-		## so the lot's frontage street — the named street actually in front
-		## of the pylon — is Meadow Lane Court (the split recorded in the
-		## sign table's note).
-		"hickory_park": "Meadow Lane Court",
+		## (T-238) Hickory's survey address is 1404 S Duff and the pylon now
+		## stands the building's WEST face on S Duff Avenue (the T-204
+		## north-face mount sat in a slot behind a row of shop boxes), so the
+		## frontage street is the avenue again and the default sidewalk band
+		## applies (24.4 m measured).
+		"hickory_park": "South Duff Avenue",
 		## (T-205) The Cafe's own frontage: 2616 Northridge Pkwy — the
 		## building fronts Northridge Parkway's north side directly.
 		"the_cafe": "Northridge Parkway",
@@ -15000,15 +14999,7 @@ func _scenario_venue_signs_tier1() -> void:
 					str(street.get("name", "<none>")), want_street])
 			continue
 		var d := float(street["distance_m"])
-		if id == "hickory_park":
-			## (T-204 re-pin) The landed-lot frontage read: the pylon stands
-			## the building's north face at the lot's NE station, past the
-			## parking field — Meadow Lane Court fronts at lot distance
-			## (24.9 m measured), not at a storefront walk.
-			if d < 20.0 or d > 70.0:
-				bad.append("hickory_park lot frontage %.0f m — expected the "
-					+ "landed-lot band [20, 70]" % d)
-		elif id == "the_cafe":
+		if id == "the_cafe":
 			## (T-205) The tight-lot frontage read: Northridge Parkway runs
 			## ~1.4 m north of the building's own north wall (the centerline
 			## rides the frontage), so the sign hangs just off the street.
@@ -15035,6 +15026,70 @@ func _scenario_venue_signs_tier1() -> void:
 		if mount_n.dot(to_street) < face_floor:
 			bad.append("%s does not face its street (dot %.3f)" % [id,
 					mount_n.dot(to_street)])
+	## (T-238) THE TREE CLEARANCE — every tier-1 sign's own visual box, read
+	## off the live node, intersects NO tree trunk or crown in the committed
+	## bake as the world BUILDS it: the query walks the flora layer's own
+	## cylinders (T-217), never an estimate from the archetype table. The QA
+	## pass found Cy's Roost's blade top inside a boulevard crown.
+	var flora_space := world.get_world_3d().direct_space_state
+	var tree_hits_total := 0
+	var tree_probed := 0
+	for rec: Dictionary in records:
+		var s_node: SignText = rec["node"]
+		if s_node == null or not is_instance_valid(s_node):
+			continue
+		var box_lo := Vector3(INF, INF, INF)
+		var box_hi := Vector3(-INF, -INF, -INF)
+		for vis: VisualInstance3D in s_node.find_children("*", "VisualInstance3D", true, false):
+			var vab: AABB = vis.global_transform * vis.get_aabb()
+			box_lo = box_lo.min(vab.position)
+			box_hi = box_hi.max(vab.end)
+		if box_lo.x == INF:
+			bad.append("%s exposes no visual box — the clearance probe would pass vacuously" % str(rec["id"]))
+			continue
+		tree_probed += 1
+		var probe := PhysicsShapeQueryParameters3D.new()
+		var probe_box := BoxShape3D.new()
+		## The skin is PER AXIS and never more than half the sign's own extent:
+		## a blade is 16 cm thick, and the first cut's flat 20 cm skin made a
+		## negative box — "BoxShape3D size cannot be negative", a query that
+		## never runs, and the leg passed on the known-bad mount. Touching is
+		## still not intersecting.
+		var span := box_hi - box_lo
+		probe_box.size = span - (Vector3.ONE * 0.2).min(span * 0.5)
+		probe.shape = probe_box
+		probe.transform = Transform3D(Basis(), (box_lo + box_hi) * 0.5)
+		probe.collision_mask = AmesWorld.FLORA_LAYER
+		var hits := flora_space.intersect_shape(probe, 32)
+		tree_hits_total += hits.size()
+		if not hits.is_empty():
+			bad.append("%s intersects %d tree part(s) of the committed bake (its box %s..%s)" % [
+					str(rec["id"]), hits.size(), box_lo, box_hi])
+	if tree_probed != records.size():
+		bad.append("tree clearance probed %d of %d signs" % [tree_probed, records.size()])
+	## The probe's own control: before "0 hits" means anything, the same
+	## query must SEE a tree — every cylinder of the canopy's first bodies,
+	## probed where it stands, answers on the flora layer.
+	var tree_checks := 0
+	var tree_seen := 0
+	var control := PhysicsShapeQueryParameters3D.new()
+	var control_box := BoxShape3D.new()
+	control_box.size = Vector3.ONE
+	control.shape = control_box
+	control.collision_mask = AmesWorld.FLORA_LAYER
+	var tree_bodies := world.find_children("Trees", "StaticBody3D", true, false)
+	for body: StaticBody3D in tree_bodies.slice(0, 6):
+		for shape: CollisionShape3D in body.get_children():
+			if not (shape.shape is CylinderShape3D):
+				continue
+			tree_checks += 1
+			control.transform = Transform3D(Basis(), shape.global_position)
+			if not flora_space.intersect_shape(control, 8).is_empty():
+				tree_seen += 1
+	if tree_checks == 0 or tree_seen != tree_checks:
+		bad.append("the tree-clearance control saw %d of %d canopy cylinders — the leg would pass vacuously" % [tree_seen, tree_checks])
+	print("SIM DATA %s: tree_clearance_hits=%d over %d signs probed; control %d of %d cylinders seen" % [S, tree_hits_total, tree_probed, tree_seen, tree_checks])
+
 	## The night-lit acceptance sign: Welch Ave Station — the big band, lit.
 	for rec: Dictionary in records:
 		if str(rec["id"]) != "welch_ave_station":
@@ -15080,10 +15135,40 @@ func _scenario_venue_signs_tier1() -> void:
 			var want_z: float = float(bp[2]) - float(bs[2]) * 0.5 - cafe_stand
 			var cafe_pos: Vector3 = cafe_rec["pos"]
 			if absf(cafe_pos.z - want_z) > 0.05 \
-					or absf(cafe_pos.x - 536.49) > 0.05 \
+					or absf(cafe_pos.x - 542.35) > 0.05 \
 					or absf(cafe_pos.y - 5.4) > 0.05:
+				## (T-238) wall_u 536.49 → 542.35: the one station both tree
+				## rows leave open (a street tree at x 537.3 hid the old one).
 				bad.append("the_cafe mount %s != the north wall at wall_u "
-						+ "536.49 (face plane %.2f)" % [cafe_pos, want_z])
+						+ "542.35 (face plane %.2f)" % [cafe_pos, want_z])
+		## (T-238) THE CAFE'S SIGHT LINE — the committed bake's own tree nodes
+		## north of the wall, within 30 m: every one stands ≥ 2 m off the
+		## plaque's center line, so BOTH tree rows (four boulevard trees 4 m
+		## off the wall, the Northridge street row ~20 m off) leave the line
+		## open. The old station (the POI's x, 536.49) had a STREET tree 0.8 m
+		## off it.
+		var cpx := float((cafe_rec["pos"] as Vector3).x)
+		var cpz := float((cafe_rec["pos"] as Vector3).z)
+		var line_trees := 0
+		var nearest_off := INF
+		for entry: Dictionary in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("chunks", []):
+			var ab: Dictionary = entry.get("aabb", {})
+			var amin: Array = ab.get("min", [0.0, 0.0, 0.0])
+			var amax: Array = ab.get("max", [0.0, 0.0, 0.0])
+			if cpx < float(amin[0]) - 1.0 or cpx > float(amax[0]) + 1.0 \
+					or cpz - 30.0 > float(amax[2]) + 1.0:
+				continue
+			var doc7: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
+			for tr: Dictionary in doc7.get("trees", []):
+				var tp: Array = tr["p"]
+				var north_of := float(tp[2]) - cpz ## < 0: toward the street.
+				if north_of > -0.5 or north_of < -30.0:
+					continue
+				line_trees += 1
+				nearest_off = minf(nearest_off, absf(float(tp[0]) - cpx))
+		if line_trees < 6 or nearest_off < 2.0:
+			bad.append("the_cafe sight line: %d trees north of the wall, nearest %.2f m off the plaque's center line (want >= 6 seen, >= 2.0 m clear)" % [
+					line_trees, nearest_off])
 	## The Superdog cart: the one PROP — parts, the red umbrella, its sign.
 	for rec: Dictionary in records:
 		if str(rec["id"]) != "superdog":

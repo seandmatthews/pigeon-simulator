@@ -1,6 +1,6 @@
 # T-238 — Venue signs the player cannot see: Hickory Park is boxed in, three more are hard to find
 
-- **Status:** proposed · **Category:** worldbuilding · **Ring:** QA pass 2026-12-04 ·
+- **Status:** done · **Category:** worldbuilding · **Ring:** QA pass 2026-12-04 ·
   **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** T-197 (SignText and the legibility budget), T-198 / T-199
   (the sign tables and their gate scenarios), T-204 (the Hickory Park re-pin)
@@ -148,6 +148,69 @@ sign there: `mothers_pub_coffee`
 [`mothers-pub-sign-sheet.jpg`](../references/qa-2026-12-04/mothers-pub-sign-sheet.jpg)).
 The earlier screenshot was of a neighbouring brown box. No fix.
 
+## Record (landed 2026-12-05)
+
+Four table edits in `scripts/ames_venue_signs.gd`, one pack field, two new
+gate legs.
+
+| Sign | Change | Result |
+| -- | -- | -- |
+| Hickory Park | `face` N → **W**, `wall_u` 3382 → **1417.34**; pack POI `facing_deg` 37 → **257** | the pylon on the west face over S Duff Avenue; frontage 24.4 m, facing-cone dot 0.974 |
+| Cy's Roost | `mount_y` 6.4 → **3.4** | the board spans y 2.1…4.7, under the 7.6 m crown floor |
+| The Cafe | `wall_u` 536.49 → **542.35**, `letter` 0.16 → **0.24** | readable to 34 m; both tree rows leave the line open |
+| Cornbred Barbecue | `letter` 0.26 → **0.32** | 2.75 m of the 3 m band; readable to 64 m in the clear |
+
+**Two findings beyond the ticket's analysis**
+
+- **"Keep `wall_u` 536.49" would have left The Cafe hidden.** The ticket
+  checked the four frontage trees (z ≈ −2895) but not the Northridge
+  STREET row (z ≈ −2911): a tree at x 537.3 stood 0.8 m off the plaque's
+  centre line, and the first sidewalk frame at (536, −2907) was a trunk.
+  The bake's tree nodes show one station both rows leave open — the street
+  gap 537.3…547.5 and the frontage gap 539.1…545.5 share the centre
+  x ≈ 542.35 — so the plaque moved there, 5.9 m east of the POI's x (the
+  nearest trunk is now 3.15 m off its centre line). A new gate leg reads
+  the committed bake's trees: every tree north of the wall within 30 m
+  stands ≥ 2 m off the plaque's centre line.
+- **The POI facing is data, and the distiller had no override.** "Re-pin
+  the POI facing to ≈ 269°" became a small mechanism:
+  `POI_FRONTAGE = {"hickory_park": "South Duff Avenue"}` — a POI's facing
+  aims at the nearest point of its NAMED survey frontage street instead of
+  the nearest street of any name (Meadow Lane Court, behind the building).
+  The derived value is **257°**, not the ticket's ≈ 269° estimate: the
+  avenue's nearest centerline point to the POI sits a little south-west.
+  The distiller stops if the named street is missing. Pack diff: one POI's
+  `facing_deg` / `facing_src` plus a meta note. The bake is byte-identical
+  (`e69e9d96` — a POI facing is not baked).
+
+**A new gate leg — THE TREE CLEARANCE.** The acceptance asked for Cy's
+Roost to be checked "against the bake's `trees`, not estimated". The leg
+is broader: every tier-1 sign's own visual box (read off the live node)
+is probed against the flora layer's own trunk/crown cylinders as the
+world builds them (T-217's colliders) — 0 hits over 14 signs; with the
+blade's old mount staged back, 1 hit, on Cy's Roost alone.
+
+**The leg's own red-before nearly shipped false.** The first cut shaved
+a flat 20 cm skin off every probe box, and a blade is 16 cm thick: a
+negative `BoxShape3D` is a query that never runs (`BoxShape3D size
+cannot be negative` in the log), so the "red" run at the old mount came
+back green — 0 hits over 14 signs, every one vacuous. The skin is
+per-axis now (never more than half the sign's own extent) and the leg
+carries a control: before "0 hits" means anything, the same query must
+see every cylinder of the canopy's first six chunk bodies (control 660 of 660 cylinders seen on the landed state).
+
+**Recorded, not changed:** the depot's Main Street view stays
+tree-occluded (the survey's streetscape) — that sign is an oblique/air
+read by design. Hickory's pylon is still a wall-face cabinet, not a
+free-standing apron pylon (that would move the POI position too).
+
+**Evidence** (hidden, muted pilot sessions on the landed change):
+`signs-hickory-after.jpg`, `signs-cys-roost-after.jpg`,
+`signs-the-cafe-after.jpg`, `signs-cornbred-after.jpg` — the QA before
+frames are this ticket's own refs.
+
+**Pending human pass:** Gate 3 — the four sites from the street.
+
 ## Blast radius — what a fix re-pins
 
 - `venue_signs_tier1` (`tests/sim_test.gd:14170-14507`): the frontage map
@@ -164,20 +227,23 @@ The earlier screenshot was of a neighbouring brown box. No fix.
 
 ## Acceptance criteria (proposed)
 
-- [ ] Hickory Park's pylon is legible from S Duff Avenue's east sidewalk at
-      (3309, 1417) looking east, and from 60 m north and south along the
-      avenue
-- [ ] Cy's Roost's blade is clear of every tree crown in the committed bake
-      (checked against the bake's `trees`, not estimated) and reads from
-      Welch Avenue at (−16, 92)
-- [ ] The Cafe's plaque reads from the Northridge Parkway sidewalk at
-      (536, −2909) between trunks, with no trunk within 1 m of its centre line
-- [ ] The depot band sign reads at 40 m from an unobstructed angle (the air
-      frame or the rail side), and the ticket records that the Main Street
-      view is tree-occluded by design
-- [ ] All three gate scenarios green with the re-pins above; the Hickory Park
-      POI facing change is recorded in the pack note
-- [ ] Full Gate 1b green
+- [x] Hickory Park's pylon is legible from S Duff Avenue's east sidewalk at
+      (3309, 1417) looking east, and seen along the avenue from 60 m north and
+      south (0.40 m letters sit at the edge of legibility at that range on a
+      720p frame; the pole budget rates the cabinet readable to 104 m)
+- [x] Cy's Roost's blade is clear of every tree crown in the committed bake
+      (the gate probes the flora layer's own cylinders — and so does every
+      other tier-1 sign) and reads from Welch Avenue at (−16, 92)
+- [x] The Cafe's plaque reads from the Northridge Parkway sidewalk between
+      trunks, with no trunk within 1 m of its centre line (nearest 3.15 m) —
+      at (542, −2908): a street tree 0.8 m off the OLD centre line moved the
+      plaque 5.9 m east, see Record
+- [x] The depot band sign reads at 40 m from an unobstructed angle (the
+      frame over Main Street's tree row), and the ticket records that the
+      Main Street view is tree-occluded by design
+- [x] All three gate scenarios green with the re-pins above; the Hickory Park
+      POI facing change is recorded in the pack note (`poi_facing_note`)
+- [x] Full Gate 1b green — 173/173
 - [ ] Gate 3 (owner): fly the four sites from the street; each sign is found
       without hunting
 

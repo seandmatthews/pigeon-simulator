@@ -25,6 +25,7 @@
   "bbox_south_note": "v3 (T-204): south edge widened +1.0 km to 42.0030 (SUMMARY §3's planned window) for Reiman Gardens + the ISU Vet Med campus + the south blocks; buildings south of core_bbox_south_v2 classify by the census §6 rule (build_buildings)",
   "bbox_north_note": "v4 (T-205): north edge widened to 42.0780 past the whole Ada Hayden Heritage Park (relation 12032468, bbox lat 42.05999..42.07618 — the ticket's twin-lakes/trail-ring criteria need the park at data geometry and walkable; SUMMARY §3's own +1.6 km north window (42.0500) stops ~2 km short of it), landing the park + Moore Memorial + Inis Grove + The Cafe (2616 Northridge Pkwy) + the north blocks; buildings north of core_bbox_north_v3 classify by the census §6 rule. v4 also joins named water bodies (>= 1 ha) and the north parks' trails (build_water / build_trails).",
   "water_river_note": "T-236 (no version bump — an array grows, the schema does not): the South Skunk River joins water[] as kind=river, LAST, after the creeks — a mapped bank polygon (relation 1782893) clipped to the core edge, with no centerlines (so no T-176 crumb ring rides it); width is the mapped banks', never an estimate (build_rivers).",
+  "poi_facing_note": "T-238 (no version bump): hickory_park's facing_deg follows its survey frontage street (South Duff Avenue) through POI_FRONTAGE — the nearest street of any name was Meadow Lane Court behind the building (37°).",
   "origin": {
    "lon": -93.65015,
    "lat": 42.02278,
@@ -271025,8 +271026,8 @@
     -93.609538,
     42.01002
    ],
-   "facing_deg": 37.0,
-   "facing_src": "nearest_street:Meadow Lane Court",
+   "facing_deg": 257.0,
+   "facing_src": "frontage_street:South Duff Avenue",
    "in_core": true,
    "placed": true,
    "src": "census §2: way anchor (exact); out of core, 220 m south",

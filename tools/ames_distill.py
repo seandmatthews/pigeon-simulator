@@ -1433,6 +1433,17 @@ def resolve_anchor(anchor, nodes, ways, rels, tagged, rail):
     raise SystemExit(f"unknown anchor kind {kind}")
 
 
+# A POI whose facing follows its SURVEY FRONTAGE street rather than the
+# nearest street of all (T-238). Hickory Park's address is 1404 S Duff Ave:
+# the landed building's west wall fronts S Duff Avenue (the 20 m primary),
+# but the nearest centerline of any name is Meadow Lane Court behind it
+# (facing 37°) — which pointed the venue at its own back lot and, with it,
+# the sign table's T-204 mount into a slot the QA pass could not find.
+POI_FRONTAGE = {
+    "hickory_park": "South Duff Avenue",
+}
+
+
 def build_pois(nodes, ways, rels, tagged, rail, streets):
     entries = []
     for table in (venue_table(), landmark_table()):
@@ -1443,7 +1454,19 @@ def build_pois(nodes, ways, rels, tagged, rail, streets):
             facing_src = "unplaced" if not placed else None
             if placed:
                 x, z = to_local(*lonlat)
-                facing, facing_src, _ = nearest_street_local(streets, x, z)
+                frontage = POI_FRONTAGE.get(row["slug"])
+                if frontage:
+                    # The facing aims at the nearest point of the NAMED
+                    # frontage street (a missing name is a distiller stop).
+                    facing, hit_name, _ = nearest_street_local(
+                        streets, x, z, only=frontage)
+                    if hit_name != f"nearest_street:{frontage}":
+                        raise SystemExit(
+                            f"{row['slug']}: frontage street '{frontage}' is "
+                            f"not in the distilled street graph")
+                    facing_src = f"frontage_street:{frontage}"
+                else:
+                    facing, facing_src, _ = nearest_street_local(streets, x, z)
                 entries.append({
                     "id": row["slug"],
                     "name": row["name"],
@@ -1479,10 +1502,16 @@ def build_pois(nodes, ways, rels, tagged, rail, streets):
     return entries
 
 
-def nearest_street_local(streets, x, z):
-    """Compass facing (0=N/−Z, 90=E/+X) toward the nearest centerline point."""
+def nearest_street_local(streets, x, z, only=None):
+    """Compass facing (0=N/−Z, 90=E/+X) toward the nearest centerline point.
+
+    `only` restricts the walk to the streets of that one name (a POI's
+    survey frontage street — POI_FRONTAGE).
+    """
     best = (None, None, None, None)  # dist2, name, px, pz
     for e in streets:
+        if only is not None and e["name"] != only:
+            continue
         pts = e["points"]
         for i in range(len(pts) - 1):
             ax, az = pts[i]
@@ -1770,6 +1799,11 @@ def main():
                                 "edge, with no centerlines (so no T-176 "
                                 "crumb ring rides it); width is the mapped "
                                 "banks', never an estimate (build_rivers).",
+            "poi_facing_note": "T-238 (no version bump): hickory_park's "
+                              "facing_deg follows its survey frontage street "
+                              "(South Duff Avenue) through POI_FRONTAGE — the "
+                              "nearest street of any name was Meadow Lane "
+                              "Court behind the building (37°).",
             "origin": {
                 "lon": ORIGIN_LON,
                 "lat": ORIGIN_LAT,
