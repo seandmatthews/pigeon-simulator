@@ -424,8 +424,8 @@ plus six area passes; ~2,400 saved frames; the cited evidence and its capture
 recipe live in
 [`../references/qa-2026-12-04/`](../references/qa-2026-12-04/research.md)).
 Flight controls and the street map held up; the defects are in how things look.
-T-230, T-231, T-232 and T-233 landed on 2026-12-04; T-251, T-235, T-236 and
-T-237 landed on 2026-12-05 (each with its Record in the ticket); the others are `proposed`
+T-230, T-231, T-232 and T-233 landed on 2026-12-04; T-251, T-235, T-236,
+T-237 and T-238 landed on 2026-12-05 (each with its Record in the ticket); the others are `proposed`
 with no build-order pick yet.
 Four QA findings did
 not become tickets: the lone red "flasher" disc is the Duff Avenue wigwag by
@@ -457,7 +457,7 @@ to confirm at pickup).
 | T-235 | [Lakes do not read as water](T-235-lakes-do-not-read-as-water.md) | water | B | T-174, T-205 | done (colours changed from the proposal — see its Record) |
 | T-236 | [The South Skunk River is missing](T-236-south-skunk-river-missing.md) | water | B | T-174, T-205 | done (a mapped bank polygon, not a ribbon — see its Record) |
 | T-237 | [Jack Trice does not read as a football stadium](T-237-jack-trice-reads-as-soccer-pitch.md) | stadium | B | T-191 | done |
-| T-238 | [Venue signs the player cannot see](T-238-venue-signs-players-cannot-see.md) | the names | B | T-197, T-198, T-199 | proposed |
+| T-238 | [Venue signs the player cannot see](T-238-venue-signs-players-cannot-see.md) | the names | B | T-197, T-198, T-199 | done |
 | T-239 | [Roofs that read as holes](T-239-roofs-read-as-holes.md) | heroes · roofs | B | T-189, T-206 | proposed |
 | T-240 | [The ISU Arboretum has no trees](T-240-arboretum-has-no-trees.md) | canopy | B | T-207, T-217 | proposed |
 | T-241 | [The CyRide depot lot is bare grass](T-241-cyride-depot-lot-is-bare.md) | parking | B | T-182, T-208 | proposed |

@@ -157,7 +157,11 @@ const SIGNS: Array[Dictionary] = [
 		"body": "massing:way/241365820",
 		"face": "E", ## West side of Welch.
 		"wall_u": 92.24,
-		"mount_y": 6.4, ## At the parapet line of the 8 m skinny slot.
+		## (T-238) Under the crowns: a boulevard tree stands 1.7 m off this
+		## face with its crown floor at 7.6 m — at the T-197 parapet line
+		## (6.4) the blade's top sat inside the crown and its dark face read
+		## as part of the tree. The board now spans y 2.1…4.7.
+		"mount_y": 3.4,
 		"letter": 0.15, ## 10 stacked lines x 1.6667 x 0.15 = 2.50 ≤ 2.6 board.
 		"band": Vector3.ZERO,
 		"body_color": Color(0, 0, 0, 0),
@@ -302,13 +306,16 @@ const SIGNS: Array[Dictionary] = [
 		## (T-204 re-pin) The building LANDED with the bbox south — the way
 		## rides the bake as an authored massing slot — so the pylon moved
 		## OFF the POI (it would stand inside the building's own mass now)
-		## onto the lot's frontage edge: a wall-face mount on the building's
-		## own north face, text facing the lot-frontage street.
+		## onto a wall-face mount on the building itself.
+		## (T-238) The north-face mount stood in a 6 m slot behind a row of
+		## six 8–11 m shop boxes — the 2026-12-04 QA pass could not find the
+		## sign at all. In real Ames the pylon faces S Duff Avenue, the
+		## primary street along the building's WEST side: the mount moved to
+		## the west face, text facing the avenue (the sign stands 24.4 m
+		## from the avenue's centerline, inside the sidewalk band).
 		"body": "massing:way/196541966",
-		"face": "N", ## Meadow Lane Court — the lot's frontage street.
-		"wall_u": 3382.0, ## The lot's NE station: Meadow Lane's bend keeps
-			## the face-north aim inside the facing cone there (the center
-			## station's nearest street point sits 47° off the face normal).
+		"face": "W", ## S Duff Avenue — the survey frontage (1404 S Duff).
+		"wall_u": 1417.34, ## The body's z center, opposite the avenue.
 		"mount_y": 0.0,
 		"letter": 0.40, ## 5.697 × 0.40 = 2.28 ≤ 2.4 cabinet face.
 		"band": Vector3.ZERO,
@@ -320,11 +327,11 @@ const SIGNS: Array[Dictionary] = [
 			+ "a sea of parking — the big roadside pylon signs the position. "
 			+ "Was the apron staging (the v1 bake's SE corner had no building, "
 			+ "tile (13,5) unbaked); the bbox SOUTH landed the way with T-204 "
-			+ "(the T-203 note's R5 east landing was one ring early), so the "
-			+ "pylon stands the building's own north face — the pack's S Duff "
-			+ "polyline ends at Meadow Lane (the naming splits south of it), "
-			+ "making that the lot's frontage street; the survey address "
-			+ "stays 1404 S Duff.",
+			+ "(the T-203 note's R5 east landing was one ring early), and the "
+			+ "pylon stood the building's own north face — until T-238 moved "
+			+ "it to the WEST face on S Duff Avenue: the north face sat in a "
+			+ "6 m slot behind a row of shop boxes, and the pack POI's facing "
+			+ "now follows the same frontage street.",
 	},
 	{
 		"id": "the_cafe",
@@ -340,9 +347,17 @@ const SIGNS: Array[Dictionary] = [
 		## points the same way), wall_u the POI's own x along the wall.
 		"body": "massing:way/114039922",
 		"face": "N",
-		"wall_u": 536.49,
+		## (T-238) 536.49 → 542.35: two tree rows stand off this wall — four
+		## boulevard trees 4 m out (z ≈ −2895) and the Northridge street row
+		## (z ≈ −2911). At the POI's own x a STREET tree (x 537.3) sat 0.8 m
+		## off the plaque's centre line and hid it from the sidewalk. 542.35
+		## is the one station both rows leave open: the street gap
+		## 537.3…547.5 and the frontage gap 539.1…545.5 share that center.
+		"wall_u": 542.35,
 		"mount_y": 5.4, ## The tier-1 plaque band on the 11 m massing.
-		"letter": 0.16, ## 3.858 × 0.16 = 0.62 ≤ 2.0.
+		## (T-238) 0.16 → 0.24: the plaque is read BETWEEN trunks —
+		## 3.858 × 0.24 = 0.93 ≤ 2.0, readable to 34 m.
+		"letter": 0.24,
 		"band": Vector3.ZERO,
 		"body_color": Color(0, 0, 0, 0),
 		"text_color": Color(0, 0, 0, 0),
@@ -535,7 +550,10 @@ const SIGNS_T2: Array[Dictionary] = [
 		"face": "N", ## The depot fronts Main across its set-back.
 		"wall_u": 2635.76,
 		"mount_y": 2.6, ## The low depot band (massing 4 m).
-		"letter": 0.26, ## 8.591 × 0.26 = 2.23 ≤ 2.8.
+		## (T-238) 0.26 → 0.32, the largest that fits the 3 m band (2.75
+		## ≤ 2.8): about twelve boulevard trees stand between Main Street
+		## and this wall, so from the street it is an oblique/air read.
+		"letter": 0.32, ## 8.591 × 0.32 = 2.75 ≤ 2.8.
 		"band": Vector3.ZERO,
 		"body_color": Color(0, 0, 0, 0),
 		"text_color": Color(0, 0, 0, 0),

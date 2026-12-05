@@ -78,7 +78,14 @@ Reiman plaque 12; T-203's re-pin had carried the 151-text ring) — the
 cutover's Gate 3 is the owner's
 fly-to-your-bar test (the fly-by-reading sign-off recorded in T-202's
 ticket closes the ring). The tank diamond's letterforms stay the legal
-pass's honest remainder — no R4 ticket staged them. Since the **T-203
+pass's honest remainder — no R4 ticket staged them. **T-238 (2026-12-05)
+made four of those signs findable** — Hickory Park's pylon on its
+building's west face over S Duff Avenue (the pack POI's facing now follows
+its NAMED frontage street through the distiller's `POI_FRONTAGE`), Cy's
+Roost's blade under the boulevard crown, The Cafe's plaque at the one
+station both tree rows leave open, the depot band's letter at its face
+maximum — and `venue_signs_tier1` probes every tier-1 sign against the
+flora layer, so no sign sits in a tree again. Since the **T-203
 bbox east the playable core reaches Bandshell Park**: the game-core box
 grew +248 m east (E edge −93.6100 → −93.6070, data pack v2), landing
 Bandshell Park's block inside the
