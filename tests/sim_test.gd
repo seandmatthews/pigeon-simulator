@@ -175,6 +175,7 @@ func _run_scenarios() -> void:
 	await _scenario_ames_bake_census() ## T-172 — pure data over the committed chunk bake; still no rig and no city.
 	await _scenario_ames_bake_determinism() ## T-172 — re-bake in-scenario must reproduce the committed manifest hash.
 	await _scenario_ames_chunk_bounds_cover_flats() ## T-220 — every flat primitive a chunk draws lies inside the bounds the renderer culls it by (the trail-cull invariant).
+	await _scenario_skunk_river_present() ## T-236 — the South Skunk River: the pack's kind=river bank polygon (last in water[], no centerlines), its baked surface + bank band off the committed chunks, the Sleepy Hollow proximity, the stack.
 	await _scenario_ames_filler_variants() ## T-206 — the district-variant set: the §3 roof/setback/porch law over the committed bake, per-district distribution pinned, footprints identical, determinism re-manifested.
 	await _scenario_ames_tree_canopy() ## T-207 — the mapped canopy: all 6,753 pack tree nodes at their mapped positions (±0 m), the archetype law over the four placements, the per-chunk MultiMesh discipline, the foliage convention.
 	await _scenario_ames_tree_collision() ## T-217 — the canopy is solid to the BIRD: one flora-layer body per tree-bearing chunk (trunk + crown cylinders off the archetype table), rays answer at the cap/trunk faces, bird-class flight probes are HELD at the cylinders, the citizen class walks through, and only the player's mask rides the flora bit.
@@ -1104,6 +1105,178 @@ func _scenario_ames_bake_determinism() -> void:
 		for f: String in dir.get_files():
 			dir.remove(f)
 		DirAccess.remove_absolute(REBAKE_DIR)
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-236) The South Skunk River is in the pack AND in the bake — pure data
+## over the committed pack + chunks (no rig, no city). Arms:
+## 1. THE PACK ENTRY — exactly one `kind: "river"` entry ("South Skunk
+##    River"), LAST in water[] at the pinned index, with water()[0] still
+##    Lake LaVerne (the swans read the first lake); one simple ring wholly
+##    inside the core box; in_core_km >= 4.5; a recorded width with a
+##    mapped-banks provenance; NO `centerlines` (the T-176 crumb ring rides
+##    creeks only, so the pinned spot count did not move when it joined).
+## 2. THE BAKED SURFACE — every baked triangle inside the ring sits at
+##    RIVER_Y in the family water color, none at RIVER_Y lies outside it,
+##    and their area matches the pack ring's shoelace within 1% (the
+##    census's LaVerne pack-preservation law).
+## 3. THE BANK BAND — one quad per non-degenerate, non-cap ring edge at
+##    RIVER_BANK_Y in COLOR_RIVER_BANK, extruded OUTWARD (its center outside
+##    the ring, half a band off it); the two clip caps on the core edge
+##    dress none.
+## 4. SLEEPY HOLLOW — the ring passes within 100 m of the canoe access.
+## 5. THE STACK — the band tops over the lawn and under the river; the
+##    river over the creek tops and under trail and road tops (a crossing
+##    reads as its bridge).
+func _scenario_skunk_river_present() -> void:
+	const S := "skunk_river_present"
+	const ACCESS := Vector2(2376.0, -4940.0) ## the Sleepy Hollow canoe access (the QA frame).
+	const RIVER_INDEX := 4 ## after LaVerne, Ada Hayden, College Creek, Ioway Creek.
+	var bad: PackedStringArray = PackedStringArray()
+	var water: Array[Dictionary] = AmesDataPack.water()
+	## --- 1. the pack entry
+	var river: Dictionary = {}
+	for wtr: Dictionary in water:
+		if str(wtr.get("kind", "")) == "river":
+			if not river.is_empty():
+				bad.append("two river entries (%s, %s)" % [river.get("name"), wtr.get("name")])
+			river = wtr
+	if river.is_empty():
+		_check(S, false, "no kind=river entry in the pack")
+		return
+	if str(river.get("name", "")) != "South Skunk River":
+		bad.append("river entry is %s" % river.get("name"))
+	if water.find(river) != RIVER_INDEX or water.size() != RIVER_INDEX + 1:
+		bad.append("river index %d of %d (pinned last, index %d)" % [
+				water.find(river), water.size(), RIVER_INDEX])
+	if str(water[0].get("name", "")) != "Lake LaVerne":
+		bad.append("water()[0] is %s — LaVerne must keep index 0" % water[0].get("name"))
+	if float(river.get("in_core_km", 0.0)) < 4.5:
+		bad.append("in_core_km %s < 4.5" % river.get("in_core_km"))
+	if not str(river.get("width_source", "")).contains("mapped banks") \
+			or float(river.get("width_m", 0.0)) <= 0.0:
+		bad.append("width %s / source %s — the banks are mapped, never an estimate" % [
+				river.get("width_m"), river.get("width_source")])
+	if river.has("centerlines"):
+		bad.append("the river carries centerlines — the T-176 crumb ring would ride mid-water")
+	var bb: Array = AmesDataPack.meta().get("core_bbox_wsen", [])
+	var w0 := AmesDataPack.wgs84_to_local(float(bb[0]), float(bb[1]))
+	var e0 := AmesDataPack.wgs84_to_local(float(bb[2]), float(bb[3]))
+	var rings: Array[PackedVector2Array] = _pack_split_rings(river.get("polygon", []))
+	if rings.size() != 1:
+		_check(S, false, "river ring splits into %d loops (need one simple ring); %s" % [
+				rings.size(), "; ".join(bad)])
+		return
+	var ring: PackedVector2Array = rings[0]
+	for p: Vector2 in ring:
+		if p.x < w0.x - 0.05 or p.x > e0.x + 0.05 \
+				or p.y < e0.z - 0.05 or p.y > w0.z + 0.05:
+			bad.append("ring point (%.1f, %.1f) leaves the core box" % [p.x, p.y])
+			break
+	var pack_area := _pack_split_area(river.get("polygon", []))
+	## --- 2 + 3. the bake
+	var inside_area := 0.0
+	var river_tris := 0
+	var stray_tris := 0
+	var tint_faults := 0
+	var band_quads := 0
+	var band_faults := 0
+	var river_tiles := 0
+	var want: Color = AmesBaker.COLOR_WATER
+	var want_bank: Color = AmesBaker.COLOR_RIVER_BANK
+	for entry: Dictionary in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("chunks", []):
+		var chunk: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
+		if chunk.is_empty():
+			bad.append("chunk_file_missing:%s" % entry["file"])
+			continue
+		var tile_river := false
+		for t: Dictionary in chunk.get("water_tris", []):
+			var v: Array = t["v"]
+			var a := Vector2(float(v[0]), float(v[2]))
+			var b := Vector2(float(v[3]), float(v[5]))
+			var c := Vector2(float(v[6]), float(v[8]))
+			var cen := (a + b + c) / 3.0
+			var at_river_y := absf(float(v[1]) - AmesBaker.RIVER_Y) <= 1e-6
+			var in_ring := _point_in_ring(cen, ring)
+			if not at_river_y and not in_ring:
+				continue ## a lake's triangle
+			tile_river = true
+			if not at_river_y or not in_ring:
+				stray_tris += 1
+				continue
+			river_tris += 1
+			inside_area += absf((b.x - a.x) * (c.y - a.y)
+					- (c.x - a.x) * (b.y - a.y)) * 0.5
+			var tint: Array = t.get("c", [])
+			if tint.size() != 3 or absf(float(tint[0]) - want.r) > 1e-6 \
+					or absf(float(tint[1]) - want.g) > 1e-6 \
+					or absf(float(tint[2]) - want.b) > 1e-6:
+				tint_faults += 1
+		if tile_river:
+			river_tiles += 1
+		for q: Dictionary in chunk.get("shore_quads", []):
+			var gq: Array = q["q"]
+			if absf(float(gq[1]) - AmesBaker.RIVER_BANK_Y) > 1e-6:
+				continue ## a lake's band
+			band_quads += 1
+			var mid := Vector2(
+					(float(gq[0]) + float(gq[3]) + float(gq[6]) + float(gq[9])) * 0.25,
+					(float(gq[2]) + float(gq[5]) + float(gq[8]) + float(gq[11])) * 0.25)
+			var off := INF
+			for i: int in ring.size():
+				off = minf(off, _point_seg_dist(mid, ring[i], ring[(i + 1) % ring.size()]))
+			var bc: Array = q.get("c", [])
+			if _point_in_ring(mid, ring) or off > AmesBaker.RIVER_BANK_WIDTH * 0.5 + 0.05 \
+					or bc.size() != 3 or absf(float(bc[0]) - want_bank.r) > 1e-6 \
+					or absf(float(bc[1]) - want_bank.g) > 1e-6 \
+					or absf(float(bc[2]) - want_bank.b) > 1e-6:
+				band_faults += 1
+	var want_band := 0
+	var caps := 0
+	for i: int in ring.size():
+		var a2 := ring[i]
+		var b2 := ring[(i + 1) % ring.size()]
+		if a2.distance_squared_to(b2) <= 1e-10:
+			continue
+		if AmesBaker._cap_edge(a2, b2):
+			caps += 1
+			continue
+		want_band += 1
+	if stray_tris != 0:
+		bad.append("%d baked triangles disagree with the river ring (inside at another y, or at RIVER_Y outside it)" % stray_tris)
+	if tint_faults != 0:
+		bad.append("%d river triangles off the family water color" % tint_faults)
+	if pack_area <= 0.0 or absf(inside_area - pack_area) > pack_area * 0.01:
+		bad.append("river area %.1f m2 baked vs pack ring-split shoelace %.1f (±1%%)" % [
+				inside_area, pack_area])
+	if caps != 2:
+		bad.append("%d clip caps (need 2 — one at each end on the core edge)" % caps)
+	if band_quads != want_band:
+		bad.append("bank band %d quads != ring edges %d (caps excepted)" % [band_quads, want_band])
+	if band_faults != 0:
+		bad.append("%d bank quads fault (inward, stray or off COLOR_RIVER_BANK)" % band_faults)
+	## --- 4. Sleepy Hollow
+	var access_d := INF
+	for i: int in ring.size():
+		access_d = minf(access_d, _point_seg_dist(ACCESS, ring[i], ring[(i + 1) % ring.size()]))
+	if access_d > 100.0:
+		bad.append("river passes %.0f m from the Sleepy Hollow access (> 100)" % access_d)
+	## --- 5. the stack
+	var thick := AmesWorld.FLAT_THICKNESS * 0.5
+	var band_top := AmesBaker.RIVER_BANK_Y + thick
+	if band_top <= AmesBaker.LAWN_Y or band_top >= AmesBaker.RIVER_Y:
+		bad.append("river band top %.3f must top the lawn %.3f and sit under the river %.3f" % [
+				band_top, AmesBaker.LAWN_Y, AmesBaker.RIVER_Y])
+	if AmesBaker.RIVER_Y <= AmesBaker.CREEK_Y + thick:
+		bad.append("river %.3f must ride over the creek tops %.3f" % [
+				AmesBaker.RIVER_Y, AmesBaker.CREEK_Y + thick])
+	if AmesBaker.RIVER_Y >= AmesBaker.TRAIL_Y + thick \
+			or AmesBaker.RIVER_Y >= AmesBaker.RIBBON_Y + thick:
+		bad.append("river %.3f must sit under the trail %.3f and road %.3f tops" % [
+				AmesBaker.RIVER_Y, AmesBaker.TRAIL_Y + thick, AmesBaker.RIBBON_Y + thick])
+	print("SIM DATA %s: tris=%d area=%.1f m2 (pack %.1f) bank_quads=%d caps=%d access=%.0f m ring=%d pts width=%s m tiles=%d" % [
+			S, river_tris, inside_area, pack_area, band_quads, caps, access_d, ring.size(),
+			river.get("width_m"), river_tiles])
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 
@@ -2952,7 +3125,8 @@ func _scenario_ames_world_render_budget() -> void:
 	## (T-235) THE WATER SPLIT: the lake triangles left the shared "Patches"
 	## MultiMesh for a node of their own — exactly one "Water"
 	## MultiMeshInstance3D in every chunk that carries `water_tris` and in no
-	## other (walked from the manifest's counts, not trusted from the build),
+	## other (walked from the manifest's counts, not trusted from the build;
+	## T-236: the river's polygon triangles ride the same node),
 	## each on the water material (`AmesWorld.WATER_ROUGHNESS`, pinned ≤ 0.3 —
 	## a sun highlight, never a mirror, and never transparent) while the
 	## lawns' "Patches" stays matte at 1.0, and the water instances summing to
@@ -2978,7 +3152,7 @@ func _scenario_ames_world_render_budget() -> void:
 				water_faults += 1 ## a lake-bearing chunk with no water node.
 				continue
 			if carries == 0 and w != null:
-				water_faults += 1 ## water where the bake has no lake.
+				water_faults += 1 ## water where the bake has none.
 				continue
 			if w == null:
 				continue
@@ -2998,7 +3172,7 @@ func _scenario_ames_world_render_budget() -> void:
 					water_faults += 1 ## the lawns stay matte.
 	if water_nodes != water_chunks or water_faults != 0 \
 			or water_instances != int(totals.get("water_tris", 0)):
-		bad.append("water split: nodes %d / lake-bearing chunks %d, instances %d (bake %d), faults %d" % [
+		bad.append("water split: nodes %d / water-bearing chunks %d, instances %d (bake %d), faults %d" % [
 				water_nodes, water_chunks, water_instances,
 				int(totals.get("water_tris", 0)), water_faults])
 	print("SIM DATA %s: water_nodes=%d water_instances=%d water_faults=%d roughness=%.2f" % [
@@ -3357,10 +3531,16 @@ func _scenario_ames_skeleton_palette() -> void:
 		Color(0.153, 0.314, 0.431), ## #27506E Ada Hayden Lake.
 	]
 	var tint_lake_rings: Array = []
+	## (T-236) The river's triangles are polygon water in the FAMILY color —
+	## they name no lake; `skunk_river_present` owns their pins, so the tint
+	## walk below hands them off by the river's own ring.
+	var tint_river_rings: Array[PackedVector2Array] = []
 	for wtr: Dictionary in AmesDataPack.water():
 		var rings: Array[PackedVector2Array] = []
 		if str(wtr.get("kind", "")) == "lake" and wtr.has("polygon"):
 			rings = _pack_split_rings(wtr.get("polygon", []))
+		elif str(wtr.get("kind", "")) == "river" and wtr.has("polygon"):
+			tint_river_rings.append_array(_pack_split_rings(wtr.get("polygon", [])))
 		tint_lake_rings.append(rings)
 	var tint_counts := [0, 0]
 	var tint_faults := 0
@@ -3409,6 +3589,14 @@ func _scenario_ames_skeleton_palette() -> void:
 				if inside:
 					lake_i = li
 					break
+			var in_river := false
+			if lake_i < 0:
+				for ring: PackedVector2Array in tint_river_rings:
+					if _point_in_ring(cen, ring):
+						in_river = true
+						break
+			if in_river:
+				continue
 			var tint: Array = t.get("c", [])
 			var tint_ok := lake_i >= 0 and lake_i < want_lake_tints.size() \
 					and tint.size() == 3
@@ -3433,8 +3621,13 @@ func _scenario_ames_skeleton_palette() -> void:
 			var cx := (float(gq[0]) + float(gq[3])) * 0.5
 			var cz := (float(gq[2]) + float(gq[8])) * 0.5
 			ground_cells["%s,%s" % [cx, cz]] = q.get("c", [])
-	if water_ys.keys() != [0.02]:
-		bad.append("water tri y values %s != the pinned 0.02" % str(water_ys.keys()))
+	## (T-236) Two water heights now: the lakes' flat at 0.02 and the
+	## river's surface at RIVER_Y (over the lawn — its own scenario pins it).
+	var water_y_list: Array = water_ys.keys()
+	water_y_list.sort()
+	if water_y_list != [0.02, AmesBaker.RIVER_Y]:
+		bad.append("water tri y values %s != the pinned lake 0.02 + river %s" % [
+				str(water_y_list), AmesBaker.RIVER_Y])
 	# district ground binding over every baked cell: the cell's color must
 	# equal the pinned palette entry of the v0 rule's district at the cell's
 	# own center, and no cell may claim the residential seed (the plate owns
@@ -3549,12 +3742,18 @@ func _scenario_ames_skeleton_palette() -> void:
 		bad.append("shore quads %d — the band is missing at lake scale" % shore_count)
 	var rings: Array[PackedVector2Array] = []
 	var quarry_rings: Array[PackedVector2Array] = []
+	## (T-236) the river's band joins the recount: the same one-quad-per-edge
+	## law, minus the two clip caps on the core edge, at its own height.
+	var river_band_rings: Array[PackedVector2Array] = []
 	for wtr: Dictionary in AmesDataPack.water():
-		if str(wtr.get("kind", "")) != "lake" or not wtr.has("polygon"):
+		var wkind := str(wtr.get("kind", ""))
+		if wkind not in ["lake", "river"] or not wtr.has("polygon"):
 			continue
 		var lake_rings: Array[PackedVector2Array] = _pack_split_rings(
 				wtr.get("polygon", []))
-		if str(wtr.get("bank", "")) == "quarry":
+		if wkind == "river":
+			river_band_rings.append_array(lake_rings)
+		elif str(wtr.get("bank", "")) == "quarry":
 			quarry_rings.append_array(lake_rings)
 		else:
 			rings.append_array(lake_rings)
@@ -3563,34 +3762,56 @@ func _scenario_ames_skeleton_palette() -> void:
 		for i: int in ring.size():
 			if ring[i].distance_squared_to(ring[(i + 1) % ring.size()]) > 1e-10:
 				want_shore += 1
+	for ring: PackedVector2Array in river_band_rings:
+		for i: int in ring.size():
+			if ring[i].distance_squared_to(ring[(i + 1) % ring.size()]) > 1e-10 \
+					and not AmesBaker._cap_edge(ring[i], ring[(i + 1) % ring.size()]):
+				want_shore += 1
 	if shore_count != want_shore:
-		bad.append("shore quads %d != lake ring edges %d" % [shore_count, want_shore])
+		bad.append("shore quads %d != lake + river ring edges %d" % [shore_count, want_shore])
 	var worst_shore := 0.0
+	var worst_river := 0.0
 	for q: Array in shore_quads:
 		var mid := Vector2((float(q[0]) + float(q[3]) + float(q[6]) + float(q[9])) * 0.25,
 				(float(q[2]) + float(q[5]) + float(q[8]) + float(q[11])) * 0.25)
 		var best := INF
-		var best_quarry := false
+		var band_kind := "mown"
 		for ring: PackedVector2Array in rings:
 			for i: int in ring.size():
 				var d := _point_seg_dist(mid, ring[i], ring[(i + 1) % ring.size()])
 				if d < best:
 					best = d
-					best_quarry = false
+					band_kind = "mown"
 		for ring: PackedVector2Array in quarry_rings:
 			for i: int in ring.size():
 				var d2 := _point_seg_dist(mid, ring[i], ring[(i + 1) % ring.size()])
 				if d2 < best:
 					best = d2
-					best_quarry = true
-		var want_y := 0.04 if best_quarry else 0.008
+					band_kind = "quarry"
+		for ring: PackedVector2Array in river_band_rings:
+			for i: int in ring.size():
+				var d3 := _point_seg_dist(mid, ring[i], ring[(i + 1) % ring.size()])
+				if d3 < best:
+					best = d3
+					band_kind = "river"
+		var want_y := 0.008
+		if band_kind == "quarry":
+			want_y = 0.04
+		elif band_kind == "river":
+			want_y = AmesBaker.RIVER_BANK_Y
 		if absf(float(q[1]) - want_y) > 1e-6:
 			bad.append("shore quad y %s != %s (the %s band)"
-					% [q[1], want_y, "quarry" if best_quarry else "mown"])
+					% [q[1], want_y, band_kind])
 			break
-		worst_shore = maxf(worst_shore, best)
+		if band_kind == "river":
+			worst_river = maxf(worst_river, best)
+		else:
+			worst_shore = maxf(worst_shore, best)
 	if worst_shore > 7.0: ## SHORE_WIDTH: a band quad never strays past the ring.
 		bad.append("shore quad center %.2f m off the lake ring (band 7 m)" % worst_shore)
+	if worst_river > AmesBaker.RIVER_BANK_WIDTH:
+		bad.append("river band quad center %.2f m off the river ring (band %.0f m)" % [
+				worst_river, AmesBaker.RIVER_BANK_WIDTH])
 	## The cannot-paint arm, as baked y values + the renderer's shapes (at
 	## SCENARIO level — it must fire on every bake, not only when the hug
 	## check above already failed): the water is a FLAT TRIANGLE at y 0.02
@@ -3778,6 +3999,11 @@ func _scenario_ames_placeholder_dims() -> void:
 	var slot_count := 0
 	var water_los := Vector3(INF, INF, INF)
 	var water_his := Vector3(-INF, -INF, -INF)
+	## (T-236) Lake LaVerne's water is named by its own pack ring — the old
+	## latitude cut (z north of −3000 = Ada Hayden) also caught the river,
+	## whose reach straddles the line on the east side.
+	var laverne_water_rings: Array[PackedVector2Array] = _pack_split_rings(
+			AmesDataPack.water()[0].get("polygon", []))
 	var lawn_area := 0.0
 	var nearest_ballast := INF
 	for entry: Dictionary in manifest.get("chunks", []):
@@ -3810,8 +4036,13 @@ func _scenario_ames_placeholder_dims() -> void:
 			## the survey dims (236 × 122 m) with the north water.
 			var tri_c := Vector2((float(v[0]) + float(v[3]) + float(v[6])) / 3.0,
 					(float(v[2]) + float(v[5]) + float(v[8])) / 3.0)
-			if tri_c.y < -3000.0:
-				continue ## Ada Hayden's water (z north of −3000).
+			var tri_in_laverne := false
+			for ring: PackedVector2Array in laverne_water_rings:
+				if _point_in_ring(tri_c, ring):
+					tri_in_laverne = true
+					break
+			if not tri_in_laverne:
+				continue ## another water body's flat (Ada Hayden, the Skunk).
 			for k: int in 3:
 				water_los = water_los.min(Vector3(float(v[k * 3]),
 						float(v[k * 3 + 1]), float(v[k * 3 + 2])))
@@ -16280,7 +16511,7 @@ func _scenario_r4_cutover_text_ledger() -> void:
 ## THE FLIP LAW — `Game.world` pinned `"ames"` (the only legal value since
 ##     the T-184 cutover) and every ring's systems live under the world;
 ## R1 THE BASE (T-171/T-172/T-173) — the resident bake manifest at its
-##     pinned identity (schema v6, 553 tiles, the exact committed sha, the
+##     pinned identity (schema v6, 555 tiles, the exact committed sha, the
 ##     pack totals), the survival re-base's spot supply, the world's chunk
 ##     set built 1:1 with the manifest;
 ## R2 THE LIFE (T-178..T-183) — the traffic graph at its v4 shape (9,726
@@ -16382,11 +16613,11 @@ func _scenario_r5_cutover_ledger() -> void:
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT
 	## committed tree — the T-207 v6 bake).
 	const BAKE_SCHEMA := "ames_chunks/v6"
-	const BAKE_SHA256 := "3a27c012695cf5a3debe0a932a3750604a5d222f10e2c7c99ad48ef3163a7bc1" ## (T-235 re-pin: the lakes bake blue — the family color moved and every lake triangle carries its lake's `c`; T-232's branch-track bake before it.)
-	const BAKE_TILES := 553
+	const BAKE_SHA256 := "e69e9d969527bdb2c265f17400bdd1f27918acf829741195c0c9d1af3abe37a2" ## (T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
+	const BAKE_TILES := 555
 	const MANIFEST_TOTALS := {
 		"massing": 10783, "roofs": 8921, "dress": 7465, "trees": 6753,
-		"trail_quads": 788, "lawn_tris": 4647, "water_tris": 375,
+		"trail_quads": 788, "lawn_tris": 4647, "water_tris": 913, ## (T-236) 375 lakes + 538 river.
 		"placeholders": 106,
 	}
 	const DISTRICT_TOTALS := {
@@ -16422,9 +16653,9 @@ func _scenario_r5_cutover_ledger() -> void:
 	## dress reaching tiles that carried none — the instance count and the
 	## buffers byte-identical, one prism out and one parapet box in; the
 	## poses −4 / −1.)
-	const AUDIT_MM_NODES := 2037
-	const AUDIT_INSTANCES := 62080
-	const AUDIT_BUFFER_BYTES := 10424688
+	const AUDIT_MM_NODES := 2067
+	const AUDIT_INSTANCES := 63156
+	const AUDIT_BUFFER_BYTES := 10493552
 	const AUDIT_MAX_MM_PER_CHUNK := 8
 	const AUDIT_CRUISE_DRAWS := 838
 	const AUDIT_HOVER_DRAWS := 80
