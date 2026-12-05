@@ -1,0 +1,86 @@
+# QA pass 2026-12-04 — evidence index
+
+Screenshots behind the QA-pass tickets (T-230 onward) and the T-218 QA addendum,
+captured 2026-12-04 on branch `ames/campaign` at `fc9887e` through the pilot harness:
+hidden, muted sessions of the game run from source, 1280×720 frames. Contact sheets
+are labelled grids of single frames; zooms are 2× crops.
+
+Coordinates are metres, +X east, −Z north (origin Lincoln Way × Welch Road). The last
+column is a teleport that re-takes the view: `x,y,z,yaw_deg`, yaw 0 = north, 90 = west,
+180 = south, −90 = east. After a teleport the bird glides forward ~13 m/s and drops
+~7 m per 0.9 s, so grab within half a second for street-level frames.
+
+```bash
+cd <repo>
+python tests/tools/pilot.py start --session <your-unique-id> --images 0.5   # never pass --sound
+python tests/tools/pilot.py wait --session <id> --scene Menu --timeout 90
+python tests/tools/pilot.py send --session <id> '{"key":"Space","frames":2}'
+python tests/tools/pilot.py wait --session <id> --scene Main --timeout 180
+python tests/tools/pilot.py send --session <id> '{"dev":"hunger_lock"}'        # the bird cannot starve mid-tour
+python tests/tools/pilot.py send --session <id> '{"dev":"teleport","x":3382,"y":6,"z":1386,"yaw_deg":180}'
+python tests/tools/pilot.py shot --session <id>                                # or read .captures/session_<id>/f*.png
+python tests/tools/pilot.py stop --session <id>
+```
+
+| Image | Shows | Where (x, z) | Re-take from (x, y, z, yaw) |
+| ----- | ----- | ------------ | --------------------------- |
+| [`menu-title-settings-overlap.jpg`](menu-title-settings-overlap.jpg) | Title screen with Settings open: the translucent panel is drawn over the title, tagline and buttons. | title screen | `boot to the menu, click Settings (or send the Down/Enter keys)` |
+| [`menu-title-credits-overlap.jpg`](menu-title-credits-overlap.jpg) | Title screen with Credits open: the same overlap. | title screen | `click Credits` |
+| [`menu-pause-settings-overlap.jpg`](menu-pause-settings-overlap.jpg) | In a run: Esc, then Settings. The settings panel is drawn over the still-visible pause menu; labels collide. | pause menu | `in a run: key Escape, then activate Settings` |
+| [`hud-pause-ground-hint.jpg`](hud-pause-ground-hint.jpg) | Pause menu: the "Ground:" hint line is as wide as the panel and touches both borders. | pause menu | `in a run: key Escape` |
+| [`south-spine-s16-street.jpg`](south-spine-s16-street.jpg) | University Blvd x South 16th area: plain streets, no corner paint or street blades. Also shows the HUD's bare "F" glyph right of the hint line. | (1352, 1252) | `1340,10,1215,180` |
+| [`roofs-ames-high-orbit.jpg`](roofs-ames-high-orbit.jpg) | Ames High School: a white slab under a ~38 m dark gable (four views around the building). | (1429, -1944) | `1429,60,-2030,180` |
+| [`roofs-ames-high-fabric.jpg`](roofs-ames-high-fabric.jpg) | Ames High's dark pyramid among the north-Ames houses; the pigeon over one roof slope. | (1429, -1944) | `1429,40,-1880,0` |
+| [`roofs-vet-med-cluster.jpg`](roofs-vet-med-cluster.jpg) | Veterinary Medicine / Lloyd: dark tents over the complex. | (1500, 1850) | `1500,120,1700,180` |
+| [`roofs-cyride.jpg`](roofs-cyride.jpg) | CyRide: a giant dark gable on bare grass. | (1236, -571) | `1236,70,-480,180` |
+| [`roofs-dark-fabric.jpg`](roofs-dark-fabric.jpg) | North-Ames fabric from the air: near-black roof slopes and few trees. | north Ames | `1400,160,-2400,180` |
+| [`roofs-lloyd-road-under-roof.jpg`](roofs-lloyd-road-under-roof.jpg) | Cars on South Riverside Drive pass under the Lloyd gable's east eave; the pale roof at left shows concentric-ring dither. | (1615, 1965) | `1640,12,1935,90` |
+| [`mu-roof-black.jpg`](mu-roof-black.jpg) | Memorial Union: a solid-black roof with black boxes on it. | (363, -98) | `363,40,-170,180` |
+| [`mu-roof-black-west.jpg`](mu-roof-black-west.jpg) | The MU roof seen from the west reviewer's run. | (363, -98) | `280,30,-98,-90` |
+| [`reiman-conservatory-gabled-boxes.jpg`](reiman-conservatory-gabled-boxes.jpg) | A grey gabled box stands inside the conservatory's blue-glass volume (Mahlstede Center / Butterfly Wing massings). | (975, 1245) | `975,9,1205,180` |
+| [`crossbuck-24th-st-no-rails.jpg`](crossbuck-24th-st-no-rails.jpg) | Two white crossbucks on 24th Street with no track under them. | (1277, -2527) | `1277,6,-2545,180` |
+| [`north-no-rail-corridor.jpg`](north-no-rail-corridor.jpg) | North Ames from the air: no rail corridor anywhere for the "Jewell Subdivision" crossings. | (1300, -2500) | `1300,140,-2700,180` |
+| [`stop-sign-blank.jpg`](stop-sign-blank.jpg) | A stop sign is a blank red octagon: no STOP text, no white border. | Lincoln Way x Morrill | `see ticket` |
+| [`south-spine-blades-sheet.jpg`](south-spine-blades-sheet.jpg) | The stadium reviewer's street-blade contact sheet for the south spine. | south spine | `see ticket` |
+| [`jack-trice-orbit.jpg`](jack-trice-orbit.jpg) | Four views around Jack Trice: salmon-pink and pale-yellow bowl, no light towers. | (1192, 997) | `1192,160,1247,180` |
+| [`jack-trice-field-lines.jpg`](jack-trice-field-lines.jpg) | Low over the field: a touchline and a halfway line, no yard lines, end zones or goalposts. | (1192, 997) | `1192,22,900,180` |
+| [`jack-trice-truck-on-field.jpg`](jack-trice-truck-on-field.jpg) | The orange open-top truck standing on the playing field. | (1190, 974) | `1190,7,955,180` |
+| [`jack-trice-truck-close.jpg`](jack-trice-truck-close.jpg) | Closer view of the same truck. | (1190, 974) | `1190,4,962,180` |
+| [`lake-laverne-walking.jpg`](lake-laverne-walking.jpg) | The pigeon grounded on Lake LaVerne and waddling across it. | (176, -87) | `176,1,-87,180` |
+| [`lake-laverne-low.jpg`](lake-laverne-low.jpg) | On the lake: a pale khaki flat with a white shore line; cars and trees on the far shore. | (176, -87) | `176,1,-60,180` |
+| [`lake-laverne-from-air.jpg`](lake-laverne-from-air.jpg) | Lake LaVerne from above: a khaki-grey disc. | (176, -87) | `176,120,-87,180` |
+| [`lake-laverne-nw.jpg`](lake-laverne-nw.jpg) | Lake LaVerne from the north-west at bird height. | (176, -87) | `150,8,-110,-45` |
+| [`ada-hayden-from-air.jpg`](ada-hayden-from-air.jpg) | Ada Hayden from ~450 m: the lake lobes merge with the pale park lawn. | (1793, -4954) | `1793,450,-4700,180` |
+| [`ada-hayden-low.jpg`](ada-hayden-low.jpg) | At water level on Ada Hayden: a flat pale plain. | (1793, -4954) | `1793,1,-4954,180` |
+| [`sleepy-hollow-no-river.jpg`](sleepy-hollow-no-river.jpg) | Sleepy Hollow canoe access: no river anywhere. | (2376, -4940) | `2376,40,-4880,180` |
+| [`arboretum-from-air.jpg`](arboretum-from-air.jpg) | ISU Arboretum from the air: empty lawn. | (-540, 405) | `-540,150,280,180` |
+| [`arboretum-low.jpg`](arboretum-low.jpg) | ISU Arboretum at bird height: lawn and paths, no trees. | (-540, 405) | `-540,9,330,180` |
+| [`world-edge-east.jpg`](world-edge-east.jpg) | East edge: the green apron ends in a straight seam. | (3500, 0) | `3500,60,0,180` |
+| [`world-edge-south.jpg`](world-edge-south.jpg) | South edge: the same seam. | (0, 2150) | `0,60,2150,0` |
+| [`world-overview-sheet.jpg`](world-overview-sheet.jpg) | Eight views from ~650 m around the box: the plate ends in straight lines; dark green fills to the horizon. | box edges | `any x/z near the box edge, y 650` |
+| [`hickory-sign-in-slot.jpg`](hickory-sign-in-slot.jpg) | The Hickory Park pylon, seen from inside the 6 m slot between the restaurant's north wall and the tan box in front of it. | (3382, 1401) | `3382,12,1397,180 then 3386,3.2,1401.5,150` |
+| [`hickory-north-row.jpg`](hickory-north-row.jpg) | Street level north of the restaurant: a row of boxes hides the sign from x 3340 to 3382. | (3382, 1386) | `3382,6,1386,180` |
+| [`hickory-block-aerial.jpg`](hickory-block-aerial.jpg) | The Hickory Park block from the air, plus the blank south face. | (3358, 1417) | `3358,90,1262,180` |
+| [`hickory-faces.jpg`](hickory-faces.jpg) | Hickory Park's east and west faces, and the depot approach. | (3358, 1417) | `3414,8,1417,90` |
+| [`depot-sign-sheet.jpg`](depot-sign-sheet.jpg) | The Cornbred Barbecue band sign on the depot's north wall: legible within ~10 m, a smudge beyond. | (2636, -195) | `2645,6,-203.6,-160` |
+| [`depot-from-air.jpg`](depot-from-air.jpg) | The depot from the north: a tree row stands between Main Street and the north wall. | (2653, -195) | `2653,31,-254,180` |
+| [`depot-trees-from-main.jpg`](depot-trees-from-main.jpg) | From Main Street: the tree row hides the depot's north wall. | (2636, -195) | `2636,14,-285,180` |
+| [`cys-roost-crown.jpg`](cys-roost-crown.jpg) | Cy's Roost from the street: the camera is inside the street tree's crown, in front of the blade. | (-26, 92) | `see ticket` |
+| [`cys-roost-edge-on.jpg`](cys-roost-edge-on.jpg) | The Cy's Roost blade edge-on from the south-east: a thin dark bar. | (-26, 92) | `see ticket` |
+| [`mothers-pub-sign-on-north-face.jpg`](mothers-pub-sign-on-north-face.jpg) | Mother's Pub & Coffee's sign on the building's north wall across West Street. The QA pass first reported "no sign" from a frame of a neighbouring brown box; this re-shoot corrects it. | (-588, -267) | `-588,5,-291,180` |
+| [`mothers-pub-sign-sheet.jpg`](mothers-pub-sign-sheet.jpg) | Four views around Mother's Pub: the sign reads from 18 m, 30 m and the north-east. | (-588, -267) | `-588,5,-303,180` |
+| [`the-cafe-north-face-from-air.jpg`](the-cafe-north-face-from-air.jpg) | The Cafe's north face behind its frontage tree row; the roof slope shows the fine crosshatch of T-248 D. | (537, -2881) | `536,24,-2915,180` |
+| [`the-cafe-sign-sheet.jpg`](the-cafe-sign-sheet.jpg) | The Cafe from the street (tree trunks and crowns in front of the wall) and from the air. | (537, -2881) | `536.5,8,-2920,180` |
+| [`cys-roost-sheet.jpg`](cys-roost-sheet.jpg) | Views around Cy's Roost, two from its own roof: the blade is not found even when hunted. | (-26, 92) | `-34,9,92.2,90` |
+| [`walk-test-rv.jpg`](walk-test-rv.jpg) | Walk test start: the pigeon on the ground, walking toward a tailgate RV (reviewer saw it pass through). | tailgate lots | `see ticket` |
+| [`walk-test-truck.jpg`](walk-test-truck.jpg) | Walk test start: the pigeon walking toward the food truck. | (1190, 974) | `see ticket` |
+| [`walk-test-superdog-cart.jpg`](walk-test-superdog-cart.jpg) | Walk test: the pigeon at the Superdog cart. | (6, 170) | `see ticket` |
+| [`east-edge-lot-from-air.jpg`](east-edge-lot-from-air.jpg) | Far east edge: rows of multi-coloured cars standing on open grass. | (3500, 615) | `3500,70,540,180` |
+| [`east-edge-lot-low.jpg`](east-edge-lot-low.jpg) | The same lot at low altitude. | (3500, 615) | `3500,14,560,180` |
+| [`hilton-black-disc.jpg`](hilton-black-disc.jpg) | A featureless black disc on Hilton Coliseum's east wall above the entry canopy. | (1272, 198) | `see ticket` |
+| [`artifact-shadow-edge-fringe.png`](artifact-shadow-edge-fringe.png) | Zoom: the sunlit/shadow boundary on a wall has a sawtooth fringe. | north Ames | `any wall at low sun` |
+| [`artifact-creek-ribbon-seams.png`](artifact-creek-ribbon-seams.png) | Zoom: a creek ribbon shows a small cross-tick at every segment joint. | College Creek | `see ticket` |
+| [`artifact-path-ribbon-seams.png`](artifact-path-ribbon-seams.png) | Zoom: a path ribbon shows the same cross-ticks at its joints. | College Creek | `see ticket` |
+| [`artifact-shadow-serrations.jpg`](artifact-shadow-serrations.jpg) | Welch Avenue at street level: building shadows on the pavement have serrated edges. | (-20, 180) | `see ticket` |
+| [`artifact-roof-crosshatch.png`](artifact-roof-crosshatch.png) | Zoom ×2 of The Cafe's roof: a fine regular crosshatch across the whole slope. | (537, -2881) | `536,15,-2909,180` |
+
