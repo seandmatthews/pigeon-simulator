@@ -50,6 +50,11 @@ python tests/tools/pilot.py stop --session <id>
 | [`reiman-conservatory-gabled-boxes.jpg`](reiman-conservatory-gabled-boxes.jpg) | A grey gabled box stands inside the conservatory's blue-glass volume (Mahlstede Center / Butterfly Wing massings). | (975, 1245) | `975,9,1205,180` |
 | [`crossbuck-24th-st-no-rails.jpg`](crossbuck-24th-st-no-rails.jpg) | Two white crossbucks on 24th Street with no track under them. | (1277, -2527) | `1277,6,-2545,180` |
 | [`north-no-rail-corridor.jpg`](north-no-rail-corridor.jpg) | North Ames from the air: no rail corridor anywhere for the "Jewell Subdivision" crossings. | (1300, -2500) | `1300,140,-2700,180` |
+| [`crossbuck-24th-st-with-rails.jpg`](crossbuck-24th-st-with-rails.jpg) | **After T-232** (captured on the T-232 change): the 24th Street vantage — ballast and the tie stripe run up to the crossbucks, gap over the road's asphalt, and continue beyond. | (1277, -2527) | `1277,6,-2545,180` |
+| [`north-rail-corridor.jpg`](north-rail-corridor.jpg) | **After T-232**: the same north-Ames vantage — the branch's ballast runs across the frame. | (1300, -2500) | `1300,140,-2700,180` |
+| [`jewell-branch-from-the-air.jpg`](jewell-branch-from-the-air.jpg) | **After T-232**: the branch from 330 m — one continuous track across north Ames to the horizon. | (900, -3300) | `900,330,-3300,-126` |
+| [`jewell-crossings-near.jpg`](jewell-crossings-near.jpg) | **After T-232**, 2×2: along-track low views through the 9th / 13th / 20th / 16th Street crossings — each stands 24 m back along the track, 3 m off its axis, at 5 m. | see labels | `2085,5,-845,-173` (9th) |
+| [`jewell-crossings-far.jpg`](jewell-crossings-far.jpg) | **After T-232**, 2×2: the Bloomington Road / West 190th Street / Grand Avenue crossings from the track, and 24th Street from the air. | see labels | `630,5,-3741,-148` (Bloomington) |
 | [`stop-sign-blank.jpg`](stop-sign-blank.jpg) | A stop sign is a blank red octagon: no STOP text, no white border. | Lincoln Way x Morrill | `see ticket` |
 | [`south-spine-blades-sheet.jpg`](south-spine-blades-sheet.jpg) | The stadium reviewer's street-blade contact sheet for the south spine. | south spine | `see ticket` |
 | [`jack-trice-orbit.jpg`](jack-trice-orbit.jpg) | Four views around Jack Trice: salmon-pink and pale-yellow bowl, no light towers. | (1192, 997) | `1192,160,1247,180` |

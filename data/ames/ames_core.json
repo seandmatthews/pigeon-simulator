@@ -276293,6 +276293,434 @@
     ]
    ]
   ],
+  "branch_centerlines": [
+   [
+    [
+     47.16,
+     -6129.79
+    ],
+    [
+     46.97,
+     -5849.27
+    ],
+    [
+     47.39,
+     -5786.84
+    ],
+    [
+     44.49,
+     -5258.91
+    ],
+    [
+     44.41,
+     -5249.14
+    ],
+    [
+     42.26,
+     -5136.28
+    ],
+    [
+     43.67,
+     -5010.66
+    ],
+    [
+     42.92,
+     -4984.67
+    ],
+    [
+     45.4,
+     -4937.68
+    ],
+    [
+     47.72,
+     -4920.24
+    ],
+    [
+     51.44,
+     -4886.15
+    ],
+    [
+     55.41,
+     -4868.48
+    ],
+    [
+     62.03,
+     -4842.27
+    ],
+    [
+     67.9,
+     -4823.72
+    ],
+    [
+     78.15,
+     -4794.84
+    ],
+    [
+     100.23,
+     -4746.97
+    ],
+    [
+     142.66,
+     -4668.11
+    ],
+    [
+     189.14,
+     -4583.14
+    ],
+    [
+     217.54,
+     -4524.95
+    ],
+    [
+     585.7,
+     -3831.13
+    ],
+    [
+     634.61,
+     -3739.42
+    ],
+    [
+     638.29,
+     -3732.52
+    ],
+    [
+     644.5,
+     -3721.5
+    ],
+    [
+     648.91,
+     -3713.18
+    ],
+    [
+     936.07,
+     -3170.64
+    ],
+    [
+     1271.79,
+     -2536.37
+    ],
+    [
+     1276.98,
+     -2526.84
+    ],
+    [
+     1282.16,
+     -2517.53
+    ],
+    [
+     1386.56,
+     -2328.11
+    ],
+    [
+     1484.95,
+     -2135.62
+    ],
+    [
+     1490.26,
+     -2125.22
+    ],
+    [
+     1495.02,
+     -2115.84
+    ],
+    [
+     1701.64,
+     -1727.26
+    ],
+    [
+     1706.11,
+     -1718.84
+    ],
+    [
+     1710.58,
+     -1710.36
+    ],
+    [
+     1821.83,
+     -1499.21
+    ],
+    [
+     1872.35,
+     -1390.74
+    ],
+    [
+     1903.39,
+     -1318.67
+    ],
+    [
+     1907.79,
+     -1308.44
+    ],
+    [
+     1912.33,
+     -1297.71
+    ],
+    [
+     2023.5,
+     -1035.22
+    ],
+    [
+     2061.06,
+     -951.14
+    ],
+    [
+     2070.9,
+     -922.58
+    ],
+    [
+     2076.92,
+     -901.45
+    ],
+    [
+     2082.02,
+     -879.88
+    ],
+    [
+     2087.5,
+     -852.54
+    ],
+    [
+     2089.77,
+     -830.87
+    ],
+    [
+     2090.63,
+     -821.73
+    ],
+    [
+     2091.25,
+     -812.65
+    ],
+    [
+     2105.9,
+     -623.46
+    ],
+    [
+     2115.7,
+     -492.18
+    ],
+    [
+     2121.59,
+     -456.59
+    ],
+    [
+     2128.87,
+     -427.42
+    ],
+    [
+     2138.88,
+     -400.07
+    ],
+    [
+     2148.46,
+     -381.17
+    ],
+    [
+     2162.83,
+     -358.16
+    ],
+    [
+     2176.1,
+     -338.4
+    ],
+    [
+     2192.36,
+     -317.59
+    ],
+    [
+     2205.27,
+     -303.22
+    ],
+    [
+     2226.6,
+     -283.67
+    ],
+    [
+     2245.97,
+     -271.51
+    ],
+    [
+     2287.71,
+     -250.49
+    ]
+   ],
+   [
+    [
+     2029.78,
+     -356.03
+    ],
+    [
+     2048.08,
+     -344.1
+    ],
+    [
+     2055.32,
+     -339.82
+    ],
+    [
+     2064.94,
+     -335.39
+    ],
+    [
+     2211.96,
+     -270.78
+    ],
+    [
+     2259.11,
+     -249.91
+    ],
+    [
+     2272.13,
+     -244.42
+    ],
+    [
+     2288.64,
+     -237.83
+    ],
+    [
+     2304.78,
+     -232.16
+    ],
+    [
+     2321.48,
+     -226.48
+    ],
+    [
+     2335.79,
+     -222.08
+    ],
+    [
+     2348.27,
+     -218.6
+    ],
+    [
+     2362.02,
+     -214.95
+    ],
+    [
+     2380.55,
+     -209.82
+    ],
+    [
+     2400.73,
+     -204.33
+    ],
+    [
+     2435.14,
+     -195.65
+    ],
+    [
+     2453.61,
+     -190.63
+    ]
+   ],
+   [
+    [
+     2211.96,
+     -270.78
+    ],
+    [
+     2190.96,
+     -278.47
+    ],
+    [
+     2168.95,
+     -284.17
+    ],
+    [
+     2133.14,
+     -288.7
+    ],
+    [
+     2105.82,
+     -295.58
+    ],
+    [
+     2064.21,
+     -309.25
+    ],
+    [
+     2059.84,
+     -311.01
+    ]
+   ],
+   [
+    [
+     2453.61,
+     -190.63
+    ],
+    [
+     2474.78,
+     -183.95
+    ],
+    [
+     2485.07,
+     -180.11
+    ]
+   ],
+   [
+    [
+     2474.78,
+     -183.95
+    ],
+    [
+     2485.1,
+     -181.54
+    ]
+   ],
+   [
+    [
+     2485.07,
+     -180.11
+    ],
+    [
+     2531.88,
+     -162.5
+    ],
+    [
+     2553.05,
+     -156.27
+    ],
+    [
+     2580.63,
+     -149.13
+    ],
+    [
+     2613.07,
+     -141.99
+    ]
+   ],
+   [
+    [
+     2485.1,
+     -181.54
+    ],
+    [
+     2544.37,
+     -165.7
+    ],
+    [
+     2560.67,
+     -161.9
+    ],
+    [
+     2574.69,
+     -159.01
+    ],
+    [
+     2590.53,
+     -156.73
+    ],
+    [
+     2634.33,
+     -151.4
+    ],
+    [
+     2691.24,
+     -146.7
+    ]
+   ]
+  ],
   "in_core_km": 8.93,
   "crossings": [
    {
@@ -276307,7 +276735,8 @@
     "road_name": "West 190th Street",
     "road_class": "residential",
     "grade": "at_grade",
-    "rail": "Jewell Subdivision"
+    "rail": "Jewell Subdivision",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276321,7 +276750,8 @@
     "road_name": "Bloomington Road",
     "road_class": "tertiary",
     "grade": "at_grade",
-    "rail": "Jewell Subdivision"
+    "rail": "Jewell Subdivision",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276335,7 +276765,8 @@
     "road_name": "24th Street",
     "road_class": "secondary",
     "grade": "at_grade",
-    "rail": "Jewell Subdivision"
+    "rail": "Jewell Subdivision",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276349,7 +276780,8 @@
     "road_name": "20th Street",
     "road_class": "tertiary",
     "grade": "at_grade",
-    "rail": "Jewell Subdivision"
+    "rail": "Jewell Subdivision",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276363,7 +276795,8 @@
     "road_name": "16th Street",
     "road_class": "residential",
     "grade": "at_grade",
-    "rail": "Jewell Subdivision"
+    "rail": "Jewell Subdivision",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276377,7 +276810,8 @@
     "road_name": "13th Street",
     "road_class": "secondary",
     "grade": "at_grade",
-    "rail": "Jewell Subdivision"
+    "rail": "Jewell Subdivision",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276391,7 +276825,8 @@
     "road_name": "9th Street",
     "road_class": "residential",
     "grade": "at_grade",
-    "rail": "Jewell Subdivision"
+    "rail": "Jewell Subdivision",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276405,7 +276840,8 @@
     "road_name": "North Hazel Avenue",
     "road_class": "residential",
     "grade": "at_grade",
-    "rail": "UP Clinton Subdivision"
+    "rail": "UP Clinton Subdivision",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276419,7 +276855,8 @@
     "road_name": "Brookridge Avenue",
     "road_class": "residential",
     "grade": "at_grade",
-    "rail": "UP Clinton Subdivision"
+    "rail": "UP Clinton Subdivision",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276433,7 +276870,8 @@
     "road_name": "",
     "road_class": "service",
     "grade": "at_grade",
-    "rail": "rail"
+    "rail": "rail",
+    "rail_kind": "abandoned"
    },
    {
     "pos": [
@@ -276447,7 +276885,8 @@
     "road_name": "Duff Avenue",
     "road_class": "secondary",
     "grade": "at_grade",
-    "rail": "UP Clinton Subdivision"
+    "rail": "UP Clinton Subdivision",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276461,7 +276900,8 @@
     "road_name": "Grand Avenue",
     "road_class": "primary",
     "grade": "at_grade",
-    "rail": "rail"
+    "rail": "rail",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276475,7 +276915,8 @@
     "road_name": "Kellogg Avenue",
     "road_class": "tertiary",
     "grade": "at_grade",
-    "rail": "UP Clinton Subdivision"
+    "rail": "UP Clinton Subdivision",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276489,7 +276930,8 @@
     "road_name": "Clark Avenue",
     "road_class": "tertiary",
     "grade": "at_grade",
-    "rail": "UP Clinton Subdivision"
+    "rail": "UP Clinton Subdivision",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276503,7 +276945,8 @@
     "road_name": "13th Street",
     "road_class": "secondary",
     "grade": "separated",
-    "rail": "UP Clinton Subdivision"
+    "rail": "UP Clinton Subdivision",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276517,7 +276960,8 @@
     "road_name": "13th Street",
     "road_class": "secondary",
     "grade": "separated",
-    "rail": "UP Clinton Subdivision"
+    "rail": "UP Clinton Subdivision",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276531,7 +276975,8 @@
     "road_name": "Stange Road",
     "road_class": "secondary",
     "grade": "separated",
-    "rail": "UP Clinton Subdivision"
+    "rail": "UP Clinton Subdivision",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276545,7 +276990,8 @@
     "road_name": "Haber Road",
     "road_class": "residential",
     "grade": "separated",
-    "rail": "UP Clinton Subdivision"
+    "rail": "UP Clinton Subdivision",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276559,7 +277005,8 @@
     "road_name": "6th Street",
     "road_class": "secondary",
     "grade": "separated",
-    "rail": "UP Clinton Subdivision"
+    "rail": "UP Clinton Subdivision",
+    "rail_kind": "rail"
    },
    {
     "pos": [
@@ -276573,7 +277020,8 @@
     "road_name": "6th Street",
     "road_class": "secondary",
     "grade": "separated",
-    "rail": "Jewell Subdivision"
+    "rail": "Jewell Subdivision",
+    "rail_kind": "rail"
    }
   ]
  },

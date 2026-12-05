@@ -124,7 +124,14 @@ staged set empty; its T-175 fixup box joined, buried in its own
 massing like the eleven). The named-water rule joined (named
 natural=water ways ≥ 1 ha in core → lake entries), the UP line's north
 tail revealed five MORE at-grade crossings (9 → 14: West 190th Street,
-Bloomington Road, 24th, 20th, 16th — the crossbucks grew with them),
+Bloomington Road, 24th, 20th, 16th — the crossbucks grew with them; all
+five sit on the UP **Jewell Subdivision** branch, whose track the distiller
+dropped until **T-232**: every rail way that is still `rail` but not the
+Clinton main now distils into `rail.branch_centerlines` beside the main
+line's `centerlines`, the baker draws ballast + ties over BOTH lists, and
+the train route + fences keep reading `centerlines` only — the coal drag
+stays on the main; each crossing carries a `rail_kind` so a crossing on a
+lifted way can be told from one on live track),
 the street graph doubled (560 → 1,035 entries, 261.27 km; the traffic
 graph 2,044 runs / 1,003 stops; the blades 99 → 130 over the north
 spine corners — the unreached-spine ledger stays [Mortensen Road,
@@ -153,9 +160,10 @@ tent-canopy mix 73 cardinal / 55 gold / 63 white — colors carry the
 joke, no marks, no NPCs, nothing interactive); **T-209** ran the perf
 audit (the memory ledger: 2,001 MultiMeshes / 60,186 instances /
 9.83 MB resident buffers, cruise 841 / hover 81 pose draws vs the 1800
-pose budget — T-231's re-bake re-pinned it 2,018 / 837 / 80, the instances
-and buffers unmoved; the one budget miss — the tailgate-zone traffic storm —
-escalated as T-214); **T-215** then FIXED that storm (the traffic
+pose budget — T-231's re-bake re-pinned the MultiMeshes 2,018, and
+T-232's branch-track re-bake re-pinned it 2,023 / 62,080 / 10.42 MB
+with the poses at 837 / 80; the one budget miss — the tailgate-zone
+traffic storm — escalated as T-214); **T-215** then FIXED that storm (the traffic
 graph's brute-force placement queries now indexed, machine-pinned by
 the `traffic_placement_budget` row) and gave the entry-hardware gate
 box a real 30 fps floor. **T-210 is the R5 CUTOVER — the campaign's
