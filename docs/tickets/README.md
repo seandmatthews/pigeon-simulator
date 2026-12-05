@@ -9,8 +9,10 @@ Verification gates: [`VERIFICATION.md`](../../VERIFICATION.md). Design rationale
 world is real Ames, Iowa at every boot — R1–R5 all landed with gates green and
 the entry-hardware bar machine-checked. Open work: the **web-mobile Option A
 build-out** (owner pick 2026-11-28, section at the bottom), T-213 (box gate
-runner, doing), the R6 owner-pick tickets T-216/T-218/T-221/T-222, and the
-owner's deferred Gate-3 flights. Historical phases below.
+runner, doing), the R6 owner-pick tickets T-216/T-218/T-221/T-222, the
+owner's deferred Gate-3 flights, and the **QA-pass batch** (2026-12-04:
+T-230…T-250, an eyes-on review of the whole Ames world — all `proposed`, no
+build-order pick yet; section below). Historical phases below.
 
 **M3 waves 1–2 — owner-directed batches from the brainstorm**
 ([`../IDEAS.md`](../IDEAS.md)) — wave 1 (T-121..T-126) landed 2026-10-17/18;
@@ -398,7 +400,7 @@ scan (T-170 was max; no workflows in flight).
 | T-215 | [Entry-hardware performance — the traffic physics storm, re-derive the budget](T-215-entry-hardware-perf.md) | R5 The Town (BLOCKS T-210) | T-209 | done | (T-214 superseded into it) |
 | T-216 | [Cross-platform autoplay determinism](T-216-cross-platform-autoplay-determinism.md) | R5 The Town | T-215 | proposed | (the world's citizens diverge by platform; the eat loop itself fixed in T-215) |
 | T-217 | [Tree collision — the canopy is solid to the bird](T-217-tree-collision.md) | R6 (owner pick) | T-207, T-175 | done |
-| T-218 | [Buildings intersect when they shouldn't — 1,239 interpenetrating massing pairs, one duplicate entry](T-218-building-intersections.md) | R6 (owner pick) | T-172, T-175, T-206 | proposed | (probe: `tests/tools/building_intersect_probe.py`; truth pass: real footprints clean in 1,237/1,239 — AABB render + one z-fighting duplicate church) |
+| T-218 | [Buildings intersect when they shouldn't — 1,239 interpenetrating massing pairs, one duplicate entry](T-218-building-intersections.md) | R6 (owner pick) | T-172, T-175, T-206 | proposed | (probe: `tests/tools/building_intersect_probe.py`; truth pass: real footprints clean in 1,237/1,239 — AABB render + one z-fighting duplicate church; 2026-12-04 QA addendum: the Lloyd roof over South Riverside Drive, the prism-bottom z-fight, the Reiman conservatory pair the probe cannot see) |
 | T-219 | [Players hear the game — exports boot audible, runs from source stay silent](T-219-players-hear-the-game.md) | R6 (owner pick) | T-101, T-122 | done | (the sound rule, owner 2026-11-23) |
 | T-220 | [Trails vanish with their chunk's houses — trail_quads join the chunk bounds](T-220-trail-quads-chunk-bounds.md) | R6 (owner pick) | T-172, T-205 | done | (10 chunks / 131 trail quads culled outside their bounds; fixed + re-baked, found by the 2026-11-23 review) |
 | T-221 | [The pigeon's map — points of interest and the elder parks](T-221-pigeon-map.md) | R6 (owner pick) | T-198, T-183 | proposed | (owner pick 2026-11-24 — the long-term answer to "where are the elders?"; near-term: one sharing elder on a bench in plain sight at spawn) |
@@ -413,6 +415,68 @@ cross-ring is serial by design. Pipeline runs use `deploy:false` while the
 hosted box is dead.
 | T-212 | [The testing deploy target: the Ames branch at /pigeon-simulator/testing](T-212-testing-deploy-target.md) | tooling | 3 | 1 | done |
 | T-213 | [Box gate runner: the machine gates run on the Ubuntu box](T-213-box-gate-runner.md) | tooling | 4 | 2 | doing |
+
+## QA pass — the Ames world (2026-12-04)
+
+An eyes-on QA review of the whole world (nine muted pilot sessions: an own pass
+plus six area passes; ~2,400 saved frames; the cited evidence and its capture
+recipe live in
+[`../references/qa-2026-12-04/`](../references/qa-2026-12-04/research.md)).
+Flight controls and the street map held up; the defects are in how things look.
+Every ticket below is `proposed` with no build-order pick. Four QA findings did
+not become tickets: the lone red "flasher" disc is the Duff Avenue wigwag by
+design (noted under T-232); Mother's Pub's sign is present (the report came
+from a wrong-building screenshot — corrected in T-238); the "bench in a slot"
+on Welch is a café table inside T-218's known fixup overlap; and the Vet Med ×
+Lloyd road-under-the-roof and Reiman conservatory interpenetrations are new
+symptoms of T-218 (its QA addendum). T-227 was never minted; the batch starts
+at T-230.
+
+Severity is the QA report's: **A** plainly broken, **B** "that's odd", **C**
+polish.
+
+**Owner decisions recorded (2026-12-04)** — five tickets carry a Decisions
+bullet in their header: T-244 lands both halves (the rectangular boundary *and*
+the fog); T-234 is splash-and-bounce; T-243 leaves thin sign posts and pole
+masts pass-through; T-242 leaves McCarthy × Beach undressed ("for now"); T-230
+keeps today's single Esc press, which closes the pause menu and its settings
+panel together (the owner's answer was "Probably closes the menu?" — a leaning,
+to confirm at pickup).
+
+| ID | Ticket | Area | Severity | Depends on | Status |
+| -- | ------ | ---- | -------- | ---------- | ------ |
+| T-230 | [Menu panels draw over the screens beneath them and leak keyboard input](T-230-menu-panels-overlap-and-leak-input.md) | menus | A | — | proposed |
+| T-231 | [Hill-sized house roofs on big buildings](T-231-hill-sized-house-roofs.md) | bake · roofs | A | T-172, T-206 | proposed |
+| T-232 | [Crossbucks without a railroad: the Jewell Subdivision has crossings but no rails](T-232-crossbucks-without-a-railroad.md) | rail | A | T-174, T-194, T-205 | proposed |
+| T-233 | [The Carlos Quesadilla food truck stands on the Jack Trice playing field](T-233-truck-on-the-jack-trice-field.md) | stadium | A | T-199, T-208 | proposed |
+| T-234 | [Lakes are solid ground](T-234-lakes-are-solid-ground.md) | water · feel | B | — (pipeline) | proposed |
+| T-235 | [Lakes do not read as water](T-235-lakes-do-not-read-as-water.md) | water | B | T-174, T-205 | proposed |
+| T-236 | [The South Skunk River is missing](T-236-south-skunk-river-missing.md) | water | B | T-174, T-205 | proposed |
+| T-237 | [Jack Trice does not read as a football stadium](T-237-jack-trice-reads-as-soccer-pitch.md) | stadium | B | T-191 | proposed |
+| T-238 | [Venue signs the player cannot see](T-238-venue-signs-players-cannot-see.md) | the names | B | T-197, T-198, T-199 | proposed |
+| T-239 | [Roofs that read as holes](T-239-roofs-read-as-holes.md) | heroes · roofs | B | T-189, T-206 | proposed |
+| T-240 | [The ISU Arboretum has no trees](T-240-arboretum-has-no-trees.md) | canopy | B | T-207, T-217 | proposed |
+| T-241 | [The CyRide depot lot is bare grass](T-241-cyride-depot-lot-is-bare.md) | parking | B | T-182, T-208 | proposed |
+| T-242 | [The south spine's corners are undressed](T-242-south-spine-corners-undressed.md) | corners | B | T-180, T-200, T-204 | proposed |
+| T-243 | [Static props have no collision](T-243-static-props-have-no-collision.md) | collision · feel | B | T-182, T-208, T-217 (pipeline) | proposed |
+| T-244 | [The world edge is a hard seam into void, and the turn-back cue fires too late](T-244-world-edge-seam.md) | world | B | T-023 (pipeline) | proposed |
+| T-245 | [Stop signs have no STOP legend](T-245-stop-signs-have-no-legend.md) | corners | C | T-143, T-180 | proposed |
+| T-246 | [The poop-ready cue renders as a bare "F"](T-246-poop-ready-cue-bare-F.md) | HUD | C | T-077 | proposed |
+| T-247 | [The game never names Ames](T-247-the-game-never-names-ames.md) | menus | C | T-010, T-197 | proposed |
+| T-248 | [Distance render artifacts](T-248-distance-render-artifacts.md) | render · bake | C | T-206, T-174, T-205 | proposed |
+| T-249 | [Parking lots have no asphalt: cars stand on grass](T-249-parking-lots-have-no-asphalt.md) | parking | C | T-182, T-191 | proposed |
+| T-250 | [Hilton Coliseum's medallion reads as a black hole](T-250-hilton-medallion-reads-as-black-hole.md) | heroes | B (by design — may close) | T-190, T-191 | proposed |
+
+**Grouping at pickup (no order imposed):**
+
+- *Script-only and small, no re-bake:* T-230, T-233 (one pack POI), T-238,
+  T-245, T-246, T-247, T-250.
+- *One re-bake cycle covers* T-231, T-235, T-236, T-239 part 2, T-240 and the
+  ribbon half of T-248 — all re-pin the same bake-identity rows, so landing
+  them together pays that re-pin once.
+- *Feel changes — pipeline:* T-234, T-243 and T-244.
+- *Ledgers that move together:* T-242 (every corner-driven count) and T-232
+  (the rail pins).
 
 ## Web mobile — the Option A fork (owner pick 2026-11-28)
 
