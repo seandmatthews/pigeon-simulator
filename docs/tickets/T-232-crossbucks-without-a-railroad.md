@@ -236,7 +236,8 @@ the same hour (T-232 stashed by path, the committed T-231 tree): 0 errors in
 `city.seed_value` — so the bake moves only the boot's cost and with it the
 autoplay restart's timing against the fleet's fell-out cascade (T-252).
 T-251's two-line fix clears the gate on every tree; until it lands, Gate 2's
-"no SCRIPT ERROR" clause fails on this one.
+"no SCRIPT ERROR" clause fails on this one. *(T-251 landed 2026-12-05: Gate 2
+clean 3/3 on the tree with it.)*
 
 ## Verification (proposed)
 

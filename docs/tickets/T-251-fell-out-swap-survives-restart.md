@@ -1,6 +1,6 @@
 # T-251 — A pending fell-out swap survives the restart: the car spawner's retry loop trips on a freed car
 
-- **Status:** proposed · **Category:** gameplay · **Ring:** found by T-230's
+- **Status:** done · **Category:** gameplay · **Ring:** found by T-230's
   Gate 2 (2026-12-04) · **Value (1-5):** 3 · **Risk (1-5):** 1
 - **Depends on:** T-183 (round 1 — the fell-out swap), T-010 (the restart
   path); rides with T-252 (the cascade that keeps a swap pending)
@@ -61,16 +61,72 @@ the two-line fix lands; it is the first gate result to check each morning.
 
 ## Acceptance criteria (proposed)
 
-- [ ] Gate 2 logs carry no `SCRIPT ERROR` on three consecutive runs (with
-      T-252's cascade still present)
-- [ ] The new leg is green; full Gate 1b green
-- [ ] The VERIFICATION.md row for the extended scenario says so
+- [x] Gate 2 logs carry no `SCRIPT ERROR` on three consecutive runs (with
+      T-252's cascade still present) — 3/3 clean on 2026-12-05 (exit 0,
+      `AUTOPLAY DONE ok=true`, no script error); the cascade measured still
+      present in a fourth, instrumented run (28 fell-outs, see T-252)
+- [x] The new leg is green; full Gate 1b green — the leg rides the T-183
+      round-1 churn rig inside `ames_economy_pins` (`t251=true`), 172/172
+- [x] The VERIFICATION.md row for the extended scenario says so
 
 ## Verification (proposed)
 
 Gate 1b — the extended row. Gate 2 — the three clean logs. Repro for an
 agent: run `godot --path . --audio-driver Dummy res://tests/autoplay.tscn`
 three times and grep `SCRIPT ERROR` (never `--sound`).
+
+## Record (landed 2026-12-05)
+
+**Both proposed lines landed, in the direct loop** (a freed-object guard,
+no feel change — the morning's "keep going" answered the report that
+recommended it first and asked for the direct loop).
+
+- `scripts/car_spawner.gd` `_populate()`: `_fell_out.clear()` beside
+  `_cars.clear()` — the retry list dies with the fleet it belonged to.
+- `_swap_fell_out()`: the loop is untyped (`for car in pending:`), so the
+  existing `is_instance_valid` check is reached. This one covers more than
+  the restart: any pending car freed by another path (a churn swap) used to
+  kill the scan AND silently drop every car queued behind it off the retry
+  list — those cars then stayed fallen out of the world for good.
+
+**The gate leg** (`tests/sim_test.gd`, the churn rig of `ames_economy_pins`,
+folded into the scenario's result as `t251`):
+
+- (a) two live cars are listed for a retry; the first is then erased,
+  tailgate-released and freed while its entry stays. The scan must skip it
+  and still SERVICE the second (replaced, or still parked for the next scan).
+- (b) a live car is listed, `_populate()` runs; after the wipe's frame the
+  list must be empty, the next scan clean, the fleet back to its full count.
+
+**Red-before, on the unfixed spawner** (two runs):
+
+| run | (a) | (b) | log |
+| -- | --- | --- | --- |
+| 1 — the rig's own 0.5 s scan left running | `serviced=false`, `SCRIPT ERROR … car_spawner.gd:305` | `list_empty=true` — but only because the spawner's own scan fired inside the wait and tripped first (a second `SCRIPT ERROR`: the autoplay's crash, reproduced in the harness) | `t251=false` |
+| 2 — the rig's processing parked for the leg | `serviced=false`, `SCRIPT ERROR … :305` | `list_empty=false` (the freed car stays listed after the restart) | `t251=false` |
+
+The leg keeps the parked rig (run 2's form): every retry is the leg's own
+call, so each read is the code's answer and not a race with the timer.
+
+**Green on the fixed spawner:** `t251_retry serviced=true pending_after=0`,
+`t251_restart list_empty=true fleet=26`; full Gate 1b 172/172 with no script
+error anywhere in the log; Gate 1 (import + boot) clean.
+
+**Gate 2, three consecutive runs** (windowed, `--audio-driver Dummy`): all
+three exit 0 with `AUTOPLAY DONE ok=true … restart=true` and no
+`SCRIPT ERROR` — the first clean triplet on this tree family since the error
+was found (2/2 on the T-230 tree, 2/2 on the T-232 tree the night before).
+
+**The cascade is still there, by measurement.** A fourth run with a
+temporary, uncommitted print in `_on_car_fell_out` logged 28 fell-outs — 27
+in the four seconds around the pigeon's landing on Curtiss Hall, one burst
+per 0.5 s scan — and still finished clean. The positions are recorded in
+T-252's ticket (and they rule out that ticket's "staged inside a building"
+hypothesis for most of the drops).
+
+**Not touched:** T-252 — the fleet still falls out of the world when the
+pigeon loiters deep inside a campus block; that is why a swap is pending at
+all. This ticket only stops the pending swap from crashing the restart.
 
 ## Related
 
