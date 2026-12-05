@@ -2,7 +2,7 @@
 	"aabb": {
 		"max": [
 			1873.71,
-			20.94,
+			19.575,
 			-5865.21
 		],
 		"min": [
@@ -82,7 +82,7 @@
 		"ballast_quads": 0,
 		"creek_quads": 0,
 		"crossings": 0,
-		"dress": 0,
+		"dress": 1,
 		"ground_quads": 0,
 		"lane_quads": 0,
 		"lawn_tris": 1,
@@ -90,7 +90,7 @@
 		"occluders": 24,
 		"placeholders": 0,
 		"ribbons": 23,
-		"roofs": 24,
+		"roofs": 23,
 		"shore_quads": 0,
 		"tie_quads": 0,
 		"trail_quads": 0,
@@ -99,7 +99,27 @@
 	},
 	"creek_quads": [],
 	"crossings": [],
-	"dress": [],
+	"dress": [
+		{
+			"c": [
+				0.7623,
+				0.7236,
+				0.6354
+			],
+			"id": "way/1151982701",
+			"p": [
+				1728.28,
+				11.2,
+				-5913.99
+			],
+			"role": "parapet",
+			"s": [
+				28.2,
+				0.4,
+				30.8
+			]
+		}
+	],
 	"ground_quads": [],
 	"lane_quads": [],
 	"lawn_tris": [
@@ -326,7 +346,7 @@
 				11.0,
 				30.2
 			],
-			"v": "gable_hi"
+			"v": "parapet"
 		},
 		{
 			"a": false,
@@ -1406,25 +1426,6 @@
 				24.3,
 				20.4,
 				4.59
-			]
-		},
-		{
-			"a": "z",
-			"c": [
-				0.263,
-				0.263,
-				0.286
-			],
-			"id": "way/1151982701",
-			"p": [
-				1728.28,
-				11.0,
-				-5913.99
-			],
-			"s": [
-				31.0,
-				28.4,
-				9.94
 			]
 		},
 		{

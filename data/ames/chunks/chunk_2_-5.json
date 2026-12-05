@@ -115,7 +115,7 @@
 		"ballast_quads": 2,
 		"creek_quads": 0,
 		"crossings": 0,
-		"dress": 7,
+		"dress": 8,
 		"ground_quads": 0,
 		"lane_quads": 0,
 		"lawn_tris": 0,
@@ -123,7 +123,7 @@
 		"occluders": 9,
 		"placeholders": 0,
 		"ribbons": 32,
-		"roofs": 2,
+		"roofs": 1,
 		"shore_quads": 0,
 		"tie_quads": 2,
 		"trail_quads": 0,
@@ -133,6 +133,25 @@
 	"creek_quads": [],
 	"crossings": [],
 	"dress": [
+		{
+			"c": [
+				0.6462,
+				0.6462,
+				0.6102
+			],
+			"id": "way/183192306",
+			"p": [
+				601.9,
+				7.2,
+				-1238.13
+			],
+			"role": "parapet",
+			"s": [
+				37.4,
+				0.4,
+				45.2
+			]
+		},
 		{
 			"c": [
 				0.7623,
@@ -290,7 +309,7 @@
 				7.0,
 				44.6
 			],
-			"v": "gable_hi"
+			"v": "parapet"
 		},
 		{
 			"a": true,
@@ -1069,25 +1088,6 @@
 		}
 	],
 	"roofs": [
-		{
-			"a": "z",
-			"c": [
-				0.263,
-				0.263,
-				0.286
-			],
-			"id": "way/183192306",
-			"p": [
-				601.9,
-				7.0,
-				-1238.13
-			],
-			"s": [
-				45.4,
-				37.6,
-				13.16
-			]
-		},
 		{
 			"a": "x",
 			"c": [

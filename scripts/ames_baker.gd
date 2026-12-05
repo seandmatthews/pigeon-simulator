@@ -276,11 +276,15 @@ const DISTRICT_PALETTES: Dictionary = {
 ## - §3.4/3.5 Lincoln Way + S Duff strip: set-back ONE-story retail — a
 ##   hash mix of fascia PARAPET bands and plain flats (the strip's motels
 ##   and car lots are plainer than downtown's wall).
-## Heights gate the gable: the census §1 histogram puts 85 % of tagged stock
-## at 1–3 levels (4/8/11 m on the LEVEL_LADDER) — gables ride the ≤ 3-level
-## residential band, so no school/apartment slab ever sprouts a house roof
-## and the §3.10 heights cap stays untouched (roof geometry is ABOVE the
-## massing, never a new tower).
+## House SCALE gates the gable — wall height AND footprint (T-231): the
+## census §1 histogram puts 85 % of tagged stock at 1–3 levels (4/8/11 m on
+## the LEVEL_LADDER), and the §1.10 house portraits sit under 300 m² with no
+## side past 14 m. Height alone never did it: a 1-level 10 m school or bus
+## depot qualified at ANY footprint, and with the rise uncapped the prism
+## became a 38–56 m tent over Ames High and the Vet Med complex. A box over
+## either bound takes the parapet the tall slabs already wear, so no school,
+## depot or apartment slab sprouts a house roof and the §3.10 heights cap
+## stays untouched (roof geometry is ABOVE the massing, never a new tower).
 
 ## Roof-variant ids (`v` values; also the `ames_filler_variants` pin set).
 const VARIANT_GABLE_LO := "gable_lo"
@@ -294,12 +298,28 @@ const VARIANT_FLAT := "flat"
 ## A residential box gets a gable only at or under this massing height (m) —
 ## the census §1 level ladder's 3-level rung (11 m) plus a 0.5 snap band.
 const GABLE_MAX_HEIGHT := 11.5
+## (T-231) …and only at house scale. The bound is the DATA's, not the
+## survey portrait's: a first try at 14 m / 300 m² stripped the gable off
+## 3,972 of 9,163 boxes — whole subdivisions went flat, because the median
+## baked "house" in them is 17 × 21 m (360 m²). The hill set — every prism
+## the QA flagged, all rising past 9 m — is exactly the boxes with a side
+## past 25 m (242 of them, Ames High and the Vet Med complex at the top), so
+## the gate sits there: area at or under this (m²), no side past this (m).
+const GABLE_MAX_AREA := 1500.0
+const GABLE_MAX_MIN_DIM := 25.0
 ## The two pitch classes, as rise/run tan: ≈24° and ≈35° (§1.10 house
 ## portraits: moderate pitches, no cabins, no gothic steeples).
 const GABLE_PITCH_LO := 0.45
 const GABLE_PITCH_HI := 0.7
 ## Eave overhang past the wall line (m) — roofs read deeper than the box.
 const GABLE_OVERHANG := 0.4
+## (T-231) The ridge-rise ceiling (m) — a BACKSTOP behind the footprint gate,
+## set at the QA pass's own hill threshold: every prism that rose past 9 m
+## sat on a box the gate now refuses, so a legal roof never reaches it (the
+## gate's corner wants 9.0 m: the steep class on a 25 m span). A cap at the
+## 4 m the ticket first sketched would have flattened 43 % of the town's
+## roofs — the gate does the work; this only stops a future gate miss.
+const GABLE_MAX_RISE := 9.0
 
 ## House-scale cap for the porch hint (m): the §1.10 p50 footprint 127 m²
 ## sits around 12 × 10; porches ride houses at most this long dimension —
@@ -647,7 +667,7 @@ static func bake_to_dir(out_dir: String) -> Dictionary:
 		var bid := str(b.get("id", ""))
 		if bid in HERO_BUILDING_IDS:
 			continue
-		var variant := _variant_of(district, h, w * d, bid)
+		var variant := _variant_of(district, h, w * d, minf(w, d), bid)
 		(chunk["massing"] as Array)[(chunk["massing"] as Array).size() - 1]["v"] = variant
 		if variant == VARIANT_GABLE_LO or variant == VARIANT_GABLE_HI:
 			_emit_roof_and_lot(chunk, bid, variant, x, z, w, d, h, color)
@@ -1238,13 +1258,17 @@ static func _massing_color(district: String, id: String) -> Color:
 ## `roll` spreads the hash bits so pitch, porch and chimney picks decorrelate:
 ## pitch takes bit 0, the lot bucket the next band, the porch side another.
 ## Every pick is a pure function of the pack id — no RNG (determinism).
-static func _variant_of(district: String, h: float, area: float, id: String) -> String:
+static func _variant_of(district: String, h: float, area: float,
+		min_dim: float, id: String) -> String:
 	var roll := id.hash()
 	match district:
 		"residential":
-			if h <= GABLE_MAX_HEIGHT:
+			## (T-231) House scale, both bounds: a low school or depot is no
+			## house just because its walls sit under the height cap.
+			if h <= GABLE_MAX_HEIGHT and area <= GABLE_MAX_AREA \
+					and min_dim <= GABLE_MAX_MIN_DIM:
 				return VARIANT_GABLE_HI if roll % 2 == 0 else VARIANT_GABLE_LO
-			return VARIANT_PARAPET ## The 4+ level slabs: flat + parapet (§3.3 read).
+			return VARIANT_PARAPET ## The slabs and the over-scale boxes: flat + parapet (§3.3 read).
 		"downtown":
 			return VARIANT_CORNICE ## §3.2: the continuous cornice band.
 		"campus":
@@ -1296,6 +1320,7 @@ static func _emit_roof_and_lot(chunk: Dictionary, id: String, variant: String,
 	var span := (d if ridge_x else w) + GABLE_OVERHANG * 2.0
 	var ridge_h := (GABLE_PITCH_HI if variant == VARIANT_GABLE_HI else GABLE_PITCH_LO) \
 			* span * 0.5
+	ridge_h = minf(ridge_h, GABLE_MAX_RISE) ## (T-231) No hill, whatever slips the gate.
 	var shingle: Color = ROOF_SHINGLES[(roll / 4) % ROOF_SHINGLES.size()]
 	(chunk["roofs"] as Array).append({
 		"id": id,

@@ -1087,8 +1087,13 @@ func _scenario_ames_bake_determinism() -> void:
 ## 4. DERIVED GEOMETRY 1:1 — roofs == gable variants; dress == the lot/roof
 ##    law recomputed from the massing ids (porch deck+canopy pairs, chimneys,
 ##    cornices, parapets, screen pairs, penthouses). Today's landing pinned
-##    exactly: roofs 9,163; dress 7,223 (2,100 porch pairs, 1,688 chimneys,
-##    271 cornices, 729 parapets, 156 screen pairs, 23 penthouses).
+##    exactly (T-231's re-bake): roofs 8,921; dress 7,465 (2,100 porch pairs,
+##    1,688 chimneys, 271 cornices, 971 parapets, 156 screen pairs, 23
+##    penthouses).
+## 5. THE HILL LAW (T-231) — the gable is house-scale by footprint as well as
+##    height: no roof prism rises past GABLE_MAX_RISE, and none sits on a box
+##    the footprint gate refuses (the 242 boxes with a side past 25 m — Ames
+##    High, the Vet Med complex — wear parapets now).
 func _scenario_ames_filler_variants() -> void:
 	const S := "ames_filler_variants"
 	## The v4 district totals the dressing inherited (the committed manifest's
@@ -1099,20 +1104,25 @@ func _scenario_ames_filler_variants() -> void:
 	}
 	## Today's landing, pinned exactly (re-pinned per re-bake like bbox_east).
 	const VARIANT_TOTALS := {
-		"residential/gable_hi": 4603, "residential/gable_lo": 4560,
-		"residential/parapet": 316,
+		"residential/gable_hi": 4475, "residential/gable_lo": 4446,
+		"residential/parapet": 558,
 		"downtown/cornice": 271,
 		"campustown/parapet": 47, "campustown/flat": 47,
 		"campustown/penthouse": 23,
 		"campus/screen": 156, "campus/parapet": 47, "campus/flat": 82,
 		"lincolnway/parapet": 319, "lincolnway/flat": 302,
 	}
-	const ROOF_TOTAL := 9163
+	const ROOF_TOTAL := 8921
 	const DRESS_TOTALS := {
 		"porch_deck": 2100, "porch_canopy": 2100, "chimney": 1688,
-		"cornice": 271, "parapet": 729, "screen": 312, "penthouse": 23,
+		"cornice": 271, "parapet": 971, "screen": 312, "penthouse": 23,
 	}
-	const GABLE_MAX_HEIGHT := 11.5 ## The baker's law, transcribed (no-self-test).
+	## The baker's gable law, transcribed (no-self-test): house scale by wall
+	## height AND footprint (T-231), with the ridge-rise backstop.
+	const GABLE_MAX_HEIGHT := 11.5
+	const GABLE_MAX_AREA := 1500.0
+	const GABLE_MAX_MIN_DIM := 25.0
+	const GABLE_MAX_RISE := 9.0
 	var bad: PackedStringArray = PackedStringArray()
 	var manifest: Dictionary = AmesBaker.read_manifest(AMES_CHUNKS_DIR)
 	if manifest.is_empty():
@@ -1141,6 +1151,7 @@ func _scenario_ames_filler_variants() -> void:
 	var dress_counts: Dictionary = {} ## role -> count.
 	var want_lot_dress: Dictionary = {"porch_deck": 0, "porch_canopy": 0, "chimney": 0}
 	var roof_count := 0
+	var max_rise := 0.0 ## (T-231) the tallest baked ridge, for the SIM DATA line.
 	var district_totals: Dictionary = {}
 	var authored_count := 0
 	var massing_by_id: Dictionary = {} ## id -> entry (the footprint arm).
@@ -1153,7 +1164,7 @@ func _scenario_ames_filler_variants() -> void:
 		var id_set: Dictionary = {}
 		for m: Dictionary in chunk.get("massing", []):
 			var mid := str(m.get("id", ""))
-			id_set[mid] = true
+			id_set[mid] = m ## (T-231) the entry itself, for the hill law's footprint read.
 			massing_by_id[mid] = m
 			var dist := str(m.get("d", ""))
 			district_totals[dist] = int(district_totals.get(dist, 0)) + 1
@@ -1176,7 +1187,9 @@ func _scenario_ames_filler_variants() -> void:
 			var legal := false
 			match dist:
 				"residential":
-					if h <= GABLE_MAX_HEIGHT:
+					## (T-231) house scale by wall height AND footprint.
+					if h <= GABLE_MAX_HEIGHT and area <= GABLE_MAX_AREA \
+							and minf(float(m["s"][0]), float(m["s"][2])) <= GABLE_MAX_MIN_DIM:
 						legal = (v == "gable_hi") if roll % 2 == 0 else (v == "gable_lo")
 						# The lot-hint law recomputed for this gabled house
 						# (porch deck+canopy pairs, chimneys) — accumulate.
@@ -1208,10 +1221,10 @@ func _scenario_ames_filler_variants() -> void:
 					legal = v == ("parapet" if roll % 2 == 0 else "flat")
 			if not legal:
 				bad.append("illegal variant %s for %s (%s)" % [v, mid, dist])
-		var roof_ids: Dictionary = {}
+		var roof_ids: Dictionary = {} ## id -> the baked prism entry.
 		for rf: Dictionary in chunk.get("roofs", []):
 			roof_count += 1
-			roof_ids[str(rf.get("id", ""))] = true
+			roof_ids[str(rf.get("id", ""))] = rf
 		for dr: Dictionary in chunk.get("dress", []):
 			var role := str(dr.get("role", ""))
 			dress_counts[role] = int(dress_counts.get(role, 0)) + 1
@@ -1224,6 +1237,19 @@ func _scenario_ames_filler_variants() -> void:
 				bad.append("hero id in roofs: %s" % rid)
 			if not id_set.has(rid):
 				bad.append("roof id not in its chunk's massing: %s" % rid)
+				continue
+			## (T-231) THE HILL LAW, off the baked prism + its own massing: no
+			## ridge past the backstop, and no gable on a box the footprint
+			## gate refuses.
+			var rise := float((roof_ids[rid] as Dictionary)["s"][2])
+			max_rise = maxf(max_rise, rise)
+			if rise > GABLE_MAX_RISE + 0.002:
+				bad.append("roof %s rises %.2f m (hill law: <= %.1f)" % [rid, rise, GABLE_MAX_RISE])
+			var ms: Array = (id_set[rid] as Dictionary)["s"]
+			if float(ms[0]) * float(ms[2]) > GABLE_MAX_AREA + 0.002 \
+					or minf(float(ms[0]), float(ms[2])) > GABLE_MAX_MIN_DIM + 0.002 \
+					or float(ms[1]) > GABLE_MAX_HEIGHT + 0.002:
+				bad.append("roof %s on an over-scale box %s" % [rid, str(ms)])
 
 	# --- 2. totals: districts unchanged, distribution pinned ---------------
 	for dist: String in DISTRICT_TOTALS:
@@ -1317,6 +1343,9 @@ func _scenario_ames_filler_variants() -> void:
 			bad.append("dress %s=%d != law recompute %d" % [role,
 					int(dress_counts.get(role, -1)), int(want_dress.get(role, -1))])
 
+	print("SIM DATA ames_filler_variants: roofs %d, tallest ridge %.2f m (hill law <= %.1f), residential parapets %d"
+			% [roof_count, max_rise, GABLE_MAX_RISE,
+			int(var_counts.get("residential/parapet", 0))])
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 
@@ -16046,19 +16075,21 @@ func _scenario_r4_cutover_text_ledger() -> void:
 ## R5 THE EDGES + THE WEIGHT (T-203..T-205, T-206..T-208, T-209) — the v4
 ##     bbox consts with all three strip stamps (the east 200–300 m band
 ##     re-derived through the pack transform), the variant/canopy joins
-##     off the manifest (roofs 9,163 / dress 7,223 over the pinned district
-##     distribution, trees 6,753, the T-205 trail family 788), the canopy
+##     off the manifest (roofs 8,921 / dress 7,465 over the pinned district
+##     distribution — T-231's house-scale gable gate moved 242 over-scale
+##     boxes from gables to parapets; T-210's landing read 9,163 / 7,223 —
+##     trees 6,753, the T-205 trail family 788), the canopy
 ##     live at its pinned archetype mix (4,587 oak / 2,050 boulevard /
 ##     116 shore over 172 chunk MultiMeshes — one per archetype present per
 ##     tree-bearing tile), the tailgate dress live at its pinned tiers
 ##     (9 near / 4 mid / 13 far, every far lot car-only) and canopy mix
 ##     (73 cardinal / 55 gold / 63 white against the world's own pinned
 ##     hexes), and THE AUDIT NUMBERS — the T-209 memory ledger re-measured
-##     on the default boot: mm_nodes 2001 / instances 60186 /
+##     on the default boot (T-231 re-pin: mm_nodes 2018 / instances 60186 /
 ##     buffer_bytes 10303472 / 553 chunks / max 8 MultiMeshes per chunk /
-##     the two pose ceilings measured 841 cruise / 81 hover against the
-##     1800 pose budget, everything under the whole-world 2100 ceiling and
-##     the 400 MB buffer budget.
+##     the two pose ceilings measured 837 cruise / 80 hover against the
+##     1800 pose budget — T-210's landing read 2001 / 841 / 81), everything
+##     under the whole-world 2100 ceiling and the 400 MB buffer budget.
 func _scenario_r5_cutover_ledger() -> void:
 	const S := "r5_cutover_ledger"
 	## The ring report table (report key → pinned count; re-pinned per
@@ -16124,10 +16155,10 @@ func _scenario_r5_cutover_ledger() -> void:
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT
 	## committed tree — the T-207 v6 bake).
 	const BAKE_SCHEMA := "ames_chunks/v6"
-	const BAKE_SHA256 := "663cdea24241a04edfa393457608e8364ff91d212816216a0b6709ba1f34d1f5" ## (T-220 re-pin: trail_quads joined the chunk bounds — 17 chunks' `aabb` moved, nothing else.)
+	const BAKE_SHA256 := "83fc561ef48b66c86588dd52fefcefd04b426cfc05df52f0d7e163506044a459" ## (T-231 re-pin: the house-scale gable gate — 242 over-scale boxes moved from gables to parapets, nothing else.)
 	const BAKE_TILES := 553
 	const MANIFEST_TOTALS := {
-		"massing": 10783, "roofs": 9163, "dress": 7223, "trees": 6753,
+		"massing": 10783, "roofs": 8921, "dress": 7465, "trees": 6753,
 		"trail_quads": 788, "lawn_tris": 4647, "water_tris": 375,
 		"placeholders": 106,
 	}
@@ -16150,13 +16181,16 @@ func _scenario_r5_cutover_ledger() -> void:
 	const TG_TIERS := [9, 4, 13]
 	const TG_CANOPY := [73, 55, 63]
 	## The T-209 audit numbers (the memory ledger, re-measured per run — a
-	## moved byte of world cost re-pins here AND in the owning row).
-	const AUDIT_MM_NODES := 2001
+	## moved byte of world cost re-pins here AND in the owning row). T-231's
+	## re-bake: 17 more chunk MultiMeshes (parapet dress reaching tiles that
+	## carried none), the instance count and the buffers byte-identical
+	## (one prism out, one parapet box in), the poses −4 / −1 draws.
+	const AUDIT_MM_NODES := 2018
 	const AUDIT_INSTANCES := 60186
 	const AUDIT_BUFFER_BYTES := 10303472
 	const AUDIT_MAX_MM_PER_CHUNK := 8
-	const AUDIT_CRUISE_DRAWS := 841
-	const AUDIT_HOVER_DRAWS := 81
+	const AUDIT_CRUISE_DRAWS := 837
+	const AUDIT_HOVER_DRAWS := 80
 	## The T-173 budgets, re-stated (the budget row's own consts — its
 	## re-pins re-pin here).
 	const DRAW_BUDGET := 2100
@@ -16313,8 +16347,8 @@ func _scenario_r5_cutover_ledger() -> void:
 	## --- the T-209 audit numbers, re-measured on the default boot ----------
 	var m: Dictionary = world.render_metrics()
 	if int(m.mm_nodes) != AUDIT_MM_NODES:
-		bad.append("audit mm_nodes %d want %d — the world's draw cost moved "
-				+ "(re-pin with the audit)" % [int(m.mm_nodes),
+		bad.append(("audit mm_nodes %d want %d — the world's draw cost moved "
+				+ "(re-pin with the audit)") % [int(m.mm_nodes),
 				AUDIT_MM_NODES])
 	if int(m.mm_nodes) > DRAW_BUDGET:
 		bad.append("whole-world draw ceiling %d > %d" % [int(m.mm_nodes),
