@@ -7141,6 +7141,65 @@ func _scenario_ames_economy_pins() -> void:
 	print("SIM DATA %s: churn_net=%d/%d fleet=%d pending=%d spent_churned=%s visitors=%d/%d" % [
 			S, on_world, fleet_mid.size(), fleet_mid.size(), pending,
 			not is_instance_valid(parked_target), visitors_mid, visitors_before])
+	## (T-251 — found by T-230's Gate 2) THE RETRY LIST SURVIVES A FREED CAR
+	## AND THE RESTART: the autoplay's restart errored inside
+	## `_swap_fell_out` whenever a fell-out swap was still pending —
+	## `_populate()` freed the fleet but kept the retry list, and the TYPED
+	## retry loop assigned the freed car before its own validity check could
+	## run. Two legs on the churn rig above. (a) A stale entry AHEAD of a
+	## live pending car: the scan must skip the dead one and still service
+	## the live one — before the fix the typed loop died on the stale entry
+	## and every car behind it was silently dropped off the retry list.
+	## (b) The restart: `_populate()` wipes the fleet and the retry list goes
+	## with it, so the next scan has nothing to trip on; the fleet re-seeds
+	## to its full count. Read fresh off the spawner (a scan may have swapped
+	## a car of the list above) and used in the same frame.
+	var fleet_retry := churn_spawner.living_cars()
+	var retry_ok := fleet_retry.size() >= 2
+	if retry_ok:
+		## The rig's own 0.5 s scan is parked for the leg — every retry below
+		## is the leg's own call, so each read is the code's answer and not a
+		## race with the timer (on the unfixed spawner that timer scan IS the
+		## autoplay's crash: the first red-before run shows it tripping inside
+		## this leg's wait).
+		churn_spawner.process_mode = Node.PROCESS_MODE_DISABLED
+		var stale: Car = fleet_retry[0]
+		var live_pending: Car = fleet_retry[1]
+		churn_spawner._fell_out.clear()
+		## Both appended ALIVE (the typed list refuses a freed instance), then
+		## the first leaves the fleet the way a churn swap leaves a spent car
+		## — erased and freed — while its retry entry stays behind.
+		churn_spawner._fell_out.append(stale)
+		churn_spawner._fell_out.append(live_pending)
+		churn_spawner._cars.erase(stale)
+		stale.release_tailgate()
+		stale.free()
+		churn_spawner._swap_fell_out()
+		await _wait_frames(4) ## a placed replacement queue-frees the spent car
+		## Serviced = replaced (dead by now) or still parked for the next scan.
+		var serviced := (not is_instance_valid(live_pending)) \
+				or churn_spawner._fell_out.has(live_pending)
+		retry_ok = serviced
+		print("SIM DATA %s: t251_retry serviced=%s pending_after=%d" % [
+				S, serviced, churn_spawner._fell_out.size()])
+		## (b) the restart wipes the retry list with the fleet
+		var fleet_b := churn_spawner.living_cars()
+		if fleet_b.is_empty():
+			retry_ok = false
+		else:
+			churn_spawner._fell_out.clear()
+			churn_spawner._fell_out.append(fleet_b[0])
+			churn_spawner._populate()
+			await _wait_frames(4) ## the wiped fleet dies at its frame's end
+			var list_empty := churn_spawner._fell_out.is_empty()
+			if list_empty:
+				churn_spawner._swap_fell_out() ## the next scan: nothing to trip on
+			var fleet_after := churn_spawner.living_cars().size()
+			print("SIM DATA %s: t251_restart list_empty=%s fleet=%d" % [
+					S, list_empty, fleet_after])
+			retry_ok = retry_ok and list_empty \
+					and fleet_after == churn_spawner.target_moving \
+					+ churn_spawner.target_parked
 	churn_spawner.free()
 	await _wait_frames(2)
 	Game.reset_run()
@@ -7315,10 +7374,11 @@ func _scenario_ames_economy_pins() -> void:
 			reach_worst, cafe_worst])
 	var ok := pins and bench_ok and dark_ok and crowd_ok and cluster_ok \
 			and det_ok and pack_ok and share_ok and churn_ok and pace_ok\
-			and pace_band_ok and own_ok and reach_ok
-	_check(S, ok, "pins=%s benches=%s dark=%s crowd=%s cluster=%s det=%s pack=%s share=%s churn=%s pace=%s pace_band=%s own=%s reach=%s" % [
+			and pace_band_ok and own_ok and reach_ok and retry_ok
+	_check(S, ok, "pins=%s benches=%s dark=%s crowd=%s cluster=%s det=%s pack=%s share=%s churn=%s pace=%s pace_band=%s own=%s reach=%s t251=%s" % [
 			pins, bench_ok, dark_ok, crowd_ok, cluster_ok, det_ok, pack_ok,
-			share_ok, churn_ok, pace_ok, pace_band_ok, own_ok, reach_ok])
+			share_ok, churn_ok, pace_ok, pace_band_ok, own_ok, reach_ok,
+			retry_ok])
 
 
 ## The hand-placed (spot-less) crumbs of `spawner` within `radius` (flat) of

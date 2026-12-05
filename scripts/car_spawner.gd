@@ -205,6 +205,11 @@ func _populate() -> void:
 			car.release_tailgate() ## (T-114) The anchored bread dies with its car — erased, not orphaned.
 			car.queue_free()
 	_cars.clear()
+	## (T-251) The pending fell-out swaps die with the fleet they belonged to.
+	## A stale entry that outlived the restart met the typed retry loop's
+	## first line and errored — a coin toss on whether a swap was pending
+	## when the restart wiped the fleet (T-230's Gate 2 found it).
+	_fell_out.clear()
 	if city == null or player == null:
 		return
 	_rng.seed = city.seed_value
@@ -302,7 +307,11 @@ func _on_car_fell_out(car: Car) -> void:
 func _swap_fell_out() -> void:
 	var pending := _fell_out.duplicate()
 	_fell_out.clear()
-	for car: Car in pending:
+	## (T-251) Untyped on purpose: a TYPED loop header assigns each entry
+	## before the validity check below can run, so a car freed while it sat
+	## on the list (the restart's wipe, a churn swap) errored right here and
+	## dropped every car behind it off the retry list.
+	for car in pending:
 		if not is_instance_valid(car):
 			continue
 		if not _replace_car(car):

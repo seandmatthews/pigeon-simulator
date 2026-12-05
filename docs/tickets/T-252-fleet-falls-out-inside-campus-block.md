@@ -24,6 +24,43 @@ Where the pigeon is then: descending onto Curtiss Hall's roof —
 (421, 12, −371) at t = 97 and staying within (421, 0–14, −348…−387) through
 the restart. The nearest street is ~150 m away (Wallace Road).
 
+**Evidence update (2026-12-05 — one instrumented autoplay run while landing
+T-251, which fixed only the crash at the restart).** The cascade is unchanged
+with T-251 in: 28 fell-outs, 27 of them between the first scan after the
+pigeon reaches Curtiss Hall and the restart, in one burst per 0.5 s scan,
+every car at y ≈ −2.45…−2.48. Two facts the hypothesis has to explain:
+
+- **The fall spots are fixed lane points, and replacements fall at the same
+  ones.** The same coordinates recur to three decimals across DIFFERENT cars
+  and across a car and its like-for-like replacement — (718.215, −531.451)
+  three cars, (720.208, −495.300) a car and then its replacement 1.4 s later,
+  (559.503, −680.615), (534.092, −215.554), (587.405, −675.428), (527.260,
+  −218.845), (505.835, −240.161) all twice. So a replacement is not placed
+  randomly near the anchor; it lands on the same route point and drives (or
+  is set down) into the same hole.
+- **The spots are far from the pigeon, not beside it.** All 18 distinct
+  spots lie 156–494 m from (421, −371) — nearly all beyond the 160 m recycle
+  radius — and cluster on a few streets: five along x ≈ 718 (z −495…−576),
+  three near (184, −562…−676), two near (527–535, −216…−219), two near
+  (559–587, −675…−681).
+
+- **They come to rest, they are not still falling.** Every print reads one
+  of two depths — y = −2.4509 or −2.4817 — so each car settles onto
+  something down there; a free fall would print a spread.
+- **The spots are NOT inside building footprints** (checked against all
+  10,783 baked massings): 17 of the 18 sit 14–77 m from the nearest
+  footprint, the eighteenth is 0.04 m off one edge. So the hypothesis below
+  — a stage point inside a massing — does not explain this cascade as
+  written; whatever pushes these cars down is on open street, and the
+  identical coordinates across cars point at the recycle arms' deterministic
+  rejoin points (NOT logged yet — the one burst per 0.5 s scan is the timing
+  evidence).
+
+Check the teleport targets themselves next: log `placement["pos"]` in
+`_recycle_far_graph` for the cars that fall, and look at what collider sits
+at those lane points (another car on the same rejoin point? a route y below
+the plate?).
+
 ## Hypothesis (NOT verified — check this first)
 
 The far-recycle arms teleport out-of-range cars to curb spots near the pigeon

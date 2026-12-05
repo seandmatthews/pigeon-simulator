@@ -424,8 +424,9 @@ plus six area passes; ~2,400 saved frames; the cited evidence and its capture
 recipe live in
 [`../references/qa-2026-12-04/`](../references/qa-2026-12-04/research.md)).
 Flight controls and the street map held up; the defects are in how things look.
-T-230, T-231, T-232 and T-233 landed on 2026-12-04 (each with its Record in
-the ticket); the other seventeen are `proposed` with no build-order pick yet.
+T-230, T-231, T-232 and T-233 landed on 2026-12-04 and T-251 on 2026-12-05
+(each with its Record in the ticket); the others are `proposed` with no
+build-order pick yet.
 Four QA findings did
 not become tickets: the lone red "flasher" disc is the Duff Avenue wigwag by
 design (noted under T-232); Mother's Pub's sign is present (the report came
@@ -450,7 +451,7 @@ to confirm at pickup).
 | -- | ------ | ---- | -------- | ---------- | ------ |
 | T-230 | [Menu panels draw over the screens beneath them and leak keyboard input](T-230-menu-panels-overlap-and-leak-input.md) | menus | A | — | done |
 | T-231 | [Hill-sized house roofs on big buildings](T-231-hill-sized-house-roofs.md) | bake · roofs | A | T-172, T-206 | done (bound changed — see its Record) |
-| T-232 | [Crossbucks without a railroad: the Jewell Subdivision has crossings but no rails](T-232-crossbucks-without-a-railroad.md) | rail | A | T-174, T-194, T-205 | done (one crossbuck remainder, and T-251's Gate 2 error shows on this tree — see its Record) |
+| T-232 | [Crossbucks without a railroad: the Jewell Subdivision has crossings but no rails](T-232-crossbucks-without-a-railroad.md) | rail | A | T-174, T-194, T-205 | done (one crossbuck remainder — see its Record) |
 | T-233 | [The Carlos Quesadilla food truck stands on the Jack Trice playing field](T-233-truck-on-the-jack-trice-field.md) | stadium | A | T-199, T-208 | done |
 | T-234 | [Lakes are solid ground](T-234-lakes-are-solid-ground.md) | water · feel | B | — (pipeline) | proposed |
 | T-235 | [Lakes do not read as water](T-235-lakes-do-not-read-as-water.md) | water | B | T-174, T-205 | proposed |
@@ -469,7 +470,7 @@ to confirm at pickup).
 | T-248 | [Distance render artifacts](T-248-distance-render-artifacts.md) | render · bake | C | T-206, T-174, T-205 | proposed |
 | T-249 | [Parking lots have no asphalt: cars stand on grass](T-249-parking-lots-have-no-asphalt.md) | parking | C | T-182, T-191 | proposed |
 | T-250 | [Hilton Coliseum's medallion reads as a black hole](T-250-hilton-medallion-reads-as-black-hole.md) | heroes | B (by design — may close) | T-190, T-191 | proposed |
-| T-251 | [A pending fell-out swap survives the restart: the car spawner's retry loop trips on a freed car](T-251-fell-out-swap-survives-restart.md) | traffic | B | T-010, T-183 | proposed |
+| T-251 | [A pending fell-out swap survives the restart: the car spawner's retry loop trips on a freed car](T-251-fell-out-swap-survives-restart.md) | traffic | B | T-010, T-183 | done |
 | T-252 | [The fleet falls out of the world when the pigeon loiters deep inside a campus block](T-252-fleet-falls-out-inside-campus-block.md) | traffic | B | T-147, T-178, T-183 (pipeline) | proposed |
 
 **Found while landing the batch (2026-12-04, T-230's Gate 2):** T-251 and
