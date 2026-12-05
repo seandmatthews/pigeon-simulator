@@ -10485,10 +10485,17 @@ func _scenario_stadium_complex_dims() -> void:
 		if _part_min(canopy).x <= drum_hi.x - 20.0:
 			bad.append("portico canopy does not project east")
 
-	## --- C. the palette (§1.3's rows, verbatim scenario literals) --------------
+	## --- C. the palette (§1.3's rows, verbatim scenario literals; since
+	## T-237 the two seat bands are the ISU brand pair carried LINEAR — the
+	## instance-color law, re-derived through the world's own transfer) -----
+	var brand_cardinal: Color = world._srgb_to_linear(Color("c8102e"))
+	var brand_gold: Color = world._srgb_to_linear(Color("f1be48"))
 	var hexes: Dictionary = {
-		"bowl_cardinal": Color("a6192e"),
-		"bowl_gold": Color("c9a94e"),
+		"bowl_cardinal": brand_cardinal,
+		"bowl_gold": brand_gold,
+		"end_zone": brand_cardinal,
+		"goalpost": Color("e8c33c"),
+		"light_mast": Color("6b6b69"),
 		"bowl_concrete": Color("9c9c94"),
 		"berm": Color("4e7a3a"),
 		"pitch": Color("4e7a3a"),
@@ -10508,9 +10515,9 @@ func _scenario_stadium_complex_dims() -> void:
 			var band4 := str(part4["band"])
 			bands_seen[band4] = true
 			var got: Color = part4["color"]
-			if band4 == "videoboard":
+			if band4 == "videoboard" or band4 == "light_head":
 				if _luminance(got) > 0.25:
-					bad.append("videoboard luminance %.3f > 0.25 — must read black" % _luminance(got))
+					bad.append("%s luminance %.3f > 0.25 — must read black" % [band4, _luminance(got)])
 				continue
 			if band4 == "statue_bronze" or band4 == "statue_stone":
 				if _luminance(got) > 0.35:
@@ -10528,7 +10535,8 @@ func _scenario_stadium_complex_dims() -> void:
 			if _color_gap(got, want) > 0.02:
 				bad.append("band %s color %s != the pinned hex %s" % [band4, got, want])
 	for need: String in ["bowl_cardinal", "bowl_gold", "bowl_concrete", "berm",
-			"pitch", "field_mark", "press_concrete", "press_glass", "sukup",
+			"pitch", "field_mark", "end_zone", "goalpost", "light_mast",
+			"light_head", "press_concrete", "press_glass", "sukup",
 			"videoboard", "statue_plaza", "statue_stone", "statue_bronze",
 			"drum", "drum_streak", "hilton_roof", "hilton_portico", "hilton_seal"]:
 		if not bands_seen.has(need):
@@ -10537,6 +10545,114 @@ func _scenario_stadium_complex_dims() -> void:
 		bad.append("gold section accents %d < 4 — the striping read is missing" % deck_gold)
 	if streaks < 2:
 		bad.append("streak panels %d < 2 — the stained-drum read is missing" % streaks)
+
+	## --- F. (T-237) THE FOOTBALL FIELD, THE GOALPOSTS, THE TOWERS ------------
+	## Re-derived off the record: the white-line grammar (two sidelines; the
+	## two end lines, the two goal lines and nine yard lines on the 10 yd
+	## pitch — exactly that set, nothing stray), the two end-zone slabs
+	## between goal and end line, both goalposts' heights, the four corner
+	## light towers outside the bowl's envelope and clear of the Hilton drum.
+	var sidelines := 0
+	var transverse: Array[float] = [] ## the cross-field lines' z off the slot center.
+	var end_zones := 0
+	var end_zone_faults := 0
+	var upright_tops: Array[float] = []
+	var crossbars := 0
+	var masts: Array[Vector3] = []
+	var heads := 0
+	var head_top := 0.0
+	for part5: Dictionary in jt_record:
+		var band5 := str(part5["band"])
+		var p5: Vector3 = part5["p"]
+		var s5: Vector3 = part5["s"]
+		if band5 == "field_mark":
+			if s5.x < 1.0:
+				sidelines += 1
+				if absf(absf(p5.x - jt_center.x) - AmesWorld.STADIUM_FIELD_HALF_W) > 0.01 \
+						or absf(p5.z - jt_center.y) > 0.01 \
+						or s5.z < AmesWorld.STADIUM_END_LINE_Z * 2.0:
+					bad.append("sideline at (%.2f, %.2f) span %.1f is off the field frame" % [
+							p5.x, p5.z, s5.z])
+			else:
+				transverse.append(p5.z - jt_center.y)
+		elif band5 == "end_zone":
+			end_zones += 1
+			var want_c := (AmesWorld.STADIUM_GOAL_LINE_Z + AmesWorld.STADIUM_END_LINE_Z) * 0.5
+			if absf(absf(p5.z - jt_center.y) - want_c) > 0.01 \
+					or s5.z > AmesWorld.STADIUM_END_LINE_Z - AmesWorld.STADIUM_GOAL_LINE_Z \
+					or s5.z < AmesWorld.STADIUM_END_LINE_Z - AmesWorld.STADIUM_GOAL_LINE_Z - 1.0:
+				end_zone_faults += 1
+		elif band5 == "goalpost":
+			if s5.y > 5.0:
+				upright_tops.append(p5.y + s5.y * 0.5)
+			elif s5.x > 5.0:
+				crossbars += 1
+		elif band5 == "light_mast":
+			masts.append(p5)
+			if absf(p5.y * 2.0 - AmesWorld.STADIUM_TOWER_MAST.y) > 0.01 \
+					or not s5.is_equal_approx(AmesWorld.STADIUM_TOWER_MAST):
+				bad.append("light mast at %s size %s is off the pinned mast" % [p5, s5])
+		elif band5 == "light_head":
+			heads += 1
+			head_top = maxf(head_top, p5.y + s5.y * 0.5)
+	if sidelines != 2:
+		bad.append("sidelines %d != 2" % sidelines)
+	var want_lines: Array[float] = [AmesWorld.STADIUM_END_LINE_Z, -AmesWorld.STADIUM_END_LINE_Z,
+			AmesWorld.STADIUM_GOAL_LINE_Z, -AmesWorld.STADIUM_GOAL_LINE_Z]
+	for k: int in range(1, 10):
+		want_lines.append(-AmesWorld.STADIUM_GOAL_LINE_Z + AmesWorld.STADIUM_YARD_STEP * float(k))
+	var line_faults := 0
+	for z: float in transverse:
+		var nearest := INF
+		for wz: float in want_lines:
+			nearest = minf(nearest, absf(z - wz))
+		if nearest > 0.01:
+			line_faults += 1
+	if transverse.size() != want_lines.size() or line_faults != 0:
+		bad.append("cross-field lines %d (want %d: 2 end + 2 goal + 9 yard), stray %d" % [
+				transverse.size(), want_lines.size(), line_faults])
+	if end_zones != 2 or end_zone_faults != 0:
+		bad.append("end zones %d (want 2), off-frame %d" % [end_zones, end_zone_faults])
+	if upright_tops.size() != 4 or crossbars != 2:
+		bad.append("goalposts: %d uprights / %d crossbars (want 4 / 2)" % [
+				upright_tops.size(), crossbars])
+	for top: float in upright_tops:
+		if absf(top - AmesWorld.STADIUM_GOALPOST_TOP) > 0.01:
+			bad.append("upright top %.2f != %.2f" % [top, AmesWorld.STADIUM_GOALPOST_TOP])
+	var quadrants := {}
+	for m: Vector3 in masts:
+		quadrants["%d%d" % [signf(m.x - jt_center.x), signf(m.z - jt_center.y)]] = true
+		if absf(absf(m.x - jt_center.x) - AmesWorld.STADIUM_TOWER_OFFSET.x) > 0.01 \
+				or absf(absf(m.z - jt_center.y) - AmesWorld.STADIUM_TOWER_OFFSET.y) > 0.01:
+			bad.append("light mast at (%.1f, %.1f) is off the pinned corner offset" % [m.x, m.z])
+	if masts.size() != 4 or quadrants.size() != 4 or heads != 4 \
+			or absf(head_top - (AmesWorld.STADIUM_TOWER_MAST.y + AmesWorld.STADIUM_TOWER_HEAD.y)) > 0.01:
+		bad.append("light towers: %d masts over %d quadrants, %d heads, head top %.2f (want 4 / 4 / 4 / %.2f)" % [
+				masts.size(), quadrants.size(), heads, head_top,
+				AmesWorld.STADIUM_TOWER_MAST.y + AmesWorld.STADIUM_TOWER_HEAD.y])
+	## The towers stand OUTSIDE the bowl's envelope and clear of the Hilton drum.
+	var hilton_lo := Vector3(INF, INF, INF)
+	var hilton_hi := Vector3(-INF, -INF, -INF)
+	for part6: Dictionary in hi_record:
+		if str(part6["band"]) == "drum":
+			hilton_lo = hilton_lo.min((part6["p"] as Vector3) - (part6["s"] as Vector3) * 0.5)
+			hilton_hi = hilton_hi.max((part6["p"] as Vector3) + (part6["s"] as Vector3) * 0.5)
+	for m2: Vector3 in masts:
+		if absf(m2.x - jt_center.x) < AmesWorld.STADIUM_RING_RX + AmesWorld.STADIUM_TOWER_MAST.x * 0.5 \
+				and absf(m2.z - jt_center.y) < AmesWorld.STADIUM_RING_RZ + AmesWorld.STADIUM_TOWER_MAST.z * 0.5:
+			bad.append("light mast at (%.1f, %.1f) stands inside the bowl envelope" % [m2.x, m2.z])
+		if hilton_lo.x < INF and m2.x > hilton_lo.x - 6.0 and m2.x < hilton_hi.x + 6.0 \
+				and m2.z > hilton_lo.z - 6.0 and m2.z < hilton_hi.z + 6.0:
+			bad.append("light mast at (%.1f, %.1f) stands in the Hilton drum's footprint" % [m2.x, m2.z])
+	## One MultiMesh still: the live node's instance count is the record's size.
+	if hero_root != null:
+		var jt_mm := hero_root.get_node_or_null("Boxes") as MultiMeshInstance3D
+		if jt_mm == null or jt_mm.multimesh.instance_count != jt_record.size():
+			bad.append("the stadium's one MultiMesh carries %s instances, the record %d" % [
+					jt_mm.multimesh.instance_count if jt_mm != null else -1, jt_record.size()])
+	print("SIM DATA %s: stadium_parts=%d (lines %d + %d sidelines, end zones %d, uprights %d, towers %d) deck_gold=%d" % [
+			S, jt_record.size(), transverse.size(), sidelines, end_zones,
+			upright_tops.size() / 2, masts.size(), deck_gold])
 
 	## --- D. the meshes, live -----------------------------------------------------
 	if hilton_root != null:
@@ -16576,7 +16692,7 @@ func _scenario_r5_cutover_ledger() -> void:
 		"campus_row_parts": 75,
 		"mu_parks_parts": 92,
 		"marston_parts": 62,
-		"stadium_parts": 78,
+		"stadium_parts": 106,
 		"hilton_parts": 17,
 		"bandshell_parts": 65,
 		"civic_parts": 12,

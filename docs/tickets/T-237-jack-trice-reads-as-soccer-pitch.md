@@ -1,6 +1,6 @@
 # T-237 — Jack Trice does not read as a football stadium: soccer-pitch markings, washed-out bowl, no light towers
 
-- **Status:** proposed · **Category:** visual-design · **Ring:** QA pass 2026-12-04 ·
+- **Status:** done · **Category:** visual-design · **Ring:** QA pass 2026-12-04 ·
   **Value (1-5):** 4 · **Risk (1-5):** 1
 - **Depends on:** T-191 (the stadium hero), T-196 (the R3 fidelity walk)
 - **Refs:** the 2026-12-04 QA pass · evidence in
@@ -95,24 +95,93 @@ instances, not draw calls.
 
 ## Acceptance criteria (proposed)
 
-- [ ] From the air and from the rim the field reads as American football: two
+- [x] From the air and from the rim the field reads as American football: two
       end zones, yard lines, goalposts; no soccer halfway line without the
-      yard set
-- [ ] The seat bands are within the ISU brand family (cardinal `#C8102E`-ish,
-      gold `#F1BE48`-ish) in a default-boot frame; the before/after pair is
-      committed to this ticket's evidence folder
-- [ ] Four light towers stand at the bowl's corners and are part of the
-      stadium's silhouette from 500 m
-- [ ] `stadium_complex_dims` re-pinned: new bands in the hex table, part count
-      updated, the plaque mount still re-derives
-- [ ] Whole-world and pose draw counts unchanged in draw terms (one hero
-      MultiMesh) — re-measured, not assumed
-- [ ] Full Gate 1b green
+      yard set — the line set is pinned exactly (13 cross-field + 2
+      sidelines); the 50-yard line is one of the nine
+- [x] The seat bands are within the ISU brand family (cardinal `#C8102E`-ish,
+      gold `#F1BE48`-ish) in a default-boot frame — measured (195, 0, 35):
+      hue 349° / saturation 1.00 against the brand's 350° / 0.92; the
+      before/after pair is in `docs/references/qa-2026-12-04/`
+- [x] Four light towers stand at the bowl's corners and are part of the
+      stadium's silhouette from 500 m — 36 m masts, 38.4 m tops, the
+      complex's tallest parts
+- [x] `stadium_complex_dims` re-pinned: new bands in the hex table, part count
+      updated (78 → 106), the plaque mount still re-derives
+- [x] Whole-world and pose draw counts unchanged in draw terms (one hero
+      MultiMesh, instance count == the record) — re-measured: 2067 / 63,156 /
+      10,493,552 B, poses 838 / 80
+- [x] Full Gate 1b green — 173/173
 - [ ] Gate 3 (owner): the orbit and field teleports above
 
 ## Verification (proposed)
 
 Gate 1b — the rows above. Gate 3 — the line above.
+
+## Record (landed 2026-12-05)
+
+**Three changes, one schedule** — all in `_stadium_boxes()`, the hero's box
+schedule (`scripts/ames_world.gd`); part count 78 → 106.
+
+1. **The football grammar** replaces the touchline rectangle + halfway
+   line: the NCAA layout in metres — sidelines at x ±24.384 (160 ft), end
+   lines at z ±54.864, goal lines at ±45.72 (100 yd), nine yard lines on
+   the 9.144 m (10 yd) pitch, two cardinal end-zone slabs, and a goalpost
+   at each end line (base post to 3.55 m, crossbar at 3.65, uprights
+   topping at 9.45, #E8C33C). White lines 5 → 15 boxes. Lines every 10
+   yards, not 5, and no hash marks: the finer set shimmers at the orbit's
+   range. All `collide: false`.
+2. **The brand pair, carried LINEAR.** The diagnosis above left the
+   wash-out's cause "UNVERIFIED". It resolved on reading, then measured:
+   hero boxes are MultiMesh **instance** colours, which this renderer
+   takes as linear — the mesh-vertex path converts (`_srgb_to_linear`),
+   the instance path never has. The survey's §1.3 photo estimates
+   (#A6192E / #C9A94E) fed raw ARE salmon-and-cream (≈ sRGB (211, 89,
+   118) / (228, 212, 153)) before any lighting touches them. The seat
+   bands now carry `srgb_to_linear(#C8102E)` / `srgb_to_linear(#F1BE48)`
+   — ISU's published pair — and nothing else converts (the instance path
+   at large is T-248's question). Measured on screen, the median of the
+   seat pixels in the rim frame: **before (208, 76, 93) — hue 352°,
+   saturation 0.63; after (195, 0, 35) — hue 349°, saturation 1.00**
+   (brand 350° / 0.92); gold **(226, 182, 70) — hue 43°, saturation
+   0.69** (brand 42° / 0.70). No lighting was touched, so the ticket's
+   light-energy A/B is moot for this pair. Intended side effect: the
+   T-208 tailgate tents and flags share these two constants and took the
+   brand pair too.
+3. **Four corner light towers**: masts 2 × 36 × 2 at ±95 / ±115 m from the
+   bowl centre, dark lamp heads 10 × 2.4 × 4 topping at 38.4 m — the
+   complex's tallest parts (the press tower and videoboard top at 29).
+   The ticket's default (1.2 × 32 mast, 8 × 1.5 × 3 head) was built
+   first; at 500 m a pale slender mast vanished against the pale ground,
+   so the towers grew and the steel took a mid-grey (#6B6B69). No
+   `Light3D`; `collide: false` as the ticket defaulted — a one-line flip
+   if the owner wants them solid.
+
+**Gates.** `stadium_complex_dims`: the hex table re-pinned (the two seat
+bands re-derived through the world's own `_srgb_to_linear`; `end_zone`,
+`goalpost`, `light_mast` added; `light_head` rides the videoboard's dark
+law) and a new leg F re-derives the line set (exactly 13 cross-field + 2
+sidelines, nothing stray), the end zones, the goalposts and the towers
+(one per quadrant, outside the bowl envelope, clear of the Hilton drum),
+plus the one-MultiMesh law (the live node's instance count equals the
+record). r5 ledger `stadium_parts` 78 → 106. The audit did not move — hero
+boxes never enter the bake-derived ledger: 2067 / 63,156 / 10,493,552 B,
+poses 838 / 80. Gate 1b 173/173.
+
+**Survey deviation, recorded** (MODELING-SPECS §1.3 stays as written — it
+is a photo-estimate reference): the seat rows → the brand pair, linear.
+T-191's landing record carries the matching supersede note.
+
+**Evidence** (hidden, muted pilot sessions on the landed change):
+`jack-trice-after-orbit.jpg`, `jack-trice-before-after-field.jpg`,
+`jack-trice-after-bowl.jpg`, `jack-trice-towers.jpg`.
+
+**Not in this ticket:** hash marks, yard numbers and end-zone letters
+(T-197's `SignText` could carry them — the fidelity walk never covered
+markings, and that gap now narrows to the lettering); the washed look of
+everything that is NOT these two bands (T-248); night floodlighting.
+
+**Pending human pass:** Gate 3 — the orbit and field teleports.
 
 ## Related
 
