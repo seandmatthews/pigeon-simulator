@@ -1086,10 +1086,18 @@ def venue_table():
                     None, "VENUES §3.10: north Ames; no committed position"))
     v.append(_venue("el_azteca", "El Azteca", 3, "2727 Stange Rd / 2120 Isaac Newton Dr",
                     None, "VENUES §3.11: two locations; no committed position"))
+    # (T-233) The gameday stand, not the pitch: OSM has no truck node, and
+    # the SUMMARY §9 stadium-center fallback stood the truck ON the Jack
+    # Trice field. The literal is the one cleared asphalt in the pack lot
+    # east of the bowl (way/180650158) — a 0.5 m grid search found a single
+    # spot with >= 1 m to every T-208 prop and every T-182 stall / fleet
+    # gap: game (1423.0, 1048.0). The venue_signs_tiers gate re-derives the
+    # clearance, so a dressing change that crowds the truck fails by name.
     v.append(_venue("carlos_quesadilla", "Carlos Quesadilla", 3, "food truck",
-                    ("lit", (-93.63576, 42.01401)),
-                    "VENUES §3.12: truck — gameday spot inside Jack Trice Stadium "
-                    "(SUMMARY §9 stadium center)",
+                    ("lit", (-93.632945, 42.013345)),
+                    "VENUES §3.12: truck — gameday stand in the pack lot east of "
+                    "the bowl (way/180650158; T-233 moved it off the pitch the "
+                    "SUMMARY §9 stadium-center fallback chose)",
                     "truck prop; gameday position"))
     v.append(_venue("isu_creamery", "Iowa State Creamery", 3,
                     "536 Farm House Lane (Food Sciences Bldg 2953)",

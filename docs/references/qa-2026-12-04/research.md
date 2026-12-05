@@ -46,6 +46,8 @@ python tests/tools/pilot.py stop --session <id>
 | [`jack-trice-field-lines.jpg`](jack-trice-field-lines.jpg) | Low over the field: a touchline and a halfway line, no yard lines, end zones or goalposts. | (1192, 997) | `1192,22,900,180` |
 | [`jack-trice-truck-on-field.jpg`](jack-trice-truck-on-field.jpg) | The orange open-top truck standing on the playing field. | (1190, 974) | `1190,7,955,180` |
 | [`jack-trice-truck-close.jpg`](jack-trice-truck-close.jpg) | Closer view of the same truck. | (1190, 974) | `1190,4,962,180` |
+| [`jack-trice-truck-lot-after.jpg`](jack-trice-truck-lot-after.jpg) | **After T-233** (captured on the T-233 change): the truck at the east edge of tailgate lot `way/180650158`, topper facing University Boulevard, a car's width clear of its neighbours. | (1423, 1048) | `1436,3,1048,90` |
+| [`jack-trice-pitch-clean-after.jpg`](jack-trice-pitch-clean-after.jpg) | **After T-233**: the same field-level view as the on-field shot — no truck on the pitch. | (1190, 974) | `1190,7,955,180` |
 | [`lake-laverne-walking.jpg`](lake-laverne-walking.jpg) | The pigeon grounded on Lake LaVerne and waddling across it. | (176, -87) | `176,1,-87,180` |
 | [`lake-laverne-low.jpg`](lake-laverne-low.jpg) | On the lake: a pale khaki flat with a white shore line; cars and trees on the far shore. | (176, -87) | `176,1,-60,180` |
 | [`lake-laverne-from-air.jpg`](lake-laverne-from-air.jpg) | Lake LaVerne from above: a khaki-grey disc. | (176, -87) | `176,120,-87,180` |

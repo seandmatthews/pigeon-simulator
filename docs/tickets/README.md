@@ -448,7 +448,7 @@ to confirm at pickup).
 | T-230 | [Menu panels draw over the screens beneath them and leak keyboard input](T-230-menu-panels-overlap-and-leak-input.md) | menus | A | — | proposed |
 | T-231 | [Hill-sized house roofs on big buildings](T-231-hill-sized-house-roofs.md) | bake · roofs | A | T-172, T-206 | proposed |
 | T-232 | [Crossbucks without a railroad: the Jewell Subdivision has crossings but no rails](T-232-crossbucks-without-a-railroad.md) | rail | A | T-174, T-194, T-205 | proposed |
-| T-233 | [The Carlos Quesadilla food truck stands on the Jack Trice playing field](T-233-truck-on-the-jack-trice-field.md) | stadium | A | T-199, T-208 | proposed |
+| T-233 | [The Carlos Quesadilla food truck stands on the Jack Trice playing field](T-233-truck-on-the-jack-trice-field.md) | stadium | A | T-199, T-208 | done |
 | T-234 | [Lakes are solid ground](T-234-lakes-are-solid-ground.md) | water · feel | B | — (pipeline) | proposed |
 | T-235 | [Lakes do not read as water](T-235-lakes-do-not-read-as-water.md) | water | B | T-174, T-205 | proposed |
 | T-236 | [The South Skunk River is missing](T-236-south-skunk-river-missing.md) | water | B | T-174, T-205 | proposed |

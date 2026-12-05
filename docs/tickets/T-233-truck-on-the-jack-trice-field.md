@@ -1,6 +1,6 @@
 # T-233 — The Carlos Quesadilla food truck stands on the Jack Trice playing field
 
-- **Status:** proposed · **Category:** worldbuilding · **Ring:** QA pass 2026-12-04 ·
+- **Status:** done · **Category:** worldbuilding · **Ring:** QA pass 2026-12-04 ·
   **Value (1-5):** 4 · **Risk (1-5):** 1
 - **Depends on:** T-199 (the tier-3 venue signs, the `truck` form), T-191 (the
   stadium hero), T-208 (the game-day dressing and its lot tiers)
@@ -78,23 +78,53 @@ If the truck's topper sign has to stay readable, face it toward Jack Trice Way
 - Any scenario that pins the POI list verbatim (`ames_data_integrity` — check
   whether POI positions are hashed).
 
-## Acceptance criteria (proposed)
+## Acceptance criteria
 
-- [ ] The Jack Trice pitch (x 1165.8…1218.8, z 940.7…1053.7) contains no truck
-      prop; a Gate 1b leg asserts the truck root lies outside the pitch slot
-      and inside a pack parking polygon
-- [ ] The truck stands on a tailgate lot, on asphalt, clear of T-208 props,
-      with its topper sign legible from the lot
-- [ ] `venue_signs_tiers` green with the re-derived mount; `truck_roots == 1`
-- [ ] The pack's `src` note for the POI says where the position comes from
-- [ ] Full Gate 1b green
+- [x] The Jack Trice pitch (x 1165.8…1218.8, z 940.7…1053.7) contains no truck
+      prop; a Gate 1b leg asserts the truck root lies outside the bowl's pack
+      bbox (stronger than the pitch slot) and inside a pack parking polygon
+- [x] The truck stands on a tailgate lot, on asphalt, clear of T-208 props,
+      with its topper sign legible from the lot (agent screenshot pass; the
+      owner's read is the Gate 3 line below)
+- [x] `venue_signs_tiers` green with the re-derived mount; `truck_roots == 1`
+- [x] The pack's `src` note for the POI says where the position comes from
+- [x] Full Gate 1b green (171 / 171)
 - [ ] Gate 3 (owner): one circuit of the stadium — the field is clean, the
       truck reads as a gameday stand in the lots
 
-## Verification (proposed)
+## Verification
 
-Gate 1b — the new leg plus the re-pins. Gate 3 — the line above. Pilot repro:
-the teleport at the top for the before, the new lot for the after.
+Gate 1b — the `venue_signs_tiers` STAND legs (VERIFICATION.md row). Gate 3 —
+the line above. Pilot repro: the teleport at the top for the before; for the
+after, `{"dev":"teleport","x":1436,"y":3,"z":1048,"yaw_deg":90}`.
+
+## Record (landed 2026-12-04)
+
+- **The move is one literal in the distiller.** `tools/ames_distill.py`, the
+  `carlos_quesadilla` anchor `("lit", (-93.632945, 42.013345))` → game
+  (1422.87, 1047.98), `facing_deg` 97.2 toward University Boulevard (49 m
+  east; Jack Trice Way is 330 m north of this lot, so the facing follows the
+  boulevard). The distill ran twice: byte-identical across the runs, and the
+  pack diff is exactly the POI's seven lines. No re-bake — the baker skips
+  "prop" venues (`scripts/ames_baker.gd:698`), so the truck never had a baked
+  footprint.
+- **Why that spot.** A 0.5 m grid search over the lot's interior (≥ 3.6 m off
+  the polygon edge) found exactly ONE point with ≥ 1 m to every tailgate prop
+  and every kept stall / fleet gap — the lot carries 144 stalls + 24 gaps +
+  its T-208 sites. The gate measures the landed clearance at **1.88 m**
+  (nearest: the fleet gap at (1415.92, 1049.82); then a stall 1.90, the
+  cooler 2.25, the table cluster 2.50, the tent 3.01).
+- **Gate.** `venue_signs_tiers` grew the truck's STAND legs: outside the
+  bowl's pack bbox, inside a pack parking polygon, and the box + cab
+  footprint ≥ 0.75 m (`CQ_TRUCK_CLEAR_M`) from every stall / gap / prop by
+  the planar polygon gap. The leg's first run failed at −1.00 through its own
+  bug — the T-208 transforms carry the full size in their basis, and halving
+  that before applying the scale made every tent a 9 m square; it now takes
+  world-space half-extent vectors.
+- **Evidence.** `jack-trice-truck-lot-after.jpg` (the stand, topper facing
+  the boulevard, a car's width clear of its neighbours) and
+  `jack-trice-pitch-clean-after.jpg` (the ticket's own repro teleport, no
+  truck) in `docs/references/qa-2026-12-04/`.
 
 ## Related
 

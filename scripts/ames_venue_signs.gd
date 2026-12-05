@@ -882,7 +882,7 @@ const SIGNS_T3: Array[Dictionary] = [
 		"venue": "Carlos Quesadilla",
 		"form": "truck",
 		"body": "", ## A PROP at the pack POI (the gameday truck).
-		"face": "poi", ## Yaw carries the POI's verified facing (359.4).
+		"face": "poi", ## Yaw carries the POI's verified facing (97.2 — T-233 moved the stand off the pitch).
 		"wall_u": 0.0,
 		"mount_y": 0.0,
 		"letter": 0.16, ## 7.690 × 0.16 = 1.23 ≤ 2.0 topper face.

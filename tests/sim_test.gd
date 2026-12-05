@@ -14534,6 +14534,49 @@ func _venue_bake_bodies(selectors: Array[String]) -> Dictionary:
 	return out
 
 
+## (T-233) The truck's planar footprint: the box + cab outline in the truck
+## root's frame — x ± TRUCK_BOX.x/2, z from the box's rear to the cab's nose —
+## mapped to world xz.
+func _truck_footprint(truck: Node3D) -> PackedVector2Array:
+	var hw := AmesVenueSigns.TRUCK_BOX.x * 0.5
+	var z0 := -AmesVenueSigns.TRUCK_BOX.z * 0.5
+	var z1 := AmesVenueSigns.TRUCK_CAB_Z + AmesVenueSigns.TRUCK_CAB.z * 0.5
+	var out := PackedVector2Array()
+	for c: Vector3 in [Vector3(-hw, 0.0, z0), Vector3(hw, 0.0, z0),
+			Vector3(hw, 0.0, z1), Vector3(-hw, 0.0, z1)]:
+		var w := truck.transform * c
+		out.append(Vector2(w.x, w.z))
+	return out
+
+
+## (T-233) The planar gap between a convex polygon and an oriented rect. The
+## rect is a centre plus its two half-extent VECTORS in world xz: a scaled
+## basis column IS that vector for the T-208 props (their transforms carry
+## the full size — halve it), while the T-182 stalls ride a unit basis and
+## take their extents from the parking constants. Returns -1 when the two
+## overlap (edges crossing OR a polygon corner inside the rect), else the
+## closest edge-to-edge distance.
+func _rect_gap(poly: PackedVector2Array, center: Vector2, ax: Vector2,
+		az: Vector2) -> float:
+	var rect := PackedVector2Array()
+	for s: Vector2 in [Vector2(-1.0, -1.0), Vector2(1.0, -1.0),
+			Vector2(1.0, 1.0), Vector2(-1.0, 1.0)]:
+		rect.append(center + s.x * ax + s.y * az)
+	for p: Vector2 in poly:
+		if Geometry2D.is_point_in_polygon(p, rect):
+			return -1.0
+	if not Geometry2D.intersect_polygons(poly, rect).is_empty():
+		return -1.0
+	var best := INF
+	for i: int in poly.size():
+		for j: int in rect.size():
+			var pts := Geometry2D.get_closest_points_between_segments(
+					poly[i], poly[(i + 1) % poly.size()],
+					rect[j], rect[(j + 1) % rect.size()])
+			best = minf(best, pts[0].distance_to(pts[1]))
+	return best
+
+
 ## T-199 — the tiers 2–3 venue signs + the mourned ghost plaques, live on the
 ## resident Ames world: 27 signed venues (15 of the 17 Tier-2 POIs + 12 of the
 ## 17 Tier-3 POIs) under `VenueSignsTiers` and 11 memorial plaques (the §6
@@ -14556,6 +14599,8 @@ func _venue_bake_bodies(selectors: Array[String]) -> Dictionary:
 ## free-standing forms whose yaw IS the POI facing.
 func _scenario_venue_signs_tiers() -> void:
 	const S := "venue_signs_tiers"
+	## (T-233) the truck's clearance floor off every prop / stall / gap (m).
+	const CQ_TRUCK_CLEAR_M := 0.75
 	var bad: PackedStringArray = []
 	## The VENUES.md §2/§3 heading names — the byte-exact sign texts (the
 	## exact-match law), typed here from the survey doc.
@@ -14921,6 +14966,55 @@ func _scenario_venue_signs_tiers() -> void:
 			continue
 		if not rec.has("truck_parts") or int(rec["truck_parts"]) < 6:
 			bad.append("carlos truck parts %s want >= 6" % str(rec.get("truck_parts")))
+	## (T-233) The truck stands in a tailgate lot, never on the Jack Trice
+	## pitch: outside the bowl's pack bbox, inside a pack parking polygon, and
+	## its footprint >= CQ_TRUCK_CLEAR_M from every kept stall / fleet gap of
+	## that lot and every T-208 prop — re-derived from the live world, so a
+	## dressing change that crowds the truck fails here by name. (The pack
+	## literal is the ONE spot a 0.5 m grid search cleared at ~1 m: the lot
+	## around it carries 144 stalls + 24 gaps + its tailgate sites.)
+	var truck := tiers_root.get_node_or_null("Truck_carlos_quesadilla") as Node3D
+	if truck == null:
+		bad.append("carlos truck root missing")
+	else:
+		var tpos := Vector2(truck.position.x, truck.position.z)
+		for b: Dictionary in AmesDataPack.buildings():
+			if str(b.get("id", "")) != "way/613735866":
+				continue
+			var bc: Array = b["centroid"]
+			var bs: Array = b["bbox_m"]
+			if absf(tpos.x - float(bc[0])) <= float(bs[0]) * 0.5 \
+					and absf(tpos.y - float(bc[1])) <= float(bs[1]) * 0.5:
+				bad.append("carlos truck on the stadium footprint (%.1f m from the bowl centre)"
+						% tpos.distance_to(Vector2(float(bc[0]), float(bc[1]))))
+		var foot := _truck_footprint(truck)
+		var lot_id := ""
+		var clearance := INF
+		for lot: AmesParking.Lot in world.parking.lots:
+			if not Geometry2D.is_point_in_polygon(tpos, lot.polygon):
+				continue
+			lot_id = lot.id
+			for xfs: Array in [lot.stalls, lot.gaps]:
+				for xf: Transform3D in xfs:
+					clearance = minf(clearance, _rect_gap(foot,
+							Vector2(xf.origin.x, xf.origin.z),
+							Vector2(xf.basis.x.x, xf.basis.x.z) * (AmesParking.LOT_STALL_PITCH * 0.5),
+							Vector2(xf.basis.z.x, xf.basis.z.z) * (AmesParking.LOT_STALL_DEPTH * 0.5)))
+		for xfs: Array in [world.tailgate_tent_xfs, world.tailgate_rv_xfs,
+				world.tailgate_table_xfs, world.tailgate_cooler_xfs,
+				world.tailgate_flag_pole_xfs]:
+			for xf: Transform3D in xfs:
+				clearance = minf(clearance, _rect_gap(foot,
+						Vector2(xf.origin.x, xf.origin.z),
+						Vector2(xf.basis.x.x, xf.basis.x.z) * 0.5,
+						Vector2(xf.basis.z.x, xf.basis.z.z) * 0.5))
+		if lot_id.is_empty():
+			bad.append("carlos truck stands in no pack parking polygon")
+		elif clearance < CQ_TRUCK_CLEAR_M:
+			bad.append("carlos truck clearance %.2f m in %s below the %.2f m floor"
+					% [clearance, lot_id, CQ_TRUCK_CLEAR_M])
+		print("SIM DATA venue_signs_tiers: carlos truck at (%.2f, %.2f), lot '%s', clearance %.2f m"
+				% [tpos.x, tpos.y, lot_id, clearance])
 	## The world report keys.
 	var report: Dictionary = world.last_report
 	if int(report.get("venue_signs_t23", -1)) != 27:
