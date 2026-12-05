@@ -122,7 +122,18 @@ buildings, 65 named) and **The Cafe** (2616 Northridge Pkwy — the
 T-198 staged sign PLACED at last on its own landed massing, the tier-1
 staged set empty; its T-175 fixup box joined, buried in its own
 massing like the eleven). The named-water rule joined (named
-natural=water ways ≥ 1 ha in core → lake entries), the UP line's north
+natural=water ways ≥ 1 ha in core → lake entries; **since T-236
+(2026-12-05) the pack's one `kind: "river"` entry is the South Skunk
+River** — its MAPPED bank polygon (OSM relation 1782893's outer ways,
+stitched into two banks, each clipped to the core box), not a ribbon of
+estimated width: a 4.9 km reach that enters and leaves through the core's
+EAST edge, 14.7 ha, baked on the lakes' own path — triangles on the water
+material in the family blue at `RIVER_Y` 0.065 plus a 6 m mud bank band at
+`RIVER_BANK_Y` 0.045, both ABOVE the lawn because the reach runs through
+park polygons (no `holes` cut); it carries NO `centerlines`, so the T-176
+crumb ring does not ride it and the pinned spot count never moved, and
+the creeks list stays hard-coded on purpose — "every named stream" is a
+crumb-economy change (T-236's Record)), the UP line's north
 tail revealed five MORE at-grade crossings (9 → 14: West 190th Street,
 Bloomington Road, 24th, 20th, 16th — the crossbucks grew with them; all
 five sit on the UP **Jewell Subdivision** branch, whose track the distiller
@@ -162,8 +173,9 @@ audit (the memory ledger: 2,001 MultiMeshes / 60,186 instances /
 9.83 MB resident buffers, cruise 841 / hover 81 pose draws vs the 1800
 pose budget — T-231's re-bake re-pinned the MultiMeshes 2,018,
 T-232's branch-track re-bake 2,023 / 62,080 / 10.42 MB with the poses at
-837 / 80, and T-235's water split 2,037 / 62,080 / 10.42 MB with the poses
-at 838 / 80; the one budget miss — the tailgate-zone
+837 / 80, T-235's water split 2,037 / 62,080 / 10.42 MB with the poses at
+838 / 80, and T-236's river 2,067 / 63,156 / 10.49 MB with the poses at
+838 / 80; the one budget miss — the tailgate-zone
 traffic storm — escalated as T-214); **T-215** then FIXED that storm (the traffic
 graph's brute-force placement queries now indexed, machine-pinned by
 the `traffic_placement_budget` row) and gave the entry-hardware gate

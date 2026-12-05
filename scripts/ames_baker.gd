@@ -50,6 +50,9 @@ class_name AmesBaker
 ##   ear-clip triangulated offline into world-space triangles. (T-235) A lake
 ##   triangle may carry a per-entry `c` tint — the lake's row in
 ##   `LAKE_WATER_COLORS` — over the family color `colors.water_tris`.
+##   (T-236) The South Skunk River's bank polygon rides both this and the
+##   shore family: its triangles at `RIVER_Y`, its bank band at
+##   `RIVER_BANK_Y`.
 ## - `shore_quads`: (T-174) the lake's mown-lawn shoreline band, extruded
 ##   OUTWARD from every ring edge, baked BELOW the water top so it can
 ##   never paint the lake — the shore reads as shore, not as a blue hole.
@@ -124,10 +127,12 @@ const FAMILY_KEYS: Array[String] = [
 ## lake read as lawn). Stack, by rendered top: plate 0 < cells 0.014 <
 ## shore 0.018 < water 0.02 < lawn 0.04 < creek-top 0.06 < trail-top 0.07
 ## (T-205) < ribbon-top 0.09 < ballast/marks-top 0.11 < tie-top 0.13. The
-## quarry shore band (T-205) is the ONE shore variant that rides ABOVE the
-## lawn: its park-lake hole cut leaves the lawn as the surrounding ground,
-## so the band centers on LAWN_Y (top 0.05) — over the lawn, clear of the
-## water flat it rings.
+## quarry shore band (T-205) rides ABOVE the lawn: its park-lake hole cut
+## leaves the lawn as the surrounding ground, so the band centers on LAWN_Y
+## (top 0.05) — over the lawn, clear of the water flat it rings. The river
+## (T-236) stacks the same way one step higher — bank top 0.055, surface
+## 0.065 — because its reach runs THROUGH park polygons: no holes cut, the
+## water rides over the lawn (and over the creek tops at a confluence).
 const WATER_Y := 0.02
 const CREEK_Y := 0.05
 const LAWN_Y := 0.04
@@ -136,6 +141,8 @@ const BALLAST_Y := 0.1
 const GROUND_Y := 0.004 ## District ground cells (T-174): box tops at 0.014.
 const SHORE_Y := 0.008 ## Shore band (T-174): box tops at 0.018, under the water.
 const QUARRY_SHORE_Y := 0.04 ## Quarry bank (T-205): box tops at 0.05, over the lawn.
+const RIVER_BANK_Y := 0.045 ## River bank (T-236): box tops at 0.055, under the river's surface.
+const RIVER_Y := 0.065 ## River surface (T-236): over the creek top 0.06, under trail tops 0.07.
 const TRAIL_Y := 0.06 ## Trail stripes (T-205): box tops at 0.07, over the creek top.
 const MARK_Y := 0.1 ## Lane dashes (T-174): box tops at 0.11, over the ribbon top 0.09.
 const TIE_Y := 0.12 ## Tie stripe (T-174): box tops at 0.13, over the ballast top 0.11.
@@ -175,6 +182,7 @@ const COLOR_LANE_MARK := Color(0.78, 0.7, 0.353) ## #C7B35A centerline yellow.
 const COLOR_TIE := Color(0.29, 0.267, 0.227) ## #4A443A tie/track stripe.
 const COLOR_TRAIL := Color(0.725, 0.663, 0.518) ## #B9A984 prairie/gravel trail (§2).
 const COLOR_QUARRY_BANK := Color(0.659, 0.631, 0.580) ## #A8A194 pale gravel (estimate).
+const COLOR_RIVER_BANK := Color(0.435, 0.412, 0.329) ## #6F6954 mud river bank (estimate — the survey palette has no river bank; the scene's light renders it a pale sand).
 
 ## Lane-dash geometry (m): a 3 m dash / 6 m gap urban centerline, 0.4 m wide
 ## — real paint would be ~0.15 m, but a HINT must survive a 60 m cruise read.
@@ -189,6 +197,17 @@ const ARTERIAL_NAME_KEYS: Array[String] = ["Lincoln Way", "Main Street", "Duff",
 
 ## Shore band width (m): the mown ring between lake water and district ground.
 const SHORE_WIDTH := 7.0
+## River bank band width (m, T-236): the muddy fringe that gives the river
+## a visible edge where its reach runs through park lawn.
+const RIVER_BANK_WIDTH := 6.0
+## How far a river band quad runs past each end of its ring edge (m) — the
+## bend bridge (half the band; never past a clip cap, never past 45% of the
+## shorter neighbouring edge).
+const RIVER_BANK_OVERLAP := 3.0
+## A ring edge whose both endpoints sit this close to one core box side is a
+## clip cap (T-236): the polygon was cut at the bake's edge there, so no
+## band quad extrudes past the box.
+const CAP_EDGE_EPS := 0.05
 ## Tie stripe width (m): the double main's per-track dark line on the ballast.
 const TIE_WIDTH := 1.6
 ## District ground cell edge (m): the dressing-v0 grid (256 divides evenly;
@@ -811,17 +830,28 @@ static func bake_to_dir(out_dir: String) -> Dictionary:
 		if str(lake.get("kind", "")) == "lake" and lake.has("polygon"):
 			lake_rings.append_array(_split_rings(_pack_points(lake.get("polygon", []))))
 	for wtr: Dictionary in AmesDataPack.water():
-		if str(wtr.get("kind", "")) == "lake" and wtr.has("polygon"):
+		var wkind := str(wtr.get("kind", ""))
+		if wkind in ["lake", "river"] and wtr.has("polygon"):
 			var poly := _pack_points(wtr.get("polygon", []))
 			# The quarry-banked lakes (T-205) ring their band in PALE GRAVEL
 			# at lawn level (the park's lawn hole leaves the band over open
 			# ground — see the QUARRY_SHORE_Y note); every other lake keeps
 			# the T-174 mown band under the water edge. Per-entry color
 			# override rides the flat-family render's `c` field.
+			# (T-236) A river is polygon water on the same path — the Skunk's
+			# mapped banks — with its own stack: its reach runs THROUGH park
+			# polygons, so the muddy band and the surface both ride over the
+			# lawn (no holes cut), where a lake's sit under it.
+			var river := wkind == "river"
 			var quarry := str(wtr.get("bank", "")) == "quarry"
-			var shore_y := QUARRY_SHORE_Y if quarry else SHORE_Y
+			var shore_y := RIVER_BANK_Y if river else (QUARRY_SHORE_Y if quarry else SHORE_Y)
+			var shore_w := RIVER_BANK_WIDTH if river else SHORE_WIDTH
+			var water_y := RIVER_Y if river else WATER_Y
 			var shore_c: Array = []
-			if quarry:
+			if river:
+				shore_c = [_rc(COLOR_RIVER_BANK.r), _rc(COLOR_RIVER_BANK.g),
+						_rc(COLOR_RIVER_BANK.b)]
+			elif quarry:
 				shore_c = [_rc(COLOR_QUARRY_BANK.r), _rc(COLOR_QUARRY_BANK.g),
 						_rc(COLOR_QUARRY_BANK.b)]
 			## (T-235) A lake with its own row in `LAKE_WATER_COLORS` tints
@@ -841,15 +871,38 @@ static func bake_to_dir(out_dir: String) -> Dictionary:
 					var ed := sb - sa
 					if ed.length_squared() < 1e-10:
 						continue
+					if _cap_edge(sa, sb):
+						continue ## (T-236) a clip cap on the core edge is no bank.
 					var nrm := (Vector2(ed.y, -ed.x) if ccw else Vector2(-ed.y, ed.x)) \
 							/ ed.length()
-					var q0 := sa + nrm * SHORE_WIDTH
-					var q1 := sb + nrm * SHORE_WIDTH
+					var pa := sa
+					var pb := sb
+					if river:
+						## (T-236) The river's band bridges its bends: each quad
+						## runs `RIVER_BANK_OVERLAP` past both ends (never past
+						## a cap), so the outside of a bend shows no lawn wedge
+						## between quads — invisible on a lake's short ring
+						## edges, a sawtooth on the river's ~18 m ones.
+						var edir := ed / ed.length()
+						var sprev := ring[(e - 1 + ring.size()) % ring.size()]
+						var snext := ring[(e + 2) % ring.size()]
+						var ext_a := 0.0
+						var ext_b := 0.0
+						if not _cap_edge(sprev, sa):
+							ext_a = minf(RIVER_BANK_OVERLAP,
+									0.45 * minf(ed.length(), sa.distance_to(sprev)))
+						if not _cap_edge(sb, snext):
+							ext_b = minf(RIVER_BANK_OVERLAP,
+									0.45 * minf(ed.length(), sb.distance_to(snext)))
+						pa = sa - edir * ext_a
+						pb = sb + edir * ext_b
+					var q0 := pa + nrm * shore_w
+					var q1 := pb + nrm * shore_w
 					var shore: Array = [
 						_r(q0.x), _r(shore_y), _r(q0.y),
 						_r(q1.x), _r(shore_y), _r(q1.y),
-						_r(sb.x), _r(shore_y), _r(sb.y),
-						_r(sa.x), _r(shore_y), _r(sa.y),
+						_r(pb.x), _r(shore_y), _r(pb.y),
+						_r(pa.x), _r(shore_y), _r(pa.y),
 					]
 					var smid := (sa + sb) * 0.5
 					var entry: Dictionary = {"q": shore}
@@ -858,9 +911,9 @@ static func bake_to_dir(out_dir: String) -> Dictionary:
 					(_chunk_at(tiles, _chunk_of(smid.x, smid.y))["shore_quads"] as Array).append(entry)
 				for tri: Vector3i in _triangulate(ring):
 					var v: Array = [
-						_r(ring[tri.x].x), _r(WATER_Y), _r(ring[tri.x].y),
-						_r(ring[tri.y].x), _r(WATER_Y), _r(ring[tri.y].y),
-						_r(ring[tri.z].x), _r(WATER_Y), _r(ring[tri.z].y),
+						_r(ring[tri.x].x), _r(water_y), _r(ring[tri.x].y),
+						_r(ring[tri.y].x), _r(water_y), _r(ring[tri.y].y),
+						_r(ring[tri.z].x), _r(water_y), _r(ring[tri.z].y),
 					]
 					var tri_centroid := (ring[tri.x] + ring[tri.y] + ring[tri.z]) / 3.0
 					(_chunk_at(tiles, _chunk_of(tri_centroid.x, tri_centroid.y))["water_tris"] as Array).append({
@@ -1656,6 +1709,25 @@ static func _extrude_quad(a: Vector2, b: Vector2, width: float, y: float) -> Arr
 		_r(b.x - n.x), _r(y), _r(b.y - n.y),
 		_r(b.x + n.x), _r(y), _r(b.y + n.y),
 	]
+
+
+## (T-236) TRUE when the ring edge a→b lies ON the core box boundary — both
+## endpoints within `CAP_EDGE_EPS` of the same side. The distiller clips a
+## river's bank polygon at the core edge, closing the ring with one such cap
+## at each end; a cap is where the bake stops, not a bank to dress.
+static func _cap_edge(a: Vector2, b: Vector2) -> bool:
+	var bb: Array = AmesDataPack.meta().get("core_bbox_wsen", [])
+	if bb.size() != 4:
+		return false
+	var w0 := AmesDataPack.wgs84_to_local(float(bb[0]), float(bb[1]))
+	var e0 := AmesDataPack.wgs84_to_local(float(bb[2]), float(bb[3]))
+	for side_x: float in [w0.x, e0.x]:
+		if absf(a.x - side_x) < CAP_EDGE_EPS and absf(b.x - side_x) < CAP_EDGE_EPS:
+			return true
+	for side_z: float in [w0.z, e0.z]:
+		if absf(a.y - side_z) < CAP_EDGE_EPS and absf(b.y - side_z) < CAP_EDGE_EPS:
+			return true
+	return false
 
 
 ## Ear-clipping triangulation of a simple polygon — indices into `pts`,

@@ -589,6 +589,193 @@ def build_water(nodes, ways, rels):
             "width_source": "default",
             "in_core_km": round(km / 1000.0, 2),
         })
+    # (T-236) The creeks list stays hard-coded on purpose: every entry that
+    # carries `centerlines` gets the T-176 crumb ring (ames_world.gd
+    # `_add_ground_rings`), so "every named stream" is a bread-economy
+    # change (Worrell + Clear Creek measured at <= 768 spots), not a
+    # worldbuilding one. The river joins last, AFTER the creeks, as a bank
+    # polygon with no centerlines at all.
+    out.extend(build_rivers(nodes, ways, rels))
+    return out
+
+
+def _stitch_chains(id_lists):
+    """Join node-id polylines sharing an endpoint until stable.
+
+    A multipolygon's outer ways arrive in relation-member order, not chain
+    order; returns the open chains (a closed outer ring comes back closed).
+    """
+    chains = [list(c) for c in id_lists if len(c) >= 2]
+    changed = True
+    while changed:
+        changed = False
+        for i in range(len(chains)):
+            for j in range(i + 1, len(chains)):
+                a, b = chains[i], chains[j]
+                if a[-1] == b[0]:
+                    a.extend(b[1:])
+                elif a[-1] == b[-1]:
+                    a.extend(reversed(b[1:]))
+                elif a[0] == b[-1]:
+                    a[:0] = b[:-1]
+                elif a[0] == b[0]:
+                    a[:0] = list(reversed(b))[:-1]
+                else:
+                    continue
+                chains.pop(j)
+                changed = True
+                break
+            if changed:
+                break
+    return chains
+
+
+def _clip_chain_to_core(pts):
+    """The in-core pieces of one lon/lat polyline.
+
+    Per-segment parametric clip against the core rectangle; every cut point
+    sits ON the bbox edge, so a ring closed along the pieces' first and last
+    segments ends exactly where the bake ends.
+    """
+    w, s, e, n = CORE
+    pieces, cur = [], []
+    for a, b in zip(pts, pts[1:]):
+        ax, ay = a
+        dx, dy = b[0] - ax, b[1] - ay
+        t0, t1 = 0.0, 1.0
+        dead = False
+        for a0, d, lo, hi in ((ax, dx, w, e), (ay, dy, s, n)):
+            if d > 0:
+                t0 = max(t0, (lo - a0) / d)
+                t1 = min(t1, (hi - a0) / d)
+            elif d < 0:
+                t0 = max(t0, (hi - a0) / d)
+                t1 = min(t1, (lo - a0) / d)
+            elif a0 < lo or a0 > hi:
+                dead = True
+        if dead or t0 > t1:
+            if cur:
+                pieces.append(cur)
+                cur = []
+            continue
+        pa = (ax + dx * t0, ay + dy * t0)
+        pb = (ax + dx * t1, ay + dy * t1)
+        if not cur:
+            cur.append(pa)
+        cur.append(pb)
+    if cur:
+        pieces.append(cur)
+    return pieces
+
+
+RIVER_BANK_MIN_KM = 1.0   # the reach: a bank piece shorter than this is not the river's course
+RIVER_CAP_MAX_M = 250.0   # the two ring caps on the box edge (36 m / 51 m at landing)
+RIVER_AREA_HA = (10.0, 22.0)  # the mapped reach's band (14.7 ha at landing)
+
+
+def build_rivers(nodes, ways, rels):
+    """The named rivers (T-236) — a MAPPED BANK POLYGON, never a ribbon.
+
+    The South Skunk River is relation 1782893 (`natural=water` +
+    `water=river`): the closed-way lake rule cannot see it (it is a
+    relation, and not a lake), so no width is ever estimated — the width is
+    the mapped banks'. The extract carries 7 of the relation's 22 outer
+    ways: both banks, complete, across the whole in-core reach (the Skunk
+    enters and leaves through the core's EAST edge on a 4.9 km westward
+    loop). Each bank chain is clipped to core; the two pieces close into one
+    ring whose first and last segments are the caps on the box edge.
+    """
+    out = []
+    for rid in sorted(rels):
+        t = rels[rid].get("tags") or {}
+        name = (t.get("name") or "").strip()
+        if t.get("natural") != "water" or t.get("water") != "river" or not name:
+            continue
+        id_lists = [[n for n in ways[m["ref"]].get("nodes", [])]
+                    for m in rels[rid].get("members", [])
+                    if m.get("type") == "way" and m.get("role") in ("outer", "")
+                    and m["ref"] in ways]
+        banks = []
+        for chain in _stitch_chains(id_lists):
+            pts = [nodes[n] for n in chain if n in nodes]
+            for piece in _clip_chain_to_core(pts):
+                local = poly_local(piece)
+                km = polyline_km_local(local)
+                if km >= RIVER_BANK_MIN_KM:
+                    banks.append((km, piece))
+        if len(banks) != 2:
+            raise SystemExit(
+                f"{name} (relation {rid}): {len(banks)} in-core banks, need 2 "
+                f"— the extract's outer ways no longer chain into both banks")
+        (km_a, a), (km_b, b) = banks
+        la = poly_local(a)
+        lb = poly_local(b)
+
+        def _gap(p, q):
+            return math.hypot(p[0] - q[0], p[1] - q[1])
+
+        # Ring = bank A, then bank B running BACK (its start beside A's end).
+        if _gap(la[-1], lb[0]) + _gap(lb[-1], la[0]) > _gap(la[-1], lb[-1]) + _gap(lb[0], la[0]):
+            b = list(reversed(b))
+            lb = list(reversed(lb))
+        caps = (_gap(la[-1], lb[0]), _gap(lb[-1], la[0]))
+        if max(caps) > RIVER_CAP_MAX_M:
+            raise SystemExit(
+                f"{name} (relation {rid}): bank ends {max(caps):.0f} m apart — "
+                f"the banks do not meet on the core edge")
+        ring = list(a) + list(b)
+        area = shoelace_m2(ring)
+        if not (RIVER_AREA_HA[0] * 1e4 <= area <= RIVER_AREA_HA[1] * 1e4):
+            raise SystemExit(
+                f"{name} (relation {rid}): in-core area {area / 1e4:.1f} ha "
+                f"outside the band {RIVER_AREA_HA}")
+        # The mapped waterway line of the same name is the independent
+        # cross-check: its in-core length (the census segment rule) must
+        # agree with the banks' mean, and it supplies `in_core_km`.
+        line_km = 0.0
+        for wid in sorted(ways):
+            wt = ways[wid].get("tags") or {}
+            if wt.get("waterway") != "river" or wt.get("name") != name:
+                continue
+            line_km += sum(seg_len_m(p, q)
+                           for p, q in segs_in_bbox(way_pts(ways[wid], nodes)))
+        bank_m = (km_a + km_b) * 500.0  # the banks' mean, in metres
+        if line_km <= 0.0:
+            raise SystemExit(f"{name}: no named waterway=river line to cross-check")
+        if abs(line_km - bank_m) > 0.25 * bank_m:
+            raise SystemExit(
+                f"{name}: centerline {line_km / 1000.0:.2f} km vs banks "
+                f"{bank_m / 1000.0:.2f} km — the mapped line and polygon disagree")
+        # Bank-to-bank width samples: every A vertex's nearest B point.
+        widths = []
+        for p in la:
+            best = None
+            for q0, q1 in zip(lb, lb[1:]):
+                ex, ez = q1[0] - q0[0], q1[1] - q0[1]
+                den = ex * ex + ez * ez
+                u = 0.0 if den == 0 else max(0.0, min(1.0, ((p[0] - q0[0]) * ex + (p[1] - q0[1]) * ez) / den))
+                d = math.hypot(q0[0] + u * ex - p[0], q0[1] + u * ez - p[1])
+                if best is None or d < best:
+                    best = d
+            widths.append(best)
+        widths.sort()
+        cx, cz = to_local(*bbox_center(ring))
+        out.append({
+            "kind": "river",
+            "name": name,
+            "bank": "river",
+            "polygon": poly_local(ring),
+            "area_m2": round(area),
+            "bbox_m": [round(v, 1) for v in bbox_dims_m(ring)],
+            "center": [cx, cz],
+            "wgs84": [round(bbox_center(ring)[0], 6), round(bbox_center(ring)[1], 6)],
+            "in_core_km": round(line_km / 1000.0, 2),
+            "width_m": round(widths[len(widths) // 2], 1),
+            "width_range_m": [round(widths[0], 1), round(widths[-1], 1)],
+            "width_source": f"mapped banks (relation/{rid}); the median is "
+                            f"bank-to-bank over {len(widths)} bank vertices",
+            "source_relation": rid,
+        })
     return out
 
 
@@ -1360,6 +1547,11 @@ CENSUS_PINNED = {
                                 # (2.0 ha, named) sits EAST of the core
                                 # edge — bbox center −93.6014 > −93.607 —
                                 # and stays out.
+    "rivers": 1,                # v4 0 until T-236 — the South Skunk River
+                                # (relation 1782893, a mapped bank polygon
+                                # clipped to core: 14.7 ha over a 4.9 km
+                                # reach that enters and leaves through the
+                                # core's east edge)
     "trail_runs": 69,           # v3 0 — the north parks' trails (T-205):
                                 # Ada Hayden 5.29 km (cycleway 4.27 + path
                                 # 0.84 + footway 0.18), Moore Memorial 2.44,
@@ -1483,6 +1675,11 @@ def main():
         raise SystemExit(f"lakes {len(lakes)} != pinned "
                          f"{CENSUS_PINNED['lakes']}: "
                          + str([l["name"] for l in lakes]))
+    rivers = [w for w in water if w.get("kind") == "river"]
+    if len(rivers) != CENSUS_PINNED["rivers"]:
+        raise SystemExit(f"rivers {len(rivers)} != pinned "
+                         f"{CENSUS_PINNED['rivers']}: "
+                         + str([r["name"] for r in rivers]))
     trail_km = round(sum(t["km"] for t in trails), 2)
     if len(trails) != CENSUS_PINNED["trail_runs"] \
             or abs(trail_km - CENSUS_PINNED["trail_km"]) > 0.05:
@@ -1565,6 +1762,14 @@ def main():
                                "joins named water bodies (>= 1 ha) and the "
                                "north parks' trails (build_water / "
                                "build_trails).",
+            "water_river_note": "T-236 (no version bump — an array grows, "
+                                "the schema does not): the South Skunk "
+                                "River joins water[] as kind=river, LAST, "
+                                "after the creeks — a mapped bank polygon "
+                                "(relation 1782893) clipped to the core "
+                                "edge, with no centerlines (so no T-176 "
+                                "crumb ring rides it); width is the mapped "
+                                "banks', never an estimate (build_rivers).",
             "origin": {
                 "lon": ORIGIN_LON,
                 "lat": ORIGIN_LAT,
@@ -1596,6 +1801,7 @@ def main():
                 "buildings_north_strip_semi_tagged": north_n.get("semi-tagged", 0),
                 "buildings_north_strip_procedural": north_n.get("procedural", 0),
                 "lakes": len(lakes),
+                "rivers": len(rivers),
                 "trail_runs": len(trails),
                 "trail_km": trail_km,
                 "trees": len(trees),

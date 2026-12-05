@@ -1513,6 +1513,12 @@ func _add_ground_rings() -> void:
 		else:
 			_add_line_ring(pts, STREET_RING_STEP, ANCHOR_RING_OFFSET, lake)
 	for water: Dictionary in AmesDataPack.water():
+		## (T-236) The crumb ring rides the CREEKS only — a 6 m ribbon's ±3 m
+		## offset is its bank. Polygon water (lakes, the South Skunk River)
+		## gets none: the river carries no centerlines at all, so the pinned
+		## spot count and the bread geography did not move when it joined.
+		if str(water.get("kind", "")) != "creek":
+			continue
 		for centerline: Variant in water.get("centerlines", []):
 			var pts: Array = (centerline as Dictionary).get("points", []) \
 					if centerline is Dictionary else centerline
@@ -2189,7 +2195,8 @@ func _tris_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 ## (T-235) One water MultiMesh per chunk — the lake triangles alone, on the
 ## water mesh (`WATER_ROUGHNESS`). Every triangle carries its lake's baked
 ## tint (the per-entry `c`; the family color is the fallback), and the node
-## exists only where a lake does.
+## exists only where polygon water does — the lakes, and (T-236) the South
+## Skunk River's bank polygon in the family color.
 func _water_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 	var flat_color: Array = chunk.get("colors", {}).get("water_tris", [0.5, 0.5, 0.5])
 	var tris: Array = chunk.get("water_tris", [])

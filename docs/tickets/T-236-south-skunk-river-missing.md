@@ -1,6 +1,6 @@
 # T-236 — The South Skunk River is missing: Sleepy Hollow's canoe access has no river
 
-- **Status:** proposed · **Category:** worldbuilding · **Ring:** QA pass 2026-12-04 ·
+- **Status:** done · **Category:** worldbuilding · **Ring:** QA pass 2026-12-04 ·
   **Value (1-5):** 3 · **Risk (1-5):** 2
 - **Depends on:** T-174 (creek ribbons), T-205 (the north parks and Sleepy
   Hollow); rides with T-234 (water contact) and T-235 (water colour)
@@ -17,7 +17,8 @@ The park entry "Sleepy Hollow" — a canoe access on the South Skunk River in
 real Ames — sits on plain lawn with no river anywhere. The Skunk is the largest
 watercourse in the box and the town's big natural feature; it is absent.
 
-Reproduce: `{"dev":"teleport","x":2376,"y":40,"z":-4880,"yaw_deg":180}`.
+Reproduce: `{"dev":"teleport","x":2376,"y":40,"z":-4880,"yaw_deg":180}` (`yaw_deg`
+0 looks north up the reach — the QA frame's heading).
 
 ## Why it happens (verified)
 
@@ -88,23 +89,120 @@ Reproduce: `{"dev":"teleport","x":2376,"y":40,"z":-4880,"yaw_deg":180}`.
 
 ## Acceptance criteria (proposed)
 
-- [ ] The pack carries a `kind: "river"` entry for the South Skunk River with
-      ≥ 4.5 in-core km and a recorded width + provenance
-- [ ] After the re-bake, a continuous water ribbon (plus bank band) runs the
-      river's in-core course; it passes within 100 m of (2376, −4940)
-- [ ] The ribbon is walk-through/water-contact consistent with whatever T-234
-      lands (same water area treatment)
-- [ ] `water()[0]` is still Lake LaVerne; the river's index is pinned
-- [ ] New Gate 1b scenario `skunk_river_present` (pack entry + baked ribbon
+- [x] The pack carries a `kind: "river"` entry for the South Skunk River with
+      ≥ 4.5 in-core km and a recorded width + provenance — 4.91 km; the width is
+      the mapped banks' (29.4 m median), see Record
+- [x] After the re-bake, a continuous water ribbon (plus bank band) runs the
+      river's in-core course; it passes within 100 m of (2376, −4940) — 37 m;
+      538 triangles + 538 band quads, pinned
+- [x] The ribbon is walk-through/water-contact consistent with whatever T-234
+      lands (same water area treatment) — a visual flat like the lakes today
+      (no collider); T-234 now has the river's polygon to read
+- [x] `water()[0]` is still Lake LaVerne; the river's index is pinned — last,
+  index 4
+- [x] New Gate 1b scenario `skunk_river_present` (pack entry + baked ribbon
       read off the committed chunks + the Sleepy Hollow proximity)
-- [ ] Full Gate 1b green after the identity re-pins
-- [ ] Gate 3 (owner): fly the river from the north box edge to where it leaves
-      the box; the canoe access sits on a bank
+- [x] Full Gate 1b green after the identity re-pins — 173/173 (172 + the new
+  row)
+- [ ] Gate 3 (owner): fly the reach from the north cap on the core's east edge
+      (≈ `3560,80,-5430`) to the south cap (≈ `3560,80,-2780`); the canoe access
+      sits 37 m off a bank
 
 ## Verification (proposed)
 
 Gate 1b — the new scenario plus the re-pins. Gate 3 — the flight above.
 Pilot repro: the teleport at the top (never pass `--sound`).
+
+## Record (landed 2026-12-05)
+
+**The river is a mapped bank polygon, not a ribbon.** The fix above was
+planned as a 34 m ribbon along the waterway line, "pin the width from
+imagery". A second look at the extract before writing any code found the
+banks already mapped: relation `1782893` (`natural=water` + `water=river`,
+"South Skunk River") is a multipolygon whose outer ring is the river's two
+banks. The distiller's closed-way lake rule cannot see relations (LaVerne's
+is matched by name), so nobody had looked at it. The extract carries 7 of
+the relation's 22 outer ways — both banks, complete, across the whole
+in-core reach. Consequences:
+
+- **The width is data.** 29.4 m median bank-to-bank over 287 bank vertices
+  (13.4–68.2) — the 34 m estimate and the imagery step are moot.
+- **The meanders are real** (a 540-point ring), not a buffered line.
+- **The reach runs edge to edge.** The Skunk enters the core's EAST edge
+  near z −5450 and leaves it near z −2770 on a 4.9 km westward loop. The
+  QA note's "x 2288…3561, z −5396…−2789" was the chord of that loop read
+  as a mid-box start; both ends close along the box edge exactly where
+  every street ends.
+
+**The owner pick, taken narrow — because the default measured as gameplay.**
+The ticket's default ("every named waterway in river / stream") would add
+Worrell Creek (3.55 km / 255 segments) and Clear Creek (1.65 km / 129) —
+and, since `_add_ground_rings()` puts the T-176 crumb ring along EVERY
+water entry's centerlines, up to 768 new bread spots (2.4% of the 31,572).
+That is a bread-economy change, which routes through the pipeline, not a
+worldbuilding ticket. So the creek list stays hard-coded, the river gets no
+crumb ring (a polygon entry carries no `centerlines`; the ring loop is now
+pinned to `kind == "creek"`), and the spot count never moved. Proposed as a
+follow-up for the owner: Worrell + Clear Creeks WITH their rings.
+
+**What landed**
+
+- `tools/ames_distill.py`: `build_rivers()` — named `water=river` water
+  relations → one `kind: "river"` entry, appended after the creeks (index
+  4; `water()[0..3]` byte-identical). `_stitch_chains()` joins the outer
+  ways by shared endpoints; `_clip_chain_to_core()` clips each bank to the
+  core box; the two pieces close into one ring with one cap on the box edge
+  at each end. The distiller stops (not silently re-bakes) if the banks do
+  not chain into exactly two, if the caps are more than 250 m apart, if the
+  area leaves 10–22 ha (14.68 at landing), or if the named centerline's
+  in-core length disagrees with the banks' mean by 25%. The pack carries
+  `width_m` 29.4, `width_range_m`, `width_source` "mapped banks", and a
+  meta note; `CENSUS_PINNED["rivers"] = 1`. No version bump — an array grew.
+- `scripts/ames_baker.gd`: a river takes the lake path with its own stack —
+  `RIVER_Y` 0.065 for the surface (the lakes' water triangles are 0.02,
+  UNDER the lawn; the reach runs through park polygons, so the river rides
+  over it and no `holes` are cut), `RIVER_BANK_Y` 0.045 for the band,
+  `RIVER_BANK_WIDTH` 6 m, `COLOR_RIVER_BANK` #6F6954. Both ride the
+  existing families: `water_tris` (on the T-235 water material — the
+  family blue, the sun highlight) and `shore_quads` (per-entry `c`).
+  `_cap_edge()` recognises the two clip caps so no band extrudes past the
+  box.
+- `scripts/ames_world.gd`: no renderer change (the `Water` MultiMesh takes
+  the river's triangles as they are); the crumb-ring law above.
+- New Gate 1b row `skunk_river_present` (VERIFICATION.md).
+
+**Caught in my own first shots, fixed before sign-off.** (1) The band's
+per-edge quads left a lawn wedge on the outside of every bend — invisible
+on a lake's 3–11 m ring edges, a sawtooth on the river's ~18 m ones. The
+river's band quads now run up to 3 m past both ends (never past a cap).
+(2) The first band colour (#857E68, 8 m wide) rendered near-white at bird
+height; now #6F6954 at 6 m (still a pale sand under this scene's light).
+
+**One gate fix beyond re-pins.** `ames_placeholder_dims` found Lake
+LaVerne's water by latitude ("z north of −3000 is Ada Hayden"); the river
+straddles that line on the east side and the lake read 3,510 × 3,076 m.
+It now names LaVerne by its own pack ring.
+
+**Re-bake** (`total_sha256` `3a27c012…` →
+`e69e9d969527bdb2c265f17400bdd1f27918acf829741195c0c9d1af3abe37a2`, two
+tool runs and the in-scenario re-bake agreeing): 553 → **555** tiles (two
+east-side tiles that carried nothing before), `water_tris` 375 → 913,
+`shore_quads` 381 → 919, every other count unchanged; 14.03 MB. Audit
+re-pin: 2,037 → **2,067** MultiMeshes, 62,080 → **63,156** instances,
+10,424,688 → **10,493,552** B; cruise 838 / hover 80 unchanged (the reach
+sits east of both pose probes). 36 `Water` nodes (16 + 20).
+
+**Evidence** (hidden, muted pilot sessions on the landed change):
+`skunk-river-before-after.jpg`, `skunk-river-from-the-air.jpg`,
+`skunk-river-ada-hayden.jpg`, `skunk-river-caps.jpg`,
+`skunk-river-bird-height.jpg`.
+
+**Not in this ticket:** T-234 (water contact — the river is walk-through
+like the lakes until it lands); Worrell + Clear Creeks (above); the river
+corridor is bare lawn in-game (only mapped `natural=tree` nodes get
+trees); road crossings ride over as causeways, with no bridge structure.
+
+**Pending human pass:** Gate 3 — the flight above.
 
 ## Related
 
