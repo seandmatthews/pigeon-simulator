@@ -271619,18 +271619,18 @@
    "tier": 3,
    "address": "food truck",
    "position": [
-    1190.07,
-    974.12
+    1422.87,
+    1047.98
    ],
    "wgs84": [
-    -93.63576,
-    42.01401
+    -93.632945,
+    42.013345
    ],
-   "facing_deg": 359.4,
-   "facing_src": "nearest_street:Jack Trice Way",
+   "facing_deg": 97.2,
+   "facing_src": "nearest_street:University Boulevard",
    "in_core": true,
    "placed": true,
-   "src": "VENUES §3.12: truck — gameday spot inside Jack Trice Stadium (SUMMARY §9 stadium center)",
+   "src": "VENUES §3.12: truck — gameday stand in the pack lot east of the bowl (way/180650158; T-233 moved it off the pitch the SUMMARY §9 stadium-center fallback chose)",
    "note": "truck prop; gameday position"
   },
   {
