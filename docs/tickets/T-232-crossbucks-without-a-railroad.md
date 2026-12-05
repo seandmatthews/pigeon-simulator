@@ -1,6 +1,6 @@
 # T-232 — Crossbucks without a railroad: the Jewell Subdivision has crossings but no rails
 
-- **Status:** proposed · **Category:** worldbuilding · **Ring:** QA pass 2026-12-04 ·
+- **Status:** done · **Category:** worldbuilding · **Ring:** QA pass 2026-12-04 ·
   **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** T-174 (the track bake), T-194 (the rail corridor dressing),
   T-205 (the north strip's crossings)
@@ -120,23 +120,123 @@ recommended beyond a stopgap.
 
 ## Acceptance criteria (proposed)
 
-- [ ] The pack carries the Jewell Subdivision's centerlines (as
+- [x] The pack carries the Jewell Subdivision's centerlines (as
       `branch_centerlines` or flagged runs) covering all seven crossings above
-- [ ] After the re-bake, ballast and tie quads run through each of the seven
+      — `rail.branch_centerlines`, all seven crossings 0.0 m from it
+- [x] After the re-bake, ballast and tie quads run through each of the seven
       crossing positions (within the ballast width), with the same road gaps the
-      main line keeps at its own crossings
-- [ ] The crossbuck count stays 14 at-grade crossings / 28 assemblies; no
+      main line keeps at its own crossings — `ames_bake_census` leg 3b + its
+      road-gap arm (zero ballast over crossing asphalt at all 14)
+- [x] The crossbuck count stays 14 at-grade crossings / 28 assemblies; no
       crossbuck stands farther than one ballast width from drawn track (the two
-      spur crossings included or their spurs drawn)
-- [ ] The coal drag's route, length and fence pins are unchanged
+      spur crossings included or their spurs drawn) — **13 of 14 sit on their
+      drawn run; the fourteenth is a recorded remainder** (the unnamed service
+      road lies on an ABANDONED way, 6.96 m from the end of its spur — see
+      Record). Both spurs are drawn.
+- [x] The coal drag's route, length and fence pins are unchanged
       (`rail_dressing_pins` green) unless the owner picks A and re-pins them
-      on purpose
-- [ ] New Gate 1b leg in `rail_dressing_pins` (or a sibling
+      on purpose — option B; the SIM DATA line is identical before and after
+      (crossings=14 route=4502.7 m parts=28 posts=484 wires=944)
+- [x] New Gate 1b leg in `rail_dressing_pins` (or a sibling
       `rail_branch_drawn`): every at-grade crossing lies on drawn track, read
-      off the committed chunks' `ballast_quads`
-- [ ] Bake identity rows re-pinned; full Gate 1b green
+      off the committed chunks' `ballast_quads` — leg 3b of `ames_bake_census`
+      (the ticket's "or a sibling"): pack distance AND baked ballast both read
+- [x] Bake identity rows re-pinned; full Gate 1b green — 172/172 on the landed
+      tree (`ae7e69af…`)
 - [ ] Gate 3 (owner): fly 9th → 13th → 20th → 24th → Bloomington Road → West
       190th; each crossbuck stands beside a track
+
+## Record (landed 2026-12-04)
+
+**Option B landed — a second pack key, and a crossing-gap rule the gate
+caught being wrong.**
+
+**The distiller** (`tools/ames_distill.py`, `build_rail()`): every way that is
+still `railway=rail` but not the Clinton main (`is_main` false) distils into
+`rail.branch_centerlines`, in `centerlines`' run format — the Jewell
+Subdivision and the unnamed yard spurs. Abandoned and disused ways and trams
+stay out. Each crossing now carries `rail_kind` (its own rail way's
+`railway` tag), so the gate can tell a crossing on live track from one on a
+lifted line. Only the pack's `rail` section changed.
+
+| `branch_centerlines` run | points | length | from → to |
+| ------------------------ | ------ | ------ | --------- |
+| 0 — the Jewell Subdivision | 62 | 6,441 m | (47, −6130) → (2288, −250) |
+| 1–6 — yard spurs | 41 | 1,003 m | around (2030–2691, −356…−142) |
+
+7 runs / 103 points / 7.44 km inside the box (the main line's
+`in_core_km` stays 8.93). Re-distilled twice, byte-identical.
+
+**The baker** (`scripts/ames_baker.gd`) draws ballast and ties over BOTH
+lists. The train route (`_rail_chain_route()`) and the fences keep reading
+`centerlines` alone, so the coal drag stays on the Clinton main — the reason
+B was recommended over A.
+
+**The gate caught a real defect on the first bake.** `ames_bake_census`'s
+road-gap arm failed: `ballast quads over crossing-road asphalt=3` at 24th
+Street. The baker's gap rule only treated a street segment as "the crossing's
+road" when its **midpoint** sat within 30 m of the crossing pos, and 24th
+Street's two ~80 m segments through the crossing have their midpoints 36–40 m
+out — so the new ballast painted straight over the road. The rule is now the
+segment's **closest approach** (a strict superset of the old one). The same
+weakness was latent on the main line — Bloomington Road and 9th Street carry
+the same long segments — but no main-line quad had happened to land on the
+asphalt. After the fix: 4 quads per family fewer, all on the branch/spurs;
+the main line's per-crossing gap quads are identical before and after
+(24 / 24 / 28 / 28 / 28 / 26 / 28).
+
+**Re-bake** (`total_sha256` `83fc561e…` → `ae7e69afd9cbfe3e78c95bb143bffc08ffb5688f01ab9c661c1f500d420d823d`,
+two consecutive tool runs + the in-scenario re-bake agreeing; 553 tiles, v6):
+
+| | before | after |
+| - | ------ | ----- |
+| ballast quads / tie quads | 1,115 / 1,115 | 2,062 / 2,062 (the branch + spurs add 947 each) |
+| tiles carrying ballast | 23 | 53 |
+| chunk payload | 13,461,543 B | 13,788,368 B |
+| audit mm_nodes / instances / buffer bytes | 2,018 / 60,186 / 10,303,472 | 2,023 / 62,080 / 10,424,688 |
+| pose draws (cruise / hover) | 837 / 80 | 837 / 80 (the poses sit outside the north strip) |
+
+**New Gate 1b leg** — `ames_bake_census` 3b: every at-grade crossing on a
+live rail way (13) sits within one ballast width (5 m) of a drawn run in the
+pack AND has baked ballast within 40 m in the chunks; a crossing on a lifted
+way is counted and reported (`crossings on drawn track 13, on lifted lines 1`).
+Re-pinned rows: `ames_bake_census`, `ames_bake_determinism`,
+`ames_skeleton_palette` (doc only), `ames_world_render_budget` (doc only),
+`r5_cutover_ledger`. `rail_dressing_pins` and `r3_cutover_swap_set` did not
+move; their VERIFICATION.md rows still described the pre-T-205 world (9
+crossings, route 4,272.6 m, posts 458) and were corrected to what the code
+pins (14 / 4,502.7 m / 484), as was `ames_data_integrity`'s line calling the
+north strip's five crossings "the UP line exits town at grade".
+
+**Recorded remainder — the service-road crossbuck.** The unnamed service-road
+crossing at (2053, −314) sits on an **abandoned** way (`989202687`), not on
+its neighbouring spur: the nearest drawn track is the end of spur
+`1337603989`, 6.96 m away — just past the one-ballast-width criterion. Its
+crossbuck stays (the census pins the 14 by name) and now stands beside a
+stub track that stops short of the road, which reads as a spur ending at a
+crossing. If the owner would rather have rails under it, the abandoned lead
+can join `branch_centerlines` as a rail-to-nowhere stub (one condition in the
+distiller); if not, dropping that crossbuck is a one-line guard in
+`_build_crossbucks()` plus a census re-pin 14 → 13.
+
+**Evidence** (hidden, muted pilot session on the landed change):
+`crossbuck-24th-st-with-rails.jpg` (the QA vantage, now with track),
+`north-rail-corridor.jpg`, `jewell-branch-from-the-air.jpg`,
+`jewell-crossings-near.jpg`, `jewell-crossings-far.jpg`.
+
+**Pending human pass:** Gate 3 — the flight above.
+
+**Gate 2 on this tree — the T-251 script error, not a T-232 defect.** Two
+runs, both `exit 0` + `AUTOPLAY DONE ok=true … restart=true`, and both print
+the known `CarSpawner._swap_fell_out` error at the restart instant. An A/B
+the same hour (T-232 stashed by path, the committed T-231 tree): 0 errors in
+2 runs. T-232 changes nothing the fleet reads — `ames_parking.gd` and
+`_rail_chain_route()` read `centerlines` only, the traffic graph takes just
+`grade` + `pos` from each crossing, the spawner's seed is the constant
+`city.seed_value` — so the bake moves only the boot's cost and with it the
+autoplay restart's timing against the fleet's fell-out cascade (T-252).
+T-251's two-line fix clears the gate on every tree; until it lands, Gate 2's
+"no SCRIPT ERROR" clause fails on this one.
 
 ## Verification (proposed)
 

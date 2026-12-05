@@ -472,10 +472,14 @@ const BALLAST_WIDTH := 5.0 ## Single main-line track ballast (bake constant).
 ## gaps hug the roads (a sub-segment is skipped whole, so the step bounds the
 ## gap's slack along the track).
 const RAIL_STEP := 8.0
-## Street polyline segments whose midpoint sits within this distance of an
-## at-grade crossing pos are that crossing's road geometry (BOTH carriageways
-## of a divided road — the pack carries one street entry per carriageway).
-## Their baked-width ribbons block the ballast.
+## Street polyline segments that COME WITHIN this distance of an at-grade
+## crossing pos are that crossing's road geometry (BOTH carriageways of a
+## divided road — the pack carries one street entry per carriageway). Their
+## baked-width ribbons block the ballast. (T-232: the test is the segment's
+## CLOSEST APPROACH, not its midpoint — the midpoint form let 24th Street's
+## two ~80 m segments through the crossing with their midpoints 36–40 m out,
+## so the new branch ballast painted over the road. Latent on the main line
+## too: Bloomington Road and 9th Street carry the same long segments.)
 const CROSSING_ROAD_RADIUS := 30.0
 ## Hairline the ballast keeps back from the asphalt edge (m): a rail sub-
 ## segment quad is skipped when it comes within this of a crossing-road
@@ -957,9 +961,11 @@ static func bake_to_dir(out_dir: String) -> Dictionary:
 		})
 
 	# --- rail: ballast strip, gapped geometrically at crossing roads ------
-	# The blocker set is the ACTUAL road geometry near the 9 at-grade
-	# crossings: every street polyline segment within CROSSING_ROAD_RADIUS of
-	# a crossing pos, extruded at its OWN baked width (so divided roads gap
+	# The blocker set is the ACTUAL road geometry near every at-grade
+	# crossing (14 since T-205; the Jewell branch's seven joined the bake in
+	# T-232): every street polyline segment that comes within
+	# CROSSING_ROAD_RADIUS of a crossing pos, extruded at its OWN baked width
+	# (so divided roads gap
 	# on both carriageways, and the gap clears the full asphalt span, not a
 	# radius around one point). A rail sub-segment is skipped whole when its
 	# quad would come within GAP_MARGIN of any blocker quad.
@@ -980,14 +986,20 @@ static func bake_to_dir(out_dir: String) -> Dictionary:
 		for i: int in range(pts.size() - 1):
 			var pa := Vector2(float(pts[i][0]), float(pts[i][1]))
 			var pb := Vector2(float(pts[i + 1][0]), float(pts[i + 1][1]))
-			var mid := (pa + pb) * 0.5
 			for c: Dictionary in crossings:
-				if mid.distance_to(c["pos"]) < CROSSING_ROAD_RADIUS:
+				if Geometry2D.get_closest_point_to_segment(c["pos"], pa, pb).distance_to(c["pos"]) < CROSSING_ROAD_RADIUS:
 					var quad := _extrude_quad(pa, pb, width, RIBBON_Y)
 					if not quad.is_empty():
 						gap_blockers.append(quad)
 					break
-	for line: Array in AmesDataPack.rail().get("centerlines", []):
+	## (T-232) The main line AND the branch / spur track both get ballast and
+	## ties: only `centerlines` (the Clinton main) was drawn, so the Jewell
+	## Subdivision's seven at-grade crossings stood their crossbucks over
+	## grass. The crossing gaps above cover every at-grade crossing already.
+	var track_runs: Array = []
+	track_runs.append_array(AmesDataPack.rail().get("centerlines", []))
+	track_runs.append_array(AmesDataPack.rail().get("branch_centerlines", []))
+	for line: Array in track_runs:
 		for i: int in range(line.size() - 1):
 			var a := Vector2(float(line[i][0]), float(line[i][1]))
 			var b4 := Vector2(float(line[i + 1][0]), float(line[i + 1][1]))

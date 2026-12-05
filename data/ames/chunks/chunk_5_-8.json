@@ -11,7 +11,24 @@
 			-2098.32
 		]
 	},
-	"ballast_quads": [],
+	"ballast_quads": [
+		{
+			"q": [
+				1529.709,
+				0.1,
+				-2045.277,
+				1534.124,
+				0.1,
+				-2047.625,
+				1537.813,
+				0.1,
+				-2040.686,
+				1533.399,
+				0.1,
+				-2038.338
+			]
+		}
+	],
 	"chunk": [
 		5,
 		-8
@@ -79,7 +96,7 @@
 		]
 	},
 	"counts": {
-		"ballast_quads": 0,
+		"ballast_quads": 1,
 		"creek_quads": 0,
 		"crossings": 0,
 		"dress": 1,
@@ -92,7 +109,7 @@
 		"ribbons": 1,
 		"roofs": 0,
 		"shore_quads": 0,
-		"tie_quads": 0,
+		"tie_quads": 1,
 		"trail_quads": 0,
 		"trees": 0,
 		"water_tris": 0
@@ -180,7 +197,24 @@
 	"roofs": [],
 	"schema": "ames_chunks/v6",
 	"shore_quads": [],
-	"tie_quads": [],
+	"tie_quads": [
+		{
+			"q": [
+				1531.21,
+				0.12,
+				-2046.075,
+				1532.623,
+				0.12,
+				-2046.826,
+				1536.312,
+				0.12,
+				-2039.887,
+				1534.9,
+				0.12,
+				-2039.136
+			]
+		}
+	],
 	"tile": {
 		"max": [
 			1536.0,

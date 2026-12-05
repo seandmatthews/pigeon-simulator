@@ -11,8 +11,9 @@ the entry-hardware bar machine-checked. Open work: the **web-mobile Option A
 build-out** (owner pick 2026-11-28, section at the bottom), T-213 (box gate
 runner, doing), the R6 owner-pick tickets T-216/T-218/T-221/T-222, the
 owner's deferred Gate-3 flights, and the **QA-pass batch** (2026-12-04:
-T-230…T-250, an eyes-on review of the whole Ames world — all `proposed`, no
-build-order pick yet; section below). Historical phases below.
+T-230…T-250, an eyes-on review of the whole Ames world — T-230, T-231, T-232
+and T-233 landed the same day, the rest `proposed` with no build-order pick
+yet; section below). Historical phases below.
 
 **M3 waves 1–2 — owner-directed batches from the brainstorm**
 ([`../IDEAS.md`](../IDEAS.md)) — wave 1 (T-121..T-126) landed 2026-10-17/18;
@@ -423,7 +424,9 @@ plus six area passes; ~2,400 saved frames; the cited evidence and its capture
 recipe live in
 [`../references/qa-2026-12-04/`](../references/qa-2026-12-04/research.md)).
 Flight controls and the street map held up; the defects are in how things look.
-Every ticket below is `proposed` with no build-order pick. Four QA findings did
+T-230, T-231, T-232 and T-233 landed on 2026-12-04 (each with its Record in
+the ticket); the other seventeen are `proposed` with no build-order pick yet.
+Four QA findings did
 not become tickets: the lone red "flasher" disc is the Duff Avenue wigwag by
 design (noted under T-232); Mother's Pub's sign is present (the report came
 from a wrong-building screenshot — corrected in T-238); the "bench in a slot"
@@ -447,7 +450,7 @@ to confirm at pickup).
 | -- | ------ | ---- | -------- | ---------- | ------ |
 | T-230 | [Menu panels draw over the screens beneath them and leak keyboard input](T-230-menu-panels-overlap-and-leak-input.md) | menus | A | — | done |
 | T-231 | [Hill-sized house roofs on big buildings](T-231-hill-sized-house-roofs.md) | bake · roofs | A | T-172, T-206 | done (bound changed — see its Record) |
-| T-232 | [Crossbucks without a railroad: the Jewell Subdivision has crossings but no rails](T-232-crossbucks-without-a-railroad.md) | rail | A | T-174, T-194, T-205 | proposed |
+| T-232 | [Crossbucks without a railroad: the Jewell Subdivision has crossings but no rails](T-232-crossbucks-without-a-railroad.md) | rail | A | T-174, T-194, T-205 | done (one crossbuck remainder, and T-251's Gate 2 error shows on this tree — see its Record) |
 | T-233 | [The Carlos Quesadilla food truck stands on the Jack Trice playing field](T-233-truck-on-the-jack-trice-field.md) | stadium | A | T-199, T-208 | done |
 | T-234 | [Lakes are solid ground](T-234-lakes-are-solid-ground.md) | water · feel | B | — (pipeline) | proposed |
 | T-235 | [Lakes do not read as water](T-235-lakes-do-not-read-as-water.md) | water | B | T-174, T-205 | proposed |

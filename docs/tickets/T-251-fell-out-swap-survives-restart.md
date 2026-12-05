@@ -23,6 +23,15 @@ Intermittent by timing: 2 of 2 runs on the T-230 working tree, 0 of 2 on the
 committed tree the same hour. The gate's pass rule ("no SCRIPT ERROR lines")
 therefore flips on a coin toss until this is fixed.
 
+**Update, later the same evening (T-232's Gate 2, A/B):** T-231's tree 0 of 3,
+T-232's tree 2 of 2. The re-bake changes nothing the fleet reads —
+`ames_parking.gd` and `_rail_chain_route()` read `centerlines` only, the
+traffic graph takes just `grade` + `pos` from each crossing, and the
+spawner's seed is the constant `city.seed_value` — so the tree decides it
+only through run timing (a different boot cost moves the autoplay's restart
+relative to the fleet's fell-out cascade). Expect the error on any tree until
+the two-line fix lands; it is the first gate result to check each morning.
+
 ## Why it happens (verified — read the code, watched it in the A/B logs)
 
 - `_fell_out: Array[Car]` (`scripts/car_spawner.gd:93`) holds cars awaiting a

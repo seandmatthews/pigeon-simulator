@@ -847,6 +847,48 @@ func _scenario_ames_bake_census() -> void:
 	if overlapped > 0:
 		bad.append("ballast quads over crossing-road asphalt=%d (%s)" % [overlapped, first_overlap])
 
+	# --- 3b. every crossing on a LIVE rail way lies on drawn track (T-232) --
+	# The Jewell Subdivision's seven crossings stood their crossbucks over
+	# grass: the distiller kept their crossings and dropped their track. The
+	# branch now distils into `branch_centerlines` and the bake draws it. A
+	# crossing on a lifted line (`rail_kind` abandoned — the census counts
+	# those) is reported, never required.
+	var drawn_runs: Array = []
+	drawn_runs.append_array(AmesDataPack.rail().get("centerlines", []))
+	drawn_runs.append_array(AmesDataPack.rail().get("branch_centerlines", []))
+	var ballast_mids: PackedVector2Array = []
+	for q: Array in ballast_quads:
+		ballast_mids.append(Vector2((float(q[0]) + float(q[6])) * 0.5,
+				(float(q[2]) + float(q[8])) * 0.5))
+	var on_track := 0
+	var lifted := 0
+	for c: Dictionary in AmesDataPack.rail().get("crossings", []):
+		if str(c.get("grade", "")) != "at_grade":
+			continue
+		var road := str(c.get("road_name", ""))
+		if str(c.get("rail_kind", "rail")) != "rail":
+			lifted += 1
+			continue
+		var pos: Array = c.get("pos", [0.0, 0.0])
+		var cp := Vector2(float(pos[0]), float(pos[1]))
+		var pack_d := INF
+		for run: Array in drawn_runs:
+			for i: int in range(run.size() - 1):
+				pack_d = minf(pack_d, Geometry2D.get_closest_point_to_segment(cp,
+						Vector2(float(run[i][0]), float(run[i][1])),
+						Vector2(float(run[i + 1][0]), float(run[i + 1][1]))).distance_to(cp))
+		if pack_d > AmesBaker.BALLAST_WIDTH:
+			bad.append("crossing %s is %.1f m from drawn track (want <= one ballast width)"
+					% [road, pack_d])
+		var bake_d := INF
+		for bm: Vector2 in ballast_mids:
+			bake_d = minf(bake_d, bm.distance_to(cp))
+		if bake_d > ROAD_NEAR:
+			bad.append("crossing %s has no baked ballast within %.0f m" % [road, ROAD_NEAR])
+		on_track += 1
+	print("SIM DATA ames_bake_census: crossings on drawn track %d, on lifted lines %d, ballast quads %d"
+			% [on_track, lifted, ballast_quads.size()])
+
 	# --- 4. LaVerne water flat area: PACK PRESERVATION --------------------
 	# The bake triangulates the lake polygon into `water_tris` (chunked by
 	# triangle centroid — no clipping loss). The criterion arm (AC amended
@@ -16085,10 +16127,11 @@ func _scenario_r4_cutover_text_ledger() -> void:
 ##     (9 near / 4 mid / 13 far, every far lot car-only) and canopy mix
 ##     (73 cardinal / 55 gold / 63 white against the world's own pinned
 ##     hexes), and THE AUDIT NUMBERS — the T-209 memory ledger re-measured
-##     on the default boot (T-231 re-pin: mm_nodes 2018 / instances 60186 /
-##     buffer_bytes 10303472 / 553 chunks / max 8 MultiMeshes per chunk /
+##     on the default boot (T-232 re-pin: mm_nodes 2023 / instances 62080 /
+##     buffer_bytes 10424688 / 553 chunks / max 8 MultiMeshes per chunk /
 ##     the two pose ceilings measured 837 cruise / 80 hover against the
-##     1800 pose budget — T-210's landing read 2001 / 841 / 81), everything
+##     1800 pose budget — T-231's re-bake read 2018 / 60186, T-210's landing
+##     2001 / 841 / 81), everything
 ##     under the whole-world 2100 ceiling and the 400 MB buffer budget.
 func _scenario_r5_cutover_ledger() -> void:
 	const S := "r5_cutover_ledger"
@@ -16155,7 +16198,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT
 	## committed tree — the T-207 v6 bake).
 	const BAKE_SCHEMA := "ames_chunks/v6"
-	const BAKE_SHA256 := "83fc561ef48b66c86588dd52fefcefd04b426cfc05df52f0d7e163506044a459" ## (T-231 re-pin: the house-scale gable gate — 242 over-scale boxes moved from gables to parapets, nothing else.)
+	const BAKE_SHA256 := "ae7e69afd9cbfe3e78c95bb143bffc08ffb5688f01ab9c661c1f500d420d823d" ## (T-232 re-pin: the Jewell Subdivision's ballast + ties joined the bake, and the crossing gap tests a segment's closest approach — 947 more quads per family; T-231's house-scale gable gate before it.)
 	const BAKE_TILES := 553
 	const MANIFEST_TOTALS := {
 		"massing": 10783, "roofs": 8921, "dress": 7465, "trees": 6753,
@@ -16181,13 +16224,18 @@ func _scenario_r5_cutover_ledger() -> void:
 	const TG_TIERS := [9, 4, 13]
 	const TG_CANOPY := [73, 55, 63]
 	## The T-209 audit numbers (the memory ledger, re-measured per run — a
-	## moved byte of world cost re-pins here AND in the owning row). T-231's
-	## re-bake: 17 more chunk MultiMeshes (parapet dress reaching tiles that
-	## carried none), the instance count and the buffers byte-identical
-	## (one prism out, one parapet box in), the poses −4 / −1 draws.
-	const AUDIT_MM_NODES := 2018
-	const AUDIT_INSTANCES := 60186
-	const AUDIT_BUFFER_BYTES := 10303472
+	## moved byte of world cost re-pins here AND in the owning row). T-232's
+	## re-bake: the Jewell branch + yard spurs' ballast and ties run through
+	## 30 tiles that carried no ballast before (23 → 53 rail-bearing tiles);
+	## five of them needed a new chunk MultiMesh (2,018 → 2,023) and the
+	## quads add 1,894 instances (947 × two families, 64 B each); the two poses
+	## sit outside the north strip, so their draws did not move. (T-231's
+	## re-bake before it: 17 more chunk MultiMeshes — parapet dress reaching
+	## tiles that carried none — the instance count and the buffers
+	## byte-identical (one prism out, one parapet box in), the poses −4 / −1.)
+	const AUDIT_MM_NODES := 2023
+	const AUDIT_INSTANCES := 62080
+	const AUDIT_BUFFER_BYTES := 10424688
 	const AUDIT_MAX_MM_PER_CHUNK := 8
 	const AUDIT_CRUISE_DRAWS := 837
 	const AUDIT_HOVER_DRAWS := 80

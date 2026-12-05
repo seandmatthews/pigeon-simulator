@@ -593,8 +593,10 @@ def build_water(nodes, ways, rels):
 
 
 def build_rail(nodes, ways):
-    """UP Clinton Sub main line + every vehicular road crossing (census §5b)."""
+    """UP Clinton Sub main line + every other live rail track (T-232) + every
+    vehicular road crossing (census §5b)."""
     main_runs = []
+    branch_runs = []
     km = 0.0
     rail_segs = []
     for wid in sorted(ways):
@@ -619,7 +621,20 @@ def build_rail(nodes, ways):
                 points = poly_local(run)
                 if polyline_km_local(points) > 0.005:
                     main_runs.append(points)
+        elif t.get("railway") == "rail":
+            # (T-232) Every other track that is still RAIL — the Jewell
+            # Subdivision branch and the unnamed spurs — distils into its own
+            # key, in the main line's run format. The bake draws ballast and
+            # ties over BOTH lists, so the branch's seven at-grade crossings
+            # get their railroad; the train route and the fences keep reading
+            # `centerlines` alone, so the coal drag stays on the Clinton main.
+            # Abandoned / disused ways and trams stay out: no track, no signs.
+            for run in runs_from_segments(segs):
+                points = poly_local(run)
+                if polyline_km_local(points) > 0.005:
+                    branch_runs.append(points)
     main_runs.sort(key=lambda p: (p[0], p[-1]))
+    branch_runs.sort(key=lambda p: (p[0], p[-1]))
     # Vehicular road segments (census VEH set), midpoint-in-core.
     veh = ROAD_CLASSES + ("service",)
     crossings = []
@@ -644,6 +659,11 @@ def build_rail(nodes, ways):
                     "road_class": t.get("highway"),
                     "grade": "separated" if gsep else "at_grade",
                     "rail": rt2.get("name") or rt2.get("operator") or "rail",
+                    # (T-232) The crossing's own rail way class: the census
+                    # counts abandoned / disused lines too, but only live
+                    # `rail` track is drawn — the gate reads this to tell a
+                    # crossing on drawn track from one on a lifted line.
+                    "rail_kind": rt2.get("railway"),
                 })
     # census dedup: same road name+class within 20 m
     crossings.sort(key=lambda c: (c["road_name"], c["road_class"],
@@ -665,6 +685,7 @@ def build_rail(nodes, ways):
     return {
         "name": "UP Clinton Subdivision",
         "centerlines": main_runs,
+        "branch_centerlines": branch_runs,  # (T-232) the Jewell branch + spurs
         "in_core_km": round(km / 1000.0, 2),
         "crossings": kept,
     }
