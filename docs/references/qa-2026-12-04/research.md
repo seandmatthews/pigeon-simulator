@@ -39,6 +39,11 @@ python tests/tools/pilot.py stop --session <id>
 | [`roofs-vet-med-cluster.jpg`](roofs-vet-med-cluster.jpg) | Veterinary Medicine / Lloyd: dark tents over the complex. | (1500, 1850) | `1500,120,1700,180` |
 | [`roofs-cyride.jpg`](roofs-cyride.jpg) | CyRide: a giant dark gable on bare grass. | (1236, -571) | `1236,70,-480,180` |
 | [`roofs-dark-fabric.jpg`](roofs-dark-fabric.jpg) | North-Ames fabric from the air: near-black roof slopes and few trees. | north Ames | `1400,160,-2400,180` |
+| [`roofs-ames-high-after.jpg`](roofs-ames-high-after.jpg) | **After T-231**: Ames High — the white slab, no tent. | (1429, -1944) | `1429,60,-2030,180` |
+| [`roofs-vet-med-after.jpg`](roofs-vet-med-after.jpg) | **After T-231**: the Vet Med complex — flat slabs. | (1500, 1850) | `1500,120,1700,180` |
+| [`roofs-cyride-after.jpg`](roofs-cyride-after.jpg) | **After T-231**: CyRide — flat. | (1236, -571) | `1236,45,-545,180` |
+| [`roofs-dark-fabric-after.jpg`](roofs-dark-fabric-after.jpg) | **After T-231**: the same fabric vantage — the houses keep their gables; only the wide boxes went flat. | north Ames | `1400,160,-2400,180` |
+| [`roofs-gate-14m-300sqm-flattens-fabric.jpg`](roofs-gate-14m-300sqm-flattens-fabric.jpg) | **The rejected first cut** (T-231): the same vantage with the ticket's literal 14 m / 300 m² gate — every roof flat, the subdivisions included. Not shipped. | north Ames | `1400,160,-2400,180` |
 | [`roofs-lloyd-road-under-roof.jpg`](roofs-lloyd-road-under-roof.jpg) | Cars on South Riverside Drive pass under the Lloyd gable's east eave; the pale roof at left shows concentric-ring dither. | (1615, 1965) | `1640,12,1935,90` |
 | [`mu-roof-black.jpg`](mu-roof-black.jpg) | Memorial Union: a solid-black roof with black boxes on it. | (363, -98) | `363,40,-170,180` |
 | [`mu-roof-black-west.jpg`](mu-roof-black-west.jpg) | The MU roof seen from the west reviewer's run. | (363, -98) | `280,30,-98,-90` |

@@ -1235,7 +1235,7 @@
 		"ballast_quads": 72,
 		"creek_quads": 0,
 		"crossings": 0,
-		"dress": 4,
+		"dress": 5,
 		"ground_quads": 1,
 		"lane_quads": 0,
 		"lawn_tris": 0,
@@ -1243,7 +1243,7 @@
 		"occluders": 5,
 		"placeholders": 0,
 		"ribbons": 25,
-		"roofs": 1,
+		"roofs": 0,
 		"shore_quads": 0,
 		"tie_quads": 72,
 		"trail_quads": 0,
@@ -1253,6 +1253,25 @@
 	"creek_quads": [],
 	"crossings": [],
 	"dress": [
+		{
+			"c": [
+				0.8361,
+				0.8262,
+				0.7974
+			],
+			"id": "way/183189176",
+			"p": [
+				836.24,
+				10.2,
+				-786.81
+			],
+			"role": "parapet",
+			"s": [
+				81.9,
+				0.4,
+				52.7
+			]
+		},
 		{
 			"c": [
 				0.7623,
@@ -1375,7 +1394,7 @@
 				10.0,
 				52.1
 			],
-			"v": "gable_lo"
+			"v": "parapet"
 		},
 		{
 			"a": true,
@@ -1917,27 +1936,7 @@
 			]
 		}
 	],
-	"roofs": [
-		{
-			"a": "x",
-			"c": [
-				0.227,
-				0.227,
-				0.243
-			],
-			"id": "way/183189176",
-			"p": [
-				836.24,
-				10.0,
-				-786.81
-			],
-			"s": [
-				82.1,
-				52.9,
-				11.903
-			]
-		}
-	],
+	"roofs": [],
 	"schema": "ames_chunks/v6",
 	"shore_quads": [],
 	"tie_quads": [

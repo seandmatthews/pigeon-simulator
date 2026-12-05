@@ -1,6 +1,6 @@
 # T-231 — Hill-sized house roofs: big buildings get a bungalow gable scaled to their footprint
 
-- **Status:** proposed · **Category:** worldbuilding · **Ring:** QA pass 2026-12-04 ·
+- **Status:** done · **Category:** worldbuilding · **Ring:** QA pass 2026-12-04 ·
   **Value (1-5):** 5 · **Risk (1-5):** 2
 - **Depends on:** T-172 (the bake), T-206 (the roof variants); related: T-218
   (the same buildings' fat AABBs), T-248 (the prism-bottom z-fight), T-239
@@ -123,23 +123,92 @@ include roof tops (`scripts/ames_baker.gd:1990`).
 T-206.) Run it twice and confirm the manifest hash is identical, then update
 the pins above from the new manifest.
 
-## Acceptance criteria (proposed)
+## Acceptance criteria
 
-- [ ] No baked gable prism rises more than 4 m; none sits on a footprint with
-      `min(w, d) > 14 m` or area > 300 m²
-- [ ] Ames High, the Vet Med complex, Lloyd, CyRide and Knapp-Storms carry
-      flat/parapet roofs in a re-take of the evidence teleports
-- [ ] The comment block at `scripts/ames_baker.gd:279-283` tells the truth
+- [x] No baked gable prism rises more than 9 m (the QA pass's own hill
+      threshold, `GABLE_MAX_RISE`); none sits on a footprint with
+      `min(w, d) > 25 m`, area > 1,500 m² or wall > 11.5 m — **landed bounds,
+      changed from the proposed 4 m / 14 m / 300 m²: the proposal was wrong
+      for this data (see Record)**
+- [x] Ames High, the Vet Med complex, Lloyd, CyRide and Knapp-Storms carry
+      flat/parapet roofs in a re-take of the evidence teleports (the first
+      three re-shot; Lloyd and Knapp-Storms follow from the gate's law —
+      their shortest sides are 154 m and 54 m)
+- [x] The comment block at `scripts/ames_baker.gd:279-287` tells the truth
       about what gates the gable
-- [ ] A new Gate 1b leg in `ames_filler_variants`: maximum baked ridge rise and
-      the footprint gate, read off the committed chunks
-- [ ] All bake-identity rows re-pinned to the new manifest; full Gate 1b green
+- [x] A new Gate 1b leg in `ames_filler_variants` (the hill law): maximum
+      baked ridge rise and the footprint gate, read off the committed chunks
+- [x] All bake-identity rows re-pinned to the new manifest; full Gate 1b green
 - [ ] Gate 3 (owner): the Ames High and Vet Med flights above, plus one pass
       over the north-Ames fabric (houses keep their gables)
 
-## Verification (proposed)
+## Verification
 
-Gate 1b — the rows above. Gate 3 — the line above.
+Gate 1b — the `ames_filler_variants` hill law + the re-pinned rows
+(`ames_bake_determinism`, `ames_bake_census`, `r5_cutover_ledger`,
+`ames_world_render_budget`). Gate 3 — the line above.
+
+## Record (landed 2026-12-04)
+
+**The ticket's proposed numbers were not shipped.** The first re-bake used
+the proposal exactly — `min(w, d) <= 14 m`, `w * d <= 300 m²`, rise capped at
+4.0 m — and removed **3,972** of the 9,163 gables (the ticket expected about
+140). A same-vantage re-take of the QA's own fabric shot
+(`roofs-dark-fabric.jpg` → `roofs-gate-14m-300sqm-flattens-fabric.jpg`) shows
+why: every roof in a subdivision went flat. The bake's "houses" are bigger
+than the survey portrait that suggested 300 m²:
+
+| Set | p50 | p75 | p90 | p98 |
+| -- | --- | --- | --- | --- |
+| all 9,163 gabled boxes: shortest side / area | 12.7 m / 227 m² | 16.9 / 368 | 20.4 / 514 | 26.0 / 806 |
+| the QA-shot neighbourhood (161 boxes) | 17.0 m / 360 m² | 18.9 / 430 | 21.6 / 504 | 24.1 / 740 |
+
+A 4 m cap on top of that would then have flattened every steep-class roof
+wider than 10.6 m. Neither number separates a house from a hill in this data.
+
+**What landed** (`scripts/ames_baker.gd`): the gate sits where the hill set
+actually is — every prism that rose past 9 m stood on a box with a side past
+25 m, and those are 242 of the 9,163:
+
+- `GABLE_MAX_AREA := 1500.0`, `GABLE_MAX_MIN_DIM := 25.0` beside the existing
+  `GABLE_MAX_HEIGHT := 11.5`; `_variant_of()` takes the shortest side and
+  gables only when all three hold. Everything else takes `VARIANT_PARAPET`.
+- `GABLE_MAX_RISE := 9.0` as a backstop the gate keeps unreachable (a legal
+  roof tops out at exactly 9.0 m — the steep class on a 25 m span).
+
+| Candidate gate (shortest side / area) | gables removed | steep roofs a 4 m cap would flatten |
+| --- | --- | --- |
+| 14 m / 300 m² (the proposal) | 3,972 | 962 |
+| 18 m / 600 m² | 1,804 | 2,309 |
+| 20 m / 800 m² | 1,043 | 3,050 |
+| **25 m / 1,500 m² (landed)** | **242** | 3,845 (not applied) |
+
+**For the owner:** a tighter "house scale" is two constants, one re-bake and
+the same re-pins; the table above is the measured cost of each bound.
+
+**The re-bake** (two runs, identical hash):
+
+- `total_sha256` `663cdea2…` → `83fc561ef48b66c86588dd52fefcefd04b426cfc05df52f0d7e163506044a459`;
+  553 chunks, schema `ames_chunks/v6` unchanged.
+- Manifest: roofs 9,163 → **8,921**; dress 7,223 → **7,465**; massing,
+  placeholders and trees unmoved.
+- Variants: residential gable_hi 4,603 → 4,475, gable_lo 4,560 → 4,446,
+  parapet 316 → **558**; every other district byte-identical. Dress: parapet
+  729 → **971**; porches (2,100 pairs) and chimneys (1,688) unmoved.
+- The T-209 audit, re-measured on the default boot: mm_nodes 2,001 → **2,018**
+  (parapet dress reaching 17 tiles that carried none), instances **60,186**
+  and buffer bytes **10,303,472** unchanged (one prism out, one parapet box
+  in), pose draws 841 / 81 → **837 / 80**.
+- `ames_filler_variants` gained the hill law (fifth leg) and a SIM DATA line:
+  `roofs 8921, tallest ridge 9.00 m, residential parapets 558`.
+
+**Gates.** Gate 1b 172 / 172 on the re-pinned rows (two runs); Gate 2
+`ok=true` with a clean log.
+
+**Evidence:** `roofs-ames-high-after.jpg`, `roofs-vet-med-after.jpg`,
+`roofs-cyride-after.jpg`, `roofs-dark-fabric-after.jpg` (the houses keep their
+gables) beside the rejected cut's frame, all in
+`docs/references/qa-2026-12-04/`.
 
 ## Related
 

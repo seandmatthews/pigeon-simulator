@@ -134,7 +134,9 @@ set: 800 × 551/251 ≈ 1800). Since the **R5 ring the town gained its
 weight and its cover, then the cutover said "complete"** — all R5 work
 lives default-on, no flags: **T-206** dressed the anonymous buildings
 (the 10,101 procedural massings carry per-district roof variants —
-9,163 gable prisms + 7,223 dressing boxes: porch deck+canopy pairs and
+9,163 gable prisms + 7,223 dressing boxes at landing — 8,921 + 7,465 since
+**T-231** moved the 242 over-scale boxes (a side past 25 m: schools, the Vet
+Med complex, the bus depot) from gables to parapets: porch deck+canopy pairs and
 ridge chimneys on the house-scale stock, cornices downtown, the scruff
 parapet/flat/penthouse mix in Campustown, rooftop mechanical screens on
 the campus big blocks — footprints machine-pinned identical, the bake
@@ -151,7 +153,8 @@ tent-canopy mix 73 cardinal / 55 gold / 63 white — colors carry the
 joke, no marks, no NPCs, nothing interactive); **T-209** ran the perf
 audit (the memory ledger: 2,001 MultiMeshes / 60,186 instances /
 9.83 MB resident buffers, cruise 841 / hover 81 pose draws vs the 1800
-pose budget; the one budget miss — the tailgate-zone traffic storm —
+pose budget — T-231's re-bake re-pinned it 2,018 / 837 / 80, the instances
+and buffers unmoved; the one budget miss — the tailgate-zone traffic storm —
 escalated as T-214); **T-215** then FIXED that storm (the traffic
 graph's brute-force placement queries now indexed, machine-pinned by
 the `traffic_placement_budget` row) and gave the entry-hardware gate
