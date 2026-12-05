@@ -287,6 +287,7 @@ func _run_scenarios() -> void:
 	await _scenario_combo_strip_reports_last_hit() ## T-040 — same T-019 window: unpaused tree, no live Main.
 	await _scenario_combo_note_on_landing() ## T-079 — same T-019 window: unpaused tree, no live Main.
 	await _scenario_pause_menu_shows_controls() ## T-099 — same T-019 window: unpaused tree, no live Main.
+	await _scenario_menu_panels_are_modal() ## T-230 — same window; builds and frees its own title + Main rigs.
 	await _scenario_touch_layer_desktop_inert() ## T-119 — the desktop/headless path is byte-unchanged: hidden layer, zero safe-area offsets, no new actions.
 	await _scenario_touch_stick_drives_action_axes() ## T-119 — a synthetic screen-drag steers the pigeon through the polled axes, analog included.
 	await _scenario_touch_stick_rest_reads_exactly_zero() ## T-119 — touch end zeroes all four steering actions; the T-082 trim arm survives.
@@ -22229,6 +22230,252 @@ func _scenario_pause_menu_shows_controls() -> void:
 			"placed=%s hidden_at_rest=%s shown=%s air_families=%s ground_families=%s style=%s resumed=%s (air '%s' / ground '%s')" % [
 					placed_ok, hidden_at_rest, shown_ok, air_families_ok,
 					ground_families_ok, recap_style_ok, resumed_ok, air_text, ground_text])
+
+
+## (T-230) Every focusable Control under `node` (its own subtree only).
+func _focusables_under(node: Node) -> Array[Control]:
+	var out: Array[Control] = []
+	for c: Node in node.find_children("*", "Control", true, false):
+		var ctl := c as Control
+		if ctl.focus_mode != Control.FOCUS_NONE:
+			out.append(ctl)
+	return out
+
+
+## (T-230) Arrows cannot leave an open panel: every focusable control under
+## `panel` finds its next focus in each direction either nowhere or inside
+## the panel. The viewport skips invisible controls, so hiding the layer
+## beneath an open panel is what closes the walk.
+func _focus_contained(panel: Control) -> bool:
+	for c: Control in _focusables_under(panel):
+		for side: int in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			var next: Control = c.find_valid_focus_neighbor(side)
+			if next != null and next != c and not panel.is_ancestor_of(next):
+				return false
+	return true
+
+
+## (T-230) Feed the title a "start" event — Space, then pad Start — and tell
+## whether the modal guard held (no run handoff began). On a red guard the
+## handoff's `await` is one frame from swapping the harness scene, so the
+## caller frees the rig the moment this returns false.
+func _title_start_blocked(menu: Control) -> bool:
+	var flap := InputEventAction.new()
+	flap.action = "flap"
+	flap.pressed = true
+	menu._unhandled_input(flap)
+	if menu._handing_off:
+		return false
+	var pad := InputEventJoypadButton.new()
+	pad.button_index = JOY_BUTTON_START
+	pad.pressed = true
+	menu._unhandled_input(pad)
+	return not menu._handing_off
+
+
+## T-230 — the title's Settings and Credits panels and the pause menu's
+## settings panel are MODAL over the screens beneath them, on the REAL
+## scenes through the REAL scripts (T-122 / T-197 landed them as visibility
+## flips: the title bled through, arrows walked focus onto the title buttons,
+## and a Space with Credits open started a run). Legs:
+##   LAYER — with a panel open every title-layer node (title, tagline, high
+##           score, the three buttons) and the pause menu's button column is
+##           hidden; all back the moment it closes;
+##   FOCUS — the panel's Back button holds focus on open, the opener button
+##           on close, and no focusable control inside an open panel has a
+##           focus neighbour outside it;
+##   INPUT — on the title, Space and pad Start never start a run while a
+##           panel is open and Esc stays inert (T-097); with nothing open the
+##           Space shortcut still starts one; in the pause menu R / M / Q
+##           fire nothing while the settings panel is up, while ONE Esc (or
+##           pad B) closes the menu AND the panel and unpauses — the owner's
+##           T-230 ruling — and Back alone returns to the menu;
+##   LOOK  — every panel's stylebox is opaque with >= 12 px content margins,
+##           and the pause menu's recap lines sit >= 12 px inside its panel.
+func _scenario_menu_panels_are_modal() -> void:
+	const S := "menu_panels_are_modal"
+	const PAD := 12.0 ## The look law's floor (px).
+	var bad: PackedStringArray = []
+	var focus: Viewport = get_viewport()
+	## ---------- the title screen ----------
+	var menu: Control = MENU_SCENE.instantiate()
+	add_child(menu)
+	await _wait_frames(2)
+	var title_layer: Array = menu._title_layer
+	if title_layer.size() != 6:
+		bad.append("title layer has %d nodes want 6" % title_layer.size())
+	for c: CanvasItem in title_layer:
+		if not c.visible:
+			bad.append("%s hidden at rest" % c.name)
+	var settings: Control = menu.get_node("%SettingsPanel")
+	var credits: Control = menu.get_node("%CreditsPanel")
+	var settings_btn: Button = menu.get_node("%SettingsButton")
+	var credits_btn: Button = menu.get_node("%CreditsButton")
+	var back: Button = menu.get_node("%BackButton")
+	## Settings, through the real button.
+	settings_btn.pressed.emit()
+	if not settings.visible:
+		bad.append("title settings did not open")
+	for c: CanvasItem in title_layer:
+		if c.visible:
+			bad.append("%s shows through the title settings panel" % c.name)
+	if focus.gui_get_focus_owner() != settings.get_node("%SettingsBackButton"):
+		bad.append("title settings open: focus not on the panel's Back")
+	if not _focus_contained(settings):
+		bad.append("title settings: arrows can leave the panel")
+	if not _title_start_blocked(menu):
+		bad.append("title: Space / pad Start with Settings open started a run")
+		menu.free() ## Red guard: kill the pending handoff before its await resumes.
+		menu = MENU_SCENE.instantiate()
+		add_child(menu)
+		await _wait_frames(2)
+		title_layer = menu._title_layer
+		settings = menu.get_node("%SettingsPanel")
+		credits = menu.get_node("%CreditsPanel")
+		settings_btn = menu.get_node("%SettingsButton")
+		credits_btn = menu.get_node("%CreditsButton")
+		back = menu.get_node("%BackButton")
+		settings_btn.pressed.emit()
+	var esc := InputEventAction.new()
+	esc.action = "pause"
+	esc.pressed = true
+	menu._unhandled_input(esc)
+	if not settings.visible or get_tree().paused:
+		bad.append("title Esc behind the settings panel changed something (T-097)")
+	## Back closes: layer back, focus on the opener.
+	settings.get_node("%SettingsBackButton").pressed.emit()
+	if settings.visible:
+		bad.append("title settings did not close on Back")
+	for c: CanvasItem in title_layer:
+		if not c.visible:
+			bad.append("%s stayed hidden after the settings panel closed" % c.name)
+	if focus.gui_get_focus_owner() != settings_btn:
+		bad.append("title settings closed: focus not back on the Settings button")
+	## Credits, through the real button.
+	credits_btn.pressed.emit()
+	if not credits.visible:
+		bad.append("credits did not open")
+	for c: CanvasItem in title_layer:
+		if c.visible:
+			bad.append("%s shows through the credits panel" % c.name)
+	if focus.gui_get_focus_owner() != back:
+		bad.append("credits open: focus not on Back")
+	if not _focus_contained(credits):
+		bad.append("credits: arrows can leave the panel")
+	## The look law: opaque panels with the 12 px margins.
+	for panel: Control in [settings, credits]:
+		var sb := panel.get_theme_stylebox("panel")
+		var flat := sb as StyleBoxFlat
+		if flat == null or flat.bg_color.a < 0.999:
+			bad.append("%s style is not an opaque StyleBoxFlat" % panel.name)
+		elif sb.content_margin_left < PAD or sb.content_margin_top < PAD \
+				or sb.content_margin_right < PAD or sb.content_margin_bottom < PAD:
+			bad.append("%s panel margins below %.0f px" % [panel.name, PAD])
+	if not _title_start_blocked(menu):
+		bad.append("title: Space / pad Start with Credits open started a run")
+		menu.free() ## Red guard: kill the pending handoff before its await resumes.
+		menu = MENU_SCENE.instantiate()
+		add_child(menu)
+		await _wait_frames(2)
+		credits = menu.get_node("%CreditsPanel")
+		credits_btn = menu.get_node("%CreditsButton")
+		back = menu.get_node("%BackButton")
+		credits_btn.pressed.emit()
+	back.pressed.emit()
+	if credits.visible or focus.gui_get_focus_owner() != credits_btn:
+		bad.append("credits closed: panel still up or focus not back on the Credits button")
+	## Nothing open: the Space shortcut still starts a run (an over-eager guard
+	## would eat it). Read off the handoff flag, then the rig dies before the
+	## handoff's await can swap the harness scene.
+	if _title_start_blocked(menu):
+		bad.append("title: Space with no panel open did not start a run")
+	menu.free()
+	## ---------- the pause menu ----------
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(-2500.0, 0.0, -2500.0) ## Own space, clear of every other instanced Main.
+	add_child(main_game)
+	await _wait_frames(4)
+	var pm: PauseMenu = main_game.pause_menu
+	var body: Control = main_game.get_node("%Center")
+	var panel: Control = main_game.get_node("%SettingsPanel")
+	var pause_panel: Control = main_game.get_node("%PausePanel")
+	var opener: Button = main_game.get_node("%SettingsButton")
+	## The signals are COUNTED here; the scene's own handlers come off first,
+	## so a red guard can never restart / leave / quit the harness.
+	var fired := {"restart": 0, "menu": 0, "quit": 0}
+	for pair: Array in [[pm.restart_requested, "restart"], [pm.menu_requested, "menu"],
+			[pm.quit_requested, "quit"]]:
+		var sig: Signal = pair[0]
+		for conn: Dictionary in sig.get_connections():
+			sig.disconnect(conn["callable"])
+		sig.connect(func() -> void: fired[pair[1]] += 1)
+	pm.toggle()
+	await _wait_frames(2)
+	## The look law: the recap lines sit >= 12 px inside the pause panel.
+	for recap: Control in [main_game.get_node("%AirControls"),
+			main_game.get_node("%GroundControls")]:
+		if not pause_panel.get_global_rect().grow(-PAD).encloses(recap.get_global_rect()):
+			bad.append("%s within %.0f px of the pause panel's border" % [recap.name, PAD])
+	var pause_style := pause_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if pause_style == null or pause_style.bg_color.a < 0.999 \
+			or pause_style.content_margin_left < PAD:
+		bad.append("pause panel style is not the opaque padded panel")
+	## Settings over the pause menu.
+	pm._on_settings_pressed()
+	await _wait_frames(2)
+	if not panel.visible or body.visible:
+		bad.append("pause settings: panel not up or the button column still shows")
+	if focus.gui_get_focus_owner() != panel.get_node("%SettingsBackButton"):
+		bad.append("pause settings open: focus not on the panel's Back")
+	if not _focus_contained(panel):
+		bad.append("pause settings: arrows can leave the panel")
+	for action: String in ["restart", "to_menu", "quit"]:
+		var ev := InputEventAction.new()
+		ev.action = action
+		ev.pressed = true
+		pm._unhandled_input(ev)
+	if fired["restart"] != 0 or fired["menu"] != 0 or fired["quit"] != 0 \
+			or not pm.is_open:
+		bad.append("pause settings: R / M / Q fired behind the panel")
+	## ONE Esc closes the menu AND the panel and unpauses (the owner's ruling).
+	pm._unhandled_input(esc)
+	if pm.is_open or get_tree().paused or panel.visible or not body.visible:
+		bad.append("pause settings: one Esc did not close menu + panel")
+	## Pad B does the same from the same state.
+	pm.toggle()
+	await _wait_frames(2)
+	pm._on_settings_pressed()
+	await _wait_frames(2)
+	var pad_b := InputEventAction.new()
+	pad_b.action = "ui_cancel"
+	pad_b.pressed = true
+	pm._unhandled_input(pad_b)
+	if pm.is_open or get_tree().paused or not body.visible:
+		bad.append("pause settings: pad B did not close menu + panel")
+	## Back alone returns to the menu, focus on its Settings button.
+	pm.toggle()
+	await _wait_frames(2)
+	pm._on_settings_pressed()
+	await _wait_frames(2)
+	panel.get_node("%SettingsBackButton").pressed.emit()
+	if not pm.is_open or not get_tree().paused or panel.visible or not body.visible \
+			or focus.gui_get_focus_owner() != opener:
+		bad.append("pause settings: Back did not return to the menu on its Settings button")
+	## close() (the restart path) leaves no panel standing for the next open.
+	pm._on_settings_pressed()
+	pm.close()
+	pm.toggle()
+	await _wait_frames(2)
+	if panel.visible or not body.visible:
+		bad.append("pause: close() left the settings panel up for the next open")
+	pm.toggle()
+	main_game.free()
+	Game.hunger.player = null ## The autoload's clock outlives this scene instance.
+	Game.reset_run()
+	get_tree().paused = false ## Never leak a pause into later scenarios.
+	_check(S, bad.is_empty(), "; ".join(bad) if not bad.is_empty() else "-")
 
 
 ## --- scenarios (T-119 touch controls) ----------------------------------------

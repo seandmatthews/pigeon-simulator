@@ -445,7 +445,7 @@ to confirm at pickup).
 
 | ID | Ticket | Area | Severity | Depends on | Status |
 | -- | ------ | ---- | -------- | ---------- | ------ |
-| T-230 | [Menu panels draw over the screens beneath them and leak keyboard input](T-230-menu-panels-overlap-and-leak-input.md) | menus | A | — | proposed |
+| T-230 | [Menu panels draw over the screens beneath them and leak keyboard input](T-230-menu-panels-overlap-and-leak-input.md) | menus | A | — | done |
 | T-231 | [Hill-sized house roofs on big buildings](T-231-hill-sized-house-roofs.md) | bake · roofs | A | T-172, T-206 | proposed |
 | T-232 | [Crossbucks without a railroad: the Jewell Subdivision has crossings but no rails](T-232-crossbucks-without-a-railroad.md) | rail | A | T-174, T-194, T-205 | proposed |
 | T-233 | [The Carlos Quesadilla food truck stands on the Jack Trice playing field](T-233-truck-on-the-jack-trice-field.md) | stadium | A | T-199, T-208 | done |
@@ -466,6 +466,15 @@ to confirm at pickup).
 | T-248 | [Distance render artifacts](T-248-distance-render-artifacts.md) | render · bake | C | T-206, T-174, T-205 | proposed |
 | T-249 | [Parking lots have no asphalt: cars stand on grass](T-249-parking-lots-have-no-asphalt.md) | parking | C | T-182, T-191 | proposed |
 | T-250 | [Hilton Coliseum's medallion reads as a black hole](T-250-hilton-medallion-reads-as-black-hole.md) | heroes | B (by design — may close) | T-190, T-191 | proposed |
+| T-251 | [A pending fell-out swap survives the restart: the car spawner's retry loop trips on a freed car](T-251-fell-out-swap-survives-restart.md) | traffic | B | T-010, T-183 | proposed |
+| T-252 | [The fleet falls out of the world when the pigeon loiters deep inside a campus block](T-252-fleet-falls-out-inside-campus-block.md) | traffic | B | T-147, T-178, T-183 (pipeline) | proposed |
+
+**Found while landing the batch (2026-12-04, T-230's Gate 2):** T-251 and
+T-252. In the windowed autoplay's last four seconds the whole car fleet falls
+out of the world (pre-existing — reproduced on the committed tree), and a
+swap still pending at the restart leaves a freed car in the spawner's retry
+loop, an intermittent `SCRIPT ERROR` in Gate 2. Evidence:
+[`fell-out-autoplay-ab.txt`](../references/qa-2026-12-04/fell-out-autoplay-ab.txt).
 
 **Grouping at pickup (no order imposed):**
 

@@ -1,9 +1,11 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/settings_panel.gd" id="1_settings"]
+[ext_resource type="StyleBox" path="res://assets/ui/panel_style.tres" id="2_panel"]
 
 [node name="SettingsPanel" type="PanelContainer"]
 custom_minimum_size = Vector2(280, 0)
+theme_override_styles/panel = ExtResource("2_panel")
 script = ExtResource("1_settings")
 
 [node name="Box" type="VBoxContainer" parent="."]
