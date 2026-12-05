@@ -424,9 +424,9 @@ plus six area passes; ~2,400 saved frames; the cited evidence and its capture
 recipe live in
 [`../references/qa-2026-12-04/`](../references/qa-2026-12-04/research.md)).
 Flight controls and the street map held up; the defects are in how things look.
-T-230, T-231, T-232 and T-233 landed on 2026-12-04 and T-251 on 2026-12-05
-(each with its Record in the ticket); the others are `proposed` with no
-build-order pick yet.
+T-230, T-231, T-232 and T-233 landed on 2026-12-04; T-251 and T-235 landed on
+2026-12-05 (each with its Record in the ticket); the others are `proposed`
+with no build-order pick yet.
 Four QA findings did
 not become tickets: the lone red "flasher" disc is the Duff Avenue wigwag by
 design (noted under T-232); Mother's Pub's sign is present (the report came
@@ -454,7 +454,7 @@ to confirm at pickup).
 | T-232 | [Crossbucks without a railroad: the Jewell Subdivision has crossings but no rails](T-232-crossbucks-without-a-railroad.md) | rail | A | T-174, T-194, T-205 | done (one crossbuck remainder — see its Record) |
 | T-233 | [The Carlos Quesadilla food truck stands on the Jack Trice playing field](T-233-truck-on-the-jack-trice-field.md) | stadium | A | T-199, T-208 | done |
 | T-234 | [Lakes are solid ground](T-234-lakes-are-solid-ground.md) | water · feel | B | — (pipeline) | proposed |
-| T-235 | [Lakes do not read as water](T-235-lakes-do-not-read-as-water.md) | water | B | T-174, T-205 | proposed |
+| T-235 | [Lakes do not read as water](T-235-lakes-do-not-read-as-water.md) | water | B | T-174, T-205 | done (colours changed from the proposal — see its Record) |
 | T-236 | [The South Skunk River is missing](T-236-south-skunk-river-missing.md) | water | B | T-174, T-205 | proposed |
 | T-237 | [Jack Trice does not read as a football stadium](T-237-jack-trice-reads-as-soccer-pitch.md) | stadium | B | T-191 | proposed |
 | T-238 | [Venue signs the player cannot see](T-238-venue-signs-players-cannot-see.md) | the names | B | T-197, T-198, T-199 | proposed |

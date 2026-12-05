@@ -83,6 +83,11 @@ const GROUND_MARGIN := 250.0
 ## one y; they render as boxes this thick, centered on the baked y (each
 ## family keeps its 0.02+ m stack separation — no z-fighting).
 const FLAT_THICKNESS := 0.02
+## (T-235) The lake surface's material roughness. Every other flat rides the
+## matte patch material (roughness 1.0); water gets its own mesh so the flat
+## takes a sun highlight and the sky at grazing angles — a surface, never a
+## hole. Low enough to glint, not low enough to mirror.
+const WATER_ROUGHNESS := 0.25
 ## Plate visual/physics thickness (m) — top face at y 0.
 const PLATE_THICKNESS := 1.0
 ## (T-217) The tree-flora physics layer — project.godot's `layer_7="flora"`
@@ -404,6 +409,7 @@ var _fabric_row_slots: Array[Dictionary] = []
 
 @onready var _box_mesh: BoxMesh = _make_box_mesh()
 @onready var _tri_mesh: ArrayMesh = _make_tri_mesh()
+@onready var _water_mesh: ArrayMesh = _make_water_mesh() ## (T-235) the lakes' own material.
 @onready var _prism_mesh: ArrayMesh = _make_prism_mesh() ## (T-206) gable roofs.
 ## (T-207) The tree material BEFORE the meshes — the meshes' surfaces grab it.
 @onready var _tree_material: ShaderMaterial = _make_tree_material()
@@ -1893,7 +1899,11 @@ func _build_chunk(entry: Dictionary) -> void:
 	if flats != null:
 		_add_chunk_mm(chunk_root, "Ribbons", flats, aabb, 0.0, 0.0)
 
-	var tris := _tris_multimesh(chunk, center)
+	var water := _water_multimesh(chunk, center) ## (T-235) the lakes, on their own material.
+	if water != null:
+		_add_chunk_mm(chunk_root, "Water", water, aabb, 0.0, 0.0)
+
+	var tris := _tris_multimesh(chunk, center) ## the park lawns.
 	if tris != null:
 		_add_chunk_mm(chunk_root, "Patches", tris, aabb, 0.0, 0.0)
 
@@ -2158,30 +2168,48 @@ func _flats_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 	return mm
 
 
-## One vertex-color unit-triangle MultiMesh of the lake/park flats — arbitrary
+## One vertex-color unit-triangle MultiMesh of the park lawns — arbitrary
 ## triangles, so they get their own primitive (double-sided material; winding
-## never hides a flat). Per-instance baked family color.
+## never hides a flat). Per-instance baked family color. (T-235 moved the
+## lake triangles out to `_water_multimesh`, on their own material.)
 func _tris_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
-	var colors: Dictionary = chunk.get("colors", {})
-	var entries: Array = []
-	for family: String in ["water_tris", "lawn_tris"]:
-		var flat_color: Array = colors.get(family, [0.5, 0.5, 0.5])
-		for t: Dictionary in chunk.get(family, []):
-			entries.append([t["v"], flat_color])
-	if entries.is_empty():
+	var flat_color: Array = chunk.get("colors", {}).get("lawn_tris", [0.5, 0.5, 0.5])
+	var tris: Array = chunk.get("lawn_tris", [])
+	if tris.is_empty():
 		return null
-	var mm := _new_multimesh(entries.size(), _tri_mesh)
-	for i in entries.size():
-		var e: Array = entries[i]
-		var v: Array = e[0]
-		var p0 := Vector3(v[0], v[1], v[2])
-		var p1 := Vector3(v[3], v[4], v[5])
-		var p2 := Vector3(v[6], v[7], v[8])
-		mm.set_instance_transform(i, Transform3D(
-				Basis(p1 - p0, Vector3.UP, p2 - p0), p0 - center))
-		var c: Array = e[1]
+	var mm := _new_multimesh(tris.size(), _tri_mesh)
+	for i in tris.size():
+		var t: Dictionary = tris[i]
+		mm.set_instance_transform(i, _tri_xf(t["v"], center))
+		var c: Array = t.get("c", flat_color)
 		mm.set_instance_color(i, Color(c[0], c[1], c[2]))
 	return mm
+
+
+## (T-235) One water MultiMesh per chunk — the lake triangles alone, on the
+## water mesh (`WATER_ROUGHNESS`). Every triangle carries its lake's baked
+## tint (the per-entry `c`; the family color is the fallback), and the node
+## exists only where a lake does.
+func _water_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
+	var flat_color: Array = chunk.get("colors", {}).get("water_tris", [0.5, 0.5, 0.5])
+	var tris: Array = chunk.get("water_tris", [])
+	if tris.is_empty():
+		return null
+	var mm := _new_multimesh(tris.size(), _water_mesh)
+	for i in tris.size():
+		var t: Dictionary = tris[i]
+		mm.set_instance_transform(i, _tri_xf(t["v"], center))
+		var c: Array = t.get("c", flat_color)
+		mm.set_instance_color(i, Color(c[0], c[1], c[2]))
+	return mm
+
+
+## The unit right triangle mapped onto one baked triangle (chunk-local).
+func _tri_xf(v: Array, center: Vector3) -> Transform3D:
+	var p0 := Vector3(v[0], v[1], v[2])
+	var p1 := Vector3(v[3], v[4], v[5])
+	var p2 := Vector3(v[6], v[7], v[8])
+	return Transform3D(Basis(p1 - p0, Vector3.UP, p2 - p0), p0 - center)
 
 
 ## The baked occluders: one ArrayOccluder3D per chunk — each massing box's
@@ -2433,7 +2461,7 @@ const FOUNTAIN_WATER_TOP := 0.35
 const FOUNTAIN_JET_SIZE := Vector3(0.35, 1.5, 0.35) ## The thin spray column.
 const FOUNTAIN_FIGURE_SIZE := Vector3(0.55, 0.95, 0.45) ## A kneeling figure block.
 const COLOR_FOUNTAIN_STONE := Color(0.776, 0.753, 0.698) ## #C6C0B2 limestone trim (§1.1).
-const COLOR_FOUNTAIN_WATER := Color(0.275, 0.329, 0.247) ## #46543F olive-brown (§1.2 lake).
+const COLOR_FOUNTAIN_WATER := Color(0.122, 0.251, 0.361) ## #1F405C the lake blue (T-235; the §1.2 olive-brown until then).
 const COLOR_FOUNTAIN_JET := Color(0.82, 0.86, 0.88) ## The spray's pale read (photo 24).
 
 
@@ -7903,6 +7931,19 @@ func _make_tri_mesh() -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var mat := _make_vertex_color_material()
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
+## (T-235) The water twin of the triangle mesh: the same unit right triangle
+## on its OWN material — vertex-color albedo at `WATER_ROUGHNESS`, still
+## double-sided and fully opaque. Sharing the matte patch material (roughness
+## 1.0) was why the lakes read as pavement: flat Lambert, no highlight.
+func _make_water_mesh() -> ArrayMesh:
+	var mesh := _make_tri_mesh()
+	var mat := _make_vertex_color_material()
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.roughness = WATER_ROUGHNESS
 	mesh.surface_set_material(0, mat)
 	return mesh
 
