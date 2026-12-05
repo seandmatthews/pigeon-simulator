@@ -2949,6 +2949,60 @@ func _scenario_ames_world_render_budget() -> void:
 			massing_chunks += 1
 	if occluders != massing_chunks:
 		bad.append("occluders %d != massing-bearing chunks %d" % [occluders, massing_chunks])
+	## (T-235) THE WATER SPLIT: the lake triangles left the shared "Patches"
+	## MultiMesh for a node of their own — exactly one "Water"
+	## MultiMeshInstance3D in every chunk that carries `water_tris` and in no
+	## other (walked from the manifest's counts, not trusted from the build),
+	## each on the water material (`AmesWorld.WATER_ROUGHNESS`, pinned ≤ 0.3 —
+	## a sun highlight, never a mirror, and never transparent) while the
+	## lawns' "Patches" stays matte at 1.0, and the water instances summing to
+	## the bake's `water_tris` (the split moves no instance — the bake-total
+	## expectation above already pins that).
+	if AmesWorld.WATER_ROUGHNESS > 0.3 or AmesWorld.WATER_ROUGHNESS <= 0.0:
+		bad.append("WATER_ROUGHNESS %.2f outside (0, 0.3]" % AmesWorld.WATER_ROUGHNESS)
+	var water_nodes := 0
+	var water_instances := 0
+	var water_faults := 0
+	var water_chunks := 0
+	if chunks_root != null:
+		var want_water := {}
+		for entry: Dictionary in manifest.get("chunks", []):
+			var carries: int = int((entry.get("counts", {}) as Dictionary).get("water_tris", 0))
+			if carries > 0:
+				water_chunks += 1
+			want_water["Chunk_%d_%d" % [int(entry["cx"]), int(entry["cz"])]] = carries
+		for c: Node in chunks_root.get_children():
+			var carries: int = int(want_water.get(str(c.name), -1))
+			var w := c.get_node_or_null("Water") as MultiMeshInstance3D
+			if carries != 0 and w == null:
+				water_faults += 1 ## a lake-bearing chunk with no water node.
+				continue
+			if carries == 0 and w != null:
+				water_faults += 1 ## water where the bake has no lake.
+				continue
+			if w == null:
+				continue
+			water_nodes += 1
+			water_instances += w.multimesh.instance_count
+			if w.multimesh.instance_count != carries:
+				water_faults += 1
+			var wmat := (w.multimesh.mesh as ArrayMesh).surface_get_material(0) as StandardMaterial3D
+			if wmat == null \
+					or absf(wmat.roughness - AmesWorld.WATER_ROUGHNESS) > 1e-6 \
+					or wmat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				water_faults += 1
+			var patches := c.get_node_or_null("Patches") as MultiMeshInstance3D
+			if patches != null:
+				var pmat := (patches.multimesh.mesh as ArrayMesh).surface_get_material(0) as StandardMaterial3D
+				if pmat == null or absf(pmat.roughness - 1.0) > 1e-6:
+					water_faults += 1 ## the lawns stay matte.
+	if water_nodes != water_chunks or water_faults != 0 \
+			or water_instances != int(totals.get("water_tris", 0)):
+		bad.append("water split: nodes %d / lake-bearing chunks %d, instances %d (bake %d), faults %d" % [
+				water_nodes, water_chunks, water_instances,
+				int(totals.get("water_tris", 0)), water_faults])
+	print("SIM DATA %s: water_nodes=%d water_instances=%d water_faults=%d roughness=%.2f" % [
+			S, water_nodes, water_instances, water_faults, AmesWorld.WATER_ROUGHNESS])
 	## The ticket's two poses, staged on a probe camera mid-band of the chase
 	## rig (fov 72 air → 79 at cruise; far stays the engine default 4000, as
 	## in the game scene).
@@ -3238,7 +3292,8 @@ func _scenario_ames_world_api_seam() -> void:
 ## four named corridors and nowhere else, the LaVerne shore band hugs the
 ## lake while staying UNDER the water top (an overlap can never paint the
 ## lake), the tie stripe rides the ballast 1:1 through the same honest
-## crossing gaps, and the creek green stays distinct from the lake olive.
+## crossing gaps, and (T-235) the creeks stay the lighter shade beside every
+## lake — each lake's triangles in their own baked tint.
 ## Windrow is untouched — every read here is over `data/ames/`.
 func _scenario_ames_skeleton_palette() -> void:
 	const S := "ames_skeleton_palette"
@@ -3269,7 +3324,7 @@ func _scenario_ames_skeleton_palette() -> void:
 	var want_colors := {
 		"ribbons": Color(0.29, 0.29, 0.31), ## asphalt.
 		"lane_quads": Color(0.78, 0.7, 0.353), ## #C7B35A centerline yellow.
-		"water_tris": Color(0.275, 0.329, 0.247), ## #46543F lake olive-brown.
+		"water_tris": Color(0.122, 0.251, 0.361), ## #1F405C lake blue — LaVerne's tint, the family default (T-235).
 		"shore_quads": Color(0.435, 0.561, 0.31), ## #6F8F4F mown shore lawn.
 		"creek_quads": Color(0.275, 0.4, 0.388), ## #466663 green-blue ribbons.
 		"lawn_tris": Color(0.435, 0.561, 0.31), ## #6F8F4F mown lawn.
@@ -3290,6 +3345,26 @@ func _scenario_ames_skeleton_palette() -> void:
 	var ribbon_quads: Array = []
 	var water_ys := {} ## baked water-tri y values (the cannot-paint arm).
 	var ground_cells := {} ## cell center "x,z" -> color triple (the pin leg).
+	## (T-235) THE LAKE TINTS: every water triangle names its lake — inside
+	## ANY of that lake's split rings (the census's own rule; the basin's
+	## triangulation spans Swan Island too, so a parity walk would orphan 21
+	## LaVerne triangles), recomputed here from the pack — and must carry
+	## exactly that lake's baked per-entry `c`. Index 0 is Lake LaVerne
+	## (the family color itself), 1 Ada Hayden Lake (the bluer quarry tint);
+	## the counts are the bake's 113 / 262 triangles.
+	var want_lake_tints: Array[Color] = [
+		Color(0.122, 0.251, 0.361), ## #1F405C Lake LaVerne.
+		Color(0.153, 0.314, 0.431), ## #27506E Ada Hayden Lake.
+	]
+	var tint_lake_rings: Array = []
+	for wtr: Dictionary in AmesDataPack.water():
+		var rings: Array[PackedVector2Array] = []
+		if str(wtr.get("kind", "")) == "lake" and wtr.has("polygon"):
+			rings = _pack_split_rings(wtr.get("polygon", []))
+		tint_lake_rings.append(rings)
+	var tint_counts := [0, 0]
+	var tint_faults := 0
+	var tint_first := ""
 	var ctx: Dictionary = AmesBaker._build_context()
 	for entry: Dictionary in manifest.get("chunks", []):
 		var chunk: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
@@ -3321,6 +3396,34 @@ func _scenario_ames_skeleton_palette() -> void:
 			ribbon_quads.append(q2["q"])
 		for t: Dictionary in chunk.get("water_tris", []):
 			water_ys[float(t["v"][1])] = true
+			var vv: Array = t["v"]
+			var cen := Vector2((float(vv[0]) + float(vv[3]) + float(vv[6])) / 3.0,
+					(float(vv[2]) + float(vv[5]) + float(vv[8])) / 3.0)
+			var lake_i := -1
+			for li: int in tint_lake_rings.size():
+				var inside := false
+				for ring: PackedVector2Array in tint_lake_rings[li]:
+					if _point_in_ring(cen, ring):
+						inside = true
+						break
+				if inside:
+					lake_i = li
+					break
+			var tint: Array = t.get("c", [])
+			var tint_ok := lake_i >= 0 and lake_i < want_lake_tints.size() \
+					and tint.size() == 3
+			if tint_ok:
+				var want_t: Color = want_lake_tints[lake_i]
+				tint_ok = absf(float(tint[0]) - want_t.r) <= 1e-6 \
+						and absf(float(tint[1]) - want_t.g) <= 1e-6 \
+						and absf(float(tint[2]) - want_t.b) <= 1e-6
+			if not tint_ok:
+				tint_faults += 1
+				if tint_first.is_empty():
+					tint_first = "triangle at (%.0f, %.0f) in lake %d carries %s" % [
+							cen.x, cen.y, lake_i, str(tint)]
+			elif lake_i < tint_counts.size():
+				tint_counts[lake_i] += 1
 		for q: Dictionary in chunk.get("ground_quads", []):
 			ground_count += 1
 			var gq: Array = q["q"]
@@ -3563,12 +3666,33 @@ func _scenario_ames_skeleton_palette() -> void:
 	if tie_over_road > 0:
 		bad.append("tie quads over crossing-road asphalt=%d (%s)" % [tie_over_road, first_tie_fault])
 
-	# --- 6. the creek green reads distinct from the lake olive -------------
-	var creek_diff := Color(0.275, 0.4, 0.388) - Color(0.275, 0.329, 0.247)
-	var creek_lake_gap: float = sqrt(creek_diff.r * creek_diff.r
-			+ creek_diff.g * creek_diff.g + creek_diff.b * creek_diff.b)
-	if creek_lake_gap <= 0.05:
-		bad.append("creek color too close to the lake olive (%.3f)" % creek_lake_gap)
+	# --- 6. (T-235) the lake tints and the creeks ---------------------------
+	# Every triangle counted into its own lake's tint, 113 LaVerne / 262 Ada
+	# Hayden, and the family color IS LaVerne's.
+	if tint_faults > 0:
+		bad.append("water triangles off their lake's tint=%d (%s)" % [tint_faults, tint_first])
+	if tint_counts != [113, 262]:
+		bad.append("lake triangle counts %s != [113, 262]" % str(tint_counts))
+	# The creeks stay the LIGHTER shade beside EVERY lake. Two laws, both
+	# re-derived from the 2026-12-05 screenshots: the old lone rule (RGB
+	# distance > 0.05 from one lake color) let #3D6470 through at 0.063 and it
+	# rendered within two 8-bit levels of the creek — a matte #466663 ribbon
+	# and a reflective lake land on the same pale blue. So the floor is 0.10
+	# against EACH lake tint, and each lake must sit at least 0.05 darker in
+	# luminance than the creek (measured on screen: creek ≈ (166,196,214),
+	# LaVerne ≈ (140,177,190), Ada Hayden ≈ (150,188,197)).
+	var creek := Color(0.275, 0.4, 0.388)
+	var creek_lake_gap := INF
+	var lakes_darker := true
+	for lake_c: Color in want_lake_tints:
+		var d := lake_c - creek
+		creek_lake_gap = minf(creek_lake_gap, sqrt(d.r * d.r + d.g * d.g + d.b * d.b))
+		if lake_c.get_luminance() > creek.get_luminance() - 0.05:
+			lakes_darker = false
+	if creek_lake_gap <= 0.1:
+		bad.append("creek color too close to a lake (%.3f, floor 0.10)" % creek_lake_gap)
+	if not lakes_darker:
+		bad.append("a lake is not 0.05 darker than the creek — the creeks must stay the lighter shade")
 	if chunks == 0:
 		bad.append("no chunks loaded")
 	_check(S, bad.is_empty(),
@@ -16187,11 +16311,11 @@ func _scenario_r4_cutover_text_ledger() -> void:
 ##     (9 near / 4 mid / 13 far, every far lot car-only) and canopy mix
 ##     (73 cardinal / 55 gold / 63 white against the world's own pinned
 ##     hexes), and THE AUDIT NUMBERS — the T-209 memory ledger re-measured
-##     on the default boot (T-232 re-pin: mm_nodes 2023 / instances 62080 /
+##     on the default boot (T-235 re-pin: mm_nodes 2037 / instances 62080 /
 ##     buffer_bytes 10424688 / 553 chunks / max 8 MultiMeshes per chunk /
-##     the two pose ceilings measured 837 cruise / 80 hover against the
-##     1800 pose budget — T-231's re-bake read 2018 / 60186, T-210's landing
-##     2001 / 841 / 81), everything
+##     the two pose ceilings measured 838 cruise / 80 hover against the
+##     1800 pose budget — T-232's re-bake read 2023 / 837, T-231's 2018 /
+##     60186, T-210's landing 2001 / 841 / 81), everything
 ##     under the whole-world 2100 ceiling and the 400 MB buffer budget.
 func _scenario_r5_cutover_ledger() -> void:
 	const S := "r5_cutover_ledger"
@@ -16258,7 +16382,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT
 	## committed tree — the T-207 v6 bake).
 	const BAKE_SCHEMA := "ames_chunks/v6"
-	const BAKE_SHA256 := "ae7e69afd9cbfe3e78c95bb143bffc08ffb5688f01ab9c661c1f500d420d823d" ## (T-232 re-pin: the Jewell Subdivision's ballast + ties joined the bake, and the crossing gap tests a segment's closest approach — 947 more quads per family; T-231's house-scale gable gate before it.)
+	const BAKE_SHA256 := "3a27c012695cf5a3debe0a932a3750604a5d222f10e2c7c99ad48ef3163a7bc1" ## (T-235 re-pin: the lakes bake blue — the family color moved and every lake triangle carries its lake's `c`; T-232's branch-track bake before it.)
 	const BAKE_TILES := 553
 	const MANIFEST_TOTALS := {
 		"massing": 10783, "roofs": 8921, "dress": 7465, "trees": 6753,
@@ -16289,15 +16413,20 @@ func _scenario_r5_cutover_ledger() -> void:
 	## 30 tiles that carried no ballast before (23 → 53 rail-bearing tiles);
 	## five of them needed a new chunk MultiMesh (2,018 → 2,023) and the
 	## quads add 1,894 instances (947 × two families, 64 B each); the two poses
-	## sit outside the north strip, so their draws did not move. (T-231's
-	## re-bake before it: 17 more chunk MultiMeshes — parapet dress reaching
-	## tiles that carried none — the instance count and the buffers
-	## byte-identical (one prism out, one parapet box in), the poses −4 / −1.)
-	const AUDIT_MM_NODES := 2023
+	## sit outside the north strip, so their draws did not move. T-235's water
+	## split: one more chunk MultiMesh in each of the 14 lake-bearing chunks
+	## that also carry lawn (2,023 → 2,037), no instance or byte moved (the
+	## lake triangles changed nodes, not count), and the cruise pose looks
+	## east across Lake LaVerne, so it draws one more node (837 → 838).
+	## (T-231's re-bake before T-232's: 17 more chunk MultiMeshes — parapet
+	## dress reaching tiles that carried none — the instance count and the
+	## buffers byte-identical, one prism out and one parapet box in; the
+	## poses −4 / −1.)
+	const AUDIT_MM_NODES := 2037
 	const AUDIT_INSTANCES := 62080
 	const AUDIT_BUFFER_BYTES := 10424688
 	const AUDIT_MAX_MM_PER_CHUNK := 8
-	const AUDIT_CRUISE_DRAWS := 837
+	const AUDIT_CRUISE_DRAWS := 838
 	const AUDIT_HOVER_DRAWS := 80
 	## The T-173 budgets, re-stated (the budget row's own consts — its
 	## re-pins re-pin here).

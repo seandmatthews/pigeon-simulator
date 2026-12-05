@@ -47,7 +47,9 @@ class_name AmesBaker
 ##   (Lincoln Way / Main Street / Duff / Grand — residential streets stay
 ##   plain asphalt; crosswalk paint is T-180).
 ## - `water_tris` / `lawn_tris`: Lake LaVerne and the 31 park polygons,
-##   ear-clip triangulated offline into world-space triangles.
+##   ear-clip triangulated offline into world-space triangles. (T-235) A lake
+##   triangle may carry a per-entry `c` tint — the lake's row in
+##   `LAKE_WATER_COLORS` — over the family color `colors.water_tris`.
 ## - `shore_quads`: (T-174) the lake's mown-lawn shoreline band, extruded
 ##   OUTWARD from every ring edge, baked BELOW the water top so it can
 ##   never paint the lake — the shore reads as shore, not as a blue hole.
@@ -158,8 +160,9 @@ const DISTRICT_GROUND: Dictionary = {
 	"residential": Color(0.38, 0.46, 0.3), ## #61754D residential seed (= the plate).
 }
 
-## Flat family colors (T-174 additions). The lake keeps the §1.2 olive-brown
-## (#46543F, unchanged); the creeks become GREEN-BLUE ribbons (they must not
+## Flat family colors (T-174 additions). The lake kept the §1.2 olive-brown
+## until T-235 moved it to a blue-green (`COLOR_WATER` +
+## `LAKE_WATER_COLORS`); the creeks are GREEN-BLUE ribbons (they must not
 ## read as more lake); the shore is the §1.2 mown shore lawn; the lane dash
 ## a weathered centerline yellow; the tie stripe a creosote brown-gray.
 ## T-205 adds the north parks: the trail stripe is MODELING-SPECS §2's
@@ -456,7 +459,20 @@ const TREE_TRUNK_SEGMENTS := 6
 
 ## lawn; asphalt = city.gd's COLOR_ASPHALT; ballast gravel gray).
 const COLOR_ASPHALT := Color(0.29, 0.29, 0.31)
-const COLOR_WATER := Color(0.275, 0.329, 0.247) ## #46543F olive-brown.
+## (T-235) The lake family color — a BLUE-GREEN, the default every lake
+## takes. The survey §1.2 pick was the olive-brown #46543F; the 2026-12-04
+## QA pass found it read as wet pavement at bird height and as bare ground
+## from the air (both lakes, one khaki), so this deviates from the survey on
+## record. It sits far enough from `COLOR_CREEK` (#466663, green-blue) that a
+## creek stays the LIGHTER, greener shade beside it (the first cut, #3D6470,
+## rendered pixel-identical to the creek from the air).
+const COLOR_WATER := Color(0.122, 0.251, 0.361) ## #1F405C lake blue (T-235; creek gap 0.214).
+## (T-235) Per-lake water tints over the family color, keyed by the pack
+## water entry's `name`: the big quarry lake reads a step bluer and lighter
+## than the shaded campus pond. A lake with no row bakes the family color.
+const LAKE_WATER_COLORS := {
+	"Ada Hayden Lake": Color(0.153, 0.314, 0.431), ## #27506E quarry blue (creek gap 0.154).
+}
 const COLOR_LAWN := Color(0.435, 0.561, 0.31) ## #6F8F4F mown lawn.
 const COLOR_BALLAST := Color(0.545, 0.522, 0.471) ## #8B8578 gravel.
 const CREEK_WIDTH := 6.0
@@ -808,6 +824,11 @@ static func bake_to_dir(out_dir: String) -> Dictionary:
 			if quarry:
 				shore_c = [_rc(COLOR_QUARRY_BANK.r), _rc(COLOR_QUARRY_BANK.g),
 						_rc(COLOR_QUARRY_BANK.b)]
+			## (T-235) A lake with its own row in `LAKE_WATER_COLORS` tints
+			## every one of its triangles through the same per-entry `c`
+			## field; the rest ride the family color `colors.water_tris`.
+			var water_tint: Color = LAKE_WATER_COLORS.get(str(wtr.get("name", "")),
+					COLOR_WATER)
 			for ring: PackedVector2Array in _split_rings(poly):
 				# Shore band (T-174): mown-lawn ring extruded OUTWARD from
 				# every ring edge. Baked BELOW the water top so an overlap
@@ -842,7 +863,11 @@ static func bake_to_dir(out_dir: String) -> Dictionary:
 						_r(ring[tri.z].x), _r(WATER_Y), _r(ring[tri.z].y),
 					]
 					var tri_centroid := (ring[tri.x] + ring[tri.y] + ring[tri.z]) / 3.0
-					(_chunk_at(tiles, _chunk_of(tri_centroid.x, tri_centroid.y))["water_tris"] as Array).append({"v": v})
+					(_chunk_at(tiles, _chunk_of(tri_centroid.x, tri_centroid.y))["water_tris"] as Array).append({
+						"v": v,
+						## (T-235) the lake's own tint rides every triangle
+						"c": [_rc(water_tint.r), _rc(water_tint.g), _rc(water_tint.b)],
+					})
 		elif str(wtr.get("kind", "")) == "creek":
 			var cw := float(wtr.get("width_m", CREEK_WIDTH))
 			for line: Array in wtr.get("centerlines", []):

@@ -69,6 +69,16 @@ python tests/tools/pilot.py stop --session <id>
 | [`lake-laverne-nw.jpg`](lake-laverne-nw.jpg) | Lake LaVerne from the north-west at bird height. | (176, -87) | `150,8,-110,-45` |
 | [`ada-hayden-from-air.jpg`](ada-hayden-from-air.jpg) | Ada Hayden from ~450 m: the lake lobes merge with the pale park lawn. | (1793, -4954) | `1793,450,-4700,180` |
 | [`ada-hayden-low.jpg`](ada-hayden-low.jpg) | At water level on Ada Hayden: a flat pale plain. | (1793, -4954) | `1793,1,-4954,180` |
+| [`lakes-before-after.jpg`](lakes-before-after.jpg) | **Before / after T-235**, 2×2: both lakes then (khaki) and now (blue) from the air. | both lakes | `see the four frames below` |
+| [`lake-laverne-after-campus.jpg`](lake-laverne-after-campus.jpg) | **After T-235**: Lake LaVerne from the south at ~55 m — blue water, the lighter grey-blue creek beside it. | (176, -87) | `176,60,60,0` |
+| [`lake-laverne-after-air.jpg`](lake-laverne-after-air.jpg) | **After T-235**: the QA recipe vantage, lake in the lower left. | (176, -87) | `176,120,-87,180` |
+| [`lake-laverne-after-low.jpg`](lake-laverne-after-low.jpg) | **After T-235**: a low pass from the south shore — the lake reads as water behind the lawn. | (176, -87) | `176,9,10,0` |
+| [`lake-laverne-sun-highlight.jpg`](lake-laverne-sun-highlight.jpg) | **After T-235**: the sun's highlight on the lake — a soft white bloom, seen from the north-east shore pitched toward the south-west (the sun sits 50° up in the south-west, so the mirror point is 50° below the horizon). | (176, -87) | `195,48,-122,150` + hold `pitch_down` 20 frames |
+| [`ada-hayden-after-air.jpg`](ada-hayden-after-air.jpg) | **After T-235**: Ada Hayden from ~450 m — blue inside the gravel band, apart from the lawn. | (1793, -4954) | `1793,450,-4700,180` |
+| [`ada-hayden-after-3q.jpg`](ada-hayden-after-3q.jpg) | **After T-235**: Ada Hayden from 260 m over the south-west shore. | (1793, -4954) | `1500,260,-4380,-25` |
+| [`ada-hayden-after-low.jpg`](ada-hayden-after-low.jpg) | **After T-235**: from the south shore at 7 m — a wide blue lake to the horizon. | (1793, -4954) | `1793,12,-4370,0` |
+| [`college-creek-after.jpg`](college-creek-after.jpg) | **After T-235**: College Creek east of campus — the creek stays the lighter grey-blue beside the lakes' deeper blue. | (1000, -300) | `1000,45,-230,-60` |
+| [`fountain-water-after.jpg`](fountain-water-after.jpg) | **After T-235**: the Central Campus fountain's basin took the lake blue too. | (349, -174) | `349,8,-158,0` |
 | [`sleepy-hollow-no-river.jpg`](sleepy-hollow-no-river.jpg) | Sleepy Hollow canoe access: no river anywhere. | (2376, -4940) | `2376,40,-4880,180` |
 | [`arboretum-from-air.jpg`](arboretum-from-air.jpg) | ISU Arboretum from the air: empty lawn. | (-540, 405) | `-540,150,280,180` |
 | [`arboretum-low.jpg`](arboretum-low.jpg) | ISU Arboretum at bird height: lawn and paths, no trees. | (-540, 405) | `-540,9,330,180` |

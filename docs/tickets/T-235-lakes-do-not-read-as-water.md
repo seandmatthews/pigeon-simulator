@@ -1,6 +1,6 @@
 # T-235 — Lakes do not read as water: one khaki colour for both lakes, no shine
 
-- **Status:** proposed · **Category:** visual-design · **Ring:** QA pass 2026-12-04 ·
+- **Status:** done · **Category:** visual-design · **Ring:** QA pass 2026-12-04 ·
   **Value (1-5):** 4 · **Risk (1-5):** 1
 - **Depends on:** T-174 (the flat families), T-205 (Ada Hayden and the quarry
   bank); pairs with T-234 (water is solid ground)
@@ -91,24 +91,103 @@ Reproduce: `{"dev":"teleport","x":176,"y":120,"z":-87,"yaw_deg":180}` and
 
 ## Acceptance criteria (proposed)
 
-- [ ] Both lakes bake in a blue-green that reads as water at bird height and
-      from 450 m; the creeks remain visibly a different, lighter shade
-- [ ] The water surface shows a sun highlight (its own material, roughness
-      ≤ 0.3) without becoming mirror-like or transparent
-- [ ] Ada Hayden's lake is distinguishable from its park lawn and gravel band
-      in a 450 m frame
-- [ ] The new colours are pinned in `ames_skeleton_palette`; the gap rule is
-      re-derived with an updated rationale
-- [ ] Whole-world draw count stays under the pinned ceiling (or the ceiling row
-      is re-pinned with the measurement)
-- [ ] Full Gate 1b green after the re-bake and identity re-pins
+- [x] Both lakes bake in a blue-green that reads as water at bird height and
+      from 450 m; the creeks remain visibly a different, lighter shade —
+      pinned (each lake's triangles in its own tint; two creek/lake laws) and
+      measured on screen; the look itself is the owner's Gate 3 line
+- [x] The water surface shows a sun highlight (its own material, roughness
+      ≤ 0.3) without becoming mirror-like or transparent — `WATER_ROUGHNESS`
+      0.25, opaque, pinned by the render-budget row; the highlight is in
+      `lake-laverne-sun-highlight.jpg`
+- [x] Ada Hayden's lake is distinguishable from its park lawn and gravel band
+      in a 450 m frame — blue (155–183, 191–205, 199–208) against the
+      yellow-green lawn (221, 227, 184) in the QA frame
+- [x] The new colours are pinned in `ames_skeleton_palette`; the gap rule is
+      re-derived with an updated rationale — two laws now, see Record
+- [x] Whole-world draw count stays under the pinned ceiling (or the ceiling row
+      is re-pinned with the measurement) — 2,037 MultiMeshes against 2,100;
+      the cruise pose 838 against 1,800
+- [x] Full Gate 1b green after the re-bake and identity re-pins — 172/172
 - [ ] Gate 3 (owner): the two teleports above, plus one low pass along
       College Creek for the creek/lake contrast
 
 ## Verification (proposed)
 
-Gate 1b — the re-pins above. Gate 3 — the line above; compare against the
-evidence frames in this folder.
+Gate 1b — the re-pins above. Gate 3 — the line above; compare against
+`lakes-before-after.jpg` and the after frames in this folder.
+
+## Record (landed 2026-12-05)
+
+**The ticket's proposed colours were not shipped — they measured wrong.**
+
+| Candidate (LaVerne / Ada Hayden) | RGB gap to the creek | On screen |
+| -- | -- | -- |
+| proposed `#3E6A66` / `#4E7278` | 0.037 / 0.100 | fails the gate as written (the ticket estimated "~0.07" for the pair) |
+| first cut `#3D6470` / `#4A6E86` | 0.063 / 0.141 | LaVerne rendered within 2 8-bit levels of the creek |
+| second cut `#2F5570` / `#3A6480` | 0.124 / 0.125 | still a near-identical pale blue next to the creek |
+| **landed `#1F405C` / `#27506E`** | **0.214 / 0.154** | creek ≈ (166,196,214), LaVerne ≈ (140,177,190), Ada Hayden ≈ (150,188,197) |
+
+The reason the first two cuts failed is a fact about the render, not the
+data: a matte `#466663` creek ribbon and a reflective lake land on the same
+pale blue. The scene's light roughly doubles an albedo before the tonemap,
+so a mid-blue lake with sky reflection on top comes out exactly where the
+creek does. Only a lake clearly DARKER than the creek separates them — which
+is also this ticket's own wording ("the creeks remain visibly a different,
+lighter shade").
+
+**What landed**
+
+- `scripts/ames_baker.gd`: `COLOR_WATER` → `#1F405C` (the family color, and
+  Lake LaVerne's tint); a new `LAKE_WATER_COLORS` table keyed by the pack
+  water entry's `name` gives Ada Hayden Lake `#27506E`; every lake triangle
+  carries its lake's tint in a per-entry `c` (the shore band's existing
+  mechanism). `COLOR_CREEK` is unchanged, as the ticket asked.
+- `scripts/ames_world.gd`: the lake triangles left the shared `Patches`
+  MultiMesh for a per-chunk `Water` MultiMesh on its own mesh —
+  `WATER_ROUGHNESS := 0.25`, double-sided, opaque. `Patches` keeps the park
+  lawns at roughness 1.0. The fountain basin's water took the lake blue too
+  (it wore the same `#46543F`).
+- Not taken: the optional darker quarry bank. With blue water the lake is
+  framed by the pale band on its own — `ada-hayden-after-air.jpg`.
+
+**The sun highlight is real but needs the right seat.** The sun sits 50° up
+in the south-west (`main.gd`: rotation −50°, −30°), so its mirror point on a
+lake is 50° below the horizon toward the sun: visible only from the
+north-east side looking back at it, pitched down. From there it is a soft
+white bloom (`lake-laverne-sun-highlight.jpg`). From the south-west shore —
+the first side tried — no highlight is possible, sun behind the camera.
+
+**Re-bake** (`total_sha256` `ae7e69af…` → `3a27c012695cf5a3debe0a932a3750604a5d222f10e2c7c99ad48ef3163a7bc1`,
+two tool runs and the in-scenario re-bake agreeing; 553 chunks, v6, every
+count unchanged, payload 13,806,106 B).
+
+**Gate changes**
+
+- `ames_skeleton_palette`: the family color pin; THE LAKE TINTS — every
+  water triangle names its lake (inside any of that lake's split rings —
+  the census's rule; a parity walk orphaned 21 LaVerne triangles because the
+  basin's triangulation spans Swan Island) and carries that lake's `c`,
+  113 / 262; THE CREEK/LAKE LAWS — RGB distance > 0.10 from EACH lake tint
+  (was > 0.05 from the one olive) and each lake ≥ 0.05 darker than the creek
+  in luminance.
+- `ames_world_render_budget`: THE WATER SPLIT — one `Water` node in exactly
+  the 16 lake-bearing chunks, 375 instances, on the water material (≤ 0.3,
+  opaque) with `Patches` matte; measured `water_nodes=16 … faults=0`.
+- Audit re-pin: 2,023 → **2,037** MultiMeshes (one more in each of the 14
+  lake-bearing chunks that also carry lawn), instances and bytes unchanged
+  (62,080 / 10,424,688), cruise pose 837 → **838** (it looks east across
+  Lake LaVerne), hover 80.
+
+**Evidence** (hidden, muted pilot session on the landed change):
+`lakes-before-after.jpg`, `lake-laverne-after-campus.jpg`,
+`lake-laverne-after-air.jpg`, `lake-laverne-after-low.jpg`,
+`lake-laverne-sun-highlight.jpg`, `ada-hayden-after-air.jpg`,
+`ada-hayden-after-3q.jpg`, `ada-hayden-after-low.jpg`,
+`college-creek-after.jpg`, `fountain-water-after.jpg`.
+
+**Pending human pass:** Gate 3 — the look. **Follow-ups outside this
+ticket:** T-234 (the lakes are still solid ground) and T-236 (the Skunk
+River should take the family color `COLOR_WATER`).
 
 ## Related
 

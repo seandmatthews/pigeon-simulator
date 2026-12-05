@@ -160,9 +160,10 @@ tent-canopy mix 73 cardinal / 55 gold / 63 white — colors carry the
 joke, no marks, no NPCs, nothing interactive); **T-209** ran the perf
 audit (the memory ledger: 2,001 MultiMeshes / 60,186 instances /
 9.83 MB resident buffers, cruise 841 / hover 81 pose draws vs the 1800
-pose budget — T-231's re-bake re-pinned the MultiMeshes 2,018, and
-T-232's branch-track re-bake re-pinned it 2,023 / 62,080 / 10.42 MB
-with the poses at 837 / 80; the one budget miss — the tailgate-zone
+pose budget — T-231's re-bake re-pinned the MultiMeshes 2,018,
+T-232's branch-track re-bake 2,023 / 62,080 / 10.42 MB with the poses at
+837 / 80, and T-235's water split 2,037 / 62,080 / 10.42 MB with the poses
+at 838 / 80; the one budget miss — the tailgate-zone
 traffic storm — escalated as T-214); **T-215** then FIXED that storm (the traffic
 graph's brute-force placement queries now indexed, machine-pinned by
 the `traffic_placement_budget` row) and gave the entry-hardware gate
