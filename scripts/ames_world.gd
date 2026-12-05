@@ -4464,14 +4464,28 @@ func _marston_tower_extras(c: Vector2) -> Array[Dictionary]:
 const JACK_TRICE_HERO_ID := "way/613735866"
 const HILTON_HERO_ID := "way/180651868"
 
-## (T-191) The pinned palette — MODELING-SPECS §1.3's rows, verbatim.
-const STADIUM_SEAT_CARDINAL := Color(0.651, 0.098, 0.18) ## #A6192E the seat field (dominant).
-const STADIUM_SEAT_GOLD := Color(0.788, 0.663, 0.306) ## #C9A94E the section accents.
+## (T-191) The pinned palette — MODELING-SPECS §1.3's rows, verbatim EXCEPT
+## the two seat bands (T-237, next).
+## (T-237) THE BRAND PAIR — ISU's published cardinal + gold, carried as
+## LINEAR values. Hero boxes are MultiMesh instance colors, which this
+## render takes as linear (the mesh-vertex path converts — see
+## `_srgb_to_linear` — the instance path never has). The survey's §1.3
+## photo estimates fed raw (#A6192E / #C9A94E AS linear) rendered a
+## salmon-and-cream bowl. These are `srgb_to_linear(#C8102E)` /
+## `srgb_to_linear(#F1BE48)` (`stadium_complex_dims` re-derives both). The
+## deviation from the survey table is recorded in T-237 (the survey file is
+## a reference and stays as written); the instance-color path at large is
+## T-248's question — ONLY the seat bands convert.
+const STADIUM_SEAT_CARDINAL := Color(0.5776, 0.0052, 0.0273) ## = #C8102E → linear: the seat field (dominant) + the end zones.
+const STADIUM_SEAT_GOLD := Color(0.8796, 0.5150, 0.0648) ## = #F1BE48 → linear: the section accents.
 const STADIUM_CONCRETE := Color(0.612, 0.612, 0.58) ## #9C9C94 the weathered bowl concrete.
 const STADIUM_PRESS_GLASS := Color(0.431, 0.482, 0.51) ## #6E7B82 the press tower glass/steel.
 const STADIUM_SUKUP_GLASS := Color(0.788, 0.776, 0.561) ## #C9C68F the pale yellow-green club glass.
 const STADIUM_FIELD_GRASS := Color(0.306, 0.478, 0.227) ## #4E7A3A the field grass (and the berms).
 const STADIUM_FIELD_MARK := Color(0.91, 0.91, 0.886) ## #E8E8E2 the white markings.
+## (T-237) The goalposts' yellow — a survey-free estimate (no §1.3 row): it
+## must stand off both the white lines and the gold seats.
+const STADIUM_GOALPOST := Color(0.909, 0.765, 0.235) ## #E8C33C the goalposts.
 const LOT_ASPHALT := Color(0.337, 0.345, 0.361) ## #56585C the tailgate asphalt.
 const LOT_MARKING := Color(0.91, 0.91, 0.886) ## the white stall lines (the §1.3 markings row).
 const HILTON_CONCRETE := Color(0.651, 0.62, 0.561) ## #A69E8F the board-formed concrete.
@@ -4485,6 +4499,11 @@ const STADIUM_VIDEOBOARD := Color(0.12, 0.12, 0.13) ## Dark law: luminance ≤ 0
 const STATUE_BRONZE := Color(0.29, 0.22, 0.15) ## Dark law: luminance ≤ 0.35.
 const STATUE_STONE := Color(0.34, 0.34, 0.33) ## Dark law: luminance ≤ 0.35.
 const HILTON_SEAL := Color(0.38, 0.36, 0.33) ## Medallion law: luminance ≤ 0.45.
+## (T-237) The four corner light towers: a pale steel mast and a near-black
+## lamp head (no `Light3D` — night floodlighting stays out of scope). Both
+## are estimates: the survey lists no tower.
+const STADIUM_LIGHT_MAST := Color(0.42, 0.42, 0.41) ## #6B6B69 the mast steel (mid-grey: a pale mast vanished against the pale ground at 500 m).
+const STADIUM_LIGHT_HEAD := Color(0.12, 0.12, 0.13) ## Dark law: luminance ≤ 0.25.
 
 ## (T-191) The pinned bowl geometry — the T-175 slot numbers kept EXACTLY:
 ## the ring's outer face at the survey's 91.5 × 104.0 half-extents (the
@@ -4526,6 +4545,27 @@ const STADIUM_BERM_X := 52.0
 ## The pitch (V-09: "MidAmerican Field" 53 m E–W × 113 m N–S — the N–S
 ## orientation IS the AC assertion), kept at the slot's own 0.6 deck.
 const STADIUM_PITCH_SIZE := Vector3(53.0, 0.6, 113.0)
+## (T-237) THE FOOTBALL FIELD inside that deck — the NCAA layout in metres:
+## 160 ft (48.77) between the sidelines, 100 yd (91.44) between the goal
+## lines, a 10 yd (9.144) end zone beyond each. The T-191 "touchline
+## rectangle + mid line" read as a soccer pitch; this is the real game's
+## grammar (lines every 10 yd — the 5 yd set shimmers at the orbit's range).
+const STADIUM_FIELD_HALF_W := 24.384 ## The sidelines (x ±).
+const STADIUM_GOAL_LINE_Z := 45.72 ## The goal lines (z ±).
+const STADIUM_END_LINE_Z := 54.864 ## The end lines (z ±) — goal line + 10 yd.
+const STADIUM_YARD_STEP := 9.144 ## The yard-line pitch (10 yd).
+const STADIUM_MARK_Y := 0.63 ## The lines' center: 30 mm proud of the deck.
+const STADIUM_END_ZONE_Y := 0.62 ## The end-zone slabs' center: top 0.04 under the lines' top.
+## One goalpost: the base post to the crossbar, the crossbar, two uprights.
+const STADIUM_GOALPOST_TOP := 9.45 ## The uprights' top (≈ 8.85 over the deck).
+const STADIUM_GOALPOST_CROSSBAR_Y := 3.65
+const STADIUM_GOALPOST_HALF_SPAN := 2.875 ## The uprights (x ±) — 18'6" outside to outside.
+## The four corner light towers at the fenced-site corners (offsets from
+## the bowl center — clear of the ring's corner, the Jacobson mass, the
+## Sukup enclosure and the statue plaza).
+const STADIUM_TOWER_OFFSET := Vector2(95.0, 115.0)
+const STADIUM_TOWER_MAST := Vector3(2.0, 36.0, 2.0) ## Center y 18.0 — the complex's tallest part (the press tower tops at 29).
+const STADIUM_TOWER_HEAD := Vector3(10.0, 2.4, 4.0) ## Center y 37.2 — the lamp bank.
 ## The Jack Trice statue at the northeast plaza (the survey-anchored
 ## approximation recorded in the section header): plaza offset from the
 ## bowl center. The figure is the simplified dignified read — the crouch
@@ -4565,6 +4605,10 @@ const STADIUM_BANDS: Dictionary = {
 	"berm": STADIUM_FIELD_GRASS,
 	"pitch": STADIUM_FIELD_GRASS,
 	"field_mark": STADIUM_FIELD_MARK,
+	"end_zone": STADIUM_SEAT_CARDINAL,
+	"goalpost": STADIUM_GOALPOST,
+	"light_mast": STADIUM_LIGHT_MAST,
+	"light_head": STADIUM_LIGHT_HEAD,
 	"press_concrete": STADIUM_CONCRETE,
 	"press_glass": STADIUM_PRESS_GLASS,
 	"sukup": STADIUM_SUKUP_GLASS,
@@ -4790,19 +4834,60 @@ func _stadium_boxes(c: Vector2) -> Array[Dictionary]:
 	out.append({"band": "pitch", "basis": Basis(),
 			"p": o + Vector3(0.0, 0.3, 0.0), "s": STADIUM_PITCH_SIZE,
 			"collide": true, "ground": true})
-	## The white markings hint (visual only): the touchline rectangle + the
-	## mid line, 30 mm proud of the pitch deck.
-	var my := 0.63
+	## --- the football field (T-237): the NCAA grammar in white lines, 30 mm
+	## proud of the pitch deck, over two cardinal end-zone slabs. No hash
+	## marks (the orbit's range, not the rim's).
+	var my := STADIUM_MARK_Y
+	var fw := STADIUM_FIELD_HALF_W * 2.0
 	for side2: float in [-1.0, 1.0]:
 		out.append({"band": "field_mark", "basis": Basis(),
-				"p": o + Vector3(side2 * 26.2, my, 0.0),
-				"s": Vector3(0.3, 0.05, 112.0), "collide": false})
+				"p": o + Vector3(side2 * STADIUM_FIELD_HALF_W, my, 0.0),
+				"s": Vector3(0.3, 0.05, STADIUM_END_LINE_Z * 2.0 + 0.3),
+				"collide": false})
+		out.append({"band": "end_zone", "basis": Basis(),
+				"p": o + Vector3(0.0, STADIUM_END_ZONE_Y,
+						side2 * (STADIUM_GOAL_LINE_Z + STADIUM_END_LINE_Z) * 0.5),
+				"s": Vector3(fw - 0.6, 0.04, STADIUM_END_LINE_Z - STADIUM_GOAL_LINE_Z - 0.9),
+				"collide": false})
 		out.append({"band": "field_mark", "basis": Basis(),
-				"p": o + Vector3(0.0, my, side2 * 55.7),
-				"s": Vector3(52.4, 0.05, 0.3), "collide": false})
-	out.append({"band": "field_mark", "basis": Basis(),
-			"p": o + Vector3(0.0, my, 0.0),
-			"s": Vector3(52.4, 0.05, 0.3), "collide": false})
+				"p": o + Vector3(0.0, my, side2 * STADIUM_GOAL_LINE_Z),
+				"s": Vector3(fw, 0.05, 0.5), "collide": false})
+		out.append({"band": "field_mark", "basis": Basis(),
+				"p": o + Vector3(0.0, my, side2 * STADIUM_END_LINE_Z),
+				"s": Vector3(fw + 0.3, 0.05, 0.5), "collide": false})
+	for k: int in range(1, 10):
+		out.append({"band": "field_mark", "basis": Basis(),
+				"p": o + Vector3(0.0, my,
+						-STADIUM_GOAL_LINE_Z + STADIUM_YARD_STEP * float(k)),
+				"s": Vector3(fw, 0.05, 0.45), "collide": false})
+	## --- the goalposts (T-237): one per end line, on the field's axis -----
+	for side3: float in [-1.0, 1.0]:
+		var gp := o + Vector3(0.0, 0.0, side3 * STADIUM_END_LINE_Z)
+		var base_top := STADIUM_GOALPOST_CROSSBAR_Y - 0.1
+		out.append({"band": "goalpost", "basis": Basis(),
+				"p": gp + Vector3(0.0, STADIUM_PITCH_SIZE.y + (base_top - STADIUM_PITCH_SIZE.y) * 0.5, 0.0),
+				"s": Vector3(0.25, base_top - STADIUM_PITCH_SIZE.y, 0.25),
+				"collide": false})
+		out.append({"band": "goalpost", "basis": Basis(),
+				"p": gp + Vector3(0.0, STADIUM_GOALPOST_CROSSBAR_Y, 0.0),
+				"s": Vector3(STADIUM_GOALPOST_HALF_SPAN * 2.0 + 0.2, 0.2, 0.2),
+				"collide": false})
+		for side4: float in [-1.0, 1.0]:
+			out.append({"band": "goalpost", "basis": Basis(),
+					"p": gp + Vector3(side4 * STADIUM_GOALPOST_HALF_SPAN,
+							(STADIUM_GOALPOST_CROSSBAR_Y + STADIUM_GOALPOST_TOP) * 0.5, 0.0),
+					"s": Vector3(0.2, STADIUM_GOALPOST_TOP - STADIUM_GOALPOST_CROSSBAR_Y, 0.2),
+					"collide": false})
+	## --- the four corner light towers (T-237) --------------------------------
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var tp := o + Vector3(sx * STADIUM_TOWER_OFFSET.x, 0.0, sz * STADIUM_TOWER_OFFSET.y)
+			out.append({"band": "light_mast", "basis": Basis(),
+					"p": tp + Vector3(0.0, STADIUM_TOWER_MAST.y * 0.5, 0.0),
+					"s": STADIUM_TOWER_MAST, "collide": false})
+			out.append({"band": "light_head", "basis": Basis(),
+					"p": tp + Vector3(0.0, STADIUM_TOWER_MAST.y + STADIUM_TOWER_HEAD.y * 0.5, 0.0),
+					"s": STADIUM_TOWER_HEAD, "collide": false})
 	## --- the west press/suite tower (3 levels, west face ON the ring) -------
 	var px := STADIUM_PRESS_X
 	out.append({"band": "press_concrete", "basis": Basis(),

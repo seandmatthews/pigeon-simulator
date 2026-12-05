@@ -60,7 +60,9 @@ in T-196.
   flush at the outer face, sections striped cardinal/gold), single-deck
   end zones (0–16), the low north wall (0–6) the hillside crests over;
   seats read brick-red from OUTSIDE (`#A6192E`, gold `#C9A94E`,
-  concrete `#9C9C94` — §1.3 verbatim).
+  concrete `#9C9C94` — §1.3 verbatim). *(Superseded by T-237: the two seat
+  bands now carry the brand pair `#C8102E` / `#F1BE48` in linear — see the
+  note at the end of this file.)*
 - **The north grass hillside** (V-11): two grass steps per side at the
   NE/NW corners (step 1 tops 6.0, crest 10.5, x bands ±34..±70),
   reaching past the bowl's north rim (the T-175 reach law kept) — the
@@ -77,7 +79,9 @@ in T-196.
   the field.
 - **The pitch** (V-09): the slot's own 53 × 113 × 0.6 deck, LONG AXIS
   N–S — the AC's orientation assertion, machine-pinned — plus the
-  white-markings hint (`#E8E8E2`: touchlines + mid line).
+  white-markings hint (`#E8E8E2`: touchlines + mid line). *(Superseded by
+  T-237: the football grammar — end zones, goal lines, yard lines,
+  goalposts.)*
 - **The Jack Trice statue**: plaza slab + stone pedestal (top 1.32) +
   the simplified bronze figure (~2.9 total — legs mass, the forward
   crouch, head eyes-open toward the play, the reaching arm), dark
@@ -211,3 +215,23 @@ Hilton ring top 20.0, roof 20–23 overhanging to 144 × 111, canopy
 seal r 1.6 at y 13.0 facing east; lots flat y 0.03, markings y 0.06,
 row pitch 6.0, stall pitch 2.75, line depth 5.0 (4715 kept, 346 flat
 tris).
+
+## Superseded in part by T-237 (2026-12-05)
+
+The 2026-12-04 QA pass found the bowl reading as a soccer pitch in
+salmon-and-cream (`jack-trice-orbit.jpg`). T-237 changed three things in
+`_stadium_boxes()`; everything else in this record stands:
+
+- **The seat bands** moved off §1.3's photo estimates (`#A6192E` /
+  `#C9A94E`) to ISU's published pair `#C8102E` / `#F1BE48`, carried as
+  LINEAR values: hero boxes are MultiMesh instance colors, which this
+  renderer takes as linear (the mesh-vertex path converts; the instance
+  path never has), so the survey hexes fed raw rendered two steps lighter
+  than written. The survey file stays as written — this is the recorded
+  deviation.
+- **The markings** became the football grammar: two sidelines, end lines,
+  goal lines, nine yard lines, two cardinal end zones, a goalpost per end.
+- **Four corner light towers** joined the schedule (this record declined
+  night floodlighting; the towers are daytime steel, no `Light3D`).
+
+Part count 78 → 106. Details and measurements: T-237's Record.

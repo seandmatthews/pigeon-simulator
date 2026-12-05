@@ -38,7 +38,10 @@ LaVerne swans (T-185), the campanile hero in buff/tan (T-186), the Central
 Campus lawn with its crossing axes + fountain (T-187), the campus row west
 heroes (T-188), the MU + Parks pair at the corrected corner (T-189), the
 Marston water tower (T-190), the Jack Trice bowl + Hilton drum + tailgate
-lots (T-191), the downtown bandshell/civic pair + Main Street fabric
+lots (T-191; T-237 later gave the bowl its football grammar, the ISU brand
+seat pair carried LINEAR — the MultiMesh instance path takes colors as
+linear — and four corner light towers), the downtown bandshell/civic pair +
+Main Street fabric
 (T-192), the civic water tanks with their AMES diamonds (T-193), the rail
 corridor's depot/crossbucks/coal drag (T-194) and the SE grain-elevator
 cluster (T-195) — every placeholder slot these heroes own is superseded
