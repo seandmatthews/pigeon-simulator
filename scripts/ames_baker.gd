@@ -375,12 +375,20 @@ const SCREEN_H := 1.6
 const PENTHOUSE_MAX := 8.0
 const PENTHOUSE_H := 2.5
 
-## Variant-set colors (survey hexes, not the gray masses'):
+## Variant-set colors (survey hexes, not the gray masses'). (T-239) The mid
+## and dark shingles are LIFTED off the survey's §1.10 tail — #43434A →
+## #4B4B52 and #3A3A3E → #45454B, the deviation recorded in the ticket: two
+## thirds of the stock hashed onto the two darkest entries and whole blocks
+## read burnt from the air. The head keeps its hex.
 const ROOF_SHINGLES: Array[Color] = [
 	Color(0.306, 0.306, 0.322), ## #4E4E52 weathered shingle (§1.10 head).
-	Color(0.263, 0.263, 0.286), ## #43434A mid shingle.
-	Color(0.227, 0.227, 0.243), ## #3A3A3E dark shingle (§1.10 tail).
+	Color(0.294, 0.294, 0.322), ## #4B4B52 mid shingle (was #43434A).
+	Color(0.271, 0.271, 0.294), ## #45454B dark shingle (was #3A3A3E).
 ]
+## (T-239) A footprint past this many m² always wears the weathered head:
+## a dark shingle over a school- or church-scale plane read as a hole from
+## the air (the 2026-12-04 QA pass). House-scale stock keeps the hash.
+const BIG_ROOF_AREA := 300.0
 const DRESS_TRIM := Color(0.929, 0.918, 0.886) ## #EDEAE2 porch trim (§1.10).
 const DRESS_BRICK := Color(0.588, 0.318, 0.227) ## #96513A chimney brick.
 const DRESS_CORNICE := Color(0.839, 0.804, 0.706) ## #D6CDBB cornice stone (§1.7).
@@ -1401,7 +1409,8 @@ static func _emit_dress(chunk: Dictionary, id: String, role: String,
 ## the longer footprint axis (`a` = "x"|"z"), its eaves overhanging the wall
 ## line by GABLE_OVERHANG; the ridge height is pitch × half the wall span
 ## (the overhang stays level — eaves at the box top). The shingle color is
-## the id hash into ROOF_SHINGLES; hint picks reuse decorrelated hash bands.
+## the id hash into ROOF_SHINGLES — the weathered head on every BIG roof
+## (T-239); hint picks reuse decorrelated hash bands.
 static func _emit_roof_and_lot(chunk: Dictionary, id: String, variant: String,
 		x: float, z: float, w: float, d: float, h: float, wall: Color) -> void:
 	var roll := id.hash()
@@ -1411,7 +1420,8 @@ static func _emit_roof_and_lot(chunk: Dictionary, id: String, variant: String,
 	var ridge_h := (GABLE_PITCH_HI if variant == VARIANT_GABLE_HI else GABLE_PITCH_LO) \
 			* span * 0.5
 	ridge_h = minf(ridge_h, GABLE_MAX_RISE) ## (T-231) No hill, whatever slips the gate.
-	var shingle: Color = ROOF_SHINGLES[(roll / 4) % ROOF_SHINGLES.size()]
+	var shingle: Color = ROOF_SHINGLES[0] if w * d >= BIG_ROOF_AREA \
+			else ROOF_SHINGLES[(roll / 4) % ROOF_SHINGLES.size()]
 	(chunk["roofs"] as Array).append({
 		"id": id,
 		"a": "x" if ridge_x else "z",

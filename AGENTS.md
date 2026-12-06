@@ -85,7 +85,17 @@ its NAMED frontage street through the distiller's `POI_FRONTAGE`), Cy's
 Roost's blade under the boulevard crown, The Cafe's plaque at the one
 station both tree rows leave open, the depot band's letter at its face
 maximum — and `venue_signs_tier1` probes every tier-1 sign against the
-flora layer, so no sign sits in a tree again. Since the **T-203
+flora layer, so no sign sits in a tree again. **T-239 (2026-12-06)
+found the roofs' real defect in the MESH, not the colour** — every hero
+loft and the campanile cap were wound as back faces, so with culling off
+the renderer flipped each normal and the roofs LIT INSIDE-OUT (the
+Memorial Union's 110 m hip rendered its sunward slopes shaded and its 30 m
+top deck on the sky's dark ground hemisphere — the "black wedge"); both
+quad builders now wind clockwise-seen-from-the-shaded-side (Godot's front
+face) and `hero_mesh_winding` audits every `Hero*` mesh; beside it the
+dark shingles are lifted (`#4B4B52` / `#45454B`), every roof past
+`BIG_ROOF_AREA` wears the weathered head (bake re-pinned) and the MU +
+Morrill slate rides #5A6068. Since the **T-203
 bbox east the playable core reaches Bandshell Park**: the game-core box
 grew +248 m east (E edge −93.6100 → −93.6070, data pack v2), landing
 Bandshell Park's block inside the

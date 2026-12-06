@@ -45,6 +45,11 @@ in T-196.
 
 ## Round record (agent pass, 2026-11-15)
 
+> **(T-239, 2026-12-06)** Morrill's hip, the Farm House gable and every other
+> `_row_loft_mesh` surface were wound as back faces and lit inside-out; the
+> builder's triangle order is reversed (`hero_mesh_winding` is the law).
+> `ROW_MORRILL_SLATE` is lifted #3F444C → #5A6068 with the Memorial Union's.
+
 **How it landed.** The T-186 campanile hero law generalized from one
 hero to four, all runtime builds in `scripts/ames_world.gd` (a new
 `## T-188 the campus row west heroes` section; pure bake-derived
