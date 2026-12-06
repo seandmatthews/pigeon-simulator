@@ -52,6 +52,11 @@ Gate 1 · Gate 1b + one row · Gate 2 · Gate 3 folded into T-184.
 
 ## Landed record (T-180)
 
+> **(T-242, 2026-12-06)** The arterial key list grew for the first time since this ticket:
+> University Boulevard, both 16th spellings and Mortensen under both spellings — 83 → 112
+> arterial corners, 34 → 40 signals, 80 → 103 all-way. The paint / stop / signal derivation
+> is unchanged; `south_spine_corners` pins the law in both directions.
+
 **The pin-set derivation** (all pure data over the committed pack, built once
 in `AmesTrafficGraph._classify_intersections`; the derivation instrument is
 `tools/probe_intersections.gd`):

@@ -158,7 +158,16 @@ const CAMPUS_CROSS_KEYS: Array[String] = [
 
 ## The arterial stop set's corridors (the ticket's list) — anchors touching
 ## one of these names inside the pack's core window, beyond the district pins.
-const ART_NAME_KEYS: Array[String] = ["Lincoln Way", "Duff", "Grand"]
+## (T-242) The south spine joined: University Boulevard, both 16th spellings
+## and Mortensen under both of the data's spellings — south of campus the
+## corners were bare asphalt next to every painted Lincoln Way corner.
+## McCarthy Road and Beach Avenue are deliberately NOT here (owner,
+## 2026-12-04: their shared corner stays bare "for now").
+const ART_NAME_KEYS: Array[String] = [
+	"Lincoln Way", "Duff", "Grand", "University Boulevard",
+	"South 16th Street", "Southeast 16th Street", "Mortensen Parkway",
+	"Mortensen Road",
+]
 
 ## The signal rule's grade sets (the ticket's "arterial × collector corners;
 ## the count comes from the data and is pinned"). A corner signals when an

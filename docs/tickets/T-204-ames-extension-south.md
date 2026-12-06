@@ -47,6 +47,12 @@ Gate 1 · Gate 1b + one row · Gate 2 · Gate 3: screenshot pass.
 
 ## Run record (T-204, 2026-11-17)
 
+> **(T-242, 2026-12-06) — a correction to this ticket's legacy.** AGENTS.md credited the bbox
+> south with pinning "University Boulevard × Mortensen Parkway / South 16th Street / McCarthy
+> Road / Beach Avenue". It never did: the corners pinned here were South Duff's and South
+> Grand's crossings of 16th. The south spine's own corners stayed bare until T-242 put them
+> on the pin law; the sentence says so now.
+
 **The flip.** Status → doing in this file and the index row before any
 code moved (the flip predates the feat commit's content — it rides it).
 

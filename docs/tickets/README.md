@@ -425,7 +425,7 @@ recipe live in
 [`../references/qa-2026-12-04/`](../references/qa-2026-12-04/research.md)).
 Flight controls and the street map held up; the defects are in how things look.
 T-230, T-231, T-232 and T-233 landed on 2026-12-04; T-251, T-235, T-236,
-T-237 and T-238 landed on 2026-12-05 and T-239, T-240 and T-241 on 2026-12-06 (each with its Record in the ticket); the others are `proposed`
+T-237 and T-238 landed on 2026-12-05 and T-239, T-240, T-241 and T-242 on 2026-12-06 (each with its Record in the ticket); the others are `proposed`
 with no build-order pick yet.
 Four QA findings did
 not become tickets: the lone red "flasher" disc is the Duff Avenue wigwag by
@@ -461,7 +461,7 @@ to confirm at pickup).
 | T-239 | [Roofs that read as holes](T-239-roofs-read-as-holes.md) | heroes · roofs | B | T-189, T-206 | done |
 | T-240 | [The ISU Arboretum has no trees](T-240-arboretum-has-no-trees.md) | canopy | B | T-207, T-217 | done |
 | T-241 | [The CyRide depot lot is bare grass](T-241-cyride-depot-lot-is-bare.md) | parking | B | T-182, T-208 | done |
-| T-242 | [The south spine's corners are undressed](T-242-south-spine-corners-undressed.md) | corners | B | T-180, T-200, T-204 | proposed |
+| T-242 | [The south spine's corners are undressed](T-242-south-spine-corners-undressed.md) | corners | B | T-180, T-200, T-204 | done |
 | T-243 | [Static props have no collision](T-243-static-props-have-no-collision.md) | collision · feel | B | T-182, T-208, T-217 (pipeline) | proposed |
 | T-244 | [The world edge is a hard seam into void, and the turn-back cue fires too late](T-244-world-edge-seam.md) | world | B | T-023 (pipeline) | proposed |
 | T-245 | [Stop signs have no STOP legend](T-245-stop-signs-have-no-legend.md) | corners | C | T-143, T-180 | proposed |

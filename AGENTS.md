@@ -64,12 +64,15 @@ MUTCD street-name blades (T-200 — 85 green blades over the 70 pinned
 spine corners at the R4 landing; T-203's bbox east pinned four more
 all-way corners on East Lincoln Way, taking the set to 89 blades over
 74 corners, mast stacks at signals, posts at the all-way stops; T-204's
-bbox south pinned the south fabric's spine corners — University
-Boulevard × Mortensen Parkway / South 16th Street / McCarthy Road /
-Beach Avenue and the residential joins — taking the set to 99 blades
-over 79 corners; the unreached spine names stay a closed ledger,
-now just [Mortensen Road — the data spells it "Mortensen Parkway" —
-and Stange Road]) and
+bbox south pinned the south fabric's spine corners — South Duff's and
+South Grand's crossings of 16th, with Lincoln Way × University Boulevard
+— taking the set to 99 blades over 79 corners; **T-242 (2026-12-06) put
+the SOUTH SPINE itself on the pin law** (owner, "for now": McCarthy Road
+× Beach Avenue stays bare) — University Boulevard, both 16th spellings
+and Mortensen under both of the data's spellings pin 29 more corners
+(143 pinned / 40 signals) and carry 34 more blades: 164 over 139
+corners, every spine name signing, the unreached ledger EMPTY (it stood
+at [Mortensen Road, Stange Road] before)) and
 the campus + civic name plaques (T-201 — the nominative names in plain
 type on the heroes' own faces + the Marston base marker; T-204 placed
 Reiman Gardens on its ticket's own hero, so the table places all 12 —
@@ -170,8 +173,10 @@ stays on the main; each crossing carries a `rail_kind` so a crossing on a
 lifted way can be told from one on live track),
 the street graph doubled (560 → 1,035 entries, 261.27 km; the traffic
 graph 2,044 runs / 1,003 stops; the blades 99 → 130 over the north
-spine corners — the unreached-spine ledger stays [Mortensen Road,
-Stange Road], corner-driven), the text ledger 162 → 194, and the bake
+spine corners — the unreached-spine ledger stood at [Mortensen Road,
+Stange Road] until T-242 pinned the south spine itself: 164 blades over
+139 corners, the ledger empty), the text ledger 162 → 194 (228 since
+T-242), and the bake
 grew 251 → 552 tiles / 8.26 MB (the draw ceiling scales with the tile
 set: 800 × 551/251 ≈ 1800). Since the **R5 ring the town gained its
 weight and its cover, then the cutover said "complete"** — all R5 work
