@@ -567,6 +567,25 @@ ssh -i ~/.ssh/basement_box sean@192.168.1.247 \
 # exit 0 only when all three gates pass; --skip-gate2 skips autoplay
 ```
 
+**(2026-12-06) On today's box that line fails before any gate runs.** The
+box's `~/pigeon-simulator` checkout sits on `main`, which predates
+`tools/gate-box.sh` ("No such file or directory"), and the testing
+worktree's copy stopped at T-213 (no 30 fps floor, no DPMS wake). The
+script fetches its own ref, so read it off the pushed branch instead:
+
+```bash
+ssh -i ~/.ssh/basement_box sean@192.168.1.247 \
+    'cd ~/pigeon-simulator && git fetch -q origin ames/campaign \
+     && git show origin/ames/campaign:tools/gate-box.sh > /tmp/gate-box.sh \
+     && bash /tmp/gate-box.sh <ref>'
+# a full 40-hex SHA runs that exact commit; a branch name runs its tip
+```
+
+The pipeline and sweep legs that call the T-213 line need the same form.
+And read `density_cpu_budget` on the box with its noise in mind: it read
+775 ms (over its 750 budget) in one run of `396db73` and 531.6 ms in the
+next, on the same commit (T-240's Record has both).
+
 **Gates on the box, by hand** (`godot` here means the Linux binary):
 
 ```bash
