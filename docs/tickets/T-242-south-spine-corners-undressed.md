@@ -159,6 +159,13 @@ McCarthy × Beach is unchanged.
 It was the ticket's optional item and is not in its acceptance criteria; the
 corners carry the read on their own.
 
+**The entry-hardware floor (the gate box, 2026-12-06, on `58ffb0d`):** Gate 1
+PASS; Gate 1b **177 / 177**; the density leg's three windows 529.0 / 535.0 /
+540.3 ms against the 750 ms budget (median 535.0, 42,430 nodes) — 29 corners'
+furniture and six signals moved the node count by +322 over T-241's 42,108
+and the median not at all (543.4); Gate 2 `ok=true` at **31 fps** (floor 30;
+32 at T-241 — inside the run-to-run band). `GATE-BOX RESULT: PASS`.
+
 **Pending human pass:** Gate 3 — fly University Boulevard from Lincoln Way to
 Mortensen and back on South 16th.
 
@@ -177,8 +184,8 @@ Mortensen and back on South 16th.
 - [x] AGENTS.md's T-204 sentence names the right corners
 - [x] All the count rows re-pinned to the measured values; full Gate 1b green
       (177/177)
-- [ ] The T-215 entry-hardware floor on the pushed commit — recorded below
-      once the box has run it
+- [x] The T-215 entry-hardware floor on the pushed commit — Gate 1b 177 / 177
+      at a 535 ms density median, Gate 2 at 31 fps (the Record)
 - [ ] Gate 3 (owner): fly University Boulevard from Lincoln Way to Mortensen
       and back on South 16th — the streets read as the town, not as the edge
 
