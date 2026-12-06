@@ -79,6 +79,8 @@ only the lie about solidity is corrected.
 
 ## Run record (2026-11-22, direct loop — owner dictated the spec verbatim)
 
+> **(T-240, 2026-12-06)** 14,378 shapes now: the ISU Arboretum's 436 planted trees ride the same chunk list and take the same two shapes each (`ames_tree_collision`).
+
 - The scenario's own gate walk caught three landing bugs before the commit:
   the world-class plate ray ended 0.5 m ABOVE the plate top (never hit);
   the flight-probe sample walk starved its open-chunk probe on one dense

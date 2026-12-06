@@ -133,7 +133,9 @@ twin-lobed quarry lake ringed by the pale gravel shore
 band (`bank: "quarry"` — the shore family's per-entry color override
 riding at lawn level) and the **north parks' trail ring** (the pack's
 new `trails` layer: 69 runs / 9.36 km across Ada Hayden, Inis Grove and
-Moore Memorial — 7 of 8 compass bearings from the lake center cross a
+Moore Memorial — 83 runs / 11.24 km since T-240 joined the ISU
+Arboretum's 14 mapped runs — 7 of 8 compass bearings from the lake
+center cross a
 trail within 650 m; the bake paints them as the v4 bake's new
 `trail_quads` family, #B9A984, the survey's prairie-trail hex), Moore
 Memorial's two disjoint rings as two park entries, Calhoun Park, the
@@ -183,7 +185,17 @@ mapped `natural=tree` nodes — oak 4,587 / boulevard 2,050 / shore 116 —
 one MultiMesh per archetype present per tree-bearing tile (172), a
 deterministic sway hint, NO collision: the pigeon brushes through; bake
 `ames_chunks/v6`, 553 tiles / 12.84 MB, the whole-world draw ceiling
-2100); **T-208** dressed the game-day lots (a STATIC Friday-afternoon
+2100); **T-240 (2026-12-06) planted the ISU Arboretum** — OSM maps no
+`natural=tree` node in a real tree collection, so the canopy left it the
+barest lawn in town: a provenance-tagged `trees_planted` overlay (nine
+hand-placed groves / 436 oaks, expanded by a fixed hash jitter and held
+clear of the park's own mapped paths, College Creek and its two named
+sub-areas — the mapped count and its 1:1 census claim never move) bakes
+through the same law as the mapped nodes, 7,189 trees / oak 5,023 / 176
+tree MultiMeshes, pinned by the `arboretum_planted` row (the grove LAYOUT
+is geometric — no published map of the collection's beds was found); the
+park's 14 mapped trail runs / 1.88 km joined the `trails` layer with it
+(83 runs / 11.24 km); **T-208** dressed the game-day lots (a STATIC Friday-afternoon
 read on the stadium-adjacent census lots — 191 tents / 47 RVs / 107
 table clusters / 29 flags in three distance tiers off the bake's own
 Jack Trice pitch anchor (near 9 / mid 4 / far 13, far car-only), the
@@ -194,7 +206,8 @@ audit (the memory ledger: 2,001 MultiMeshes / 60,186 instances /
 pose budget — T-231's re-bake re-pinned the MultiMeshes 2,018,
 T-232's branch-track re-bake 2,023 / 62,080 / 10.42 MB with the poses at
 837 / 80, T-235's water split 2,037 / 62,080 / 10.42 MB with the poses at
-838 / 80, and T-236's river 2,067 / 63,156 / 10.49 MB with the poses at
+838 / 80, T-236's river 2,067 / 63,156 / 10.49 MB with the poses at
+838 / 80, and T-240's Arboretum 2,072 / 63,728 / 10.53 MB with the poses at
 838 / 80; the one budget miss — the tailgate-zone
 traffic storm — escalated as T-214); **T-215** then FIXED that storm (the traffic
 graph's brute-force placement queries now indexed, machine-pinned by

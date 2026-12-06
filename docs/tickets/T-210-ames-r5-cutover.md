@@ -70,6 +70,8 @@ begins only with owner picks from master plan §9.
 ## Implementation record (T-210, 2026-11-22 — agent pass; the reviewer's
 ## sign-off 2026-11-22 closed the ring — see ACCEPTED below)
 
+> **(T-240, 2026-12-06)** The ledger re-pinned: bake `e8e1ecf4…`, trees 7,189 / trail_quads 924, the audit 2,072 / 63,728 / 10,530,160 B at 838 / 80 (the ISU Arboretum's planted oaks and trail runs).
+
 ### What landed
 
 1. **The joined R5 ledger** (`r5_cutover_ledger`, a new Gate 1b row —

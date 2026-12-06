@@ -425,7 +425,7 @@ recipe live in
 [`../references/qa-2026-12-04/`](../references/qa-2026-12-04/research.md)).
 Flight controls and the street map held up; the defects are in how things look.
 T-230, T-231, T-232 and T-233 landed on 2026-12-04; T-251, T-235, T-236,
-T-237 and T-238 landed on 2026-12-05 and T-239 on 2026-12-06 (each with its Record in the ticket); the others are `proposed`
+T-237 and T-238 landed on 2026-12-05 and T-239 and T-240 on 2026-12-06 (each with its Record in the ticket); the others are `proposed`
 with no build-order pick yet.
 Four QA findings did
 not become tickets: the lone red "flasher" disc is the Duff Avenue wigwag by
@@ -459,7 +459,7 @@ to confirm at pickup).
 | T-237 | [Jack Trice does not read as a football stadium](T-237-jack-trice-reads-as-soccer-pitch.md) | stadium | B | T-191 | done |
 | T-238 | [Venue signs the player cannot see](T-238-venue-signs-players-cannot-see.md) | the names | B | T-197, T-198, T-199 | done |
 | T-239 | [Roofs that read as holes](T-239-roofs-read-as-holes.md) | heroes · roofs | B | T-189, T-206 | done |
-| T-240 | [The ISU Arboretum has no trees](T-240-arboretum-has-no-trees.md) | canopy | B | T-207, T-217 | proposed |
+| T-240 | [The ISU Arboretum has no trees](T-240-arboretum-has-no-trees.md) | canopy | B | T-207, T-217 | done |
 | T-241 | [The CyRide depot lot is bare grass](T-241-cyride-depot-lot-is-bare.md) | parking | B | T-182, T-208 | proposed |
 | T-242 | [The south spine's corners are undressed](T-242-south-spine-corners-undressed.md) | corners | B | T-180, T-200, T-204 | proposed |
 | T-243 | [Static props have no collision](T-243-static-props-have-no-collision.md) | collision · feel | B | T-182, T-208, T-217 (pipeline) | proposed |
@@ -491,7 +491,8 @@ pipeline-routed ticket.
   T-245, T-246, T-247, T-250.
 - *One re-bake cycle covers* T-231, T-235, T-236, T-239 part 2, T-240 and the
   ribbon half of T-248 — all re-pin the same bake-identity rows, so landing
-  them together pays that re-pin once.
+  them together pays that re-pin once. (Landed one ticket at a time in the
+  event — each re-pin ran on its own.)
 - *Feel changes — pipeline:* T-234, T-243 and T-244; T-253 moves the
   bread supply.
 - *Ledgers that move together:* T-242 (every corner-driven count) and T-232

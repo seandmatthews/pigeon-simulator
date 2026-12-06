@@ -76,6 +76,8 @@ Gate 1 · Gate 1b + one row · Gate 2 · Gate 3: screenshot pass.
 
 ## Run record (2026-11-17, feature/t-207)
 
+> **(T-240, 2026-12-06)** The canopy is no longer mapped-only: the ISU Arboretum — a tree collection with no `natural=tree` node in OSM — carries a provenance-tagged `trees_planted` overlay (436 oaks) that bakes through this ticket's law after the mapped list (7,189 trees / oak 5,023 / 176 tree MultiMeshes). The mapped count and its 1:1 census claim are unchanged; `arboretum_planted` pins the overlay.
+
 ### The count law (the AC's number, re-pinned)
 
 The AC's 5,637 was written off the census §5 v1 core box. The pack's

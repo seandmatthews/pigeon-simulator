@@ -42,6 +42,8 @@ Gate 1 · Gate 1b + one row · Gate 2 · Gate 3: screenshot pass.
 
 ## Run record (T-205, 2026-11-17)
 
+> **(T-240, 2026-12-06)** The trail layer is four parks now: the ISU Arboretum's 14 mapped runs / 1.88 km joined it (83 runs / 11.24 km, 924 trail quads). The three-park numbers in this record stand as the T-205 landing; `ames_extension_north` pins the four-park totals.
+
 **The flip.** Status → doing in this file and the index row before any
 code moved (the flip rides the feat commit's content).
 

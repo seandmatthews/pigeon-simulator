@@ -179,6 +179,7 @@ func _run_scenarios() -> void:
 	await _scenario_ames_filler_variants() ## T-206 — the district-variant set: the §3 roof/setback/porch law over the committed bake, per-district distribution pinned, footprints identical, determinism re-manifested.
 	await _scenario_ames_tree_canopy() ## T-207 — the mapped canopy: all 6,753 pack tree nodes at their mapped positions (±0 m), the archetype law over the four placements, the per-chunk MultiMesh discipline, the foliage convention.
 	await _scenario_ames_tree_collision() ## T-217 — the canopy is solid to the BIRD: one flora-layer body per tree-bearing chunk (trunk + crown cylinders off the archetype table), rays answer at the cap/trunk faces, bird-class flight probes are HELD at the cylinders, the citizen class walks through, and only the player's mask rides the flora bit.
+	await _scenario_arboretum_planted() ## T-240 — the ISU Arboretum's planted-tree overlay: provenance, keep-outs, spacing, and every point baked with an archetype.
 	await _scenario_ames_bbox_east() ## T-203 — the v2 bbox east: the new consts, Bandshell Park playable inside the core (ground, hero supersede, bread reach), the census re-pins diff-proven against the recorded v1 pins.
 	await _scenario_ames_extension_north() ## T-205 — the v4 bbox north: the consts, Ada Hayden's twin quarry lakes at data geometry (the twin-lobed ring, the quarry shore), the trail ring walkable-adjacent, The Cafe placed at its true Northridge position, the north parks per data.
 	await _scenario_ames_world_render_budget() ## T-173 — the resident bake inside the draw/memory budget.
@@ -1685,9 +1686,9 @@ func _scenario_ames_tree_canopy() -> void:
 	const S := "ames_tree_canopy"
 	## Today's landing, pinned exactly (re-pinned per re-bake like the filler
 	## row's VARIANT_TOTALS).
-	const ARCHETYPE_TOTALS := {"oak": 4587, "boulevard": 2050, "shore": 116}
+	const ARCHETYPE_TOTALS := {"oak": 5023, "boulevard": 2050, "shore": 116}
 	## The pack v4 pin (`ames_data_integrity` pins the same layer).
-	const PACK_TREES := 6753
+	const PACK_TREES := 7189 ## 6,753 mapped + T-240's 436 planted (the ISU Arboretum)
 	## The baker's shore-ring law, transcribed (no-self-test).
 	const SHORE_DIST := 30.0
 	## The campus-district legs of the v0 rule, transcribed (the anchor/street
@@ -1816,7 +1817,11 @@ func _scenario_ames_tree_canopy() -> void:
 	var want_pos: Dictionary = {}
 	var want_law: Dictionary = {}
 	var want_mix: Dictionary = {}
-	var tree_pts := AmesDataPack.trees()
+	## T-240: the ISU Arboretum's planted overlay rides AFTER the mapped list
+	## (the mapped keep their indices and hash rolls; the park-polygon rule hands
+	## the planted oaks the grove tint) — the recompute walks the same list.
+	## (`+`, never append onto the pack's own by-reference array.)
+	var tree_pts: PackedVector2Array = AmesDataPack.trees() + AmesDataPack.trees_planted()
 	for i: int in tree_pts.size():
 		var x := tree_pts[i].x
 		var z := tree_pts[i].y
@@ -2033,11 +2038,211 @@ func _scenario_ames_tree_canopy() -> void:
 ## masks — the player is the ONLY body riding the flora bit (supersedes the
 ## T-207 soft-canopy law "no collision, the pigeon brushes through" — the
 ## foliage convention itself, no ground record, still holds).
+## (T-240) THE PLANTED-TREE OVERLAY — OSM maps no natural=tree node in the
+## ISU Arboretum (a tree collection in real life), so T-207's mapped-only
+## canopy left it the barest lawn in town. The distiller now carries
+## hand-planted groves (`TREES_GROVES`), expanded DETERMINISTICALLY into the
+## pack's `trees_planted` {source, points} — a provenance-tagged list BESIDE
+## the mapped one (the mapped count and its 1:1 census claim never move).
+## This leg re-derives the keep-outs the groves must respect from the pack's
+## own geometry (the Arboretum ring, its trail stripes, the creek ribbon, the
+## two named sub-areas, the buildings), checks the spacing law, and follows
+## every planted point into the committed bake: a tree entry at that xz with
+## an archetype — one list, one law with T-207 (the T-217 colliders ride the
+## same chunk list and are counted by ames_tree_collision).
+func _scenario_arboretum_planted() -> void:
+	const S := "arboretum_planted"
+	const PLANTED_TREES := 436
+	const SPACING := 5.5
+	const TRAIL_CLEAR := 2.0
+	const CREEK_CLEAR := 2.5
+	const AREA_CLEAR := 4.0
+	const BUILDING_CLEAR := 4.0
+	const RING_CLEAR := 4.0
+	const ARBORETUM_TRAIL_RUNS := 14
+	const ARBORETUM_TRAIL_KM := 1.881
+	var bad: PackedStringArray = PackedStringArray()
+	var pack: Dictionary = AmesDataPack.load_pack()
+	var overlay: Variant = pack.get("trees_planted", null)
+	if not (overlay is Dictionary):
+		_check(S, false, "the pack carries no trees_planted overlay")
+		return
+	var od: Dictionary = overlay
+	var pts: Variant = od.get("points", null)
+	var points: Array = pts if pts is Array else []
+	if points.size() != PLANTED_TREES:
+		bad.append("trees_planted.points %d want %d" % [points.size(), PLANTED_TREES])
+	if str(od.get("source", "")).is_empty():
+		bad.append("trees_planted carries no source note (the provenance field)")
+	if AmesDataPack.trees().size() != 6753:
+		bad.append("the MAPPED tree count moved: %d want 6753" % AmesDataPack.trees().size())
+	## --- the keep-outs, off the pack's own geometry
+	var arb: Dictionary = {}
+	var sub_rings: Array[PackedVector2Array] = []
+	for park: Dictionary in AmesDataPack.parks():
+		var nm := str(park.get("name", ""))
+		if nm == "ISU Arboretum":
+			arb = park
+		elif nm == "Seating Area" or nm == "Paintball Court":
+			sub_rings.append_array(_pack_split_rings(park.get("polygon", [])))
+	if arb.is_empty() or sub_rings.size() != 2:
+		_check(S, false, "the pack lacks the Arboretum ring or its two named sub-areas")
+		return
+	var arb_rings: Array[PackedVector2Array] = _pack_split_rings(arb.get("polygon", []))
+	var arb_ring: PackedVector2Array = arb_rings[0]
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for q: Vector2 in arb_ring:
+		lo = lo.min(q)
+		hi = hi.max(q)
+	## trail stripes inside the park (the Arboretum's mapped runs joined the
+	## trails layer with this ticket)
+	var trail_segs: Array = [] ## [a, b, limit]
+	var arb_runs := 0
+	var arb_km := 0.0
+	for t: Dictionary in AmesDataPack.trails():
+		if str(t.get("park", "")) != "ISU Arboretum":
+			continue
+		arb_runs += 1
+		arb_km += float(t.get("km", 0.0))
+		var width := float(AmesBaker.TRAIL_WIDTH_BY_KIND.get(str(t.get("kind", "")), 2.0))
+		var tp: Array = t.get("points", [])
+		for i: int in range(tp.size() - 1):
+			trail_segs.append([Vector2(float(tp[i][0]), float(tp[i][1])),
+					Vector2(float(tp[i + 1][0]), float(tp[i + 1][1])), width * 0.5 + TRAIL_CLEAR])
+	if arb_runs != ARBORETUM_TRAIL_RUNS or absf(arb_km - ARBORETUM_TRAIL_KM) > 0.01:
+		bad.append("the Arboretum's trail runs %d / %.3f km want %d / %.3f" % [
+				arb_runs, arb_km, ARBORETUM_TRAIL_RUNS, ARBORETUM_TRAIL_KM])
+	## the creek ribbon
+	var creek_segs: Array = []
+	for wtr: Dictionary in AmesDataPack.water():
+		if str(wtr.get("kind", "")) != "creek":
+			continue
+		for run: Array in wtr.get("centerlines", []):
+			for i: int in range(run.size() - 1):
+				creek_segs.append([Vector2(float(run[i][0]), float(run[i][1])),
+						Vector2(float(run[i + 1][0]), float(run[i + 1][1])),
+						AmesBaker.CREEK_WIDTH * 0.5 + CREEK_CLEAR])
+	## buildings near the park
+	var boxes: Array = []
+	for b: Dictionary in AmesDataPack.buildings():
+		var c: Variant = b.get("centroid", null)
+		if not (c is Array) or (c as Array).size() < 2:
+			continue
+		var cx := float(c[0])
+		var cz := float(c[1])
+		if cx < lo.x - 60.0 or cx > hi.x + 60.0 or cz < lo.y - 60.0 or cz > hi.y + 60.0:
+			continue
+		var bb: Array = b.get("bbox_m", [8.0, 8.0])
+		boxes.append(Rect2(cx - float(bb[0]) * 0.5 - BUILDING_CLEAR,
+				cz - float(bb[1]) * 0.5 - BUILDING_CLEAR,
+				float(bb[0]) + BUILDING_CLEAR * 2.0, float(bb[1]) + BUILDING_CLEAR * 2.0))
+	## --- every planted point against each keep-out (faults counted, one example each)
+	var ring_faults := 0
+	var trail_faults := 0
+	var creek_faults := 0
+	var area_faults := 0
+	var building_faults := 0
+	var spacing_faults := 0
+	var example := ""
+	var vecs: PackedVector2Array = PackedVector2Array()
+	for i: int in points.size():
+		var p: Variant = points[i]
+		if not (p is Array) or (p as Array).size() < 2:
+			bad.append("planted point %d is not an [x, z] pair" % i)
+			continue
+		var v := Vector2(float(p[0]), float(p[1]))
+		vecs.append(v)
+		var min_edge := INF
+		for k: int in arb_ring.size():
+			min_edge = minf(min_edge, _point_seg_dist(v, arb_ring[k], arb_ring[(k + 1) % arb_ring.size()]))
+		if not _point_in_ring(v, arb_ring) or min_edge < RING_CLEAR:
+			ring_faults += 1
+			example = example if example != "" else "ring: #%d at %s (%.1f m from the edge)" % [i, v, min_edge]
+			continue
+		var hit := false
+		for seg: Array in trail_segs:
+			if _point_seg_dist(v, seg[0], seg[1]) < float(seg[2]):
+				trail_faults += 1
+				hit = true
+				example = example if example != "" else "trail: #%d at %s" % [i, v]
+				break
+		if hit:
+			continue
+		for seg: Array in creek_segs:
+			if _point_seg_dist(v, seg[0], seg[1]) < float(seg[2]):
+				creek_faults += 1
+				hit = true
+				example = example if example != "" else "creek: #%d at %s" % [i, v]
+				break
+		if hit:
+			continue
+		for ring2: PackedVector2Array in sub_rings:
+			var edge := INF
+			for k: int in ring2.size():
+				edge = minf(edge, _point_seg_dist(v, ring2[k], ring2[(k + 1) % ring2.size()]))
+			if _point_in_ring(v, ring2) or edge < AREA_CLEAR:
+				area_faults += 1
+				hit = true
+				example = example if example != "" else "sub-area: #%d at %s" % [i, v]
+				break
+		if hit:
+			continue
+		for box: Rect2 in boxes:
+			if box.has_point(v):
+				building_faults += 1
+				hit = true
+				example = example if example != "" else "building: #%d at %s" % [i, v]
+				break
+		if hit:
+			continue
+		for j: int in vecs.size() - 1:
+			if vecs[j].distance_to(v) < SPACING:
+				spacing_faults += 1
+				example = example if example != "" else "spacing: #%d at %s is %.1f m from #%d" % [i, v, vecs[j].distance_to(v), j]
+				break
+	if ring_faults + trail_faults + creek_faults + area_faults + building_faults + spacing_faults > 0:
+		bad.append("planted trees break the keep-outs (ring %d, trail %d, creek %d, sub-area %d, building %d, spacing <%0.1f m %d) — first: %s" % [
+				ring_faults, trail_faults, creek_faults, area_faults, building_faults, SPACING, spacing_faults, example])
+	## --- the bake: every planted point is a tree with an archetype, at its xz
+	var want: Dictionary = {}
+	for v: Vector2 in vecs:
+		want["%.2f,%.2f" % [v.x, v.y]] = true
+	var baked := 0
+	var archetypes: Dictionary = {}
+	for entry: Dictionary in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("chunks", []):
+		var tx := int(entry["cx"]) * AmesBaker.CHUNK_SIZE
+		var tz := int(entry["cz"]) * AmesBaker.CHUNK_SIZE
+		if tx > hi.x or tx + AmesBaker.CHUNK_SIZE < lo.x or tz > hi.y or tz + AmesBaker.CHUNK_SIZE < lo.y:
+			continue
+		var chunk: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
+		for tr: Dictionary in chunk.get("trees", []):
+			var tp2: Array = tr.get("p", [])
+			if tp2.size() < 3:
+				continue
+			var key := "%.2f,%.2f" % [float(tp2[0]), float(tp2[2])]
+			if not want.has(key):
+				continue
+			baked += 1
+			var arch := str(tr.get("t", ""))
+			archetypes[arch] = int(archetypes.get(arch, 0)) + 1
+			if not AmesBaker.TREE_ARCHETYPES.has(arch):
+				bad.append("planted tree at %s bakes with archetype %s — not a TREE_ARCHETYPES key" % [key, arch])
+	if baked != points.size():
+		bad.append("planted trees in the bake %d want %d" % [baked, points.size()])
+	if not archetypes.has("oak") or archetypes.size() != 1:
+		bad.append("planted archetype mix %s want the park rule's oak only" % str(archetypes))
+	print("SIM DATA %s: points %d, arboretum trail runs %d / %.3f km, keep-out segments trail %d + creek %d, buildings %d; faults ring %d trail %d creek %d sub-area %d building %d spacing %d; baked %d as %s" % [
+			S, points.size(), arb_runs, arb_km, trail_segs.size(), creek_segs.size(), boxes.size(),
+			ring_faults, trail_faults, creek_faults, area_faults, building_faults, spacing_faults, baked, str(archetypes)])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
 func _scenario_ames_tree_collision() -> void:
 	const S := "ames_tree_collision"
 	## The bake pin (the canopy row's own) and the flora bit (project.godot
 	## `layer_7="flora"` — bit 7).
-	const PACK_TREES := 6753
+	const PACK_TREES := 7189 ## 6,753 mapped + T-240's 436 planted (the ISU Arboretum)
 	const FLORA_BIT := 64
 	## The class masks, pinned exact off the scene files (the flora law: the
 	## player is the ONLY body that rides the flora bit).
@@ -2732,8 +2937,9 @@ func _scenario_ames_bbox_east() -> void:
 ##    it in the pale quarry band (per-entry color overrides, one per
 ##    non-degenerate ring edge); Lake LaVerne keeps index 0 (the v3 order
 ##    the swans read).
-## 3. THE TRAIL RING, WALKABLE-ADJACENT — the pack trails join (69 runs /
-##    9.36 km across the three north parks; Ada Hayden 5.31 km, longest run
+## 3. THE TRAIL RING, WALKABLE-ADJACENT — the pack trails join (83 runs /
+##    11.24 km across the four trail parks — T-240 added the ISU
+##    Arboretum's 14 runs / 1.88 km; Ada Hayden 5.31 km, longest run
 ##    1.76 km); the ring encircles the water (7 of 8 compass bearings from
 ##    the lake center cross a trail run within [100, 650] m — the SE ray is
 ##    the drive corner's honest gap); over the live world the trail samples
@@ -2832,10 +3038,10 @@ func _scenario_ames_extension_north() -> void:
 				+ float(t.get("km", 0.0))
 		if str(t.get("park", "")) == "Ada Hayden Heritage Park":
 			ah_trails.append(t)
-	if trails.size() != 69 or absf(trail_km - 9.36) > 0.05:
-		bad.append("trails %d / %.2f km want 69 / 9.36" % [trails.size(), trail_km])
-	if per_park.keys().size() != 3:
-		bad.append("trail parks %s want exactly the three north parks"
+	if trails.size() != 83 or absf(trail_km - 11.24) > 0.05:
+		bad.append("trails %d / %.2f km want 83 / 11.24" % [trails.size(), trail_km])
+	if per_park.keys().size() != 4:
+		bad.append("trail parks %s want exactly the four trail parks (the three north + the ISU Arboretum)"
 				% str(per_park.keys()))
 	if ah_trails.is_empty() or absf(float(per_park.get(
 			"Ada Hayden Heritage Park", 0.0)) - 5.31) > 0.05:
@@ -3807,7 +4013,7 @@ func _scenario_ames_skeleton_palette() -> void:
 
 	# --- 3b. the trail stripes recount exactly from the pack (T-205) -------
 	# Every non-degenerate trail-run segment paints one gravel quad (no dash
-	# arithmetic — the trails are continuous), across all three north parks;
+	# arithmetic — the trails are continuous), across the trail parks;
 	# every stripe rides the pinned TRAIL_Y (top 0.07, over creek tops).
 	var trail_count := 0
 	for entry2: Dictionary in manifest.get("chunks", []):
@@ -3832,8 +4038,8 @@ func _scenario_ames_skeleton_palette() -> void:
 	var parks_with_trails := {}
 	for t2: Dictionary in AmesDataPack.trails():
 		parks_with_trails[str(t2.get("park", ""))] = true
-	if parks_with_trails.keys().size() != 3:
-		bad.append("trail parks %s != the three north parks" % str(parks_with_trails.keys()))
+	if parks_with_trails.keys().size() != 4:
+		bad.append("trail parks %s != the four trail parks" % str(parks_with_trails.keys()))
 
 	# --- 4. the shore band: hugs the lake, under the water top -------------
 	# (T-205: the recount walks EVERY lake — LaVerne's mown band under the
@@ -16837,9 +17043,10 @@ func _scenario_r4_cutover_text_ledger() -> void:
 ##     off the manifest (roofs 8,921 / dress 7,465 over the pinned district
 ##     distribution — T-231's house-scale gable gate moved 242 over-scale
 ##     boxes from gables to parapets; T-210's landing read 9,163 / 7,223 —
-##     trees 6,753, the T-205 trail family 788), the canopy
-##     live at its pinned archetype mix (4,587 oak / 2,050 boulevard /
-##     116 shore over 172 chunk MultiMeshes — one per archetype present per
+##     trees 7,189 since T-240's 436 planted oaks, the T-205 trail family
+##     924 with the Arboretum's runs), the canopy
+##     live at its pinned archetype mix (5,023 oak / 2,050 boulevard /
+##     116 shore over 176 chunk MultiMeshes — one per archetype present per
 ##     tree-bearing tile), the tailgate dress live at its pinned tiers
 ##     (9 near / 4 mid / 13 far, every far lot car-only) and canopy mix
 ##     (73 cardinal / 55 gold / 63 white against the world's own pinned
@@ -16915,11 +17122,11 @@ func _scenario_r5_cutover_ledger() -> void:
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT
 	## committed tree — the T-207 v6 bake).
 	const BAKE_SCHEMA := "ames_chunks/v6"
-	const BAKE_SHA256 := "84afc348bdd47a14997d179da5cbbeb33ded6d8f9d35825a58c2ed8f10645002" ## (T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
+	const BAKE_SHA256 := "e8e1ecf4f1d402317afd223c7cc1e82d1c44e01f1e95ebd42a0475b936310a72" ## (T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
 	const BAKE_TILES := 555
 	const MANIFEST_TOTALS := {
-		"massing": 10783, "roofs": 8921, "dress": 7465, "trees": 6753,
-		"trail_quads": 788, "lawn_tris": 4647, "water_tris": 913, ## (T-236) 375 lakes + 538 river.
+		"massing": 10783, "roofs": 8921, "dress": 7465, "trees": 7189,
+		"trail_quads": 924, "lawn_tris": 4647, "water_tris": 913, ## (T-236) 375 lakes + 538 river.
 		"placeholders": 106,
 	}
 	const DISTRICT_TOTALS := {
@@ -16933,9 +17140,9 @@ func _scenario_r5_cutover_ledger() -> void:
 	const V2_SOUTH := 42.012
 	const V3_NORTH := 42.0355
 	## The canopy join (T-207's pins, walked off the live tree MultiMeshes).
-	const TREE_MM_NODES := 172
+	const TREE_MM_NODES := 176 ## T-240: +4 tree-bearing tiles in the Arboretum
 	const TREE_ARCHETYPES := {
-		"TreesOak": 4587, "TreesBoulevard": 2050, "TreesShore": 116,
+		"TreesOak": 5023, "TreesBoulevard": 2050, "TreesShore": 116, ## T-240: oak +436 planted
 	}
 	## The tailgate join (T-208's pins, walked off the live dress records).
 	const TG_TIERS := [9, 4, 13]
@@ -16951,13 +17158,19 @@ func _scenario_r5_cutover_ledger() -> void:
 	## that also carry lawn (2,023 → 2,037), no instance or byte moved (the
 	## lake triangles changed nodes, not count), and the cruise pose looks
 	## east across Lake LaVerne, so it draws one more node (837 → 838).
+	## T-240's Arboretum: +436 planted trees + 136 trail-quads instances
+	## (572 × 64 B) and five new MultiMeshes (2,067 → 2,072) — the tree
+	## node of each of the four tiles that first carry trees (126 → 130
+	## tree-bearing tiles) and chunk (-3, 2)'s first flat "Ribbons" node,
+	## which its 10 trail quads opened; the park sits west of both pose
+	## probes, so the draws did not move.
 	## (T-231's re-bake before T-232's: 17 more chunk MultiMeshes — parapet
 	## dress reaching tiles that carried none — the instance count and the
 	## buffers byte-identical, one prism out and one parapet box in; the
 	## poses −4 / −1.)
-	const AUDIT_MM_NODES := 2067
-	const AUDIT_INSTANCES := 63156
-	const AUDIT_BUFFER_BYTES := 10493552
+	const AUDIT_MM_NODES := 2072
+	const AUDIT_INSTANCES := 63728
+	const AUDIT_BUFFER_BYTES := 10530160
 	const AUDIT_MAX_MM_PER_CHUNK := 8
 	const AUDIT_CRUISE_DRAWS := 838
 	const AUDIT_HOVER_DRAWS := 80
@@ -17083,8 +17296,9 @@ func _scenario_r5_cutover_ledger() -> void:
 			if int(arch_inst[key]) != int(TREE_ARCHETYPES[key]):
 				bad.append("tree mix %s=%d want %d" % [key,
 						int(arch_inst[key]), int(TREE_ARCHETYPES[key])])
-		if AmesDataPack.trees().size() != int(MANIFEST_TOTALS["trees"]):
-			bad.append("pack trees %d want %d" % [AmesDataPack.trees().size(),
+		## T-240: the bake plants the mapped list + the ISU Arboretum's overlay.
+		if AmesDataPack.trees().size() + AmesDataPack.trees_planted().size() != int(MANIFEST_TOTALS["trees"]):
+			bad.append("pack trees (mapped + planted) %d want %d" % [AmesDataPack.trees().size() + AmesDataPack.trees_planted().size(),
 					int(MANIFEST_TOTALS["trees"])])
 
 	## --- R5: the tailgate join (the live tiers + the pinned canopy mix) ----
@@ -17163,7 +17377,7 @@ func _scenario_r5_cutover_ledger() -> void:
 		bad.append("low-hover-over-downtown draws %d > %d" % [hover_draws,
 				POSE_DRAW_BUDGET])
 
-	print("SIM DATA %s: report_keys=%d bake=%s tiles=%d trees=%d tree_mm=%d arch=4587/2050/116 tailgate=%d/%d/%d/%d tiers=%d/%d/%d canopy=%d/%d/%d audit mm_nodes=%d instances=%d buffer_bytes=%d max_mm=%d cruise=%d hover=%d" % [
+	print("SIM DATA %s: report_keys=%d bake=%s tiles=%d trees=%d tree_mm=%d arch=5023/2050/116 tailgate=%d/%d/%d/%d tiers=%d/%d/%d canopy=%d/%d/%d audit mm_nodes=%d instances=%d buffer_bytes=%d max_mm=%d cruise=%d hover=%d" % [
 			S, RING_REPORT.size() + 1, BAKE_SCHEMA, BAKE_TILES, tree_inst,
 			tree_mm, int(report.get("tailgate_tents", -1)),
 			int(report.get("tailgate_rvs", -1)),

@@ -48,6 +48,7 @@ static var _parks: Array[Dictionary] = []
 static var _trails: Array[Dictionary] = []
 static var _parking: Array[Dictionary] = []
 static var _trees: PackedVector2Array = PackedVector2Array()
+static var _trees_planted: PackedVector2Array = PackedVector2Array() ## (T-240) the overlay
 static var _rail: Dictionary = {}
 
 
@@ -92,6 +93,9 @@ static func load_pack() -> Dictionary:
 	_trees = PackedVector2Array()
 	for p: Array in _pack.get("trees", []):
 		_trees.append(Vector2(p[0], p[1]))
+	_trees_planted = PackedVector2Array()
+	for p: Array in (_pack.get("trees_planted", {}) as Dictionary).get("points", []):
+		_trees_planted.append(Vector2(p[0], p[1]))
 	return _pack
 
 
@@ -194,7 +198,8 @@ static func parks() -> Array[Dictionary]:
 	return _parks
 
 
-## The north parks' trail runs (T-205) — the pack `trails` layer: footway/
+## The trail parks' runs (T-205; T-240 added the ISU Arboretum's 14) — the pack
+## `trails` layer: footway/
 ## path/cycleway runs whose midpoints sit inside the Ada Hayden / Inis Grove
 ## / Moore Memorial park rings, `{park, kind, km, points}` each (points in
 ## pack-local meters). The bake paints them as the trail_quads family.
@@ -211,11 +216,22 @@ static func parking() -> Array[Dictionary]:
 	return _parking
 
 
-## Tree scatter seeds (x, z local meters) — 5,637 mapped `natural=tree` nodes
-## (census §5); wooded polygons carry the rest.
+## Tree scatter seeds (x, z local meters) — the mapped `natural=tree` nodes
+## (6,753 at the v4 box; census §5). Returns the pack's OWN array: Godot passes
+## packed arrays BY REFERENCE, so never append onto it — the bake's list is
+## `trees() + trees_planted()` (the `+` builds a new array).
 static func trees() -> PackedVector2Array:
 	load_pack()
 	return _trees
+
+
+## (T-240) The planted-tree overlay — hand-placed groves the distiller
+## expands deterministically (the pack's `trees_planted` {source, points};
+## OSM maps no tree in the ISU Arboretum). Baked through the SAME law as
+## the mapped list; the mapped count and its census claim never move.
+static func trees_planted() -> PackedVector2Array:
+	load_pack()
+	return _trees_planted
 
 
 static func building_by_id(id: String) -> Dictionary:
