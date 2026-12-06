@@ -79,6 +79,17 @@ retyped nowhere; the web build's footer strip sees the same footer string.
 title and the credits before and after at 1280×720, and the title after at a
 phone-sized window.
 
+**The entry-hardware floor (the gate box, 2026-12-06, on `fcb66c3`):** Gate 1
+PASS; Gate 1b **178 / 178**; the density leg's windows 530.5 / 540.8 / 541.5 ms
+against the 750 ms budget (median 540.8, 42,432 nodes — unchanged from T-246);
+Gate 2 `ok=true` at **30 fps — the floor itself** (`fps=30 floor=30`, a PASS).
+That is the second run in a row at the floor (T-246 read 30, T-245 31), and the
+copy here is three strings. The box was checked straight after: no other gate or
+Godot process was alive and the load average was 0.10, so nothing competed with
+the run. Treat the band as sitting on its edge rather than 31 being typical; if
+the next run reads 30 again, the floor deserves a diagnosis of its own rather
+than another PASS line. `GATE-BOX RESULT: PASS`.
+
 **Noticed, not this ticket's:** at a phone-sized window the whole title is
 tiny — the canvas fits its 1280-wide screen into a 390 px column. That is
 how it looked before the tagline grew, and it belongs to the web-mobile
@@ -93,6 +104,8 @@ phase (T-120, T-126).
       nor the strip code changed
 - [x] The one changed pinned text (the game-over hint) is re-pinned in the
       same change-set; full Gate 1b green (178 / 178)
+- [x] The T-215 entry-hardware floor on the pushed commit — Gate 1b 178 / 178
+      at a 541 ms density median, Gate 2 at 30 fps, the floor itself (the Record)
 - [ ] Gate 3 (owner): read the title, the credits and a game-over screen at
       1280×720 and at a phone size
 
