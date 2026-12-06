@@ -199,6 +199,7 @@ func _run_scenarios() -> void:
 	await _scenario_ames_intersections() ## T-180 — the pinned corner set: census counts, adapted T-134 paint at measured widths, the T-143 relief, the signal phase, traffic obeys.
 	await _scenario_south_spine_corners() ## T-242 — the south spine's corners: the pin law both
 	## directions, the two QA corners signalled + named on the mast, McCarthy × Beach bare.
+	await _scenario_stop_sign_legend() ## T-245 — every stop sign's legend: one instanced textured quad per assembly, on its octagon's face, facing the driver.
 	await _scenario_ames_ped_zones() ## T-181 — the pedestrian zones: pinned caps, the crossing fence, the live crowd at its caps, the T-165 gait pins, the bench sitters, 0 mid-block road walkers.
 	await _scenario_ames_parking_census() ## T-182 — the parking census: the lot stock matches the data, the curb re-target, the dressing at its caps, the fleet's lot staging, the blinker reach, the T-147 probe.
 	await _scenario_cyride_depot_yard() ## T-241 — the CyRide depot stands on its true outline and its yard parks the buses.
@@ -6592,7 +6593,9 @@ func _calm_arm_live_fleet() -> Dictionary:
 ## tolerance of the ADAPTED T-134 consts at the measured widths (literals
 ## here, not the live constants — the T-130 pin pattern), the T-143
 ## near-coplanar relief surviving the port, the signal furniture and its
-## live phase, visual-only, byte-identical under rebuild — and TRAFFIC OBEYS:
+## live phase, every sign assembly's T-245 legend in the count and the
+## instance-node sync, visual-only, byte-identical under rebuild — and
+## TRAFFIC OBEYS:
 ## a staged mover at the Lincoln Way × Welch signal holds its line red-side
 ## with the patience clock frozen (a red never force-commits), rolls on
 ## green, and a pigeon standing in the real band holds a green car at its
@@ -6659,6 +6662,7 @@ func _scenario_ames_intersections() -> void:
 	var reds: Array[Transform3D] = _city._corner_red_xfs
 	var borders: Array[Transform3D] = _city._corner_border_xfs
 	var plaques: Array[Transform3D] = _city._corner_plaque_xfs
+	var legends: Array[Transform3D] = _city._corner_legend_xfs
 	var masts: Array[Transform3D] = _city._corner_mast_xfs
 	var heads: Array[Transform3D] = _city._corner_head_xfs
 	var lamps: Array[Transform3D] = _city._corner_lamp_xfs
@@ -6688,6 +6692,7 @@ func _scenario_ames_intersections() -> void:
 			and stop_lines.size() == exp_stop_approaches \
 			and posts.size() == exp_stop_approaches \
 			and plaques.size() == exp_stop_approaches \
+			and legends.size() == exp_stop_approaches \
 			and reds.size() == 4 * exp_stop_approaches \
 			and borders.size() == 4 * exp_stop_approaches \
 			and masts.size() == 2 * signals and heads.size() == 2 * signals \
@@ -6703,7 +6708,7 @@ func _scenario_ames_intersections() -> void:
 	## The instance-node sync (the T-069 pin): every queue feeds its node.
 	var sync_ok := true
 	for family: String in ["CrosswalkPaint", "StopLines", "SignPosts", "StopFaces",
-			"StopBorders", "Plaques", "Masts", "Heads", "SignalLamps"]:
+			"StopBorders", "Plaques", "StopLegends", "Masts", "Heads", "SignalLamps"]:
 		var node := _city.get_node_or_null("Intersections/" + family) \
 				as MultiMeshInstance3D
 		var stored := 0
@@ -6714,6 +6719,7 @@ func _scenario_ames_intersections() -> void:
 			"StopFaces": stored = reds.size()
 			"StopBorders": stored = borders.size()
 			"Plaques": stored = plaques.size()
+			"StopLegends": stored = legends.size()
 			"Masts": stored = masts.size()
 			"Heads": stored = heads.size()
 			"SignalLamps": stored = lamps.size()
@@ -6806,9 +6812,9 @@ func _scenario_ames_intersections() -> void:
 					and not _xf_arrays_equal(snapshot[i], snapshot2[i]):
 				det_ok = false
 				break
-	print("SIM DATA %s: downtown=%d campustown=%d arterial=%d signals=%d all_way=%d paint=%d stop_lines=%d posts=%d obey=%s" % [
+	print("SIM DATA %s: downtown=%d campustown=%d arterial=%d signals=%d all_way=%d paint=%d stop_lines=%d posts=%d legends=%d obey=%s" % [
 			S, downtown, campustown, arterial, signals, all_way,
-			paint.size(), stop_lines.size(), posts.size(), bool(obey["ok"])])
+			paint.size(), stop_lines.size(), posts.size(), legends.size(), bool(obey["ok"])])
 	var ok := counts_ok and named_ok and count_ok and paint_y_ok \
 			and relief_ok and sync_ok and body_free and sample_geo_ok \
 			and bool(obey["ok"]) and det_ok
@@ -7001,6 +7007,167 @@ func _scenario_south_spine_corners() -> void:
 
 	print("SIM DATA %s: arterial=%d signals=%d law_breaks=%d blades=%d mccarthy_beach_pin=%d" % [
 			S, arterial, signals, law_breaks, world.street_blades.size(), bare_a])
+	_check(S, bad.is_empty(), "; ".join(bad) if not bad.is_empty() else "-")
+
+
+## (T-245) EVERY STOP SIGN'S LEGEND — the T-134 octagon was a blank red disc
+## up close (the thin white rim was there, the word was not). One instanced
+## family: a unit quad under the baked STOP texture, one instance per sign
+## assembly. THIS LEG PINS — the node under `Intersections/` is a
+## MultiMeshInstance3D whose mesh is a quad carrying the committed texture
+## (`assets/generated/stop_legend.png`), alpha-blended and back-culled; THE
+## COUNT is the assembly count (== posts == plaques == stop lines == red bars
+## / 4; the measured 410), one legend per NON-SIGNAL pinned approach
+## recomputed here from the graph's edge facts; EACH LEGEND sits on its own
+## octagon's face centre 0.063 m proud — half the 0.086 T-134 thickness +
+## 0.02 — along its own normal, 0.75 × 0.375, upright, right-handed, and
+## FACING THE APPROACHING DRIVER (its normal is the approach axis reversed),
+## every approach re-derived from the graph; THE IMAGE ITSELF is re-measured
+## from the source PNG: white ink, 0.25 m caps (the real sign's proportion),
+## centred on the quad to the pixel, reading past the ticket's 20 m on the
+## T-197 plaque budget; VISUAL-ONLY. RED-BEFORE on the blank octagon: no
+## family, no queue.
+func _scenario_stop_sign_legend() -> void:
+	const S := "stop_sign_legend"
+	var bad: PackedStringArray = PackedStringArray()
+	var world := _city as AmesWorld
+	if world == null or world.traffic_graph == null:
+		_check(S, false, "no resident Ames world / traffic graph")
+		return
+	var graph: AmesTrafficGraph = world.traffic_graph
+	var legends: Array[Transform3D] = world._corner_legend_xfs
+	var posts: Array[Transform3D] = world._corner_post_xfs
+	var reds: Array[Transform3D] = world._corner_red_xfs
+	var plaques: Array[Transform3D] = world._corner_plaque_xfs
+	var stop_lines: Array[Transform3D] = world._corner_stop_line_xfs
+
+	# --- 1. one instanced family: a textured quad ---------------------------
+	var node := world.get_node_or_null("Intersections/StopLegends") as MultiMeshInstance3D
+	if node == null or node.multimesh == null:
+		bad.append("no Intersections/StopLegends MultiMesh - the octagons are blank")
+	else:
+		if legends.is_empty() or node.multimesh.instance_count != legends.size():
+			bad.append("instance count %d != the legend queue %d" % [
+					node.multimesh.instance_count, legends.size()])
+		if not (node.multimesh.mesh is QuadMesh):
+			bad.append("the legend mesh is not a quad")
+		else:
+			var smat := node.multimesh.mesh.surface_get_material(0) as StandardMaterial3D
+			if smat == null:
+				bad.append("the legend quad carries no StandardMaterial3D")
+			else:
+				if smat.albedo_texture == null or smat.albedo_texture.resource_path \
+						!= "res://assets/generated/stop_legend.png":
+					bad.append("the legend material does not carry the baked texture")
+				if smat.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA:
+					bad.append("the legend is not alpha-blended")
+				if smat.cull_mode != BaseMaterial3D.CULL_BACK:
+					bad.append("the legend's back is not culled")
+
+	# --- 2. the count: one legend per sign assembly -------------------------
+	if legends.size() != posts.size() or legends.size() != plaques.size() \
+			or legends.size() != stop_lines.size() or reds.size() != 4 * legends.size():
+		bad.append("legends %d != the sign assemblies (posts %d / plaques %d / lines %d / red bars %d)" % [
+				legends.size(), posts.size(), plaques.size(), stop_lines.size(), reds.size()])
+	if legends.size() != 410:
+		bad.append("legend count %d != the measured 410 assemblies (T-242's corner set)" % legends.size())
+
+	# --- 3. on the face, proud, facing the driver — every approach -----------
+	var expected := 0
+	var face_ok := 0
+	var matched: PackedByteArray = PackedByteArray()
+	matched.resize(legends.size())
+	matched.fill(0)
+	for a in graph.intersection_count():
+		if graph.intersection_pin(a) == AmesTrafficGraph.PIN_NONE \
+				or graph.intersection_is_signal(a):
+			continue ## A signalled corner carries no stop assembly.
+		for member in graph.intersection_members(a):
+			for edge in graph.node_in_edges(member):
+				var axis := graph.edge_axis(edge)
+				var lane := graph.edge_lane_off(edge)
+				if graph.edge_length(edge) < lane + 7.3 + 2.0:
+					continue ## A stub run — the assembly skips it honestly.
+				expected += 1
+				var right := Vector3(-axis.z, 0.0, axis.x)
+				var post_c := graph.node_pos(member) - axis * (lane + 7.3 + 0.5) \
+						+ right * (graph.edge_half_width(edge) + 0.2)
+				## The legend's origin sits its proud offset off the post axis, so
+				## the search takes the nearest unmatched legend within 0.1 m (no two
+				## assemblies stand that close) and the checks below pin that offset.
+				var found := -1
+				var best := 0.1
+				for i in legends.size():
+					var reach := Vector2(legends[i].origin.x - post_c.x,
+							legends[i].origin.z - post_c.z).length()
+					if matched[i] == 0 and reach < best:
+						best = reach
+						found = i
+				if found < 0:
+					continue
+				matched[found] = 1
+				## The queue order is the assembly order: legend i is post i's sign,
+					## and its red bars are reds[4i..4i+3].
+				var xf := legends[found]
+				var normal := xf.basis.z.normalized()
+				var face := reds[4 * found].origin
+				var proud := xf.origin - face
+				if normal.dot(-axis) > 0.9999 \
+						and xf.basis.y.normalized().dot(Vector3.UP) > 0.9999 \
+						and xf.basis.x.normalized().cross(xf.basis.y.normalized()).dot(normal) > 0.9999 \
+						and absf(xf.basis.x.length() - 0.75) < 0.001 \
+						and absf(xf.basis.y.length() - 0.375) < 0.001 \
+						and absf(proud.length() - 0.063) < 0.001 and proud.normalized().dot(normal) > 0.9999 \
+						and absf(xf.origin.y - 2.5) < 0.001 \
+						and Vector2(face.x - posts[found].origin.x,
+								face.z - posts[found].origin.z).length() < 0.001 \
+						and Vector2(face.x - plaques[found].origin.x,
+								face.z - plaques[found].origin.z).length() < 0.001:
+					face_ok += 1
+	if expected != legends.size():
+		bad.append("expected %d non-signal pinned approaches != %d legends" % [expected, legends.size()])
+	if face_ok != legends.size() or (not legends.is_empty() and matched.count(0) != 0):
+		bad.append("%d of %d legends sit on their octagon's face, facing the driver" % [
+				face_ok, legends.size()])
+
+	# --- 4. the image: re-measured from the source PNG ----------------------
+	var img_ok := false
+	var img_note := "missing"
+	var path := ProjectSettings.globalize_path("res://assets/generated/stop_legend.png")
+	if FileAccess.file_exists(path):
+		var img := Image.load_from_file(path)
+		if img != null:
+			img.convert(Image.FORMAT_RGBA8)
+			var used := img.get_used_rect()
+			var cap_m := used.size.y * 0.375 / float(img.get_height())
+			var ink_m := used.size.x * 0.75 / float(img.get_width())
+			var centre := Vector2(used.position.x + used.size.x * 0.5,
+					used.position.y + used.size.y * 0.5)
+			var white := true
+			var data := img.get_data()
+			for i in range(0, data.size(), 4):
+				if data[i + 3] > 5 and (data[i] < 250 or data[i + 1] < 250 or data[i + 2] < 250):
+					white = false
+					break
+			img_ok = img.get_width() == 1024 and img.get_height() == 512 \
+					and cap_m >= 0.24 and cap_m <= 0.27 and ink_m >= 0.45 and ink_m <= 0.68 \
+					and white and (centre - Vector2(512.0, 256.0)).length() <= 1.5 \
+					and img.get_pixel(0, 0).a == 0.0 and cap_m * 140.0 >= 20.0
+			img_note = "%dx%d cap=%.3fm ink=%.3fm centre=%s white=%s" % [img.get_width(), img.get_height(),
+					cap_m, ink_m, str(centre), str(white)]
+
+	# --- 5. visual-only: no physics anywhere under the corner dress ----------
+	var root := world.get_node_or_null("Intersections")
+	if root == null or not root.find_children("*", "StaticBody3D", true, false).is_empty() \
+			or not root.find_children("*", "CollisionShape3D", true, false).is_empty():
+		bad.append("physics under the corner dress")
+
+	var first := "none"
+	if not legends.is_empty():
+		var n0 := legends[0].basis.z.normalized()
+		first = "%.1f,%.1f n=%.3f,%.3f" % [legends[0].origin.x, legends[0].origin.z, n0.x, n0.z]
+	print("SIM DATA %s: legends=%d assemblies=%d expected=%d on_face=%d image=%s(%s) first=%s" % [
+			S, legends.size(), posts.size(), expected, face_ok, str(img_ok), img_note, first])
 	_check(S, bad.is_empty(), "; ".join(bad) if not bad.is_empty() else "-")
 
 
@@ -8379,6 +8546,7 @@ func _corner_snapshot() -> Array:
 		_city._corner_red_xfs.duplicate(),
 		_city._corner_border_xfs.duplicate(),
 		_city._corner_plaque_xfs.duplicate(),
+		_city._corner_legend_xfs.duplicate(),
 		_city._corner_mast_xfs.duplicate(),
 		_city._corner_head_xfs.duplicate(),
 		_city._corner_lamp_xfs.duplicate(),

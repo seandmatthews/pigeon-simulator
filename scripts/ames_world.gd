@@ -569,6 +569,7 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	_corner_red_xfs = []
 	_corner_border_xfs = []
 	_corner_plaque_xfs = []
+	_corner_legend_xfs = []
 	_corner_mast_xfs = []
 	_corner_head_xfs = []
 	_corner_lamp_xfs = []
@@ -788,7 +789,8 @@ func _build_traffic_graph() -> void:
 ## classification (the same derivation the stop entries stamp, so paint and
 ## cars can never disagree): zebra bands at every pinned approach (T-069's
 ## longitudinal zebra, the worn-white read), stop lines + T-134 stop-sign
-## assemblies (the T-143 red-face relief) at the all-way corners, and one
+## assemblies (the T-143 red-face relief, the T-245 legend) at the all-way
+## corners, and one
 ## mast-arm signal per signal corner whose head lamps run the city-wide
 ## phase (`TrafficControl.signal_phase`) — the same clock the cars' gate
 ## reads. Visual-only throughout (the T-017 decision): zero colliders, zero
@@ -829,6 +831,15 @@ const SIGN_FACE_Y := 2.5
 const SIGN_POST_HEIGHT := 2.5
 const SIGN_PLAQUE_Y := 2.0
 
+## (T-245) The STOP legend: one textured quad per sign assembly, 0.75 ×
+## 0.375 m (the octagon's own flat-to-flat width) on the face plane, this
+## far proud of the red — its front sits at half the T-134 thickness. The
+## image is tools/make_stop_legend.py's bake: white caps at the real
+## sign's proportion (a 10 in legend on a 30 in face).
+const STOP_LEGEND_TEX: Texture2D = preload("res://assets/generated/stop_legend.png")
+const STOP_LEGEND_SIZE := Vector2(0.75, 0.375)
+const STOP_LEGEND_PROUD := 0.02
+
 ## (T-180) Live lamp state: the lamp MultiMesh + its per-lamp kind (0 red /
 ## 1 amber / 2 green), and the last painted phase (−1 until the first
 ## `_process` pass paints it).
@@ -848,6 +859,7 @@ var _corner_post_xfs: Array[Transform3D] = []
 var _corner_red_xfs: Array[Transform3D] = []
 var _corner_border_xfs: Array[Transform3D] = []
 var _corner_plaque_xfs: Array[Transform3D] = []
+var _corner_legend_xfs: Array[Transform3D] = [] ## (T-245) One per sign assembly.
 var _corner_mast_xfs: Array[Transform3D] = []
 var _corner_head_xfs: Array[Transform3D] = []
 var _corner_lamp_xfs: Array[Transform3D] = []
@@ -894,6 +906,7 @@ func _build_intersection_furniture() -> void:
 	var red_bars: Array[Transform3D] = []
 	var border_bars: Array[Transform3D] = []
 	var plaques: Array[Transform3D] = []
+	var legends: Array[Transform3D] = []
 	var masts: Array[Transform3D] = []
 	var heads: Array[Transform3D] = []
 	var lamps: Array[Transform3D] = []
@@ -911,11 +924,11 @@ func _build_intersection_furniture() -> void:
 				if signalized:
 					continue ## Signals replace the all-way stop furniture.
 				_queue_corner_stop(stop_lines, posts, red_bars, border_bars,
-						plaques, graph.node_pos(member), geo)
+						plaques, legends, graph.node_pos(member), geo)
 		if signalized:
 			_queue_signal_mast(masts, heads, lamps, a, graph)
 	_spawn_corner_visuals(paint, stop_lines, posts, red_bars, border_bars,
-			plaques, masts, heads, lamps)
+			plaques, legends, masts, heads, lamps)
 
 
 ## One approach's zebra band (T-069/T-102 geometry at the measured width):
@@ -943,11 +956,11 @@ func _queue_corner_paint(paint: Array[Transform3D], node_pos: Vector3,
 ## lane (centered on the lane line at the adapted outset — the exact line the
 ## stop entries stamp) plus the T-134 sign assembly on the approach's right
 ## (post, the four-bar red octagon over its white border — the T-143 relief
-## — and the all-way plaque).
+## — the all-way plaque and the T-245 legend quad).
 func _queue_corner_stop(stop_lines: Array[Transform3D],
 		posts: Array[Transform3D], red_bars: Array[Transform3D],
 		border_bars: Array[Transform3D], plaques: Array[Transform3D],
-		node_pos: Vector3, geo: Dictionary) -> void:
+		legends: Array[Transform3D], node_pos: Vector3, geo: Dictionary) -> void:
 	var axis := (geo["axis"] as Vector3)
 	var lane := float(geo["lane_off"])
 	var half := float(geo["half_width"])
@@ -974,6 +987,12 @@ func _queue_corner_stop(stop_lines: Array[Transform3D],
 			Vector3(0.75, 0.31, AmesTrafficGraph.STOP_SIGN_THICKNESS))
 	_queue_octagon(border_bars, face, plane, normal,
 			Vector3(0.81, 0.34, AmesTrafficGraph.STOP_SIGN_BORDER_THICKNESS))
+	## (T-245) The legend on that face: the octagon's flat-to-flat width in
+	## the same plane, proud of the red so it never fights the bars.
+	legends.append(Transform3D(
+			Basis(right * STOP_LEGEND_SIZE.x, Vector3.UP * STOP_LEGEND_SIZE.y, normal),
+			face + normal * (AmesTrafficGraph.STOP_SIGN_THICKNESS * 0.5
+					+ STOP_LEGEND_PROUD)))
 	plaques.append(Transform3D(
 			Basis(right * 0.42, Vector3.UP * 0.14, normal
 					* AmesTrafficGraph.STOP_SIGN_BORDER_THICKNESS),
@@ -1044,19 +1063,21 @@ func _queue_signal_mast(masts: Array[Transform3D], heads: Array[Transform3D],
 ## Spawns the corner-dress MultiMeshes (one node per family under
 ## `Intersections/`), retaining the transform queues for the gate (the T-069
 ## headless read pattern) and the lamp family's MultiMesh for the live phase
-## paint. Every instance is colored per family (the vertex-color box mesh),
-## no colliders anywhere.
+## paint. Every instance is colored per family (the vertex-color box mesh;
+## the legend family is the one textured quad), no colliders anywhere.
 func _spawn_corner_visuals(paint: Array[Transform3D],
 		stop_lines: Array[Transform3D], posts: Array[Transform3D],
 		red_bars: Array[Transform3D], border_bars: Array[Transform3D],
-		plaques: Array[Transform3D], masts: Array[Transform3D],
-		heads: Array[Transform3D], lamps: Array[Transform3D]) -> void:
+		plaques: Array[Transform3D], legends: Array[Transform3D],
+		masts: Array[Transform3D], heads: Array[Transform3D],
+		lamps: Array[Transform3D]) -> void:
 	_corner_paint_xfs = paint
 	_corner_stop_line_xfs = stop_lines
 	_corner_post_xfs = posts
 	_corner_red_xfs = red_bars
 	_corner_border_xfs = border_bars
 	_corner_plaque_xfs = plaques
+	_corner_legend_xfs = legends
 	_corner_mast_xfs = masts
 	_corner_head_xfs = heads
 	_corner_lamp_xfs = lamps
@@ -1069,6 +1090,7 @@ func _spawn_corner_visuals(paint: Array[Transform3D],
 	_spawn_corner_family(root, "StopFaces", red_bars, COLOR_STOP_SIGN)
 	_spawn_corner_family(root, "StopBorders", border_bars, COLOR_SIGN_WHITE)
 	_spawn_corner_family(root, "Plaques", plaques, COLOR_SIGN_WHITE)
+	_spawn_corner_legends(root, legends)
 	_spawn_corner_family(root, "Masts", masts, COLOR_MAST)
 	_spawn_corner_family(root, "Heads", heads, COLOR_HEAD)
 	var lamp_mm := _new_multimesh(lamps.size())
@@ -1095,6 +1117,32 @@ func _spawn_corner_family(root: Node3D, node_name: String,
 		mm.set_instance_color(i, color)
 	var node := MultiMeshInstance3D.new()
 	node.name = node_name
+	node.multimesh = mm
+	root.add_child(node)
+
+
+## (T-245) The STOP legend family: a unit quad (the box families' law —
+## each instance's basis carries its size) under one textured material,
+## alpha-blended so the strokes thin into the red at distance instead of
+## cutting out, and culled on the back: a sign read from behind is the
+## octagon's own red, not a mirrored word.
+func _spawn_corner_legends(root: Node3D, legends: Array[Transform3D]) -> void:
+	if legends.is_empty():
+		return
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = STOP_LEGEND_TEX
+	mat.roughness = 1.0
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_BACK
+	quad.material = mat
+	var mm := _new_multimesh(legends.size(), quad)
+	for i in legends.size():
+		mm.set_instance_transform(i, legends[i])
+		mm.set_instance_color(i, Color.WHITE)
+	var node := MultiMeshInstance3D.new()
+	node.name = "StopLegends"
 	node.multimesh = mm
 	root.add_child(node)
 
