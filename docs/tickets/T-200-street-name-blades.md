@@ -41,6 +41,11 @@ eyeball in T-202.
 
 ## Run record (2026-11-16, implementer)
 
+> **(T-242, 2026-12-06)** The unreached ledger is EMPTY: the south spine's own corners joined
+> the pinned set, the data's second Mortensen spelling ("Mortensen Parkway") joined the
+> spine set beside its first, and Stange Road signs at its University Boulevard corner on the
+> north stretch. 164 blades over 139 corners.
+
 **Reviewer sign-off 2026-11-16** — ticket accepted against this branch on
 the recorded evidence below (the four criteria ticked on the recorded
 runs: the 70-corner/85-blade set with byte-exact data names incl. the

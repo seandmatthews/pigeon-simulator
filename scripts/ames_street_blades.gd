@@ -52,15 +52,16 @@ const SCENE_STREET: PackedScene = preload("res://scenes/sign_street.tscn")
 ## keys because the data names them separately (Lincoln Way/East Lincoln Way,
 ## Duff/South Duff, Grand/South Grand; 16th carries both the South and
 ## Southeast spellings the survey records). A name on this list that no
-## pinned corner touches (Mortensen, Stange, the 16ths in v1) simply places
-## no blades — the R5 bake extensions will light them up when their corners
-## join the pinned set.
+## pinned corner touches simply places no blades — the corners light them up
+## when they join the pinned set (T-204 took Mortensen and the 16ths off that
+## shelf; T-242 the south spine's own corners, and added the data's second
+## Mortensen spelling beside its first).
 const SPINE_NAMES: Array[String] = [
 	"Lincoln Way", "East Lincoln Way",
 	"Welch Avenue", "Hayward Avenue", "Sheldon Avenue", "Stanton Avenue",
 	"Main Street", "Duff Avenue", "South Duff Avenue",
 	"Grand Avenue", "South Grand Avenue",
-	"University Boulevard", "Mortensen Road",
+	"University Boulevard", "Mortensen Road", "Mortensen Parkway",
 	"South 16th Street", "Southeast 16th Street",
 	"Stange Road", "Clark Avenue", "Burnett Avenue", "Douglas Avenue",
 ]

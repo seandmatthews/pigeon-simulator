@@ -197,6 +197,8 @@ func _run_scenarios() -> void:
 	await _scenario_ames_traffic_density() ## T-178 — the density law value-locked + the fleet's class mix at the cruise camera and low-hover positions, stable across seeds.
 	await _scenario_ames_traffic_calm() ## T-179 — the T-166 calm etiquette re-derived on the real graph: staged honk gates, the pass on real lanes, the live fleet's hold/blinker/honk reads.
 	await _scenario_ames_intersections() ## T-180 — the pinned corner set: census counts, adapted T-134 paint at measured widths, the T-143 relief, the signal phase, traffic obeys.
+	await _scenario_south_spine_corners() ## T-242 — the south spine's corners: the pin law both
+	## directions, the two QA corners signalled + named on the mast, McCarthy × Beach bare.
 	await _scenario_ames_ped_zones() ## T-181 — the pedestrian zones: pinned caps, the crossing fence, the live crowd at its caps, the T-165 gait pins, the bench sitters, 0 mid-block road walkers.
 	await _scenario_ames_parking_census() ## T-182 — the parking census: the lot stock matches the data, the curb re-target, the dressing at its caps, the fleet's lot staging, the blinker reach, the T-147 probe.
 	await _scenario_cyride_depot_yard() ## T-241 — the CyRide depot stands on its true outline and its yard parks the buses.
@@ -6612,6 +6614,10 @@ func _scenario_ames_intersections() -> void:
 	## Bloomington + Stange + the Northridge corridor + the north grid):
 	## arterial 54 → 83, signals 27 → 34, all-way 58 → 80; the
 	## downtown/campustown windows stay untouched (20/11 unchanged).
+	## (T-242 re-pin) The south spine joined the pin law (University
+	## Boulevard, both 16th spellings, Mortensen under both of the data's
+	## spellings): arterial 83 → 112, signals 34 → 40, all-way 80 → 103 —
+	## 29 more corners; the windows stay untouched.
 	var downtown := 0
 	var campustown := 0
 	var arterial := 0
@@ -6628,8 +6634,8 @@ func _scenario_ames_intersections() -> void:
 		if graph.intersection_is_signal(a):
 			signals += 1
 	var all_way := downtown + campustown + arterial - signals
-	var counts_ok := downtown == 20 and campustown == 11 and arterial == 83 \
-			and signals == 34 and all_way == 80
+	var counts_ok := downtown == 20 and campustown == 11 and arterial == 112 \
+			and signals == 40 and all_way == 103
 	## (a2) The named corners: Lincoln Way × Welch (the pack origin corner),
 	## Main × Duff (downtown's east spine) signalized; Main × Pearle an
 	## all-way downtown corner.
@@ -6810,6 +6816,192 @@ func _scenario_ames_intersections() -> void:
 			counts_ok, named_ok, count_ok, paint_y_ok, relief_ok, sync_ok,
 			body_free, sample_geo_ok, bool(obey["ok"]), str(obey["detail"]), det_ok])
 	await _set_up(true, _city.to_global(Vector3(60.0, 30.0, 0.0)), Vector3.ZERO)
+
+
+## (T-242) THE SOUTH SPINE'S CORNERS — south of campus "the town stops being
+## dressed here": University Boulevard, both 16th spellings and Mortensen
+## (both of the data's spellings) joined the arterial pin law, so the T-180
+## paint, stop bars, signals (by the UNCHANGED class rule) and the T-200 name
+## blades follow. THIS LEG PINS — THE LAW BOTH DIRECTIONS against a typed key
+## list (no self-test): every in-core anchor with ≥ 2 streets that touches a
+## key is pinned, every PIN_ARTERIAL anchor touches one, and the list carries
+## neither McCarthy Road nor Beach Avenue (the owner's "for now"); THE TWO QA
+## CORNERS looked up BY STREET-NAME PAIRS are pinned SIGNAL corners, each
+## carrying both its name blades on the mast with the signal furniture beside
+## them and no stop assembly; THE OWNER'S RULING — McCarthy Road × Beach
+## Avenue is PIN_NONE: no blade, no furniture within 25 m; one new ALL-WAY
+## corner by name pair wears its stop bars + posts and no mast; MORTENSEN
+## signs under BOTH spellings at corners that spell it; the measured set
+## (112 arterial / 40 signals). RED-BEFORE on the pre-T-242 law: the two QA
+## corners are unpinned and nameless.
+func _scenario_south_spine_corners() -> void:
+	const S := "south_spine_corners"
+	const KEYS: Array[String] = ["Lincoln Way", "Duff", "Grand", "University Boulevard",
+			"South 16th Street", "Southeast 16th Street", "Mortensen Parkway",
+			"Mortensen Road"]
+	## The QA pass's two dressed corners + the position the ticket recorded
+	## for each (±25 m guards the name-pair lookup).
+	const QA_CORNERS := [
+		{"streets": ["South 16th Street", "University Boulevard"], "xz": [1355.6, 1257.6]},
+		{"streets": ["Mortensen Parkway", "University Boulevard"], "xz": [890.0, 1604.0]},
+	]
+	var bad: PackedStringArray = PackedStringArray()
+	var world := _city as AmesWorld
+	if world == null or world.traffic_graph == null:
+		_check(S, false, "no resident Ames world / traffic graph")
+		return
+	var graph: AmesTrafficGraph = world.traffic_graph
+
+	# --- 1. the law, both directions ----------------------------------------
+	var live_keys: Array[String] = []
+	for key: String in AmesTrafficGraph.ART_NAME_KEYS:
+		live_keys.append(key)
+	live_keys.sort()
+	var want_keys: Array = KEYS.duplicate()
+	want_keys.sort()
+	if live_keys != want_keys:
+		bad.append("the pin law's key list %s != the ticket's %s" % [str(live_keys), str(want_keys)])
+	if AmesTrafficGraph.ART_NAME_KEYS.has("McCarthy Road") \
+			or AmesTrafficGraph.ART_NAME_KEYS.has("Beach Avenue"):
+		bad.append("McCarthy Road / Beach Avenue on the pin list — that corner stays bare")
+	var core: Array = AmesTrafficGraph._window_local(AmesDataPack.meta().get("core_bbox_wsen", []))
+	var arterial := 0
+	var signals := 0
+	var law_breaks := 0
+	var by_pair: Dictionary = {} ## sorted street names joined -> anchor
+	for a: int in graph.intersection_count():
+		var streets := graph.intersection_streets(a)
+		var names: Array[String] = []
+		for one: String in streets:
+			names.append(one)
+		names.sort()
+		by_pair["|".join(PackedStringArray(names))] = a
+		var pos := graph.node_pos(graph.intersection_head(a))
+		var in_core: bool = pos.x >= float(core[0]) and pos.x <= float(core[1]) \
+				and pos.z >= float(core[2]) and pos.z <= float(core[3])
+		var touches := false
+		for nm: String in streets:
+			if AmesTrafficGraph._name_hits(nm, KEYS):
+				touches = true
+		var pin := graph.intersection_pin(a)
+		var is_art := pin == AmesTrafficGraph.PIN_ARTERIAL
+		var want_art := in_core and streets.size() >= 2 and touches \
+				and pin != AmesTrafficGraph.PIN_DISTRICT
+		if is_art != want_art:
+			law_breaks += 1
+		if is_art:
+			arterial += 1
+		if graph.intersection_is_signal(a):
+			signals += 1
+	if law_breaks != 0:
+		bad.append("%d anchors break the pin law (key-touching in-core corners unpinned, or pinned without a key)" % law_breaks)
+	if arterial != 112 or signals != 40:
+		bad.append("arterial %d / signals %d want 112 / 40 (a ring moved — re-pin)" % [arterial, signals])
+
+	# --- 2. the corner furniture, counted around a corner --------------------
+	var near := func(xfs: Array[Transform3D], c: Vector2, radius: float) -> int:
+		var hits := 0
+		for xf: Transform3D in xfs:
+			if Vector2(xf.origin.x, xf.origin.z).distance_to(c) <= radius:
+				hits += 1
+		return hits
+	var corner_xz := func(a: int) -> Vector2:
+		var head := graph.node_pos(graph.intersection_head(a))
+		return Vector2(head.x, head.z)
+	var blades_at := func(a: int) -> Array[String]:
+		var out: Array[String] = []
+		for rec: Dictionary in world.street_blades:
+			if int(rec["anchor"]) == a:
+				out.append(str(rec["street"]))
+		return out
+
+	# --- 3. the two QA corners: pinned, signalled, named on the mast ----------
+	for spec: Dictionary in QA_CORNERS:
+		var want: Array = (spec["streets"] as Array).duplicate()
+		want.sort()
+		var a: int = int(by_pair.get("|".join(PackedStringArray(want)), -1))
+		if a < 0:
+			bad.append("no anchor where %s meet" % str(spec["streets"]))
+			continue
+		var c: Vector2 = corner_xz.call(a)
+		if c.distance_to(Vector2(float(spec["xz"][0]), float(spec["xz"][1]))) > 25.0:
+			bad.append("%s sits at %s, not the ticket's %s" % [str(spec["streets"]), str(c), str(spec["xz"])])
+		if graph.intersection_pin(a) != AmesTrafficGraph.PIN_ARTERIAL:
+			bad.append("%s is not an arterial pin (pin %d)" % [str(spec["streets"]), graph.intersection_pin(a)])
+		if not graph.intersection_is_signal(a):
+			bad.append("%s does not signal — the class rule says arterial × collector" % str(spec["streets"]))
+		var got_blades: Array[String] = blades_at.call(a)
+		var sorted_blades: Array[String] = []
+		for one: String in got_blades:
+			sorted_blades.append(one)
+		sorted_blades.sort()
+		if sorted_blades != want:
+			bad.append("%s carries blades %s want %s" % [str(spec["streets"]), str(got_blades), str(want)])
+		for rec: Dictionary in world.street_blades:
+			if int(rec["anchor"]) == a and str(rec["mount"]) != "mast":
+				bad.append("blade %s at a signal corner is not mast-mounted" % str(rec["id"]))
+		var masts: int = near.call(world._corner_mast_xfs, c, 30.0)
+		var heads: int = near.call(world._corner_head_xfs, c, 30.0)
+		var lamps: int = near.call(world._corner_lamp_xfs, c, 30.0)
+		var posts: int = near.call(world._corner_post_xfs, c, 20.0)
+		var bars: int = near.call(world._corner_stop_line_xfs, c, 20.0)
+		if masts != 2 or heads != 2 or lamps != 6:
+			bad.append("%s: %d masts / %d heads / %d lamps within 30 m (want 2 / 2 / 6)" % [str(spec["streets"]), masts, heads, lamps])
+		if posts != 0 or bars != 0:
+			bad.append("%s: stop furniture at a signal corner (%d posts / %d bars within 20 m)" % [str(spec["streets"]), posts, bars])
+
+	# --- 4. the owner's ruling: McCarthy Road × Beach Avenue stays bare --------
+	var bare: Array = ["Beach Avenue", "McCarthy Road"]
+	bare.sort()
+	var bare_a: int = int(by_pair.get("|".join(PackedStringArray(bare)), -1))
+	if bare_a < 0:
+		bad.append("no anchor where McCarthy Road meets Beach Avenue")
+	else:
+		var bc: Vector2 = corner_xz.call(bare_a)
+		if graph.intersection_pin(bare_a) != AmesTrafficGraph.PIN_NONE:
+			bad.append("McCarthy Road × Beach Avenue is pinned (pin %d) — the owner ruled it stays bare" % graph.intersection_pin(bare_a))
+		if not blades_at.call(bare_a).is_empty():
+			bad.append("McCarthy Road × Beach Avenue carries blades %s" % str(blades_at.call(bare_a)))
+		var furniture: int = near.call(world._corner_post_xfs, bc, 25.0) \
+				+ near.call(world._corner_mast_xfs, bc, 25.0) \
+				+ near.call(world._corner_stop_line_xfs, bc, 25.0) \
+				+ near.call(world._corner_paint_xfs, bc, 25.0)
+		if furniture != 0:
+			bad.append("%d pieces of corner furniture within 25 m of the bare corner" % furniture)
+
+	# --- 5. one new ALL-WAY corner: stop bars + posts, no mast -----------------
+	var aw: Array = ["Mortensen Road", "State Avenue"]
+	aw.sort()
+	var aw_a: int = int(by_pair.get("|".join(PackedStringArray(aw)), -1))
+	if aw_a < 0:
+		bad.append("no anchor where Mortensen Road meets State Avenue")
+	else:
+		var ac: Vector2 = corner_xz.call(aw_a)
+		if graph.intersection_pin(aw_a) != AmesTrafficGraph.PIN_ARTERIAL or graph.intersection_is_signal(aw_a):
+			bad.append("Mortensen Road × State Avenue: pin %d signal %s (want an all-way arterial pin)" % [graph.intersection_pin(aw_a), str(graph.intersection_is_signal(aw_a))])
+		var aw_blades: Array[String] = blades_at.call(aw_a)
+		if aw_blades.size() != 1 or aw_blades[0] != "Mortensen Road":
+			bad.append("Mortensen Road × State Avenue carries blades %s want [Mortensen Road]" % str(aw_blades))
+		if near.call(world._corner_post_xfs, ac, 25.0) < 2 or near.call(world._corner_stop_line_xfs, ac, 25.0) < 2:
+			bad.append("Mortensen Road × State Avenue wears no stop assembly (want ≥ 2 posts and bars within 25 m)")
+		if near.call(world._corner_mast_xfs, ac, 30.0) != 0:
+			bad.append("a signal mast stands at the all-way corner")
+
+	# --- 6. Mortensen signs under BOTH of the data's spellings -----------------
+	for spelling: String in ["Mortensen Road", "Mortensen Parkway"]:
+		var placed := 0
+		for rec: Dictionary in world.street_blades:
+			if str(rec["street"]) != spelling:
+				continue
+			placed += 1
+			if not graph.intersection_streets(int(rec["anchor"])).has(spelling):
+				bad.append("a %s blade stands at a corner that does not spell it" % spelling)
+		if placed == 0:
+			bad.append("%s places no blade — the street reads unnamed" % spelling)
+
+	print("SIM DATA %s: arterial=%d signals=%d law_breaks=%d blades=%d mccarthy_beach_pin=%d" % [
+			S, arterial, signals, law_breaks, world.street_blades.size(), bare_a])
+	_check(S, bad.is_empty(), "; ".join(bad) if not bad.is_empty() else "-")
 
 
 ## The T-181 pedestrian zones: the pinned zone table (ids, caps, classes —
@@ -16074,9 +16266,9 @@ func _scenario_venue_signs_tiers() -> void:
 ## street-name set (never retyped — the East Lincoln Way seam lands as the
 ## data spells it), the seam corner pinned with its four stacked blades
 ## (Duff/East Lincoln Way/Lincoln Way/South Duff at one corner), the
-## unreachable spine names pinned as a CLOSED ledger (Mortensen/Stange/16th
-## place nothing until their corners join the pinned set — a data change
-## forces the conscious re-pin), the mount laws re-derived per blade (the
+## unreachable spine names pinned as a CLOSED ledger (EMPTY since T-242 —
+## every spine name signs at a pinned corner; a data change forces the
+## conscious re-pin), the mount laws re-derived per blade (the
 ## mast-arm stack pose with the module's world-const twins pinned EQUAL,
 ## the post position with the outset clamp into its run, plate bottom clear
 ## of the octagon band), the MUTCD form pins (typology STREET, letter 0.22
@@ -16103,7 +16295,7 @@ func _scenario_street_blades_pins() -> void:
 		"Welch Avenue", "Hayward Avenue", "Sheldon Avenue", "Stanton Avenue",
 		"Main Street", "Duff Avenue", "South Duff Avenue",
 		"Grand Avenue", "South Grand Avenue",
-		"University Boulevard", "Mortensen Road",
+		"University Boulevard", "Mortensen Road", "Mortensen Parkway",
 		"South 16th Street", "Southeast 16th Street",
 		"Stange Road", "Clark Avenue", "Burnett Avenue", "Douglas Avenue",
 	]
@@ -16168,8 +16360,12 @@ func _scenario_street_blades_pins() -> void:
 			mast_count += 1
 		else:
 			post_count += 1
-	if records.size() != 130 or mast_count != 50 or post_count != 80:
-		bad.append("blade counts %d (%d mast / %d post) want 130 (50/80)"
+	## (T-242 re-pin 2026-12-06) The south spine's own corners joined the
+	## pinned set — 29 corners carrying 34 blades (9 mast at the six new
+	## signal corners, 25 posts): 164 blades — 59 mast stacks / 105 posts
+	## over 139 corners.
+	if records.size() != 164 or mast_count != 59 or post_count != 105:
+		bad.append("blade counts %d (%d mast / %d post) want 164 (59/105)"
 				% [records.size(), mast_count, post_count])
 	## (b) The text pins: every blade text IS its picked edge's run name,
 	## byte-exact, AND a committed pack street name (the exact-match law —
@@ -16231,9 +16427,13 @@ func _scenario_street_blades_pins() -> void:
 	for nm in spine:
 		if not reached.has(nm):
 			unreached.append(nm)
-	var ledger_want: Array[String] = ["Mortensen Road", "Stange Road"]
+	## (T-242 re-pin) The ledger CLOSES EMPTY: Mortensen signs under both of
+	## the data's spellings at its own corners, and Stange Road's first
+	## in-core corners joined with University Boulevard's north stretch
+	## (Pammel × Stange × University).
+	var ledger_want: Array[String] = []
 	if unreached != ledger_want:
-		bad.append("unreached spine names %s want the T-204 ledger" % [unreached])
+		bad.append("unreached spine names %s want the T-242 ledger (empty)" % [unreached])
 	## (e) The mount-twin drift gate: the module's mast consts equal the
 	## world's — a mast retune that forgets the twins fails here.
 	if AmesStreetBlades.MAST_ARM_Y != AmesWorld.MAST_ARM_Y \
@@ -16821,8 +17021,10 @@ func _scenario_r4_cutover_text_ledger() -> void:
 	## corridor — 50 mast stacks / 80 posts) and VenueSigns 13 → 14 (The
 	## Cafe PLACED at 2616 Northridge Pkwy — the last staged tier-1 spec
 	## un-staged), taking the joined ledger 162 → 194; the staged set is
-	## now EMPTY across all five families.
-	const TOTAL_PLACED := 194
+	## now EMPTY across all five families. (T-242 re-pin) The south spine's
+	## corners joined the pinned set: blades 130 → 164, the joined ledger
+	## 194 → 228; no family stages.
+	const TOTAL_PLACED := 228
 	## The R4 ledger — the ring table (ticket → root → world record array →
 	## report key → placed count → the staged spec id, "" when the family
 	## stages none → the record field the family's sign TEXTS pin).
@@ -16837,7 +17039,7 @@ func _scenario_r4_cutover_text_ledger() -> void:
 			"report": "ghost_plaques", "placed": 11, "staged": "",
 			"text": "venue"},
 		{"ticket": "T-200", "root": "StreetBlades", "array": "street_blades",
-			"report": "street_blades", "placed": 130, "staged": "",
+			"report": "street_blades", "placed": 164, "staged": "",
 			"text": "street"},
 		{"ticket": "T-201", "root": "CampusPlaques", "array": "campus_plaques",
 			"report": "campus_plaques", "placed": 12, "staged": "",
@@ -16856,8 +17058,12 @@ func _scenario_r4_cutover_text_ledger() -> void:
 	## in-core stretch crosses NO spine street at a pinned corner (its joins
 	## are residential — corner-driven means still no blade), and the data
 	## names "Mortensen Parkway", so the spine name Mortensen Road stays
-	## unreachable BY SPELLING until a pack rename).
-	const UNREACHED_SPINE := ["Mortensen Road", "Stange Road"]
+	## unreachable BY SPELLING until a pack rename). (T-242 re-pin) The
+	## ledger is now EMPTY: the south spine's corners pin Mortensen under
+	## both spellings (the second joined the spine set beside its first),
+	## and Stange Road signs at its University Boulevard corner on the
+	## north stretch.
+	const UNREACHED_SPINE: Array[String] = []
 	var bad: PackedStringArray = PackedStringArray()
 	var world := _city as AmesWorld
 	if world == null:
@@ -17037,7 +17243,7 @@ func _scenario_r4_cutover_text_ledger() -> void:
 		if not blades_streets.has(nm):
 			unreached.append(nm)
 	if unreached != UNREACHED_SPINE:
-		bad.append("unreached spine names %s want the T-205 ledger" % [unreached])
+		bad.append("unreached spine names %s want the T-242 ledger (empty)" % [unreached])
 
 	print("SIM DATA %s: families=%d live_texts=%d readable=%.1f..%.1f m tier1=%d tiers23=%d ghosts=%d blades=%d plaques=%d" % [
 		S, RING.size(), live_total, budget_min, budget_max,
@@ -17064,8 +17270,9 @@ func _scenario_r4_cutover_text_ledger() -> void:
 ##     pack totals), the survival re-base's spot supply, the world's chunk
 ##     set built 1:1 with the manifest;
 ## R2 THE LIFE (T-178..T-183) — the traffic graph at its v4 shape (9,726
-##     nodes / 2,044 runs / 261.26 km), the T-180 corner set (114 pinned /
-##     34 signals), the T-181 zones (5 zones, 10 bench seats), the T-182
+##     nodes / 2,044 runs / 261.26 km), the T-180 corner set (143 pinned /
+##     40 signals — T-242's south spine joined the pin law), the T-181 zones
+##     (5 zones, 10 bench seats), the T-182
 ##     parking system (106 kept lots / 92 curb runs / 8,862 dressed cars —
 ##     T-241's depot yard joined),
 ##     the T-185 swan pair, the T-194 rail (14 crossbuck crossings, the
@@ -17077,8 +17284,8 @@ func _scenario_r4_cutover_text_ledger() -> void:
 ##     tris / 169 ribbons / 10 fountain parts), the downtown fabric (126),
 ##     the tailgate flats + stall markings, the gardens' 8 butterflies, the
 ##     LaVerne shore dress;
-## R4 THE NAMES (T-198..T-201) — the five text families 14/27/11/130/12
-##     = 194 placed texts (the r4 row's own re-pin) under their roots;
+## R4 THE NAMES (T-198..T-201) — the five text families 14/27/11/164/12
+##     = 228 placed texts (the r4 row's own re-pin) under their roots;
 ## R5 THE EDGES + THE WEIGHT (T-203..T-205, T-206..T-208, T-209) — the v4
 ##     bbox consts with all three strip stamps (the east 200–300 m band
 ##     re-derived through the pack transform), the variant/canopy joins
@@ -17113,8 +17320,8 @@ func _scenario_r5_cutover_ledger() -> void:
 		## R2 — the living town (T-178..T-183 + the rail corridor).
 		"traffic_nodes": 9726,
 		"traffic_runs": 2044,
-		"intersections_pinned": 114,
-		"intersections_signals": 34,
+		"intersections_pinned": 143, ## (T-242) +29 south-spine corners
+		"intersections_signals": 40, ## (T-242) +6 by the class rule
 		"ped_zones": 5,
 		"ped_benches": 10,
 		"parking_lots": 106, ## (T-241) the depot yard.
@@ -17150,7 +17357,7 @@ func _scenario_r5_cutover_ledger() -> void:
 		"venue_signs": 14,
 		"venue_signs_t23": 27,
 		"ghost_plaques": 11,
-		"street_blades": 130,
+		"street_blades": 164, ## (T-242) +34 blades
 		"campus_plaques": 12,
 		## R5 — the edges + the life (T-208's dress; the rest walked below).
 		"tailgate_tents": 191,
