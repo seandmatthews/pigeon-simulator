@@ -63,6 +63,12 @@ is owner territory per the mute-by-default norm).
 
 ## Round record (agent pass, 2026-11-14)
 
+> **(T-239, 2026-12-06)** The cap's quads were wound as back faces (Godot's front
+> faces wind clockwise seen from the shaded side), so with culling off the
+> renderer flipped each normal and the cap LIT INSIDE-OUT. The triangle order
+> is reversed now; `hero_mesh_winding` is the law. `CAMPANILE_SLATE` is
+> untouched.
+
 **How it landed.** A runtime hero family in `scripts/ames_world.gd`
 (`_build_campanile_hero`, the corner-dress discipline: pure
 pack-derived geometry, zero RNG, a rebuild reproduces every transform),

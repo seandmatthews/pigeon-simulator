@@ -59,6 +59,12 @@ eyeball folded into T-210).
 
 ## Run record (2026-11-17, feature/t-206)
 
+> **(T-239, 2026-12-06)** The shingle palette's mid and dark entries are
+> lifted (`#43434A` → `#4B4B52`, `#3A3A3E` → `#45454B`) and every roof past
+> `BIG_ROOF_AREA` (300 m²) wears the weathered head — the QA pass found the
+> dark tail reading as holes. Bake re-pinned `84afc348…`; the roof/dress
+> counts never moved.
+
 ### The variant law (tuned values, all deterministic by building-id hash)
 
 District → variant (`v` on the massing entry; the §3 rules cited

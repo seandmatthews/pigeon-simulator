@@ -50,6 +50,12 @@ in T-196.
 
 ## Round record (agent pass, 2026-11-15)
 
+> **(T-239, 2026-12-06)** The slate hip's "black wedge" was a winding bug:
+> the loft's faces were back faces, lit inside-out (sunward slopes shaded,
+> the 30 m deck on the sky's ground hemisphere). `_row_loft_mesh`'s order is
+> reversed, `MU_SLATE` lifted #3F444C → #5A6068; `hero_mesh_winding` is the
+> law. See T-239's Record.
+
 **How it landed.** The T-186/T-188 hero law carried to the pair, all
 runtime builds in `scripts/ames_world.gd` (a new `## T-189 the MU +
 Parks heroes` section; pure bake-derived geometry, zero RNG of any

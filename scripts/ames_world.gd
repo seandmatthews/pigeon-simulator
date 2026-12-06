@@ -3069,7 +3069,9 @@ func _campanile_hero_aabb(boxes: Array[Dictionary], center: Vector3) -> AABB:
 ## The cap's truncated pyramid as one double-sided vertex-color ArrayMesh
 ## (slate), matching the cap collider's convex: base ±2.5/±2.45, deck rim
 ## ±1.2, shape-local around the frustum center (the mesh instance rides
-## `roof_center - center` — heights span ±1.09 around it).
+## `roof_center - center` — heights span ±1.09 around it). (T-239) The
+## quads wind CLOCKWISE seen from the shaded side — Godot's front face; the
+## old outside-out order was a back face, its normal flipped by the renderer.
 func _make_campanile_cap_mesh() -> ArrayMesh:
 	var y_lo := -1.09 ## The corona-top plane, shape-local.
 	var y_hi := 1.09 ## The deck-rim plane, shape-local.
@@ -3094,7 +3096,7 @@ func _make_campanile_cap_mesh() -> ArrayMesh:
 	var idx := PackedInt32Array()
 	for q: Array in quads:
 		var n: Vector3 = q[4]
-		for corner: int in [0, 1, 2, 0, 2, 3]:
+		for corner: int in [0, 2, 1, 0, 3, 2]:
 			idx.append(verts.size())
 			verts.append(q[corner])
 			normals.append(n)
@@ -3196,7 +3198,7 @@ const ROW_DOME_LIGHT := Color(0.561, 0.725, 0.561) ## #8FB98F oxidized copper, l
 const ROW_DOME_DARK := Color(0.290, 0.439, 0.333) ## #4A7055 oxidized copper, dark (the drum base ring).
 const ROW_MORRILL_BRICK := Color(0.659, 0.314, 0.227) ## #A8503A Morrill brick, sunlit.
 const ROW_MORRILL_SHADE := Color(0.486, 0.227, 0.169) ## #7C3A2B Morrill brick, shade (the attic frieze).
-const ROW_MORRILL_SLATE := Color(0.247, 0.267, 0.298) ## #3F444C Morrill patterned slate.
+const ROW_MORRILL_SLATE := Color(0.353, 0.376, 0.408) ## #5A6068 Morrill patterned slate — lifted with MU_SLATE (T-239; was #3F444C).
 const ROW_MORRILL_BANDING := Color(0.549, 0.290, 0.235) ## #8C4A3C the slate roof's red banding.
 const ROW_FARM_BRICK := Color(0.604, 0.290, 0.204) ## #9A4A34 Farm House brick (LANDMARKS C9 text — B&W-only ref).
 const ROW_FARM_TRIM := Color(0.929, 0.918, 0.886) ## #EDEAE2 Farm House white trim (C9 text).
@@ -3262,7 +3264,7 @@ const PARKS_HERO_ID := "way/33725897"
 ## TRADITIONS §9.5 pins the WORD ("raised bronze"), so the band is held by
 ## the bronze-ordering law (r > g > b, dark against the limestone), the
 ## campanile `hand` / row `window` precedent.
-const MU_SLATE := Color(0.247, 0.267, 0.298) ## #3F444C the §1.4 slate row (shared with Morrill).
+const MU_SLATE := Color(0.353, 0.376, 0.408) ## #5A6068 — the §1.4 slate row LIFTED from #3F444C (T-239: at the survey hex the 110 m hip read as a hole; the deviation is recorded in the ticket). Shared with Morrill.
 const ADDITION_GLASS := Color(0.243, 0.29, 0.314) ## #3E4A50 the 1950s–80s addition glass row.
 const ADDITION_PANEL := Color(0.929, 0.929, 0.918) ## #EDEDEA the survey's pinned white (the spandrel panels).
 const ZODIAC_BRONZE := Color(0.43, 0.35, 0.2) ## #6E5933 — no survey hex; bronze-ordering law (r>g>b), luminance ≤ 0.45.
@@ -7757,8 +7759,13 @@ func _row_loft_mesh(base_size: Vector2, top_size: Vector2, height: float,
 	]
 	var end_x := absf(base_size.x - top_size.x) < 0.01 ## E/W walls vertical.
 	var end_z := absf(base_size.y - top_size.y) < 0.01 ## N/S walls vertical.
-	## Each: [a, b, c, d, normal, is_end], wound outside-out like the
-	## campanile cap's quads; cull disabled so winding never hides a face.
+	## Each: [a, b, c, d, normal, is_end]. (T-239) The triangles wind
+	## CLOCKWISE seen from the shaded side — Godot's FRONT face. The old
+	## outside-out order was a back face at every corner, and a back face's
+	## normal is flipped: the loft LIT INSIDE-OUT (sunward slopes shaded, the
+	## deck on the sky's dark ground hemisphere) — the Memorial Union's "black
+	## wedge". `hero_mesh_winding` is the law. Cull stays disabled so winding
+	## never hides a face.
 	var quads := [
 		[b[1], b[0], t[0], t[1], Vector3(0.0, 0.0, -1.0), end_z],
 		[b[2], b[1], t[1], t[2], Vector3(1.0, 0.0, 0.0), end_x],
@@ -7778,7 +7785,7 @@ func _row_loft_mesh(base_size: Vector2, top_size: Vector2, height: float,
 		var normals := end_normals if is_end else slope_normals
 		var idx := end_idx if is_end else slope_idx
 		var n: Vector3 = q[4]
-		for corner: int in [0, 1, 2, 0, 2, 3]:
+		for corner: int in [0, 2, 1, 0, 3, 2]:
 			idx.append(verts.size())
 			verts.append(q[corner])
 			normals.append(n)

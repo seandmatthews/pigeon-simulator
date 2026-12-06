@@ -183,6 +183,7 @@ func _run_scenarios() -> void:
 	await _scenario_ames_extension_north() ## T-205 — the v4 bbox north: the consts, Ada Hayden's twin quarry lakes at data geometry (the twin-lobed ring, the quarry shore), the trail ring walkable-adjacent, The Cafe placed at its true Northridge position, the north parks per data.
 	await _scenario_ames_world_render_budget() ## T-173 — the resident bake inside the draw/memory budget.
 	await _scenario_ames_world_api_seam() ## T-173 — the city API over chunk data; the corridor is flyable.
+	await _scenario_hero_mesh_winding() ## T-239 — no hero mesh triangle winds toward its own normal (the inside-out loft law).
 	await _scenario_ames_skeleton_palette() ## T-174 — the baked dressing: pinned per-district ground colors, lane dashes, shore band, tie stripe.
 	await _scenario_ames_placeholder_dims() ## T-175 — the placeholders at their survey dims: authored slots, venue fixups, hero AABBs, the ranking's water/green/rail landmarks.
 	await _scenario_ames_placeholder_landable() ## T-175 — the campanile cap accepts the landing state; shaft/bowl colliders probe; the cap crumb rides ANCHOR_CRUMB_LIFT.
@@ -1309,6 +1310,77 @@ func _scenario_skunk_river_present() -> void:
 ##    height: no roof prism rises past GABLE_MAX_RISE, and none sits on a box
 ##    the footprint gate refuses (the 242 boxes with a side past 25 m — Ames
 ##    High, the Vet Med complex — wear parapets now).
+## (T-239) THE WINDING LAW: no hand-built hero surface carries a triangle
+## whose winding FACES its own shading normal. Godot takes the clockwise
+## order (seen from the shaded side) as front; the opposite winding is a
+## back face, and with culling off the renderer FLIPS a back face's normal —
+## the surface is lit inside-out. That was the Memorial Union's "black
+## wedge": its loft's sunward slopes rendered shaded, the anti-sunward ones
+## lit, and the 30 m top deck took the sky's dark-green GROUND hemisphere at
+## every albedo. The audit walks every `Hero*` node's own ArrayMeshes on the
+## harness's running world — the law is about the built mesh, never the
+## builder's text.
+func _scenario_hero_mesh_winding() -> void:
+	const S := "hero_mesh_winding"
+	var bad: PackedStringArray = PackedStringArray()
+	var world := _city as AmesWorld
+	if world == null:
+		_check(S, false, "the harness world is not an AmesWorld")
+		return
+	var surfaces := 0
+	var triangles := 0
+	var heroes := 0
+	var inside_out := 0
+	for hero: Node3D in world.find_children("Hero*", "Node3D", true, false):
+		heroes += 1
+		var meshes: Array[Node] = []
+		if hero is MeshInstance3D:
+			meshes.append(hero)
+		meshes.append_array(hero.find_children("*", "MeshInstance3D", true, false))
+		for mi: MeshInstance3D in meshes:
+			var am := (mi as MeshInstance3D).mesh as ArrayMesh
+			if am == null:
+				continue
+			for s in am.get_surface_count():
+				var arr := am.surface_get_arrays(s)
+				if arr.size() <= Mesh.ARRAY_INDEX:
+					continue
+				if arr[Mesh.ARRAY_VERTEX] == null or arr[Mesh.ARRAY_NORMAL] == null:
+					continue
+				var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+				var has_idx: bool = arr[Mesh.ARRAY_INDEX] != null
+				var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if has_idx else PackedInt32Array()
+				var count: int = idx.size() if has_idx else verts.size()
+				var agree := 0
+				var tris := 0
+				var t := 0
+				while t + 2 < count:
+					var a: int = idx[t] if has_idx else t
+					var b: int = idx[t + 1] if has_idx else t + 1
+					var c: int = idx[t + 2] if has_idx else t + 2
+					var geo := (verts[b] - verts[a]).cross(verts[c] - verts[a])
+					if geo.length_squared() > 1e-12:
+						tris += 1
+						if geo.dot(norms[a] + norms[b] + norms[c]) > 0.0:
+							agree += 1
+					t += 3
+				surfaces += 1
+				triangles += tris
+				if agree > 0:
+					inside_out += 1
+					if inside_out <= 6:
+						bad.append("%s/%s surface %d: %d of %d triangles wind toward their own normal (lit inside-out)" % [
+								hero.name, mi.name, s, agree, tris])
+	if heroes < 10:
+		bad.append("only %d Hero* nodes under the harness world — the audit would pass vacuously" % heroes)
+	if surfaces == 0:
+		bad.append("no hero ArrayMesh surface audited — the audit would pass vacuously")
+	print("SIM DATA %s: heroes %d, surfaces %d, triangles %d, inside-out surfaces %d" % [
+			S, heroes, surfaces, triangles, inside_out])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
 func _scenario_ames_filler_variants() -> void:
 	const S := "ames_filler_variants"
 	## The v4 district totals the dressing inherited (the committed manifest's
@@ -1367,6 +1439,9 @@ func _scenario_ames_filler_variants() -> void:
 	var want_lot_dress: Dictionary = {"porch_deck": 0, "porch_canopy": 0, "chimney": 0}
 	var roof_count := 0
 	var max_rise := 0.0 ## (T-231) the tallest baked ridge, for the SIM DATA line.
+	var shingle_faults := 0 ## (T-239) prisms off the ROOF_SHINGLES palette.
+	var big_dark := 0 ## (T-239) big roofs NOT on the weathered head.
+	var big_roofs := 0 ## (T-239) every prism past BIG_ROOF_AREA.
 	var district_totals: Dictionary = {}
 	var authored_count := 0
 	var massing_by_id: Dictionary = {} ## id -> entry (the footprint arm).
@@ -1465,6 +1540,31 @@ func _scenario_ames_filler_variants() -> void:
 					or minf(float(ms[0]), float(ms[2])) > GABLE_MAX_MIN_DIM + 0.002 \
 					or float(ms[1]) > GABLE_MAX_HEIGHT + 0.002:
 				bad.append("roof %s on an over-scale box %s" % [rid, str(ms)])
+			## (T-239) THE ROOF PALETTE LAW, off the baked prism's own color:
+			## a shingle is a ROOF_SHINGLES entry exactly, and a BIG roof (a
+			## footprint past BIG_ROOF_AREA) always wears the weathered head.
+			var roof_area := float(ms[0]) * float(ms[2])
+			if roof_area >= AmesBaker.BIG_ROOF_AREA:
+				big_roofs += 1
+			var rc: Array = (roof_ids[rid] as Dictionary)["c"]
+			var col := Color(float(rc[0]), float(rc[1]), float(rc[2]))
+			var in_palette := false
+			for pal: Color in AmesBaker.ROOF_SHINGLES:
+				if absf(pal.r - col.r) < 5e-4 and absf(pal.g - col.g) < 5e-4 \
+						and absf(pal.b - col.b) < 5e-4:
+					in_palette = true
+			if not in_palette:
+				shingle_faults += 1
+				if shingle_faults <= 3:
+					bad.append("roof %s wears %s — not a ROOF_SHINGLES entry" % [rid, col])
+			var head: Color = AmesBaker.ROOF_SHINGLES[0]
+			if roof_area >= AmesBaker.BIG_ROOF_AREA \
+					and (absf(head.r - col.r) >= 5e-4 or absf(head.g - col.g) >= 5e-4 \
+							or absf(head.b - col.b) >= 5e-4):
+				big_dark += 1
+				if big_dark <= 3:
+					bad.append("big roof %s (%.0f m2) wears the dark shingle %s — the weathered head is the law past %.0f m2" % [
+							rid, roof_area, col, AmesBaker.BIG_ROOF_AREA])
 
 	# --- 2. totals: districts unchanged, distribution pinned ---------------
 	for dist: String in DISTRICT_TOTALS:
@@ -1558,9 +1658,10 @@ func _scenario_ames_filler_variants() -> void:
 			bad.append("dress %s=%d != law recompute %d" % [role,
 					int(dress_counts.get(role, -1)), int(want_dress.get(role, -1))])
 
-	print("SIM DATA ames_filler_variants: roofs %d, tallest ridge %.2f m (hill law <= %.1f), residential parapets %d"
+	print("SIM DATA ames_filler_variants: roofs %d, tallest ridge %.2f m (hill law <= %.1f), residential parapets %d; palette faults %d; big roofs %d, off the weathered head %d"
 			% [roof_count, max_rise, GABLE_MAX_RISE,
-			int(var_counts.get("residential/parapet", 0))])
+			int(var_counts.get("residential/parapet", 0)), shingle_faults,
+			big_roofs, big_dark])
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 
@@ -9025,7 +9126,7 @@ func _scenario_campus_row_heroes() -> void:
 		"dome_dark": Color("4a7055"),
 		"morrill_brick": Color("a8503a"),
 		"morrill_shade": Color("7c3a2b"),
-		"morrill_slate": Color("3f444c"),
+		"morrill_slate": Color("5a6068"),
 		"morrill_banding": Color("8c4a3c"),
 		"farm_brick": Color("9a4a34"),
 		"farm_trim": Color("edeae2"),
@@ -9093,7 +9194,7 @@ func _scenario_campus_row_heroes() -> void:
 			if hip_mesh.get_surface_count() != 1:
 				bad.append("HipRoof surfaces %d != 1 (a full hip has no gable ends)" % hip_mesh.get_surface_count())
 			else:
-				var want_slate := Color("3f444c")
+				var want_slate := Color("5a6068")
 				var hm := hip_mesh.surface_get_material(0) as StandardMaterial3D
 				if hm == null or _color_gap(hm.albedo_color, want_slate) > 0.02:
 					bad.append("HipRoof albedo %s != the Morrill slate #3F444C" % [
@@ -9111,7 +9212,7 @@ func _scenario_campus_row_heroes() -> void:
 		if cone == null or cone.mesh == null:
 			bad.append("no TurretCone mesh — the conical roof is missing")
 		else:
-			var want_slate2 := Color("3f444c")
+			var want_slate2 := Color("5a6068")
 			var cm := (cone.mesh as CylinderMesh).material as StandardMaterial3D
 			if cm == null or _color_gap(cm.albedo_color, want_slate2) > 0.02:
 				bad.append("TurretCone albedo %s != the Morrill slate #3F444C" % [
@@ -9586,7 +9687,7 @@ func _scenario_mu_parks_heroes() -> void:
 	var hexes: Dictionary = {
 		"limestone": Color("c8c1ae"),
 		"limestone_shade": Color("a29b8b"),
-		"mu_slate": Color("3f444c"),
+		"mu_slate": Color("5a6068"),
 		"addition_glass": Color("3e4a50"),
 		"addition_panel": Color("eded ea".replace(" ", "")),
 	}
@@ -9645,7 +9746,7 @@ func _scenario_mu_parks_heroes() -> void:
 				bad.append("SlateHip surfaces %d != 1 (a full hip has no gable ends)"
 						% hip_mesh.get_surface_count())
 			else:
-				var want_slate := Color("3f444c")
+				var want_slate := Color("5a6068")
 				var hm := hip_mesh.surface_get_material(0) as StandardMaterial3D
 				if hm == null or _color_gap(hm.albedo_color, want_slate) > 0.02:
 					bad.append("SlateHip albedo %s != the §1.4 slate #3F444C" % [
@@ -16814,7 +16915,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT
 	## committed tree — the T-207 v6 bake).
 	const BAKE_SCHEMA := "ames_chunks/v6"
-	const BAKE_SHA256 := "e69e9d969527bdb2c265f17400bdd1f27918acf829741195c0c9d1af3abe37a2" ## (T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
+	const BAKE_SHA256 := "84afc348bdd47a14997d179da5cbbeb33ded6d8f9d35825a58c2ed8f10645002" ## (T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
 	const BAKE_TILES := 555
 	const MANIFEST_TOTALS := {
 		"massing": 10783, "roofs": 8921, "dress": 7465, "trees": 6753,

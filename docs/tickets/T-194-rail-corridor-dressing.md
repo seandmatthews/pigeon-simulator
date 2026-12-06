@@ -68,6 +68,10 @@ R3-cutover postcard flight per the ring plan.
 
 ## Build record (the landed tree, 2026-11-16)
 
+> **(T-239, 2026-12-06)** The depot's `HipRoof` was wound as a back face and lit
+> inside-out like every `_row_loft_mesh` surface; the builder's triangle order
+> is reversed (`hero_mesh_winding`).
+
 - **The depot** (`scripts/ames_world.gd`, the T-194 section +
   `_build_depot_hero`): swaps the T-175 placeholder stack (wall/roof/
   canopy — chunk (10,−1)) 1:1 on the T-190 law for bake hero
