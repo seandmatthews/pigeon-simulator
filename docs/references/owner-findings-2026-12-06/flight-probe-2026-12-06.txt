@@ -1,0 +1,179 @@
+# flight_probe on the committed tree ff5094b (2026-12-06) — the probe's own print lines,
+# then tests/tools/flight_probe_analyse.py over its JSONL. Recipe in research.md.
+
+$ godot --headless --path . --fixed-fps 60 res://tests/tools/flight_probe.tscn   (PROBE_OUT set)
+PROBE viewport=(1280.0, 1280.0) fov=72.0 anim=true skel=true model_scale=2.23000001907349 collider_r=0.30
+SIZED pigeon_glide  span(x)=2.261 height(y)=1.180 length(z)=1.952 feet(y.min)=0.321 | body-only: 1.118 x 1.163 x 1.952
+SIZED pigeon_dive   span(x)=1.519 height(y)=1.582 length(z)=1.756 feet(y.min)=0.092 | body-only: 1.118 x 1.380 x 1.756
+SIZED pigeon_flap   span(x)=2.041 height(y)=1.128 length(z)=1.971 feet(y.min)=0.335 | body-only: 1.118 x 1.128 x 1.971
+SIZED pigeon_stand  span(x)=1.323 height(y)=1.674 length(z)=1.756 feet(y.min)=-0.002 | body-only: 1.118 x 1.381 x 1.756
+SIZED pigeon_waddle span(x)=1.344 height(y)=1.644 length(z)=1.755 feet(y.min)=-0.000 | body-only: 1.118 x 1.356 x 1.755
+FLOOR grounded=true player.y=0.300 lowest-vertex.y=0.301 -> feet hover 0.301 m above the slab top
+PROBE DONE ticks=4031
+
+$ python -I tests/tools/flight_probe_analyse.py <flight.jsonl>
+ticks=4031  span axis (bone basis column swinging most in Y): {'WingL': 1, 'WingR': 1}
+
+leg         ticks speed       pitch min/max       roll min/max    screenY% min/max    wing elev     max swing/tick  poses
+launch        360   0.3-14.3    -1.1  +28.3   29.3 |   +0.0   +0.0    0.0 |  -13.3   -6.0    7.3 |  -33.7.. +47.1  80.8 |  40.9 | GLIDE=360
+pace60        336   6.5-14.1    +9.2  +26.4   17.2 |   +0.0   +0.0    0.0 |  -13.0   -6.3    6.7 |  -33.7.. +47.1  80.8 |  22.6 | GLIDE=336
+pace35        330   4.0-14.6    +5.8  +45.8   40.1 |   +0.0   +0.0    0.0 |  -16.3   -5.0   11.3 |  -33.7.. +47.1  80.8 |  22.6 | GLIDE=330
+pace20        300   5.5-13.7    +5.4  +32.7   27.3 |   +0.0   +0.0    0.0 |  -14.0   -6.0    8.0 |  -33.7.. +47.1  80.8 |  22.6 | GLIDE=300
+mash12        225   4.7-13.5   +11.6  +38.7   27.1 |   +0.0   +0.0    0.0 |  -15.3   -5.8    9.5 |  -33.7.. +47.1  80.8 |  22.6 | GLIDE=225
+glide         600   9.0-19.0    -7.2  +11.4   18.6 |   +0.0   +0.0    0.0 |  -10.7   -7.9    2.8 |   +7.8.. +11.6   3.8 |   0.2 | GLIDE=600
+turn          360  19.1-24.5    -9.3   -7.2    2.2 |   -0.0  +40.0   40.0 |   -8.2   -7.0    1.2 |   +7.8.. +11.6   3.8 |   0.2 | GLIDE=360
+turn_right    360  24.5-28.8   -11.2   -9.3    1.9 |  -40.0   +0.0   40.0 |   -7.4   -6.4    1.0 |   +7.8.. +11.6   3.8 |   0.2 | GLIDE=360
+taps          330  28.8-28.8   -12.4  -11.2    1.2 |   +0.0  +24.1   24.1 |   -6.5   -6.4    0.1 |   +7.8.. +11.6   3.8 |   0.2 | GLIDE=330
+stall         410   0.6-28.8    -9.9  +84.9   94.8 |   +0.0   +0.0    0.0 |  -23.4   -2.2   21.1 |   +7.8.. +11.6   3.8 |   0.2 | GLIDE=410
+floor         420   0.0-23.1   -32.9   -0.0   32.9 |   +0.0   +0.0    0.0 |   +0.0   +0.0    0.0 |  -30.9.. +11.6  42.6 |   7.2 | DIVE=131 GLIDE=198 STAND=91  FLIPS=3
+
+== oscillation check: direction reversals beyond a dead band ==
+  glide       pitch(>0.5deg)=0  roll(>1deg)=0  screenY(>0.3%)=0  screenX(>0.3%)=0  over 10.0 s
+  turn        pitch(>0.5deg)=0  roll(>1deg)=1  screenY(>0.3%)=0  screenX(>0.3%)=2  over 6.0 s
+  turn_right  pitch(>0.5deg)=0  roll(>1deg)=1  screenY(>0.3%)=1  screenX(>0.3%)=2  over 6.0 s
+  taps        pitch(>0.5deg)=0  roll(>1deg)=9  screenY(>0.3%)=0  screenX(>0.3%)=5  over 5.5 s
+
+== flap impulses versus visible beats at each cadence ==
+  pace60  a press every 0.600 s:  6 impulses fired,  6 wing beats shown; body-bone Y travel 0.097 m
+      beat at t=6.03s: before=pigeon_glide  wings   +8.6 ->  +22.8 three ticks (50 ms) later (+14.2)
+      beat at t=6.63s: before=pigeon_glide  wings  +11.6 ->  +22.8 three ticks (50 ms) later (+11.2)
+      beat at t=7.23s: before=pigeon_glide  wings  +11.6 ->  +22.8 three ticks (50 ms) later (+11.2)
+      beat at t=7.83s: before=pigeon_glide  wings  +11.6 ->  +22.8 three ticks (50 ms) later (+11.2)
+      beat at t=8.43s: before=pigeon_glide  wings  +11.6 ->  +22.8 three ticks (50 ms) later (+11.2)
+      beat at t=9.03s: before=pigeon_glide  wings  +11.6 ->  +22.8 three ticks (50 ms) later (+11.2)
+  pace35  a press every 0.350 s: 10 impulses fired, 10 wing beats shown; body-bone Y travel 0.097 m
+      beat at t=11.63s: before=pigeon_glide  wings  +11.6 ->  +22.8 three ticks (50 ms) later (+11.2)
+      beat at t=11.98s: before=pigeon_glide  wings  +47.1 ->  +22.8 three ticks (50 ms) later (-24.3)
+      beat at t=12.33s: before=pigeon_glide  wings  +47.1 ->  +22.8 three ticks (50 ms) later (-24.3)
+      beat at t=12.68s: before=pigeon_glide  wings  +47.1 ->  +22.8 three ticks (50 ms) later (-24.3)
+      beat at t=13.03s: before=pigeon_glide  wings  +47.1 ->  +22.8 three ticks (50 ms) later (-24.3)
+      beat at t=13.38s: before=pigeon_glide  wings  +47.1 ->  +22.8 three ticks (50 ms) later (-24.3)
+      beat at t=13.73s: before=pigeon_glide  wings  +47.1 ->  +22.8 three ticks (50 ms) later (-24.3)
+      beat at t=14.08s: before=pigeon_glide  wings  +47.1 ->  +22.8 three ticks (50 ms) later (-24.3)
+      beat at t=14.43s: before=pigeon_glide  wings  +47.1 ->  +22.8 three ticks (50 ms) later (-24.3)
+      beat at t=14.78s: before=pigeon_glide  wings  +47.1 ->  +22.8 three ticks (50 ms) later (-24.3)
+  pace20  a press every 0.200 s: 15 impulses fired,  8 wing beats shown; body-bone Y travel 0.097 m
+      beat at t=17.13s: before=pigeon_glide  wings   +9.7 ->  +22.8 three ticks (50 ms) later (+13.1)
+      beat at t=17.53s: before=pigeon_glide  wings  +10.3 ->  +22.8 three ticks (50 ms) later (+12.5)
+      beat at t=17.93s: before=pigeon_glide  wings  +10.3 ->  +22.8 three ticks (50 ms) later (+12.5)
+      beat at t=18.33s: before=pigeon_glide  wings  +10.3 ->  +22.8 three ticks (50 ms) later (+12.5)
+      beat at t=18.73s: before=pigeon_glide  wings  +10.3 ->  +22.8 three ticks (50 ms) later (+12.5)
+      beat at t=19.13s: before=pigeon_glide  wings  +10.3 ->  +22.8 three ticks (50 ms) later (+12.5)
+      beat at t=19.53s: before=pigeon_glide  wings  +10.3 ->  +22.8 three ticks (50 ms) later (+12.5)
+      beat at t=19.93s: before=pigeon_glide  wings  +10.3 ->  +22.8 three ticks (50 ms) later (+12.5)
+  mash12  a press every 0.117 s:  8 impulses fired,  4 wing beats shown; body-bone Y travel 0.097 m
+      beat at t=22.13s: before=pigeon_glide  wings   +8.1 ->  +22.8 three ticks (50 ms) later (+14.7)
+      beat at t=22.60s: before=pigeon_glide  wings  +11.0 ->  +22.8 three ticks (50 ms) later (+11.8)
+      beat at t=23.07s: before=pigeon_glide  wings  +11.0 ->  +22.8 three ticks (50 ms) later (+11.8)
+      beat at t=23.53s: before=pigeon_glide  wings  +11.0 ->  +22.8 three ticks (50 ms) later (+11.8)
+
+== the clean beat (pace60), every 2 ticks: the 3rd beat and its hand-back to glide ==
+   t(rel)  anim          animpos  wingElev  per-tick  bodyY   screenY%     vy
+    0.00  pigeon_glide  0.233    +11.6       -   0.693    -8.82   +2.52
+    0.03  pigeon_flap   0.000    +11.6    +0.0   0.693    -8.18   +8.88
+    0.07  pigeon_flap   0.053    +35.9   +12.1   0.636    -7.25   +8.14
+    0.10  pigeon_flap   0.107     +6.4   -14.7   0.671    -6.76   +7.49
+    0.13  pigeon_flap   0.160    -24.7   -15.5   0.708    -6.55   +6.91
+    0.17  pigeon_flap   0.213    -33.7    -4.5   0.719    -6.54   +6.39
+    0.20  pigeon_flap   0.267    -21.6    +6.0   0.705    -6.63   +5.94
+    0.23  pigeon_flap   0.320     -3.2    +9.2   0.681    -6.79   +5.53
+    0.27  pigeon_flap   0.373    +14.2    +8.7   0.657    -6.98   +5.17
+    0.30  pigeon_flap   0.427    +30.6    +8.2   0.637    -7.19   +4.85
+    0.33  pigeon_flap   0.480    +44.0    +6.7   0.624    -7.40   +4.56
+    0.37  pigeon_glide  0.000    +47.1    +1.5   0.622    -7.62   +4.30
+    0.40  pigeon_glide  0.033    +10.1   -18.5   0.676    -7.82   +4.06
+    0.43  pigeon_glide  0.067    +10.5    +0.2   0.680    -8.01   +3.84
+    0.47  pigeon_glide  0.100    +10.9    +0.2   0.684    -8.20   +3.64
+    0.50  pigeon_glide  0.133    +11.2    +0.1   0.688    -8.37   +3.46
+    0.53  pigeon_glide  0.167    +11.4    +0.1   0.691    -8.53   +3.29
+    0.57  pigeon_glide  0.200    +11.6    +0.1   0.692    -8.69   +3.13
+    0.60  pigeon_glide  0.233    +11.6    +0.0   0.693    -8.83   +2.98
+    0.63  pigeon_flap   0.000    +11.6    +0.0   0.693    -8.18   +9.51
+    0.67  pigeon_flap   0.053    +35.9   +12.1   0.636    -7.21   +8.78
+    0.70  pigeon_flap   0.107     +6.4   -14.7   0.671    -6.70   +8.12
+
+== 'turn': left held 1.0 s, then hands-off (every 10 ticks) ==
+     t    roll   heading  screenX%  screenY%
+  0.00     4.0       0.0     -0.08     -7.92
+  0.17    40.0      10.5     -0.49     -7.89
+  0.33    40.0      25.9      0.18     -7.97
+  0.50    40.0      40.7      0.66     -8.07
+  0.67    40.0      55.2      0.95     -8.15
+  0.83    40.0      69.4      1.11     -8.19
+  1.00    36.0      83.5      1.29     -8.20   <- released
+  1.17     0.0      87.2      1.78     -7.99
+  1.33     0.0      86.0      1.13     -7.88
+  1.50     0.0      85.4      0.66     -7.79
+  1.67     0.0      85.2      0.37     -7.73
+  1.83     0.0      85.2      0.21     -7.69
+  2.00     0.0      85.2      0.12     -7.66
+  2.17     0.0      85.2      0.07     -7.62
+  2.33     0.0      85.2      0.04     -7.59
+  2.50     0.0      85.2      0.02     -7.56
+  2.67     0.0      85.2      0.01     -7.52
+  2.83     0.0      85.2      0.01     -7.49
+  3.00     0.0      85.2      0.00     -7.45
+  3.17     0.0      85.2      0.00     -7.42
+  3.33     0.0      85.2      0.00     -7.40
+  3.50     0.0      85.2      0.00     -7.36
+  3.67     0.0      85.2      0.00     -7.33
+  3.83     0.0      85.2      0.00     -7.30
+  4.00     0.0      85.2      0.00     -7.27
+  4.17     0.0      85.2     -0.00     -7.24
+  4.33     0.0      85.2      0.00     -7.22
+  4.50     0.0      85.2     -0.00     -7.19
+  4.67     0.0      85.2      0.00     -7.16
+  4.83     0.0      85.2      0.00     -7.13
+  5.00     0.0      85.2      0.00     -7.10
+  5.17     0.0      85.2     -0.00     -7.08
+  5.33     0.0      85.2      0.00     -7.05
+  5.50     0.0      85.2     -0.00     -7.03
+  5.67     0.0      85.2     -0.00     -7.00
+  5.83     0.0      85.2      0.00     -6.98
+  5.98     0.0      85.2      0.00     -6.95
+
+== 'stall': W held 1.83 s from cruise, then hands-off (every 10 ticks) ==
+     t    pitch    spd     vy  stalled  pose
+  0.00     -9.9   28.8   -6.72  False    GLIDE
+  0.17     15.3   26.3   -2.92  False    GLIDE
+  0.33     40.5   24.4    4.00  False    GLIDE
+  0.50     63.0   23.5   11.51  False    GLIDE
+  0.67     74.6   22.1   16.25  False    GLIDE
+  0.83     80.1   20.3   17.69  False    GLIDE
+  1.00     82.7   18.3   17.15  False    GLIDE
+  1.17     83.9   16.2   15.67  False    GLIDE
+  1.33     84.5   14.1   13.83  False    GLIDE
+  1.50     84.7   12.0   11.83  False    GLIDE
+  1.67     84.9    9.9    9.79  False    GLIDE
+  1.83     84.9    7.8    7.74  False    GLIDE
+  2.00     84.9    5.8    5.70  False    GLIDE
+  2.17     83.7    3.6    3.54  True     GLIDE
+  2.33     73.2    0.6    0.17  True     GLIDE
+  2.50     62.7    3.2   -3.08  True     GLIDE
+  2.67     52.2    6.4   -6.17  True     GLIDE
+  2.83     41.7    9.6   -9.05  True     GLIDE
+  3.00     31.2   12.7  -11.69  True     GLIDE
+  3.17     20.7   15.6  -14.09  True     GLIDE
+  3.33     14.1   17.8  -13.73  False    GLIDE
+  3.50      9.6   18.9   -8.58  False    GLIDE
+  3.67      6.4   19.4   -4.11  False    GLIDE
+  3.83      4.7   19.5   -1.76  False    GLIDE
+  4.00      3.8   19.4   -0.62  False    GLIDE
+  4.17      3.3   19.3   -0.10  False    GLIDE
+  4.33      2.9   19.1    0.11  False    GLIDE
+  4.50      2.9   18.9    0.20  False    GLIDE
+  4.67      2.9   18.6    0.24  False    GLIDE
+  4.83      2.9   18.4    0.26  False    GLIDE
+  5.00      2.9   18.2    0.26  False    GLIDE
+  5.17      2.9   18.0    0.26  False    GLIDE
+  5.33      2.9   17.8    0.26  False    GLIDE
+  5.50      2.9   17.6    0.25  False    GLIDE
+  5.67      2.9   17.4    0.24  False    GLIDE
+  5.83      2.9   17.2    0.23  False    GLIDE
+  6.00      2.9   17.0    0.22  False    GLIDE
+  6.17      2.9   16.8    0.21  False    GLIDE
+  6.33      2.9   16.6    0.20  False    GLIDE
+  6.50      2.9   16.4    0.19  False    GLIDE
+  6.67      2.9   16.2    0.18  False    GLIDE
+  6.82      2.9   16.1    0.18  False    GLIDE
+  stalled-flag toggles: 2 over 6.8 s

@@ -13,7 +13,9 @@ runner, doing), the R6 owner-pick tickets T-216/T-218/T-221/T-222, the
 owner's deferred Gate-3 flights, and the **QA-pass batch** (2026-12-04:
 T-230…T-250, an eyes-on review of the whole Ames world — T-230, T-231, T-232
 and T-233 landed the same day, the rest `proposed` with no build-order pick
-yet; section below). Historical phases below.
+yet; section below), and the **owner-findings trio** T-254…T-256 (2026-12-06:
+the car-sized pigeon, its flap lurch, the cars' missing right wheels;
+section below). Historical phases below.
 
 **M3 waves 1–2 — owner-directed batches from the brainstorm**
 ([`../IDEAS.md`](../IDEAS.md)) — wave 1 (T-121..T-126) landed 2026-10-17/18;
@@ -497,6 +499,36 @@ pipeline-routed ticket.
   bread supply.
 - *Ledgers that move together:* T-242 (every corner-driven count) and T-232
   (the rail pins).
+
+## Owner findings — the bird and the cars (2026-12-06)
+
+The owner played the build and reported three defects in one breath: "The
+pigeon is too large, and he wobbles when he flys" … "it's the size of a car"
+… "speaking of cars, they don't have wheels". Each was measured before it
+was ticketed — five in-game shots, the car meshes' extents, and a headless
+probe that logs every tick of the real `player.tscn` in flight
+([`../references/owner-findings-2026-12-06/`](../references/owner-findings-2026-12-06/research.md);
+the probe is `tests/tools/flight_probe.gd`). The owner confirmed both bird
+readings the same day: a real pigeon, and "the wobble is the flap".
+
+| ID | Ticket | Area | Severity | Depends on | Status |
+| -- | ------ | ---- | -------- | ---------- | ------ |
+| T-254 | [The pigeon is the size of a car (and hovers 30 cm off the ground)](T-254-pigeon-is-the-size-of-a-car.md) | player · scale · feel | A | T-229, T-002, T-044 (pipeline) | proposed — the owner picked A, a real pigeon (2026-12-06) |
+| T-255 | [The pigeon lurches on every flap (the "wobble")](T-255-pigeon-lurches-on-every-flap.md) | flight · feel | A | T-229, T-011 (pipeline) | proposed |
+| T-256 | [Cars have no wheels on their right side](T-256-cars-have-no-wheels-on-the-right.md) | cars | B | T-124 | proposed |
+
+**What the measuring found:** the bird is about five times a real pigeon
+(1.76–1.95 m long, a 2.26 m wingspan, as tall as a person when it stands) and
+its feet hang 0.30 m above the ground. The "wobble" is the flap itself — a
+24° wing pop, a 37° wing slam and 31 cm of body travel per beat, and flaps
+faster than 0.31 s apart get no beat at all; nothing in the flight model
+oscillates on its own. And the bake that fits the Kenney car mirrored the
+wheel positions but not the wheel mesh, so the right-hand tires sit 0.32 m
+inside their arches.
+
+**Order:** T-256 is independent and small. If both bird tickets are picked,
+T-255's Gate 3 flight belongs after T-254 — the real-size rig makes the
+per-flap path bob 2.3× bigger on screen.
 
 ## Web mobile — the Option A fork (owner pick 2026-11-28)
 
