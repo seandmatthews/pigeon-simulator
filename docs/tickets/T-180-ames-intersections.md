@@ -57,6 +57,10 @@ Gate 1 · Gate 1b + one row · Gate 2 · Gate 3 folded into T-184.
 > arterial corners, 34 → 40 signals, 80 → 103 all-way. The paint / stop / signal derivation
 > is unchanged; `south_spine_corners` pins the law in both directions.
 
+> **(T-245, 2026-12-06)** The corner dress gained a tenth family: `Intersections/StopLegends`,
+> one textured quad per sign assembly (410). `ames_intersections_present` counts it with
+> the furniture and the rebuild snapshot; `stop_sign_legend` pins its placement.
+
 **The pin-set derivation** (all pure data over the committed pack, built once
 in `AmesTrafficGraph._classify_intersections`; the derivation instrument is
 `tools/probe_intersections.gd`):

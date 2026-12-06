@@ -71,6 +71,11 @@ reads red to the opposite lane — unchanged T-134 behavior).
 
 ## Implementation record (2026-11-02)
 
+> **(T-245, 2026-12-06)** The legend rides this relief: its quad stands 0.063 m off the
+> face centre — 2 cm clear of the red's front (0.043) and well clear of the border's
+> (0.015) — so it never fights either octagon. The relief law itself is untouched
+> (`stop_sign_legend` re-measures the red bars at 0.086).
+
 **The diagnosis path** (for the next near-coplanar prop): eyes-on at 4–40 m
 showed white fill + hairline red seams (the ±45° bars' edges crossing the
 face as an X); a headless probe of the city's `_visuals` queues proved the

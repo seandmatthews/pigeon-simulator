@@ -24,7 +24,10 @@ TRAFFIC system drives the real street graph (`scripts/ames_traffic_graph.gd`: a
 live 14-moving + 12-parked car fleet with right-hand lanes, speed classes and the
 rail-crossing facts), T-179 ported the T-166 calm etiquette onto those graph
 routes, T-180 painted the real corners (crosswalks, stop bars, signals the
-fleet obeys), since T-181 the PEDESTRIAN ZONES put the people where Ames
+fleet obeys — and since **T-245 (2026-12-06)** each of the 410 stop signs
+wears its "STOP" legend, one MultiMesh of textured quads over a baked Oswald
+image at the real sign's proportion, visual-only, outside the R4 text
+ledger), since T-181 the PEDESTRIAN ZONES put the people where Ames
 actually has them (`scripts/ames_ped_zones.gd`: the Welch strip, downtown
 Main, Central Campus, the LaVerne shore and the MU corner — pinned caps, T-165
 gait constants, benches at the T-163 sit law, the crossing fence at T-180's

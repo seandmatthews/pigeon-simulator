@@ -73,6 +73,12 @@ T-202.
 
 ## Run record (2026-11-16, implementer)
 
+> **(T-245, 2026-12-06)** The stop signs' legend is NOT a SignText: a `Label3D` cannot be
+> instanced and there are 410 of them, so the word is a baked Oswald image on one
+> MultiMesh (`tools/make_stop_legend.py`). It borrows this ticket's legibility budget as
+> a yardstick — 0.25 m caps read to ~35 m at 140 m per metre — and stays outside the R4
+> text ledger: it is corner furniture, not a venue name.
+
 **Reviewer sign-off 2026-11-16** — every AC ticked on the recorded
 evidence below; the final tuned values stand as recorded; the owner
 eyeball pass rides T-202 per the Verification line. Ticket flipped to
