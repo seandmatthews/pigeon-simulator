@@ -126,10 +126,13 @@ func _close_credits() -> void:
 ## concatenation — a `%`-format at the tail of a `+` chain binds to the last
 ## segment only, which left raw placeholders in the text once).
 func _credits_text() -> String:
-	return "MAP DATA\n" \
-			+ AmesDataPack.ATTRIBUTION \
-			+ " (ODbL)\nThe street grid, building footprints, places and " \
+	## (T-247) The town opens its own credits; the derive-from sentence moved
+	## up here unchanged, so nothing is said twice.
+	return "THE TOWN\nAmes, Iowa. The street grid, building footprints, places and " \
 			+ "landmarks derive from OpenStreetMap.\n\n" \
+			+ "MAP DATA\n" \
+			+ AmesDataPack.ATTRIBUTION \
+			+ " (ODbL)\n\n" \
 			+ "PHOTOGRAPHS\n81 survey photographs by 40 Wikimedia Commons and " \
 			+ "Flickr photographers — CC BY / CC BY-SA / CC BY-ND:\n" \
 			+ SURVEY_PHOTOGRAPHERS + "\n" \

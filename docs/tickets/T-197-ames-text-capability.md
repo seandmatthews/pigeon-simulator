@@ -79,6 +79,10 @@ T-202.
 > a yardstick — 0.25 m caps read to ~35 m at 140 m per metre — and stays outside the R4
 > text ledger: it is corner furniture, not a venue name.
 
+> **(T-247, 2026-12-06)** The credits open with the town now: `THE TOWN` — Ames, Iowa
+> — carries the derive-from sentence, and the `MAP DATA` line below it is still
+> `ATTRIBUTION + " (ODbL)"`, never retyped. `credits_screen_content` pins both.
+
 **Reviewer sign-off 2026-11-16** — every AC ticked on the recorded
 evidence below; the final tuned values stand as recorded; the owner
 eyeball pass rides T-202 per the Verification line. Ticket flipped to

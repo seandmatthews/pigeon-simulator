@@ -1,79 +1,106 @@
 # T-247 — The game never names Ames: the title screen, credits and game-over screen are anonymous
 
-- **Status:** proposed · **Category:** ui-ux · **Ring:** QA pass 2026-12-04 ·
+- **Status:** done · **Category:** ui-ux · **Ring:** QA pass 2026-12-04 ·
   **Value (1-5):** 2 · **Risk (1-5):** 1
 - **Depends on:** T-010 (the title screen), T-197 (the credits screen and the
   attribution law), T-126 (the web Q-hint strip)
-- **Refs:** the 2026-12-04 QA pass · verified by search: no player-facing
-  string in `scenes/menu.tscn`, `scenes/main.tscn`, `scripts/menu.gd`,
-  `scripts/hud.gd` or `scripts/main.gd` contains "Ames" or "Iowa"; the town
-  is named only by its in-world street blades and venue signs.
+- **Refs:** the 2026-12-04 QA pass · before / after —
+  [`title-names-ames-before-after.jpg`](../references/qa-2026-12-04/title-names-ames-before-after.jpg)
+  · verified by search at pickup: no player-facing string in `scenes/menu.tscn`,
+  `scenes/main.tscn`, `scripts/menu.gd`, `scripts/hud.gd` or `scripts/main.gd`
+  contained "Ames" or "Iowa"; the town was named only by its in-world street
+  blades and venue signs.
 
 ## What the player sees
 
-"PIGEON SIMULATOR", "press Space to fly", a footer of rules, a credits screen
-of attributions. Nowhere does the game say it is Ames, Iowa. A player who
-knows the town has to recognise it from the campanile.
+Before: "PIGEON SIMULATOR", "press Space to fly", a footer of rules, a
+credits screen of attributions. Nowhere did the game say it is Ames, Iowa. A
+player who knows the town had to recognise it from the campanile.
+
+Now: the title's tagline reads "a pigeon over Ames, Iowa — press Space to fly
+— or A / Start on a controller"; the credits open with "THE TOWN — Ames,
+Iowa. The street grid, building footprints, places and landmarks derive from
+OpenStreetMap."; the game-over screen says "Ames, every run — race your
+best".
+
+Reproduce (pilot, never `--sound`): the title needs no input. The credits
+open from the Credits button (the evidence used the debug call verb in a
+pilot session: `{"dev":"call","node":"/root/Menu","method":"_open_credits","args":[]}`).
+A phone-sized window: `python tests/tools/pilot.py start --session <id> --size 390x844`.
 
 ## Where the strings live (verified)
 
-| Surface | Node | Current text |
-| ------- | ---- | ------------ |
-| Title tagline | `Subtitle`, `scenes/menu.tscn:30` (text at `:38`) | `press Space to fly — or A / Start on a controller` |
-| Title footer | `Footer`, `scenes/menu.tscn:165` (text at `:175`) | `eat bread to survive · splat tourists (100) and cars (30) · max the elders' favor to take the town · don't starve · Q quit` |
-| Title controls line | `ControlsLabel`, `scenes/menu.tscn:178` (text at `:189`) | `W/S pitch · A/D turn · Space flap · F poop · Esc pause · pad: stick steer · A flap · RT poop · Start pause` |
-| Credits | `_credits_text()`, `scripts/menu.gd:102-113` | `MAP DATA\n` + `AmesDataPack.ATTRIBUTION` (`scripts/ames_data_pack.gd:30`, "Map data © OpenStreetMap contributors") + `(ODbL)\nThe street grid, building footprints, places and landmarks derive from OpenStreetMap.\n\nPHOTOGRAPHS\n…` |
-| Game-over hint | `Hint`, `scenes/main.tscn:416` | `same city every run — race your best` |
+| Surface | Node | Before → after |
+| ------- | ---- | -------------- |
+| Title tagline | `Subtitle`, `scenes/menu.tscn` | `press Space to fly — or A / Start on a controller` → `a pigeon over Ames, Iowa — press Space to fly — or A / Start on a controller` |
+| Title footer | `Footer`, `scenes/menu.tscn` | untouched (its wording is pinned) |
+| Title controls line | `ControlsLabel`, `scenes/menu.tscn` | untouched |
+| Credits | `_credits_text()`, `scripts/menu.gd` | `MAP DATA` first → `THE TOWN` first, `MAP DATA` below it |
+| Game-over hint | `Hint`, `scenes/main.tscn` | `same city every run — race your best` → `Ames, every run — race your best` |
 
-## Fix (proposed — copy only, defaults in brackets)
+## What landed (2026-12-06)
 
-- **Tagline:** `a pigeon over Ames, Iowa — press Space to fly — or A / Start
-  on a controller` (watch the width at 1280×720 and on a phone-sized window;
-  drop the em-dash clause if it wraps).
-- **Credits:** open with the town — `THE TOWN\nAmes, Iowa. The street grid,
-  building footprints, places and landmarks derive from OpenStreetMap.` — and
-  leave the attribution block below it byte-exact.
-- **Game-over hint:** `Ames, every run — race your best`.
-- **Footer / controls line:** append only if wanted (`… · Ames, Iowa`); their
-  wording is pinned (below). Default: leave them.
+Copy only, the ticket's defaults.
 
-Rules that bind:
+1. **The tagline** (`scenes/menu.tscn`): one line at 1280×720, about 945 px
+   wide. It also fits unwrapped at a phone-sized window (390 × 844), where
+   the whole title scales down exactly as it did before.
+2. **The credits** (`scripts/menu.gd`, `_credits_text()`): the panel opens
+   with `THE TOWN`. The derive-from sentence moved up into that block
+   unchanged, so nothing is said twice; `MAP DATA` keeps the attribution line
+   byte-exact — `AmesDataPack.ATTRIBUTION + " (ODbL)"`, composed from the
+   constant, never retyped (`docs/references/ames-survey/ODBL-NOTE.md`).
+3. **The game-over hint** (`scenes/main.tscn`): "Ames, every run — race
+   your best".
+4. **Footer and controls line:** untouched, as the ticket defaulted.
+5. **The gate.** `credits_screen_content` gains the town arms — the tagline
+   contains "Ames, Iowa", the credits text begins with `THE TOWN\nAmes,
+   Iowa. `, the attribution line is byte-exact; `title_screen_teaches_controls`
+   re-pins the hint.
 
-- `AmesDataPack.ATTRIBUTION` is retyped nowhere (`docs/references/ames-survey/ODBL-NOTE.md`).
-- Tone guardrail (`docs/tickets`, owner 2026-10): name the town, not the
-  university — "Ames, Iowa" is plenty; no school marks.
-- The web build strips ` · Q quit` from the footer at boot
-  (`scripts/menu.gd:51-52`, T-126) — keep that replace working.
+Rules kept: the town is named, never the university; `ATTRIBUTION` is
+retyped nowhere; the web build's footer strip sees the same footer string.
 
-## Blast radius — what pins these strings
+## Record
 
-- `_scenario_title_screen_teaches_controls` (`tests/sim_test.gd:22803`):
-  `ControlsLabel` and `Footer` parentage, keycaps and substrings (the controls
-  line contains `W/S pitch · A/D turn · Space flap · F poop · Esc pause`; the
-  footer contains `Q quit`); the game-over hint text.
-- `_scenario_credits_screen_content` (`tests/sim_test.gd:14110`): the panel
-  opens and closes, Back receives focus, `ATTRIBUTION` appears verbatim, and
-  a no-gameplay-text guard (the credits must not contain the controls line or
-  `Q quit`).
-- `_scenario_boot_splash_pinned` (the title navy) and `_scenario_web_quit_gated`.
-- VERIFICATION.md rows for those scenarios (`:137`, `:222`, `:153`, `:154`).
+**Gate runs (2026-12-06):**
 
-## Acceptance criteria (proposed)
+- **Red-before**, the new arms on the anonymous copy: **2 failures / 176
+  passes** — `credits_screen_content` ("the title tagline does not name Ames,
+  Iowa; the credits do not open with the town") and
+  `title_screen_teaches_controls` (`hint=false` on the old wording). Every
+  attribution arm is green on both sides.
+- **Green**: **178 / 178**, exit 0.
+- **Gate 1**: import exit 0 (one accepted "resources still in use at exit"
+  line), boot exit 0, zero script errors.
+- **Gate 2**: `AUTOPLAY DONE ok=true` at 140 fps, zero script errors.
 
-- [ ] The title screen names Ames, Iowa without a click; the credits say the
+**Evidence:** three hidden pilot sessions on the Menu scene, no run — the
+title and the credits before and after at 1280×720, and the title after at a
+phone-sized window.
+
+**Noticed, not this ticket's:** at a phone-sized window the whole title is
+tiny — the canvas fits its 1280-wide screen into a 390 px column. That is
+how it looked before the tagline grew, and it belongs to the web-mobile
+phase (T-120, T-126).
+
+## Acceptance criteria
+
+- [x] The title screen names Ames, Iowa without a click; the credits say the
       town is Ames
-- [ ] Every pinned substring above still passes; `ATTRIBUTION` is unchanged
-- [ ] The web build's footer strip still works
-- [ ] Any changed pinned text is re-pinned in the same change-set; full
-      Gate 1b green
+- [x] Every pinned substring still passes; `ATTRIBUTION` is unchanged
+- [x] The web build's footer strip is untouched — neither the footer string
+      nor the strip code changed
+- [x] The one changed pinned text (the game-over hint) is re-pinned in the
+      same change-set; full Gate 1b green (178 / 178)
 - [ ] Gate 3 (owner): read the title, the credits and a game-over screen at
       1280×720 and at a phone size
 
-## Verification (proposed)
+## Verification
 
-Gate 1b — the re-pins above. Gate 3 — the line above. Pilot repro: the title
-needs no input; `{"key":"Down","frames":2}` / `{"key":"Enter","frames":2}`
-opens panels (never `--sound`).
+Gate 1b — the `credits_screen_content` and `title_screen_teaches_controls`
+rows (VERIFICATION.md). Gate 3 — the line above. Pilot repro: the title
+needs no input.
 
 ## Related
 

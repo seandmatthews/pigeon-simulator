@@ -15417,7 +15417,10 @@ func _font_cap_height_em(path: String) -> float:
 ## (read through AmesDataPack.ATTRIBUTION, never retyped), the survey's CC
 ## photo credits summarized with photographers named, and the bundled OFL
 ## font's license — opening live, closing live, with the shipped title text
-## (controls line, footer, buttons) untouched beside it.
+## (controls line, footer, buttons) untouched beside it. (T-247) THE TOWN IS
+## NAMED: the title's tagline and the credits both say Ames, Iowa — the
+## credits open with THE TOWN and the attribution line under it is composed
+## from the constant, byte-exact.
 func _scenario_credits_screen_content() -> void:
 	var bad: PackedStringArray = []
 	var menu: Control = MENU_SCENE.instantiate()
@@ -15450,6 +15453,18 @@ func _scenario_credits_screen_content() -> void:
 		for phrase: String in ["Oswald", "SIL Open Font License", "OFL.txt"]:
 			if not t.contains(phrase):
 				bad.append("font credits missing: " + phrase)
+		## (T-247) THE TOWN IS NAMED — the 2026-12-04 QA pass found the game
+		## never said where it is: the title's tagline and the credits both name
+		## Ames, Iowa without a click. The credits open with the town, the
+		## derive-from sentence rides in that block, and the attribution line
+		## under it is composed from THE constant, byte-exact.
+		var subtitle := menu.get_node("%Subtitle") as Label
+		if subtitle == null or not subtitle.text.contains("Ames, Iowa"):
+			bad.append("the title tagline does not name Ames, Iowa")
+		if not t.begins_with("THE TOWN\nAmes, Iowa. "):
+			bad.append("the credits do not open with the town")
+		if not t.contains(AmesDataPack.ATTRIBUTION + " (ODbL)\n"):
+			bad.append("the attribution line is not byte-exact")
 		back.pressed.emit()
 		if panel.visible:
 			bad.append("credits panel did not close on Back")
@@ -24610,7 +24625,8 @@ func _scenario_gamepad_actions_bound() -> void:
 ## background needs none), which is asserted as the absence of a local override
 ## plus a zero effective outline. The same run reads the game-over Hint through
 ## a REAL main scene: reworded to player language with no dev jargon ("seed" /
-## "regenerate" must both be gone). Registered in the T-019 window: unpaused
+## "regenerate" must both be gone; T-247 names the town there — "Ames, every run
+## — race your best"). Registered in the T-019 window: unpaused
 ## tree, no live Main; the menu instance touches no Main state and frees
 ## itself, the Main instance gets the T-099 cleanup tail.
 func _scenario_title_screen_teaches_controls() -> void:
@@ -24662,7 +24678,7 @@ func _scenario_title_screen_teaches_controls() -> void:
 	var hint: Label = main_game.get_node("GameOverScreen/Center/ScorePanel/Box/Hint") as Label
 	var hint_text: String = hint.text if hint != null else "-"
 	var hint_ok: bool = hint != null \
-			and hint.text == "same city every run — race your best" \
+			and hint.text == "Ames, every run — race your best" \
 			and not hint.text.contains("seed") \
 			and not hint.text.contains("regenerate")
 	main_game.free()

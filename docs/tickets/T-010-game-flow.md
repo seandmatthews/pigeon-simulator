@@ -36,6 +36,10 @@ pass is recorded as pending in VERIFICATION.md → Known issues.)*
 
 ## Landed (implementation notes)
 
+> **(T-247, 2026-12-06)** The title's tagline names the town — "a pigeon over Ames,
+> Iowa — press Space to fly — …" — and the game-over hint reads "Ames, every run —
+> race your best". The 2026-12-04 QA pass found the game never said where it is.
+
 - **Title screen:** `scenes/menu.tscn` + `scripts/menu.gd` — placeholder logo,
   persisted high score line, "press Space to fly". Space (the `flap` action) or
   the Fly button starts the run; Esc/Q quits from the menu. `run/main_scene` now
