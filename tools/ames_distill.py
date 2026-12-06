@@ -72,6 +72,7 @@ drifts.
 """
 import argparse
 import csv
+import hashlib
 import json
 import math
 import os
@@ -1019,26 +1020,29 @@ def _point_in_ring(pt, ring):
     return inside
 
 
-# --- trails (T-205): the R5-north parks' mapped trail runs -------------------
+# --- trails (T-205): the trail parks' mapped runs ----------------------------
 
 TRAIL_KINDS = ("footway", "path", "cycleway", "pedestrian")
 
 # The parks whose mapped trails join the pack (T-205's What list: Ada Hayden
 # as the trail-ring hero, Inis Grove + Moore Memorial as green massing +
 # trails). Name-matched against the parks section (ways AND relation rings).
-NORTH_TRAIL_PARKS = ("Ada Hayden Heritage Park", "Inis Grove Park",
-                     "Moore Memorial Park")
+# (T-240) The ISU Arboretum joins: OSM maps 1.88 km of footways through it
+# (14 runs incl. two College Creek bridges) and the pack carried none — the
+# tree groves below keep clear of these stripes, and the player reads them.
+TRAIL_PARKS = ("Ada Hayden Heritage Park", "Inis Grove Park",
+               "Moore Memorial Park", "ISU Arboretum")
 
 
 def build_trails(nodes, ways, parks):
     """Trail runs (footway/path/cycleway/pedestrian) whose midpoints sit
-    inside a north-park ring AND in core, stitched per way like streets.
+    inside a trail-park ring AND in core, stitched per way like streets.
     Park rings are the pack's OWN stored local-meter polygons; a park's
     `holes` (the park-lakes, T-205) are keep-outs — a mapped way crossing
     open water is no park trail."""
     park_rings = []
     for e in parks:
-        if e.get("name") not in NORTH_TRAIL_PARKS:
+        if e.get("name") not in TRAIL_PARKS:
             continue
         park_rings.append((e["name"],
                            [(float(p[0]), float(p[1])) for p in e["polygon"]],
@@ -1096,6 +1100,172 @@ def build_trees(tagged):
             x, z = to_local(lon, lat)
             pts.append([x, z])
     return pts
+
+
+# --- planted trees (T-240): the provenance-tagged overlay -------------------
+#
+# OSM maps NO natural=tree node in the ISU Arboretum — a tree collection in
+# real life — so the mapped-only canopy above left the barest lawn in town.
+# These groves are hand-placed discs [x, z, radius, count] in pack-local
+# meters, laid out from the Arboretum's OWN mapped geometry: the footways
+# that join the trails layer with this ticket, College Creek, the "Seating
+# Area" and "Paintball Court" sub-areas and the shed. ISU publishes no map
+# of the collection's named beds (looked for one — none found), so the
+# layout is geometric: nine groves on the lawn between the paths, 436 trees
+# at ≈55 m² each. Expansion is a fixed hash jitter (blake2b over the grove
+# index and the attempt number — no RNG, no wall clock, no process hash),
+# and every candidate is held to the keep-outs below before it is accepted.
+TREES_GROVES = (
+    (-700, 250, 30, 51),   # the north-west corner, south of the State Ave walk
+    (-640, 240, 26, 37),   # the north strip, west of the shed
+    (-590, 250, 24, 32),   # the north strip, east of the shed
+    (-635, 335, 30, 45),   # inside the north-west loop
+    (-470, 325, 36, 74),   # the north-centre lawn, east of the Seating Area
+    (-712, 520, 26, 34),   # the west strip, outside the south loop
+    (-632, 520, 32, 52),   # inside the south loop
+    (-470, 435, 38, 76),   # the south-east lawn, south of the creek
+    (-520, 470, 28, 35),   # the south-east lawn's west shoulder
+)
+PLANTED_PARK = "ISU Arboretum"
+PLANTED_KEEP_OUT_AREAS = ("Seating Area", "Paintball Court")
+PLANTED_SPACING_M = 5.5        # trunk to trunk, across every grove
+PLANTED_TRAIL_CLEAR_M = 2.0    # past a trail stripe's edge
+PLANTED_CREEK_CLEAR_M = 2.5    # past the creek's ribbon
+PLANTED_AREA_CLEAR_M = 4.0     # past a named sub-area's edge
+PLANTED_BUILDING_CLEAR_M = 4.0
+PLANTED_RING_CLEAR_M = 4.0     # inside the park's own ring
+# The bake's own stripe widths (AmesBaker.TRAIL_WIDTH_BY_KIND / CREEK_WIDTH),
+# restated so the distiller needs no engine: a drift in either is a gate leg.
+TRAIL_STRIPE_M = {"cycleway": 3.0, "footway": 2.0, "path": 2.0, "pedestrian": 2.5}
+CREEK_RIBBON_M = 6.0
+
+
+def _pt_seg_dist(p, a, b):
+    ax, az = a[0], a[1]
+    bx, bz = b[0], b[1]
+    dx, dz = bx - ax, bz - az
+    l2 = dx * dx + dz * dz
+    t = 0.0 if l2 == 0.0 else max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - az) * dz) / l2))
+    return math.hypot(p[0] - (ax + t * dx), p[1] - (az + t * dz))
+
+
+def _ring_dist(p, ring):
+    return min(_pt_seg_dist(p, ring[i], ring[(i + 1) % len(ring)])
+               for i in range(len(ring)))
+
+
+def build_planted_trees(parks, trails, water, buildings):
+    """TREES_GROVES expanded into points, every one held to the keep-outs.
+    Returns {"source": ..., "points": [[x, z], ...]} — the pack's
+    `trees_planted`, beside the mapped `trees` (whose census claim never
+    moves). Deterministic: the jitter is blake2b, the order is the grove
+    order and, inside a grove, the acceptance order."""
+    park = None
+    areas = []
+    for e in parks:
+        name = e.get("name")
+        if name == PLANTED_PARK:
+            park = e
+        elif name in PLANTED_KEEP_OUT_AREAS:
+            areas.append([(float(q[0]), float(q[1])) for q in e["polygon"]])
+    if park is None or len(areas) != len(PLANTED_KEEP_OUT_AREAS):
+        raise SystemExit(f"{PLANTED_PARK} overlay: the park or its "
+                         f"keep-out areas {PLANTED_KEEP_OUT_AREAS} are missing")
+    ring = [(float(q[0]), float(q[1])) for q in park["polygon"]]
+    x0 = min(q[0] for q in ring)
+    x1 = max(q[0] for q in ring)
+    z0 = min(q[1] for q in ring)
+    z1 = max(q[1] for q in ring)
+    segs = []  # (minx, minz, maxx, maxz, a, b, limit)
+    for t in trails:
+        if t.get("park") != PLANTED_PARK:
+            continue
+        limit = TRAIL_STRIPE_M.get(t.get("kind"), 2.0) * 0.5 + PLANTED_TRAIL_CLEAR_M
+        pts = t["points"]
+        for i in range(len(pts) - 1):
+            a, b = pts[i], pts[i + 1]
+            segs.append((min(a[0], b[0]) - limit, min(a[1], b[1]) - limit,
+                         max(a[0], b[0]) + limit, max(a[1], b[1]) + limit,
+                         a, b, limit))
+    for w in water:
+        if w.get("kind") != "creek":
+            continue
+        for run in w.get("centerlines", []):
+            for i in range(len(run) - 1):
+                a, b = run[i], run[i + 1]
+                limit = CREEK_RIBBON_M * 0.5 + PLANTED_CREEK_CLEAR_M
+                segs.append((min(a[0], b[0]) - limit, min(a[1], b[1]) - limit,
+                             max(a[0], b[0]) + limit, max(a[1], b[1]) + limit,
+                             a, b, limit))
+    boxes = []
+    for b in buildings:
+        c = b.get("centroid")
+        if not c or not (x0 - 60 <= c[0] <= x1 + 60 and z0 - 60 <= c[1] <= z1 + 60):
+            continue
+        bw, bd = b.get("bbox_m") or [8.0, 8.0]
+        boxes.append((c[0] - bw * 0.5 - PLANTED_BUILDING_CLEAR_M,
+                      c[1] - bd * 0.5 - PLANTED_BUILDING_CLEAR_M,
+                      c[0] + bw * 0.5 + PLANTED_BUILDING_CLEAR_M,
+                      c[1] + bd * 0.5 + PLANTED_BUILDING_CLEAR_M))
+
+    def clear(p):
+        x, z = p
+        if not (x0 + PLANTED_RING_CLEAR_M <= x <= x1 - PLANTED_RING_CLEAR_M
+                and z0 + PLANTED_RING_CLEAR_M <= z <= z1 - PLANTED_RING_CLEAR_M):
+            return False
+        if not _point_in_ring(p, ring) or _ring_dist(p, ring) < PLANTED_RING_CLEAR_M:
+            return False
+        for minx, minz, maxx, maxz, a, b, limit in segs:
+            if minx <= x <= maxx and minz <= z <= maxz and _pt_seg_dist(p, a, b) < limit:
+                return False
+        for poly in areas:
+            if _point_in_ring(p, poly) or _ring_dist(p, poly) < PLANTED_AREA_CLEAR_M:
+                return False
+        for minx, minz, maxx, maxz in boxes:
+            if minx <= x <= maxx and minz <= z <= maxz:
+                return False
+        return True
+
+    grid = {}
+    points = []
+    for gi, (gx, gz, radius, count) in enumerate(TREES_GROVES):
+        accepted = 0
+        k = 0
+        budget = 400 * count
+        while accepted < count:
+            if k >= budget:
+                raise SystemExit(f"{PLANTED_PARK} grove {gi + 1}: only {accepted} "
+                                 f"of {count} trees fit its keep-outs")
+            h = hashlib.blake2b(f"T-240:{gi}:{k}".encode(), digest_size=8).digest()
+            k += 1
+            u1 = int.from_bytes(h[:4], "big") / 4294967296.0
+            u2 = int.from_bytes(h[4:], "big") / 4294967296.0
+            rr = radius * math.sqrt(u1)
+            th = 2.0 * math.pi * u2
+            pt = (round(gx + rr * math.cos(th), 2), round(gz + rr * math.sin(th), 2))
+            if not clear(pt):
+                continue
+            cx, cz = int(pt[0] // PLANTED_SPACING_M), int(pt[1] // PLANTED_SPACING_M)
+            near = False
+            for ix in (cx - 1, cx, cx + 1):
+                for iz in (cz - 1, cz, cz + 1):
+                    if any(math.hypot(pt[0] - q[0], pt[1] - q[1]) < PLANTED_SPACING_M
+                           for q in grid.get((ix, iz), ())):
+                        near = True
+            if near:
+                continue
+            grid.setdefault((cx, cz), []).append(pt)
+            points.append([pt[0], pt[1]])
+            accepted += 1
+    return {
+        "source": "T-240 planted-tree overlay: OSM maps no natural=tree node in "
+                  "the ISU Arboretum, so the mapped canopy carried none. Nine "
+                  "hand-placed groves (distiller TREES_GROVES), laid out from the "
+                  "park's own mapped paths, College Creek and its named sub-areas, "
+                  "expanded by a fixed blake2b jitter with keep-outs. Baked through "
+                  "the same law as the mapped list.",
+        "points": points,
+    }
 
 
 # --- parking lots (T-182): the census §3 amenity=parking stock, verbatim ----
@@ -1581,13 +1751,15 @@ CENSUS_PINNED = {
                                 # clipped to core: 14.7 ha over a 4.9 km
                                 # reach that enters and leaves through the
                                 # core's east edge)
-    "trail_runs": 69,           # v3 0 — the north parks' trails (T-205):
+    "trail_runs": 83,           # v3 0 — the north parks' trails (T-205):
                                 # Ada Hayden 5.29 km (cycleway 4.27 + path
                                 # 0.84 + footway 0.18), Moore Memorial 2.44,
                                 # Inis Grove 1.62; longest single run 1.76
                                 # km (the survey's "outside loop 1.9 km"
                                 # through the park-ring clip)
-    "trail_km": 9.36,
+    "trail_km": 11.24,          # T-240: + the ISU Arboretum's 14 runs / 1.88 km
+    "trees_planted": 436,       # T-240's overlay — its OWN pin; "trees" above
+                                # stays the mapped census claim
     "trees": 6753,              # v3 6106 + 647 north strip tree nodes
     "rail_at_grade_vehicular": 14,  # §5/§7.11's 9 (Grand, Clark, Kellogg,
                                     #  Duff, Hazel, Brookridge, 9th, 13th,
@@ -1659,6 +1831,7 @@ def main():
     parks = build_parks(nodes, ways, rels, water)
     trails = build_trails(nodes, ways, parks)
     trees = build_trees(tagged)
+    planted = build_planted_trees(parks, trails, water, buildings)
     parking = build_parking(nodes, ways, tagged)
     pois = build_pois(nodes, ways, rels, tagged, rail, streets)
 
@@ -1717,6 +1890,9 @@ def main():
                          f"{CENSUS_PINNED['trail_km']}")
     if len(trees) != CENSUS_PINNED["trees"]:
         raise SystemExit(f"trees {len(trees)} != census {CENSUS_PINNED['trees']}")
+    if len(planted["points"]) != CENSUS_PINNED["trees_planted"]:
+        raise SystemExit(f"planted trees {len(planted['points'])} != pinned "
+                         f"{CENSUS_PINNED['trees_planted']}")
     at_grade = [c for c in rail["crossings"] if c["grade"] == "at_grade"]
     if len(at_grade) != CENSUS_PINNED["rail_at_grade_vehicular"]:
         raise SystemExit(f"at-grade vehicular crossings {len(at_grade)} != "
@@ -1804,6 +1980,15 @@ def main():
                               "(South Duff Avenue) through POI_FRONTAGE — the "
                               "nearest street of any name was Meadow Lane "
                               "Court behind the building (37°).",
+            "trees_planted_note": "T-240 (no version bump — one list joins): "
+                                 "trees_planted {source, points} is the "
+                                 "provenance-tagged planted-tree overlay — OSM "
+                                 "maps no tree node in the ISU Arboretum. The "
+                                 "mapped trees list and its census count never "
+                                 "move; counts.trees_mapped / counts.trees_planted "
+                                 "pin the two lists beside each other. The "
+                                 "Arboretum's mapped footways join trails[] the "
+                                 "same ticket (14 runs).",
             "origin": {
                 "lon": ORIGIN_LON,
                 "lat": ORIGIN_LAT,
@@ -1839,6 +2024,8 @@ def main():
                 "trail_runs": len(trails),
                 "trail_km": trail_km,
                 "trees": len(trees),
+                "trees_mapped": len(trees),      # the census claim, 1:1 (== trees)
+                "trees_planted": len(planted["points"]),  # T-240's overlay
                 "street_entries": len(streets),
                 "venues": len(venues),
                 "venues_placed": sum(1 for v in venues if v["placed"]),
@@ -1889,6 +2076,7 @@ def main():
         "trails": trails,
         "parking": parking,
         "trees": trees,
+        "trees_planted": planted,
     }
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
@@ -1927,7 +2115,8 @@ def main():
           f"unplaced: {', '.join(pack['meta']['unplaced_pois'])}")
     print(f"water {len(water)} (lakes {len(lakes)}: "
           f"{', '.join(l['name'] for l in lakes)}); parks {len(parks)}; "
-          f"trails {len(trails)} runs / {trail_km} km")
+          f"trails {len(trails)} runs / {trail_km} km; planted trees "
+          f"{len(planted['points'])} (the T-240 overlay)")
     return 0
 
 

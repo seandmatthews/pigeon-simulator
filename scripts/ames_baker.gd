@@ -1016,7 +1016,15 @@ static func bake_to_dir(out_dir: String) -> Dictionary:
 	var park_rings: Array[PackedVector2Array] = []
 	for park2: Dictionary in AmesDataPack.parks():
 		park_rings.append_array(_split_rings(_pack_points(park2.get("polygon", []))))
-	var tree_points := AmesDataPack.trees()
+	# (T-240) The planted overlay joins the SAME list: the mapped nodes keep
+	# their indices — and so their hash rolls, which leaves every other tile
+	# byte-identical — and the planted trees take the next ones under the
+	# same archetype/scale/tint law (the park rule makes them oaks).
+	# (`+` builds a NEW list on purpose: Godot passes packed arrays by reference
+	# and the pack loader caches, so appending onto `trees()` itself would write
+	# the overlay into the mapped list — and a second bake in one process would
+	# plant it twice. The harness's re-bake legs caught exactly that.)
+	var tree_points: PackedVector2Array = AmesDataPack.trees() + AmesDataPack.trees_planted()
 	for ti in tree_points.size():
 		var tp := tree_points[ti]
 		var tx := tp.x

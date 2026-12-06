@@ -906,7 +906,7 @@
 				"max": [
 					-458.031,
 					14.24,
-					238.94
+					261.13
 				],
 				"min": [
 					-768.0,
@@ -914,7 +914,7 @@
 					-5.05
 				]
 			},
-			"bytes": 50165,
+			"bytes": 66007,
 			"counts": {
 				"ballast_quads": 0,
 				"creek_quads": 0,
@@ -930,21 +930,21 @@
 				"roofs": 19,
 				"shore_quads": 0,
 				"tie_quads": 0,
-				"trail_quads": 0,
-				"trees": 0,
+				"trail_quads": 5,
+				"trees": 81,
 				"water_tris": 0
 			},
 			"crossings": [],
 			"cx": -3,
 			"cz": 0,
 			"file": "chunk_-3_0.json",
-			"sha256": "30d4cbe9d183c35d0c23385c3dca2fb54c64d4d81331ec74f972292cfc8afbd8"
+			"sha256": "9da63e3b534f54e9e0f235f3ea17df14b418d0341abaaa6b00450a109386b139"
 		},
 		{
 			"aabb": {
 				"max": [
 					-351.31,
-					12.84,
+					13.841,
 					600.09
 				],
 				"min": [
@@ -953,7 +953,7 @@
 					210.42
 				]
 			},
-			"bytes": 7030,
+			"bytes": 43597,
 			"counts": {
 				"ballast_quads": 0,
 				"creek_quads": 17,
@@ -969,30 +969,30 @@
 				"roofs": 1,
 				"shore_quads": 0,
 				"tie_quads": 0,
-				"trail_quads": 0,
-				"trees": 0,
+				"trail_quads": 67,
+				"trees": 136,
 				"water_tris": 0
 			},
 			"crossings": [],
 			"cx": -3,
 			"cz": 1,
 			"file": "chunk_-3_1.json",
-			"sha256": "c1992193199801e5d89a92439267b18cac7dd8a8590110baa4e31019b14077d9"
+			"sha256": "0fdb516c3ae40d7b8d9e3b05afadf33af215fd74cccbdf97fa6b35d55615205b"
 		},
 		{
 			"aabb": {
 				"max": [
 					-546.29,
-					10.485,
+					13.853,
 					722.97
 				],
 				"min": [
-					-611.77,
+					-732.985,
 					0.0,
 					498.53
 				]
 			},
-			"bytes": 3741,
+			"bytes": 16363,
 			"counts": {
 				"ballast_quads": 0,
 				"creek_quads": 0,
@@ -1008,15 +1008,15 @@
 				"roofs": 2,
 				"shore_quads": 0,
 				"tie_quads": 0,
-				"trail_quads": 0,
-				"trees": 0,
+				"trail_quads": 10,
+				"trees": 59,
 				"water_tris": 0
 			},
 			"crossings": [],
 			"cx": -3,
 			"cz": 2,
 			"file": "chunk_-3_2.json",
-			"sha256": "1715e78adbab80d7a0615bcb264a291343719b2f578f4fb9df84032889cd2f03"
+			"sha256": "991fe38a73b1dcddf9afecec42873dc53019411b58746d9c2af413d7095fc8d5"
 		},
 		{
 			"aabb": {
@@ -2045,7 +2045,7 @@
 					-8.627
 				]
 			},
-			"bytes": 42143,
+			"bytes": 42482,
 			"counts": {
 				"ballast_quads": 0,
 				"creek_quads": 12,
@@ -2061,7 +2061,7 @@
 				"roofs": 12,
 				"shore_quads": 0,
 				"tie_quads": 0,
-				"trail_quads": 0,
+				"trail_quads": 2,
 				"trees": 5,
 				"water_tris": 0
 			},
@@ -2069,7 +2069,7 @@
 			"cx": -2,
 			"cz": 0,
 			"file": "chunk_-2_0.json",
-			"sha256": "8b708daac5542c2bfd3aceadadee0d5a3a2f9a4b354eb2f3794c6d4fcee06fa9"
+			"sha256": "fd993719bb1482e399a069312177099df606dca4387b08f43e695be85f40d9a5"
 		},
 		{
 			"aabb": {
@@ -2084,7 +2084,7 @@
 					221.66
 				]
 			},
-			"bytes": 15274,
+			"bytes": 53731,
 			"counts": {
 				"ballast_quads": 0,
 				"creek_quads": 16,
@@ -2100,15 +2100,15 @@
 				"roofs": 9,
 				"shore_quads": 0,
 				"tie_quads": 0,
-				"trail_quads": 0,
-				"trees": 0,
+				"trail_quads": 52,
+				"trees": 160,
 				"water_tris": 0
 			},
 			"crossings": [],
 			"cx": -2,
 			"cz": 1,
 			"file": "chunk_-2_1.json",
-			"sha256": "14ddc0a5c7a46cf74b20918d49b4ca08c8ff4e9d6e54494934c56ff76571b173"
+			"sha256": "e62712ec281fc3abce479797bbade07c6fecf9eacef4176b907e061ffdb743b0"
 		},
 		{
 			"aabb": {
@@ -21791,10 +21791,10 @@
 	"pack_schema": "ames_core/v4",
 	"pack_version": 4,
 	"schema": "ames_chunks/v6",
-	"total_sha256": "84afc348bdd47a14997d179da5cbbeb33ded6d8f9d35825a58c2ed8f10645002",
+	"total_sha256": "e8e1ecf4f1d402317afd223c7cc1e82d1c44e01f1e95ebd42a0475b936310a72",
 	"totals": {
 		"ballast_quads": 2062,
-		"bytes": 14032424,
+		"bytes": 14136251,
 		"chunks": 555,
 		"creek_quads": 525,
 		"crossings": 14,
@@ -21816,8 +21816,8 @@
 		"roofs": 8921,
 		"shore_quads": 919,
 		"tie_quads": 2062,
-		"trail_quads": 788,
-		"trees": 6753,
+		"trail_quads": 924,
+		"trees": 7189,
 		"water_tris": 913
 	}
 }
