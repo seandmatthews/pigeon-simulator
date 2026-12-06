@@ -427,7 +427,7 @@ recipe live in
 [`../references/qa-2026-12-04/`](../references/qa-2026-12-04/research.md)).
 Flight controls and the street map held up; the defects are in how things look.
 T-230, T-231, T-232 and T-233 landed on 2026-12-04; T-251, T-235, T-236,
-T-237 and T-238 landed on 2026-12-05 and T-239, T-240, T-241, T-242, T-245 and T-246 on 2026-12-06 (each with its Record in the ticket); the others are `proposed`
+T-237 and T-238 landed on 2026-12-05 and T-239, T-240, T-241, T-242, T-245, T-246 and T-247 on 2026-12-06 (each with its Record in the ticket); the others are `proposed`
 with no build-order pick yet.
 Four QA findings did
 not become tickets: the lone red "flasher" disc is the Duff Avenue wigwag by
@@ -468,7 +468,7 @@ to confirm at pickup).
 | T-244 | [The world edge is a hard seam into void, and the turn-back cue fires too late](T-244-world-edge-seam.md) | world | B | T-023 (pipeline) | proposed |
 | T-245 | [Stop signs have no STOP legend](T-245-stop-signs-have-no-legend.md) | corners | C | T-143, T-180 | done |
 | T-246 | [The poop-ready cue renders as a bare "F"](T-246-poop-ready-cue-bare-F.md) | HUD | C | T-077 | done |
-| T-247 | [The game never names Ames](T-247-the-game-never-names-ames.md) | menus | C | T-010, T-197 | proposed |
+| T-247 | [The game never names Ames](T-247-the-game-never-names-ames.md) | menus | C | T-010, T-197 | done |
 | T-248 | [Distance render artifacts](T-248-distance-render-artifacts.md) | render · bake | C | T-206, T-174, T-205 | proposed |
 | T-249 | [Parking lots have no asphalt: cars stand on grass](T-249-parking-lots-have-no-asphalt.md) | parking | C | T-182, T-191 | proposed |
 | T-250 | [Hilton Coliseum's medallion reads as a black hole](T-250-hilton-medallion-reads-as-black-hole.md) | heroes | B (by design — may close) | T-190, T-191 | proposed |

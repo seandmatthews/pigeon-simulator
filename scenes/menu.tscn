@@ -38,7 +38,7 @@ offset_top = 280.0
 offset_bottom = 320.0
 theme_override_font_sizes/font_size = 26
 theme_override_colors/font_color = Color(1, 0.92, 0.6, 1)
-text = "press Space to fly — or A / Start on a controller"
+text = "a pigeon over Ames, Iowa — press Space to fly — or A / Start on a controller"
 horizontal_alignment = 1
 
 [node name="HighScoreLabel" type="Label" parent="."]
