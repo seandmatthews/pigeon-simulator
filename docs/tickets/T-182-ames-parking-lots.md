@@ -53,6 +53,11 @@ Gate 1 · Gate 1b + one row · Gate 2 · Gate 3 folded into T-184.
 
 ## Landed record (the pinned populations, 2026-11-13)
 
+> **(T-241, 2026-12-06)** The parked stock grew by one NAMED lot: the depot rule (a lot
+> within 40 m of a building whose name carries a depot key) dresses the CyRide bus yard
+> — 106 kept lots / 8,862 stalls (105 / 8,798 here), plus a twelve-bus row in its own
+> livery MultiMesh.
+
 **Data layer** (`tools/ames_distill.py`, the census rule verbatim — hard-fail
 guards): the pack gains the `parking` layer — 480 areas / 73.6 ha
 (amenity=parking, bbox center in core, areas by shoelace, plus the one

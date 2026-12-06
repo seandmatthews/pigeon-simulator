@@ -199,6 +199,7 @@ func _run_scenarios() -> void:
 	await _scenario_ames_intersections() ## T-180 — the pinned corner set: census counts, adapted T-134 paint at measured widths, the T-143 relief, the signal phase, traffic obeys.
 	await _scenario_ames_ped_zones() ## T-181 — the pedestrian zones: pinned caps, the crossing fence, the live crowd at its caps, the T-165 gait pins, the bench sitters, 0 mid-block road walkers.
 	await _scenario_ames_parking_census() ## T-182 — the parking census: the lot stock matches the data, the curb re-target, the dressing at its caps, the fleet's lot staging, the blinker reach, the T-147 probe.
+	await _scenario_cyride_depot_yard() ## T-241 — the CyRide depot stands on its true outline and its yard parks the buses.
 	await _scenario_ames_economy_pins() ## T-183 — the economy scale: the M2 favor pins diff-proven across the build, the favor benches live at their pack-derived positions with the share loop closing, the reach gate at the spend targets.
 	await _scenario_laverne_swans() ## T-185 — the LaVerne shore read + the two ambient swans: exactly 2, always in the water, the yield law, the shore polish, the dims re-pin.
 	await _scenario_campanile_hero_dims() ## T-186 — the campanile hero: the 1:1 slot swap, the 33.5 m stack, the live collision class + open arcades, the pinned crumb.
@@ -3355,6 +3356,12 @@ func _scenario_ames_world_render_budget() -> void:
 	var civic_tank_slot_parts := 0
 	var depot_slot_parts := 0
 	var elevator_slot_parts := 0
+	## (T-241) the CyRide depot's post-ring runtime hero: its authored box
+	## AND its T-231 parapet entry leave the baked families (the first hero to
+	## retire a dress entry — the slab roofed the bus yard); the true-outline
+	## mesh is a runtime family, outside this bake-derived metric.
+	var cyride_massing := 0
+	var cyride_dress := 0
 	for entry: Dictionary in manifest.get("chunks", []):
 		var doc_b: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
 		for ph_b: Dictionary in doc_b.get("placeholders", []):
@@ -3386,6 +3393,11 @@ func _scenario_ames_world_render_budget() -> void:
 			if bool(m_b.get("a", false)) and ["relation/2560369",
 					"way/237834146"].has(str(m_b.get("id", ""))):
 				downtown_slot_parts += 1
+			if bool(m_b.get("a", false)) and str(m_b.get("id", "")) == "way/183344075":
+				cyride_massing += 1
+		for d_b: Dictionary in doc_b.get("dress", []):
+			if str(d_b.get("id", "")) == "way/183344075":
+				cyride_dress += 1
 	var expected_instances := int(totals.get("massing", 0)) - hero_count \
 			+ int(totals.get("ribbons", 0)) \
 			+ int(totals.get("lane_quads", 0)) + int(totals.get("shore_quads", 0)) \
@@ -3398,7 +3410,7 @@ func _scenario_ames_world_render_budget() -> void:
 			+ int(totals.get("placeholders", 0)) - campanile_slot_parts \
 			- row_slot_parts - mu_parks_slot_parts - marston_slot_parts \
 			- complex_slot_parts - downtown_slot_parts - civic_tank_slot_parts \
-			- depot_slot_parts - elevator_slot_parts
+			- depot_slot_parts - elevator_slot_parts - cyride_massing - cyride_dress
 	if int(m.mm_nodes) <= 0:
 		bad.append("no chunk MultiMeshes built (%s)" % str(m))
 	if int(m.instances) != expected_instances:
@@ -7183,6 +7195,9 @@ func _scenario_ames_parking_census() -> void:
 						and float(wgs[1]) <= float(cw[3]))
 					or big):
 			want_dressed += 1
+	## (T-241) The depot rule's lots join the set (recomputed from the pack's
+	## own names — `_depot_rule_lots`; the yard beside the CyRide depot).
+	want_dressed += _depot_rule_lots().size()
 	var dress_ok := parking.lot_count() == want_dressed and want_dressed > 0
 	var raw_total := 0
 	var kept_total := 0
@@ -7223,7 +7238,7 @@ func _scenario_ames_parking_census() -> void:
 				rail_ok = false
 	dress_ok = dress_ok and poly_ok and ground_ok \
 			and int(parking.dressed_car_count()) == kept_total \
-			and kept_total == 8798 and int(parking.dressed_tailgate()) == 3147 \
+			and kept_total == 8862 and int(parking.dressed_tailgate()) == 3147 \
 			and gap_total > 0 and gap_total < kept_total
 	var body_mm := _city.get_node_or_null("Parking/LotBodies") as MultiMeshInstance3D
 	var cabin_mm := _city.get_node_or_null("Parking/LotCabins") as MultiMeshInstance3D
@@ -14196,12 +14211,14 @@ func _find_type(root: Node, klass: String) -> Array[Node]:
 	##    ring's symmetric slot) — no hero wandered off its slot, no gray
 	##    stack left standing where the hero should read;
 	## E. THE BUDGET CROSS-CHECK — the superseded placeholder part count this
-	##    table derives is exactly 94, the skipped massing set exactly 15 ids
+	##    table derives is exactly 94, the skipped massing set exactly 16 ids
 	##    (the bake's own 10 — the 8 ring slots + the T-203 bandshell way +
-	##    the T-204 conservatory way — + the ring's 5 runtime massing slots),
-	##    and their render-budget cross-foot — 94 parts + the 5 runtime-massing
-	##    boxes, with the bake's hero bboxes riding `hero_count` — equals the
-	##    hand-counted subtraction 99 in `ames_world_render_budget`; the
+	##    the T-204 conservatory way — + the ring's 5 runtime massing slots +
+	##    the T-241 CyRide depot, a post-ring runtime slot riding the same law
+	##    through `LATER_RUNTIME`), and their render-budget cross-foot — 94
+	##    parts + the 6 runtime-massing boxes + the depot's one retired parapet
+	##    dress entry, with the bake's hero bboxes riding `hero_count` — equals
+	##    the hand-counted subtraction 101 in `ames_world_render_budget`; the
 	##    surviving placeholder family is exactly the 11 named venue fixups.
 	##    The per-ticket hand counts re-derived from the ring table in one
 	##    place, so a future hero ticket that retires a slot without
@@ -14246,6 +14263,16 @@ func _scenario_r3_cutover_swap_set() -> void:
 			"record": "depot_hero_parts", "hero": "", "tol": 5.0},
 		{"ticket": "T-195", "id": "grain_elevators", "kind": "placeholder",
 			"record": "elevator_hero_parts", "hero": "", "tol": 5.0},
+	]
+	## (T-241) POST-RING runtime massing slots — heroes that joined the same
+	## `_hero_ids` law after the cutover. The ring table above stays the R3
+	## authority (T-185..T-195 verbatim); these rows ride the same A/B/C/D
+	## arms, so a post-ring hero is held to the ring's own standard: its
+	## slot exists in the bake, its skip is exact, its record is live and it
+	## stands on its slot.
+	const LATER_RUNTIME := [
+		{"ticket": "T-241", "id": "way/183344075", "kind": "massing",
+			"record": "cyride_hero_parts", "hero": "cyride_depot", "tol": 5.0},
 	]
 	## The honest-LOD0 remainder: the venue fixups stay (T-175's partition),
 	## named so a silently-retired gray storefront fails by name.
@@ -14301,7 +14328,7 @@ func _scenario_r3_cutover_swap_set() -> void:
 	## --- A. the table walk ---------------------------------------------------
 	var ring_ph_ids: Dictionary = {}
 	var ring_massing_ids: Dictionary = {}
-	for row: Dictionary in RING:
+	for row: Dictionary in RING + LATER_RUNTIME:
 		var rid := str(row["id"])
 		if str(row["kind"]) == "placeholder":
 			ring_ph_ids[rid] = true
@@ -14338,7 +14365,7 @@ func _scenario_r3_cutover_swap_set() -> void:
 
 	## --- C. the live build ------------------------------------------------------
 	var record_sizes := {}
-	for row: Dictionary in RING:
+	for row: Dictionary in RING + LATER_RUNTIME:
 		var rec_name := str(row["record"])
 		var rec: Variant = world.get(rec_name)
 		if not (rec is Array) or (rec as Array).is_empty():
@@ -14359,7 +14386,7 @@ func _scenario_r3_cutover_swap_set() -> void:
 
 	## --- D. the position ---------------------------------------------------------
 	var offsets := {}
-	for row: Dictionary in RING:
+	for row: Dictionary in RING + LATER_RUNTIME:
 		var rid := str(row["id"])
 		var s_lo: Vector3 = slot_lo.get(rid, authored_lo.get(rid, Vector3.ZERO))
 		var s_hi: Vector3 = slot_hi.get(rid, authored_hi.get(rid, Vector3.ZERO))
@@ -14412,20 +14439,34 @@ func _scenario_r3_cutover_swap_set() -> void:
 	## (way/180765068) joined the bake's hero set when the bbox south landed
 	## its massing — its bbox box is superseded 1:1 by the T-204 runtime
 	## hero, exactly like the T-203 bandshell way before it.
-	if skipped_massing != 15:
-		bad.append("skipped massing ids %d != the ring's 15 (10 bake heroes + 5 runtime slots)"
+	## (T-241 re-pin) 15 → 16: the CyRide depot (way/183344075) joined as a
+	## post-ring runtime massing slot — its authored bbox box is superseded by
+	## the true-outline hero, and its T-231 parapet DRESS entry retires with
+	## it (the slab roofed the bus yard), so the cross-foot carries one more
+	## box and one dress entry beside the ring's own 99.
+	var cyride_dress := 0
+	for entry: Dictionary in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("chunks", []):
+		for d: Dictionary in AmesBaker.read_chunk(AMES_CHUNKS_DIR,
+				str(entry["file"])).get("dress", []):
+			if str(d.get("id", "")) == "way/183344075":
+				cyride_dress += 1
+	var cross_foot := superseded_parts + (skipped_massing - bake_hero_ids.size()) \
+			+ cyride_dress
+	if skipped_massing != 16:
+		bad.append("skipped massing ids %d != the ring's 16 (10 bake heroes + 5 runtime slots + the T-241 depot)"
 				% skipped_massing)
-	if superseded_parts + (skipped_massing - bake_hero_ids.size()) != 99:
-		bad.append("render-budget cross-foot %d != the hand-counted 99 "
-				+ "(parts + runtime-massing boxes; the bake's heroes ride hero_count)"
-				% [superseded_parts + skipped_massing - bake_hero_ids.size()])
+	if cross_foot != 101:
+		bad.append(("render-budget cross-foot %d != the hand-counted 101 "
+				+ "(parts + runtime-massing boxes + the T-241 depot's parapet; the bake's heroes ride hero_count)")
+				% [cross_foot])
 	for fix: String in HONEST_FIXUPS:
 		if not placeholder_ids.has(fix):
 			bad.append("honest LOD0 lost: fixup %s missing from the bake" % fix)
 		elif world._row_superseded_placeholder(fix):
 			bad.append("honest LOD0 lost: fixup %s superseded" % fix)
-	print("SIM DATA %s: records=%s offsets=%s superseded_parts=%d skipped_massing=%d honest_fixups=%d"
-			% [S, record_sizes, offsets, superseded_parts, skipped_massing, HONEST_FIXUPS.size()])
+	print("SIM DATA %s: records=%s offsets=%s superseded_parts=%d skipped_massing=%d cyride_dress=%d honest_fixups=%d"
+			% [S, record_sizes, offsets, superseded_parts, skipped_massing, cyride_dress,
+				HONEST_FIXUPS.size()])
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 
@@ -17025,7 +17066,8 @@ func _scenario_r4_cutover_text_ledger() -> void:
 ## R2 THE LIFE (T-178..T-183) — the traffic graph at its v4 shape (9,726
 ##     nodes / 2,044 runs / 261.26 km), the T-180 corner set (114 pinned /
 ##     34 signals), the T-181 zones (5 zones, 10 bench seats), the T-182
-##     parking system (105 kept lots / 92 curb runs / 8,798 dressed cars),
+##     parking system (106 kept lots / 92 curb runs / 8,862 dressed cars —
+##     T-241's depot yard joined),
 ##     the T-185 swan pair, the T-194 rail (14 crossbuck crossings, the
 ##     32-box coal drag);
 ## R3 THE LANDMARKS (T-185..T-195, T-204) — every hero record live at its
@@ -17065,7 +17107,8 @@ func _scenario_r5_cutover_ledger() -> void:
 	const RING_REPORT := {
 		## R1 — the base bake + the survival re-base (T-171/T-172/T-173/T-176).
 		"buildings": 10783,
-		"crumb_spots": 31572,
+		"crumb_spots": 31582, ## (T-241) +10: the depot's false bbox no longer
+		## swallows Cyride Drive's 9 curb-line spots + University Boulevard's 1.
 		"cafe_tables": 7,
 		## R2 — the living town (T-178..T-183 + the rail corridor).
 		"traffic_nodes": 9726,
@@ -17074,9 +17117,9 @@ func _scenario_r5_cutover_ledger() -> void:
 		"intersections_signals": 34,
 		"ped_zones": 5,
 		"ped_benches": 10,
-		"parking_lots": 105,
+		"parking_lots": 106, ## (T-241) the depot yard.
 		"parking_curb_runs": 92,
-		"parking_dressed": 8798,
+		"parking_dressed": 8862,
 		"swans": 2,
 		"crossbuck_crossings": 14,
 		"train_boxes": 32,
@@ -17168,9 +17211,14 @@ func _scenario_r5_cutover_ledger() -> void:
 	## dress reaching tiles that carried none — the instance count and the
 	## buffers byte-identical, one prism out and one parapet box in; the
 	## poses −4 / −1.)
+	## T-241's depot, every term accounted (a probe boot per toggle): −2
+	## instances (the authored box + its parapet entry), −40 B (the box's
+	## ground record, filed in two tiles), −576 B (the box's 48 occluder
+	## vertices) and +272 B (the polygon ground record the true-outline hero
+	## files) = −472 B; the MultiMesh set and both poses did not move.
 	const AUDIT_MM_NODES := 2072
-	const AUDIT_INSTANCES := 63728
-	const AUDIT_BUFFER_BYTES := 10530160
+	const AUDIT_INSTANCES := 63726
+	const AUDIT_BUFFER_BYTES := 10529688
 	const AUDIT_MAX_MM_PER_CHUNK := 8
 	const AUDIT_CRUISE_DRAWS := 838
 	const AUDIT_HOVER_DRAWS := 80
@@ -25142,6 +25190,347 @@ func _scenario_density_cpu_budget() -> void:
 	Game.reset_run()
 	main_game.free()
 	_main_game = null
+
+
+## (T-241) The depot rule, recomputed from the pack's OWN names: the parking
+## lots that lie within reach of a building whose name carries a depot key
+## and are in none of the other dressed sets (tailgate zone, Campustown
+## window, the big-lot cut) — {lot id: true}. The law transcribed (no
+## self-test): the keys, the 40 m bbox-to-bbox reach, the three-set test.
+func _depot_rule_lots() -> Dictionary:
+	const KEYS: Array[String] = ["cyride", "bus depot", "bus garage"]
+	const REACH := 40.0
+	var depots: Array[Rect2] = []
+	for b: Dictionary in AmesDataPack.buildings():
+		var nm := str(b.get("name", "")).to_lower()
+		var named := false
+		for key: String in KEYS:
+			if nm.contains(key):
+				named = true
+		if not named:
+			continue
+		var c: Array = b.get("centroid", [])
+		var s: Array = b.get("bbox_m", [])
+		if c.size() >= 2 and s.size() >= 2:
+			depots.append(Rect2(float(c[0]) - float(s[0]) * 0.5,
+					float(c[1]) - float(s[1]) * 0.5, float(s[0]), float(s[1])))
+	var cw: Array = AmesTrafficGraph.CAMPUSTOWN_WINDOW
+	var out: Dictionary = {}
+	for e: Dictionary in AmesDataPack.parking():
+		var poly: Array = e.get("polygon", [])
+		var wgs: Array = e.get("wgs84", [])
+		if poly.size() < 3 or wgs.size() < 2:
+			continue
+		if (float(wgs[1]) < AmesParking.TAILGATE_LAT_N
+				and float(wgs[0]) > AmesParking.TAILGATE_LON_W
+				and float(wgs[0]) < AmesParking.TAILGATE_LON_E) \
+				or (float(wgs[0]) >= float(cw[0]) and float(wgs[0]) <= float(cw[2])
+					and float(wgs[1]) >= float(cw[1]) and float(wgs[1]) <= float(cw[3])) \
+				or float(e.get("area_m2", 0)) >= AmesParking.LOT_BIG_AREA:
+			continue ## Already dressed by another set.
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for q: Variant in poly:
+			var p := Vector2(float((q as Array)[0]), float((q as Array)[1]))
+			lo = lo.min(p)
+			hi = hi.max(p)
+		var aabb := Rect2(lo, hi - lo)
+		for dr: Rect2 in depots:
+			var dx := maxf(maxf(aabb.position.x - dr.end.x, dr.position.x - aabb.end.x), 0.0)
+			var dy := maxf(maxf(aabb.position.y - dr.end.y, dr.position.y - aabb.end.y), 0.0)
+			if Vector2(dx, dy).length() <= REACH:
+				out[str(e.get("id", ""))] = true
+	return out
+
+
+## (T-241) THE CYRIDE DEPOT + ITS BUS YARD — the recon that re-scoped the
+## ticket: the yard lot (way/840622999) is NOT held back by the dressing
+## gates; it lay 7 m under the depot's own bounding-box massing (87 of 89
+## probe points read building). OSM's depot is an L — a west wing and a long
+## east–west bar with angled bay doors on its north face — around an open
+## apron, and that apron IS the parking way. A runtime hero swaps the box for
+## the true outline (no bake change) and retires the bake's parapet slab over
+## it; the AmesParking depot rule (a lot beside a building NAMED as a bus
+## depot) dresses the yard with a bus row + the ordinary lot cars. THIS LEG
+## PINS — the ring against the pack entry (bounds, centre, height; a simple
+## 34-gon the baker's ear clip tiles exactly at 54% of its bbox); THE
+## SUPERSEDE (the carrier chunk's Massing and Dress MultiMeshes no longer
+## carry the slot's box or its parapet); the hero mesh (two wall triangles
+## per edge + the roof, 300 vertices); THE GROUND RECORD + PHYSICS TRUTH
+## (the yard and the old box centre answer 0.0, the bar and the wing 7.0, by
+## the record and by a world-class ray); THE ROOF CRUMB moved onto the
+## building (none left floating over the yard); THE DEPOT RULE recomputed
+## from the pack's own names (exactly the yard lot; the free public lot
+## across the drive stays undressed); THE BUS ROW's law (every bus inside
+## the lot and off the building at its centre and both ends, at pitch, no
+## car stall under a bus, on open ground, 12 buses / 64 cars pinned); THE
+## RENDER (one MultiMesh equal to the row, 60 triangles none inside-out, a
+## bound that holds every bus, nothing under `Parking/` ticking, no collider
+## there). RED-BEFORE on the pre-T-241 tree: the yard lot is not dressed and
+## its centre reads 7.0.
+func _scenario_cyride_depot_yard() -> void:
+	const S := "cyride_depot_yard"
+	const DEPOT_ID := "way/183344075"
+	const YARD_ID := "way/840622999"
+	const PUBLIC_LOT_ID := "way/247147451"
+	const RING_N := 34
+	const RING_AREA := 7106.0
+	const BUSES := 12
+	const CARS := 64
+	var bad: PackedStringArray = PackedStringArray()
+	var world := _city as AmesWorld
+	if world == null or world.parking == null:
+		_check(S, false, "no resident Ames world / parking system")
+		return
+	var ring: PackedVector2Array = AmesWorld.CYRIDE_RING
+
+	# --- 1. the ring against the pack entry --------------------------------
+	var entry: Dictionary = AmesDataPack.building_by_id(DEPOT_ID)
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for p: Vector2 in ring:
+		lo = lo.min(p)
+		hi = hi.max(p)
+	if str(entry.get("name", "")) != "CyRide" or entry.is_empty():
+		bad.append("the pack carries no authored building named CyRide at %s" % DEPOT_ID)
+	var bb: Array = entry.get("bbox_m", [])
+	if ring.size() != RING_N or bb.size() < 2 \
+			or absf((hi.x - lo.x) - float(bb[0])) > 1.0 \
+			or absf((hi.y - lo.y) - float(bb[1])) > 1.0:
+		bad.append("the ring is %d points over %.1f × %.1f m (want %d over the pack's bbox %s)"
+				% [ring.size(), hi.x - lo.x, hi.y - lo.y, RING_N, str(bb)])
+	var cen: Array = entry.get("centroid", [])
+	if cen.size() < 2 or ((lo + hi) * 0.5 - Vector2(float(cen[0]), float(cen[1]))).length() > 0.5:
+		bad.append("the ring's centre %s drifts from the pack's centroid %s" % [str((lo + hi) * 0.5), str(cen)])
+	if absf(float(entry.get("height_m", 0.0)) - AmesWorld.CYRIDE_H) > 0.01:
+		bad.append("the hero stands %.2f m, the pack's height_m is %s" % [AmesWorld.CYRIDE_H, str(entry.get("height_m"))])
+	var tris: Array[Vector3i] = AmesBaker._triangulate(ring)
+	var tiled := 0.0
+	for t: Vector3i in tris:
+		tiled += absf((ring[t.y] - ring[t.x]).cross(ring[t.z] - ring[t.x])) * 0.5
+	var ring_area := 0.0
+	for i: int in ring.size():
+		ring_area += ring[i].cross(ring[(i + 1) % ring.size()])
+	ring_area = absf(ring_area) * 0.5
+	if tris.size() != RING_N - 2 or absf(tiled - ring_area) > 1.0 or absf(ring_area - RING_AREA) > 1.0:
+		bad.append("the ring is no simple 34-gon: %d ears tile %.0f of %.0f m² (pin %.0f)"
+				% [tris.size(), tiled, ring_area, RING_AREA])
+	var bbox_area := (hi.x - lo.x) * (hi.y - lo.y)
+	if ring_area > bbox_area * 0.6:
+		bad.append("the footprint fills %.0f%% of its bbox — the non-convex claim failed" % (100.0 * ring_area / bbox_area))
+
+	# --- 2. the supersede ----------------------------------------------------
+	var slot_tile := ""
+	for e: Dictionary in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("chunks", []):
+		var chunk: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(e["file"]))
+		for m: Dictionary in chunk.get("massing", []):
+			if str(m.get("id", "")) == DEPOT_ID:
+				slot_tile = "%d_%d" % [int(e["cx"]), int(e["cz"])]
+	var want_massing := 0
+	var want_dress := 0
+	var has_parapet := false
+	var slot_chunk: Dictionary = {}
+	if slot_tile == "":
+		bad.append("the bake carries no massing slot for the depot")
+	else:
+		slot_chunk = AmesBaker.read_chunk(AMES_CHUNKS_DIR, "chunk_%s.json" % slot_tile)
+		for m: Dictionary in slot_chunk.get("massing", []):
+			if not world._hero_ids.has(str(m.get("id", ""))):
+				want_massing += 1
+		for de: Dictionary in slot_chunk.get("dress", []):
+			if str(de.get("id", "")) == DEPOT_ID and str(de.get("role", "")) == "parapet":
+				has_parapet = true
+			if not AmesWorld.DRESS_SUPERSEDED_IDS.has(str(de.get("id", ""))):
+				want_dress += 1
+		if not has_parapet:
+			bad.append("the bake lost the depot's parapet entry — the slab this leg retires")
+		var massing_node := world.get_node_or_null("Chunks/Chunk_%s/Massing" % slot_tile) as MultiMeshInstance3D
+		var dress_node := world.get_node_or_null("Chunks/Chunk_%s/Dress" % slot_tile) as MultiMeshInstance3D
+		if massing_node == null or massing_node.multimesh.instance_count != want_massing:
+			bad.append("the carrier chunk renders %s massing boxes (want %d — the slot's 120 × 110 m box must be gone)"
+					% [str(massing_node.multimesh.instance_count if massing_node != null else -1), want_massing])
+		if dress_node == null or dress_node.multimesh.instance_count != want_dress:
+			bad.append("the carrier chunk renders %s dressing boxes (want %d — the parapet slab must not roof the yard)"
+					% [str(dress_node.multimesh.instance_count if dress_node != null else -1), want_dress])
+
+	# --- 3. the hero mesh, the ground record, the physics truth -------------
+	var heroes := world.find_children("HeroCyRide*", "Node3D", true, false)
+	var hero_verts := 0
+	if heroes.size() != 1:
+		bad.append("%d HeroCyRide roots (want 1)" % heroes.size())
+	else:
+		for mi: MeshInstance3D in (heroes[0] as Node3D).find_children("*", "MeshInstance3D", true, false):
+			var am := mi.mesh as ArrayMesh
+			if am != null and am.get_surface_count() > 0:
+				var arr := am.surface_get_arrays(0)
+				hero_verts += (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	if hero_verts != (RING_N * 2 + RING_N - 2) * 3:
+		bad.append("the depot hero renders %d vertices (want %d: two wall triangles per edge + the ear-clipped roof)"
+				% [hero_verts, (RING_N * 2 + RING_N - 2) * 3])
+	var yard_c := Vector2.ZERO
+	for e2: Dictionary in AmesDataPack.parking():
+		if str(e2.get("id", "")) == YARD_ID:
+			yard_c = Vector2(float(e2["center"][0]), float(e2["center"][1]))
+	var probes := {
+		"the yard": [yard_c, 0.0],
+		"the old box centre (in the yard)": [(lo + hi) * 0.5, 0.0],
+		"the east–west bar": [AmesWorld.CYRIDE_CRUMB_XZ, AmesWorld.CYRIDE_H],
+		"the west wing": [Vector2(1190.0, -570.0), AmesWorld.CYRIDE_H],
+	}
+	var ground_worst := 0.0
+	var space := get_world_3d().direct_space_state
+	for key: String in probes:
+		var xz: Vector2 = probes[key][0]
+		var want_y: float = probes[key][1]
+		var gh: float = world.ground_height(world.to_global(Vector3(xz.x, 0.0, xz.y)))
+		ground_worst = maxf(ground_worst, absf(gh - want_y))
+		if absf(gh - want_y) > 0.01:
+			bad.append("the ground record at %s reads %.2f (want %.2f)" % [key, gh, want_y])
+		var ray := PhysicsRayQueryParameters3D.create(
+				world.to_global(Vector3(xz.x, 30.0, xz.y)),
+				world.to_global(Vector3(xz.x, -2.0, xz.y)))
+		ray.collision_mask = 1 ## the world class
+		var hit := space.intersect_ray(ray)
+		if hit.is_empty():
+			bad.append("the world-class ray at %s hit nothing" % key)
+		elif absf(world.to_local(hit["position"]).y - want_y) > 0.05:
+			bad.append("physics at %s answers %.2f (want %.2f)" % [key, world.to_local(hit["position"]).y, want_y])
+
+	# --- 4. the roof crumb ---------------------------------------------------
+	var on_bar := 0
+	var over_yard := 0
+	for i: int in world.bread_spots.size():
+		if int(world.bread_spot_kinds[i]) != City.BreadKind.ROOF:
+			continue
+		var sp: Vector3 = world.bread_spots[i]
+		var dxz := Vector2(sp.x, sp.z)
+		if (dxz - AmesWorld.CYRIDE_CRUMB_XZ).length() < 0.5 \
+				and absf(sp.y - (AmesWorld.CYRIDE_H + AmesWorld.SPOT_LIFT)) < 0.01:
+			on_bar += 1
+		if not _point_in_ring(dxz, ring) and dxz.x > lo.x and dxz.x < hi.x \
+				and dxz.y > lo.y and dxz.y < hi.y:
+			over_yard += 1
+	if on_bar != 1:
+		bad.append("the depot's roof crumb is not on the east–west bar (%d there)" % on_bar)
+	if over_yard != 0:
+		bad.append("%d roof crumb(s) float inside the depot's bounding box but off the building" % over_yard)
+
+	# --- 5. the depot rule, recomputed from the pack's own names ------------
+	var want_lots: Dictionary = _depot_rule_lots()
+	if not want_lots.has(YARD_ID) or want_lots.size() != 1:
+		bad.append("the depot rule over the pack names the lots %s (want exactly the yard %s)" % [str(want_lots.keys()), YARD_ID])
+	var flagged: Dictionary = {}
+	for lot: AmesParking.Lot in world.parking.lots:
+		if lot.is_depot:
+			flagged[lot.id] = true
+	if flagged != want_lots:
+		bad.append("the dressed depot lots %s != the rule's %s" % [str(flagged.keys()), str(want_lots.keys())])
+	for lot2: AmesParking.Lot in world.parking.lots:
+		if lot2.id == PUBLIC_LOT_ID:
+			bad.append("the free public lot across the drive dressed — it is not the yard")
+
+	# --- 6. the bus row's law ------------------------------------------------
+	var yard: AmesParking.Lot = null
+	var bus_total := 0
+	for lot3: AmesParking.Lot in world.parking.lots:
+		bus_total += lot3.buses.size()
+		if lot3.id == YARD_ID:
+			yard = lot3
+	var off_lot := 0
+	var on_building := 0
+	var pitch_faults := 0
+	var under_faults := 0
+	var high_ground := 0
+	if yard == null:
+		bad.append("the yard lot %s is not dressed" % YARD_ID)
+	else:
+		if yard.depot_id != DEPOT_ID or not yard.is_depot:
+			bad.append("the yard lot is not flagged a depot lot of %s" % DEPOT_ID)
+		if yard.buses.size() != BUSES or yard.buses.size() > AmesParking.DEPOT_BUS_MAX:
+			bad.append("the yard parks %d buses (pin %d, max %d)" % [yard.buses.size(), BUSES, AmesParking.DEPOT_BUS_MAX])
+		if yard.stalls.size() != CARS:
+			bad.append("the yard keeps %d car stalls (pin %d)" % [yard.stalls.size(), CARS])
+		var half_len := AmesParking.BUS_LENGTH * 0.5 - 0.5
+		for i2: int in yard.buses.size():
+			var xf: Transform3D = yard.buses[i2]
+			var axis := xf.basis * Vector3(0.0, 0.0, -1.0) ## The stall's −Z: the bus's long axis.
+			for s3: float in [-1.0, 0.0, 1.0]:
+				var pt := xf.origin + axis * (s3 * half_len)
+				var p2 := Vector2(pt.x, pt.z)
+				if not _parking_in_polygon(p2.x, p2.y, yard.polygon):
+					off_lot += 1
+				if _point_in_ring(p2, ring):
+					on_building += 1
+			for j: int in i2:
+				if Vector2(xf.origin.x, xf.origin.z).distance_to(Vector2(
+						yard.buses[j].origin.x, yard.buses[j].origin.z)) < AmesParking.BUS_STALL_PITCH - 0.01:
+					pitch_faults += 1
+			if world.ground_height(world.to_global(Vector3(xf.origin.x, 0.0, xf.origin.z))) > AmesParking.GROUND_COVER_MAX:
+				high_ground += 1
+		for car_xf: Transform3D in yard.stalls + yard.gaps:
+			for xf3: Transform3D in yard.buses:
+				var local: Vector3 = xf3.affine_inverse() * car_xf.origin
+				if absf(local.x) < AmesParking.BUS_WIDTH * 0.5 + 1.0 - 0.01 \
+						and absf(local.z) < AmesParking.BUS_LENGTH * 0.5 + 1.0 - 0.01:
+					under_faults += 1
+		if off_lot + on_building + pitch_faults + under_faults + high_ground > 0:
+			bad.append("the bus row breaks its law (off the lot %d, on the building %d, under pitch %d, a car stall under a bus %d, on cover %d)"
+					% [off_lot, on_building, pitch_faults, under_faults, high_ground])
+
+	# --- 7. the render: one MultiMesh, nothing ticking, no collider ---------
+	var bus_node := world.get_node_or_null("Parking/DepotBuses") as MultiMeshInstance3D
+	var bus_inside_out := -1
+	if bus_node == null:
+		bad.append("no Parking/DepotBuses MultiMesh")
+	else:
+		if bus_node.multimesh.instance_count != bus_total or bus_total != BUSES:
+			bad.append("Parking/DepotBuses carries %s instances for %d buses (pin %d)"
+					% [str(bus_node.multimesh.instance_count), bus_total, BUSES])
+		var bm := bus_node.multimesh.mesh as ArrayMesh
+		bus_inside_out = 0
+		if bm != null and bm.get_surface_count() > 0:
+			var barr := bm.surface_get_arrays(0)
+			var bv: PackedVector3Array = barr[Mesh.ARRAY_VERTEX]
+			var bn: PackedVector3Array = barr[Mesh.ARRAY_NORMAL]
+			if bv.size() != 60 * 3:
+				bad.append("the bus mesh is %d triangles (want 60: five boxes)" % (bv.size() / 3))
+			var k := 0
+			while k + 2 < bv.size():
+				if (bv[k + 1] - bv[k]).cross(bv[k + 2] - bv[k]).dot(bn[k] + bn[k + 1] + bn[k + 2]) > 0.0:
+					bus_inside_out += 1
+				k += 3
+		var bound := bus_node.multimesh.custom_aabb
+		if yard != null:
+			var outside := 0
+			for xf4: Transform3D in yard.buses:
+				for sx: float in [-1.0, 1.0]:
+					for sy: float in [0.0, 1.0]:
+						for sz: float in [-1.0, 1.0]:
+							var corner: Vector3 = xf4 * Vector3(sx * AmesParking.BUS_WIDTH * 0.5,
+									sy * AmesParking.BUS_HEIGHT, sz * AmesParking.BUS_LENGTH * 0.5)
+							if not bound.has_point(corner):
+								outside += 1
+			if outside > 0:
+				bad.append("%d bus corners fall outside the MultiMesh's bound" % outside)
+	var ticking := 0
+	var colliders := 0
+	var parking_root := world.get_node_or_null("Parking")
+	if parking_root == null:
+		bad.append("no Parking root under the world")
+	else:
+		for n: Node in parking_root.find_children("*", "", true, false):
+			if n.is_processing() or n.is_physics_processing():
+				ticking += 1
+			if n is CollisionObject3D:
+				colliders += 1
+		if ticking + colliders > 0:
+			bad.append("under Parking/: %d node(s) tick, %d collider(s) — the dressing is scenery" % [ticking, colliders])
+	print("SIM DATA %s: ring %d pts %.0f m2 (%.0f%% of bbox), hero verts %d, chunk %s massing %d dress %d, ground worst %.3f, crumb on bar %d over yard %d, rule lots %s dressed %s, buses %d cars %d, bus mesh inside-out %d, ticking %d colliders %d" % [
+			S, ring.size(), ring_area, 100.0 * ring_area / bbox_area, hero_verts, slot_tile, want_massing, want_dress,
+			ground_worst, on_bar, over_yard, str(want_lots.keys()), str(flagged.keys()),
+			bus_total, yard.stalls.size() if yard != null else -1,
+			bus_inside_out, ticking, colliders])
+	_check(S, bad.is_empty(), "; ".join(bad))
 
 
 ## --- scenario (T-215 the traffic placement budget) ---------------------------
