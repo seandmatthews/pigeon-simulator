@@ -71,6 +71,10 @@ Gate 1 · Gate 1b + one row · Gate 2 · Gate 3: screenshot pass.
 
 ## Run record (2026-11-17, feature/t-208)
 
+> **(T-241, 2026-12-06)** This ticket's static-vehicle pattern carried to the CyRide
+> depot's bus row: one livery MultiMesh, no NPCs, nothing interactive — the dressing is
+> scenery (nothing under `Parking/` ticks).
+
 ### The landed law
 
 - **The anchor** is the bake's own Jack Trice pitch slot — the stadium

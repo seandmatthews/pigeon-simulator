@@ -150,6 +150,12 @@ Gate 1b — the `ames_filler_variants` hill law + the re-pinned rows
 
 ## Record (landed 2026-12-04)
 
+> **(T-241, 2026-12-06)** The CyRide depot no longer wears this ticket's parapet: its
+> bbox box stood on the building's own bus yard (the mapped outline is an L), so a
+> runtime hero replaced box and parapet with the true outline. The parapet dress entry
+> stays in the bake, retired at render by `DRESS_SUPERSEDED_IDS` — the first dress entry
+> a hero supersedes.
+
 **The ticket's proposed numbers were not shipped.** The first re-bake used
 the proposal exactly — `min(w, d) <= 14 m`, `w * d <= 300 m²`, rise capped at
 4.0 m — and removed **3,972** of the 9,163 gables (the ticket expected about

@@ -23,7 +23,8 @@ extends RefCounted
 ##    module, every LOT_GAP_EVERY-th stall skipped — the "full-ish
 ##    year-round" read with the honest gaps real lots carry. Dressed set =
 ##    the Iowa State Center tailgate zone + the Campustown census window +
-##    the census §3 "biggest single lots" cut (≥ LOT_BIG_AREA). Guards: a
+##    the census §3 "biggest single lots" cut (≥ LOT_BIG_AREA) + (T-241) the
+##    lots beside a building NAMED as a bus depot. Guards: a
 ##    stall inside a building footprint, on street asphalt, inside Lake
 ##    LaVerne or on the rail ballast drops. Dressing bodies are SCENERY —
 ##    the splat/favor stock stays the T-147 fleet exactly as tuned (the
@@ -86,6 +87,32 @@ const DRESS_BODY_CY := 0.725
 const DRESS_CABIN_SIZE := Vector3(1.7, 0.55, 2.0)
 const DRESS_CABIN_CY := 1.725
 
+## (T-241) THE DEPOT RULE — a lot also dresses when a building NAMED as a
+## bus depot stands within `DEPOT_REACH` of its bbox, and it then parks a
+## bus row beside its car stalls. The pack carries no depot amenity class;
+## the depot is an authored building's NAME ("CyRide", OSM
+## `building=transportation` at 601 University Boulevard). The reach is
+## measured bbox to bbox: the yard lot (way/840622999) touches the depot
+## (0 m), while the free public lot across the drive (way/247147451, OSM
+## `fee=no`) sits 52 m off its corner — outside the reach, so it stays an
+## ordinary undressed lot. (The ticket's 80 m default would have dressed
+## that one too — recorded in the ticket.)
+const DEPOT_REACH := 40.0
+const DEPOT_NAME_KEYS: Array[String] = ["cyride", "bus depot", "bus garage"]
+## The bus silhouette (m) — a 40-foot transit bus: 12.19 long, 2.59 wide,
+## 3.28 tall (the Gillig Low Floor 40', most of CyRide's fleet).
+const BUS_LENGTH := 12.2
+const BUS_WIDTH := 2.6
+const BUS_HEIGHT := 3.28
+## The bus row's module (m): the pitch across the row, the stall depth
+## along the bus (the body + its apron), and the drive aisle it works from.
+const BUS_STALL_PITCH := 3.8
+const BUS_STALL_DEPTH := 14.0
+const BUS_AISLE := 9.0
+## The most buses one depot lot parks — a row of them; the rest are out on
+## route (CyRide runs ~80 over a school day).
+const DEPOT_BUS_MAX := 12
+
 ## The tailgate zone (census §3, verbatim): lat < 42.0225, lon
 ## −93.6445…−93.6260 — the Iowa State Center lot sea around Jack Trice /
 ## Hilton, "the game's tailgate stock". WGS84; converted through the pack
@@ -115,6 +142,10 @@ class Lot:
 	## dressing body.
 	var gaps: Array[Transform3D] = []
 	var stalls_raw: int = 0 ## The polygon-clipped grid before the guards.
+	## (T-241) A depot lot: the yard beside a building named as a bus depot.
+	var is_depot: bool = false
+	var depot_id: String = "" ## The depot building's pack id — the trigger.
+	var buses: Array[Transform3D] = [] ## The bus row (kept bus stalls), pack-local.
 
 
 var lots: Array[Lot] = []
@@ -159,9 +190,17 @@ func dressed_by_district() -> Dictionary:
 	return _dressed_by_district.duplicate()
 
 
-## The tailgate-zone lots' kept stalls (the tailgate stock's dressed size).
+## The tailgate-zone kept stalls (the dressing's tailgate stock).
 func dressed_tailgate() -> int:
 	return _dressed_tailgate
+
+
+## (T-241) The bus row's size, across every depot lot.
+func dressed_bus_count() -> int:
+	var n := 0
+	for lot: Lot in lots:
+		n += lot.buses.size()
+	return n
 
 
 ## True when `run_id` is a census-curb run (the parked placement's
@@ -278,8 +317,12 @@ func _mark_curb_runs() -> void:
 ## the gap skip applied, each survivor ground/street/rail/water-guarded.
 ## Window tests run in WGS84 (the census's own frames); districts and guards
 ## run in pack-local metres.
+## (T-241) THE DEPOT RULE joins the dressed set: a lot whose bbox lies
+## within `DEPOT_REACH` of a building named as a bus depot dresses wherever
+## it stands, and parks a bus row (`_bus_row_for`).
 func _dress_lots() -> void:
 	var cw: Array = AmesTrafficGraph.CAMPUSTOWN_WINDOW ## W/S/E/N lon-lat.
+	var depots: Array[Dictionary] = _depot_rects() ## (T-241) the named depots' bboxes.
 	for lot: Dictionary in AmesDataPack.parking():
 		var poly: Array = lot.get("polygon", [])
 		if poly.size() < 3:
@@ -294,8 +337,14 @@ func _dress_lots() -> void:
 				and lon > TAILGATE_LON_W and lon < TAILGATE_LON_E
 		var in_cw := lon >= float(cw[0]) and lon <= float(cw[2]) \
 				and lat >= float(cw[1]) and lat <= float(cw[3])
+		## (T-241) The depot rule: outside the three dressed sets, a lot still
+		## dresses beside a building named as a bus depot.
+		var aabb := _poly_aabb(poly)
+		var depot := ""
 		if not (in_tailgate or in_cw or area >= LOT_BIG_AREA):
-			continue
+			depot = _depot_near(aabb, depots)
+			if depot == "":
+				continue
 		var center: Array = lot.get("center", [0.0, 0.0])
 		var dress := Lot.new()
 		dress.id = str(lot.get("id", ""))
@@ -306,19 +355,14 @@ func _dress_lots() -> void:
 		for q: Variant in poly:
 			dress.polygon.append(Vector2(float((q as Array)[0]),
 					float((q as Array)[1])))
-		var min_x := INF
-		var min_z := INF
-		var max_x := -INF
-		var max_z := -INF
-		for p: Vector2 in dress.polygon:
-			min_x = minf(min_x, p.x)
-			min_z = minf(min_z, p.y)
-			max_x = maxf(max_x, p.x)
-			max_z = maxf(max_z, p.y)
-		dress.aabb = Rect2(min_x, min_z, max_x - min_x, max_z - min_z)
+		dress.aabb = aabb
 		dress.district = _world.district_at(_world.to_global(Vector3(
 				float(center[0]), 0.0, float(center[1]))))
+		dress.is_depot = depot != ""
+		dress.depot_id = depot
 		_stalls_for(dress)
+		if dress.is_depot:
+			_bus_row_for(dress) ## (T-241) the yard parks its buses.
 		lots.append(dress)
 		_dressed_total += dress.stalls.size()
 		_dressed_by_district[dress.district] = int(
@@ -403,6 +447,147 @@ func _guarded_stall(x: float, z: float, facing: Vector2, counter: int,
 		"kept": counter % LOT_GAP_EVERY != 0,
 		"xf": Transform3D(Basis(Vector3.UP, yaw), Vector3(x, ground, z)),
 	}
+
+
+## (T-241) The depot buildings' bboxes (pack-local): every named building
+## whose name carries a depot key. The trigger is DATA — a name on the pack's
+## own building record — never a coordinate.
+func _depot_rects() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for b: Dictionary in AmesDataPack.buildings():
+		var nm := str(b.get("name", "")).to_lower()
+		if nm.is_empty():
+			continue
+		var named := false
+		for key: String in DEPOT_NAME_KEYS:
+			if nm.contains(key):
+				named = true
+		if not named:
+			continue
+		var c: Variant = b.get("centroid")
+		var bb: Variant = b.get("bbox_m")
+		if not (c is Array) or (c as Array).size() < 2 \
+				or not (bb is Array) or (bb as Array).size() < 2:
+			continue
+		out.append({"id": str(b.get("id", "")), "name": str(b.get("name", "")),
+				"rect": Rect2(float(c[0]) - float(bb[0]) * 0.5,
+						float(c[1]) - float(bb[1]) * 0.5, float(bb[0]), float(bb[1]))})
+	return out
+
+
+## The first depot within `DEPOT_REACH` of the lot's bbox (its pack id), or
+## "" when none is.
+func _depot_near(aabb: Rect2, depots: Array[Dictionary]) -> String:
+	for d: Dictionary in depots:
+		if _rect_dist(aabb, d["rect"]) <= DEPOT_REACH:
+			return str(d["id"])
+	return ""
+
+
+## The gap between two axis-aligned rectangles (0 where they overlap).
+static func _rect_dist(a: Rect2, b: Rect2) -> float:
+	var dx := maxf(maxf(a.position.x - b.end.x, b.position.x - a.end.x), 0.0)
+	var dy := maxf(maxf(a.position.y - b.end.y, b.position.y - a.end.y), 0.0)
+	return Vector2(dx, dy).length()
+
+
+## A pack polygon's bbox (pack-local metres).
+static func _poly_aabb(poly: Array) -> Rect2:
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for q: Variant in poly:
+		var p := Vector2(float((q as Array)[0]), float((q as Array)[1]))
+		lo = lo.min(p)
+		hi = hi.max(p)
+	return Rect2(lo, hi - lo)
+
+
+## (T-241) The bus row: a depot lot's bus module — rows across the bbox's
+## short axis at the bus depth, buses side by side along the long axis at
+## the bus pitch. Each candidate is clipped to the lot polygon and held to
+## the car stalls' own guard chain at NINE points over the body (a 12 m bus
+## straddles what a point probe misses) — so no bus stands on the depot's
+## own footprint (the world's ground record answers the true outline), on
+## street asphalt or on the ballast. The gap skip is the cars' law (every
+## LOT_GAP_EVERY-th stall stands empty — buses out on route); the row stops
+## at DEPOT_BUS_MAX. The buses own their ground: a car stall under a bus
+## body is dropped, kept or gap alike.
+func _bus_row_for(dress: Lot) -> void:
+	var long_x := dress.aabb.size.x >= dress.aabb.size.y
+	var row_start := dress.aabb.position.y if long_x else dress.aabb.position.x
+	var row_end := row_start + (dress.aabb.size.y if long_x else dress.aabb.size.x)
+	var along_start := dress.aabb.position.x if long_x else dress.aabb.position.y
+	var along_end := along_start + (dress.aabb.size.x if long_x else dress.aabb.size.y)
+	var module := BUS_STALL_DEPTH + BUS_AISLE
+	var candidates := _street_candidates(dress)
+	var kept: Array[Transform3D] = []
+	var counter := 0
+	var row := 0
+	var row_pos := row_start
+	while row_pos + BUS_STALL_DEPTH * 0.5 <= row_end and kept.size() < DEPOT_BUS_MAX:
+		var row_center := row_pos + BUS_STALL_DEPTH * 0.5
+		## Even rows work the aisle on their + side, odd rows the − side.
+		var facing := Vector2(0.0, 1.0 if row % 2 == 0 else -1.0)
+		if not long_x:
+			facing = Vector2(1.0 if row % 2 == 0 else -1.0, 0.0)
+		var u := along_start + BUS_STALL_PITCH * 0.5
+		while u <= along_end and kept.size() < DEPOT_BUS_MAX:
+			var x := u if long_x else row_center
+			var z := row_center if long_x else u
+			if _in_polygon(x, z, dress.polygon):
+				counter += 1
+				if counter % LOT_GAP_EVERY != 0 and _bus_clear(x, z, facing, dress, candidates):
+					var yaw := atan2(-facing.x, -facing.y)
+					var ground := _world.ground_height(
+							_world.to_global(Vector3(x, 0.0, z)))
+					kept.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(x, ground, z)))
+			u += BUS_STALL_PITCH
+		row += 1
+		row_pos += module
+	dress.buses = kept
+	var stalls: Array[Transform3D] = []
+	for xf: Transform3D in dress.stalls:
+		if not _under_a_bus(xf.origin, kept):
+			stalls.append(xf)
+	dress.stalls = stalls
+	var gaps: Array[Transform3D] = []
+	for xf: Transform3D in dress.gaps:
+		if not _under_a_bus(xf.origin, kept):
+			gaps.append(xf)
+	dress.gaps = gaps
+
+
+## One bus candidate's guard chain: the centre, both ends, both flanks and
+## the four corners all sit inside the lot polygon and pass the car stalls'
+## own guards (`_guarded_stall` — building cover through the world's ground
+## record, street asphalt, rail ballast, the lake).
+func _bus_clear(x: float, z: float, facing: Vector2, dress: Lot,
+		candidates: Array) -> bool:
+	var hl := BUS_LENGTH * 0.5 - 0.5
+	var hw := BUS_WIDTH * 0.5 - 0.2
+	var perp := Vector2(-facing.y, facing.x)
+	var c := Vector2(x, z)
+	var probes: Array[Vector2] = [c, c + facing * hl, c - facing * hl,
+			c + perp * hw, c - perp * hw,
+			c + facing * hl + perp * hw, c - facing * hl - perp * hw,
+			c + facing * hl - perp * hw, c - facing * hl + perp * hw]
+	for p: Vector2 in probes:
+		if not _in_polygon(p.x, p.y, dress.polygon):
+			return false
+		if _guarded_stall(p.x, p.y, facing, 1, candidates).is_empty():
+			return false
+	return true
+
+
+## TRUE when a car stall's origin lies inside a bus's footprint plus a
+## one-metre apron (bus-local frame).
+static func _under_a_bus(origin: Vector3, buses: Array[Transform3D]) -> bool:
+	for xf: Transform3D in buses:
+		var local: Vector3 = xf.affine_inverse() * origin
+		if absf(local.x) < BUS_WIDTH * 0.5 + 1.0 \
+				and absf(local.z) < BUS_LENGTH * 0.5 + 1.0:
+			return true
+	return false
 
 
 ## True when (x, z) sits within RAIL_CLEAR of a pack rail centerline.

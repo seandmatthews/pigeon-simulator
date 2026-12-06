@@ -29,7 +29,10 @@ actually has them (`scripts/ames_ped_zones.gd`: the Welch strip, downtown
 Main, Central Campus, the LaVerne shore and the MU corner — pinned caps, T-165
 gait constants, benches at the T-163 sit law, the crossing fence at T-180's
 bands), T-182 staged the PARKING stock on the census curbs and lots
-(`scripts/ames_parking.gd`), and T-183 put the FAVOR economy on the real
+(`scripts/ames_parking.gd`; T-241's depot rule dresses the first NAMED lot —
+the CyRide bus yard, twelve buses in one livery MultiMesh — and stands its
+building on the true 34-node L outline as a runtime hero, the first to retire
+a bake dress entry), and T-183 put the FAVOR economy on the real
 gathering places (the zone benches seat the favor elders — campus 3 + downtown
 2 + shore 2, each with its bread spot at the toss line; the trust/share loop
 runs there). Since the **T-196 R3 cutover the town's LANDMARKS are the real
@@ -208,7 +211,8 @@ T-232's branch-track re-bake 2,023 / 62,080 / 10.42 MB with the poses at
 837 / 80, T-235's water split 2,037 / 62,080 / 10.42 MB with the poses at
 838 / 80, T-236's river 2,067 / 63,156 / 10.49 MB with the poses at
 838 / 80, and T-240's Arboretum 2,072 / 63,728 / 10.53 MB with the poses at
-838 / 80; the one budget miss — the tailgate-zone
+838 / 80 (T-241's depot hero, no re-bake: 63,726 / 10.53 MB, the poses
+unchanged); the one budget miss — the tailgate-zone
 traffic storm — escalated as T-214); **T-215** then FIXED that storm (the traffic
 graph's brute-force placement queries now indexed, machine-pinned by
 the `traffic_placement_budget` row) and gave the entry-hardware gate

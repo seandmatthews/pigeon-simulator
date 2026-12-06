@@ -202,6 +202,11 @@ var _manifest: Dictionary = {}
 ## those boxes are skipped for drawing, occluding, ground records and slot
 ## colliders alike, so the silhouette IS the hero at every layer.
 var _hero_ids: Dictionary = {}
+## (T-241) Polygon ground records — `{ring, lo, hi, top}` in pack-local
+## metres, filed by the heroes whose true footprint is no box (the bake
+## masses every building as its bounding box). `ground_height` walks them
+## after the boxes; the ground record's box law is untouched.
+var _ground_polys: Array[Dictionary] = []
 ## (T-175) the campanile cap's world-local position — the landable pad; the
 ## finish step hangs the cap crumb at `ANCHOR_CRUMB_LIFT` above it (the
 ## anchor-cap rule, re-targeted).
@@ -360,6 +365,11 @@ var elevator_hero_parts: Array[Dictionary] = []
 ## read MultiMesh instances back). Named extras (the Hughes glasshouse
 ## volume) append their own records with `mesh: true`.
 var gardens_hero_parts: Array[Dictionary] = []
+## (T-241) The CyRide depot hero's retained part record — ONE entry: the ring's
+## own bounding box at the mapped height. The true outline is a mesh (no box
+## expresses an L), so the record carries the extent the swap-set ledger's
+## position arm reads beside every other hero's. World-local (pack) coordinates.
+var cyride_hero_parts: Array[Dictionary] = []
 
 ## (T-204) The butterfly accent props — the world-staged records ({node,
 ## home, phase}), count pinned ≤ 12 (dressing, not a system).
@@ -434,6 +444,15 @@ func ground_height(pos: Vector3) -> float:
 		if local.x >= boxes[i] - boxes[i + 2] and local.x <= boxes[i] + boxes[i + 2] \
 				and local.z >= boxes[i + 1] - boxes[i + 3] and local.z <= boxes[i + 1] + boxes[i + 3]:
 			top = maxf(top, boxes[i + 4])
+	## (T-241) The footprint heroes' polygon records (bbox prefilter, then
+	## the ring test) — a concave outline is no box.
+	for g: Dictionary in _ground_polys:
+		var lo: Vector2 = g["lo"]
+		var hi: Vector2 = g["hi"]
+		if local.x < lo.x or local.x > hi.x or local.z < lo.y or local.z > hi.y:
+			continue
+		if _in_polygon(local.x, local.z, g["ring"]):
+			top = maxf(top, float(g["top"]))
 	return top
 
 
@@ -537,6 +556,7 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	_bounds_min = Vector3.ZERO
 	_bounds_max = Vector3.ZERO
 	_hero_ids = {}
+	_ground_polys = [] ## (T-241) The footprint heroes' polygon ground records rebuild with the world.
 	_campanile_cap = Vector3.ZERO
 	_roof_spots = []
 	_hero_roof_tops = {}
@@ -590,6 +610,7 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	depot_hero_parts = [] ## (T-194) The rail-corridor records rebuild with the world.
 	elevator_hero_parts = [] ## (T-195) The elevator-cluster record rebuilds with the world.
 	gardens_hero_parts = [] ## (T-204) The gardens-conservatory record rebuilds with the world.
+	cyride_hero_parts = [] ## (T-241) The CyRide depot record rebuilds with the world.
 	butterflies = [] ## (T-204) The butterfly accent records rebuild with the world.
 	crossbuck_pins = []
 	wigwag_parts = []
@@ -631,6 +652,11 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	## the retired pier tops it must not.
 	for hero_id: String in DOWNTOWN_RUNTIME_HERO_IDS:
 		_hero_ids[hero_id] = true
+	## (T-241) The CyRide depot swaps its AUTHORED massing box the same way —
+	## the bake masses every building as its bounding box, and this building's
+	## box filled in its own bus yard. The true outline files its own render,
+	## collision, ground record and roof crumb in `_build_cyride_hero`.
+	_hero_ids[CYRIDE_HERO_ID] = true
 	_bounds_from_manifest()
 	_build_static_root()
 	_build_ground_plate()
@@ -1209,6 +1235,7 @@ func _build_parking() -> void:
 	var cabin_aabb := _queue_aabb(cabins)
 	_spawn_lot_family(root, "LotBodies", bodies, body_aabb)
 	_spawn_lot_family(root, "LotCabins", cabins, cabin_aabb)
+	_spawn_depot_buses(root) ## (T-241) the depot lots' bus row.
 
 
 ## One colored dressing family: a MultiMeshInstance3D of the given
@@ -1928,6 +1955,7 @@ func _build_chunk(entry: Dictionary) -> void:
 	_build_depot_hero(chunk_root, chunk, center, chunk_body) ## (T-194) the depot rides its carrier chunk.
 	_build_elevator_hero(chunk_root, chunk, center, chunk_body) ## (T-195) the SE cluster rides its carrier chunk.
 	_build_reiman_hero(chunk_root, chunk, center, chunk_body) ## (T-204) the gardens conservatory rides its carrier chunk.
+	_build_cyride_hero(chunk_root, chunk, center, chunk_body) ## (T-241) the CyRide depot rides its carrier chunk.
 	_collect_fabric_row_slots(chunk) ## (T-192) the frontage-row walk, while the doc is in hand.
 
 
@@ -2046,16 +2074,25 @@ func _dress_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 	var dress: Array = chunk.get("dress", [])
 	if dress.is_empty():
 		return null
-	var mm := _new_multimesh(dress.size())
+	## (T-241) An entry whose building a true-footprint hero superseded is
+	## dropped: the depot's T-231 parapet is a slab over its whole bounding
+	## box, and that box is the bus yard now — the slab roofed the buses.
+	var kept: Array[int] = []
 	for i in dress.size():
-		var e: Dictionary = dress[i]
+		if not DRESS_SUPERSEDED_IDS.has(str((dress[i] as Dictionary).get("id", ""))):
+			kept.append(i)
+	if kept.is_empty():
+		return null
+	var mm := _new_multimesh(kept.size())
+	for k: int in kept.size():
+		var e: Dictionary = dress[kept[k]]
 		var p: Array = e["p"]
 		var s: Array = e["s"]
 		var c: Array = e["c"]
-		mm.set_instance_transform(i, Transform3D(
+		mm.set_instance_transform(k, Transform3D(
 				Basis.from_scale(Vector3(float(s[0]), float(s[1]), float(s[2]))),
 				Vector3(float(p[0]), float(p[1]), float(p[2])) - center))
-		mm.set_instance_color(i, Color(float(c[0]), float(c[1]), float(c[2])))
+		mm.set_instance_color(k, Color(float(c[0]), float(c[1]), float(c[2])))
 	return mm
 
 
@@ -7845,6 +7882,255 @@ func _row_cylinder_convex(radius_bottom: float, radius_top: float, height: float
 		pts.append(Vector3(cos(a) * radius_bottom, -hh, sin(a) * radius_bottom))
 		pts.append(Vector3(cos(a) * radius_top, hh, sin(a) * radius_top))
 	return pts
+## --- (T-241) the CyRide depot: the true footprint + the bus-yard stock ----
+
+## The bus company's own building (OSM `building=transportation`,
+## `name=CyRide`, 601 University Boulevard — way/183344075) is an L: a west
+## wing and a long east–west bar whose NORTH face carries a row of angled
+## bay doors, around an open apron to the north-east — the bus yard (the
+## `amenity=parking` way/840622999; the nearest row stands 13–27 m off the
+## walls, clear of the saw-tooth). The bake masses every building as its
+## bounding box, and this one's 120 × 110 m box filled the yard in: the
+## QA pass's "a building standing on open grass", and the yard lot read 7 m
+## deep under it (87 of 89 probe points). A runtime hero swaps the box for
+## the TRUE outline — the 35 OSM nodes (the last closes the ring), through
+## the pack transform, to 0.1 m — at the mapped 7 m. No bake change: the
+## id joins `_hero_ids` at boot, so every massing-family skip (render,
+## occluder, collision, ground record, roof spots) applies unchanged and
+## the build below files the hero's own; `cyride_depot_yard` pins its bounds.
+const CYRIDE_HERO_ID := "way/183344075"
+const CYRIDE_H := 7.0 ## The OSM height tag (2 levels).
+const CYRIDE_RING: PackedVector2Array = [
+	Vector2(1178.6, -609.0), Vector2(1178.6, -598.8), Vector2(1176.2, -598.8),
+	Vector2(1176.2, -577.1), Vector2(1179.4, -577.1), Vector2(1179.5, -568.7),
+	Vector2(1181.2, -568.7), Vector2(1181.2, -562.9), Vector2(1177.3, -562.9),
+	Vector2(1177.5, -517.3), Vector2(1197.3, -517.4), Vector2(1197.3, -515.8),
+	Vector2(1296.2, -516.2), Vector2(1296.1, -530.9), Vector2(1296.0, -545.9),
+	Vector2(1289.8, -545.8), Vector2(1289.8, -552.6), Vector2(1288.4, -552.6),
+	Vector2(1288.3, -558.5), Vector2(1279.9, -558.5), Vector2(1279.9, -558.9),
+	Vector2(1261.0, -558.8), Vector2(1252.4, -558.7), Vector2(1252.5, -555.4),
+	Vector2(1244.0, -564.5), Vector2(1239.4, -564.1), Vector2(1235.4, -560.3),
+	Vector2(1234.5, -561.2), Vector2(1221.4, -573.6), Vector2(1216.8, -569.1),
+	Vector2(1205.1, -569.0), Vector2(1204.9, -625.8), Vector2(1190.7, -625.7),
+	Vector2(1178.5, -625.7),
+]
+## The roof crumb: the east–west bar's roof centre, a point surely on the L.
+const CYRIDE_CRUMB_XZ := Vector2(1250.6, -537.2)
+## The bake's dressing entries a true-footprint hero retires (the id is
+## on the entry): the depot's parapet slab would otherwise roof the yard.
+const DRESS_SUPERSEDED_IDS: Array[String] = [CYRIDE_HERO_ID]
+## (T-241) CyRide's livery, off the Commons photo of Gillig #1166
+## (`docs/references/cyride-livery/` — CC BY-SA 4.0, JLiu1596): a cardinal
+## upper body over a gold wave over a white skirt, dark glass. Colours only
+## — no marks, no logos. sRGB here; the mesh carries them LINEAR (T-187).
+const BUS_WHITE := Color("f3f1ea")
+const BUS_GOLD := Color("f0a81c")
+const BUS_CARDINAL := Color("c8102e")
+const BUS_GLASS := Color("1c222b")
+const BUS_UNDER := Color("23242a")
+
+
+## Builds the CyRide depot hero into its carrier chunk (the one whose
+## massing carries the slot). Render: the ring extruded 0 → `CYRIDE_H` — the
+## walls in the slot's own baked colour, the roof a shade darker — under a
+## `Hero*` root, so `hero_mesh_winding` audits it. Collision: the same faces
+## as one concave shape on the chunk's layer-1 `world` body — the angled
+## bay doors are solid where they stand and the yard is open. Ground: a
+## polygon record (no box expresses an L). The roof crumb re-anchors on the
+## east–west bar. No-op for every other chunk.
+func _build_cyride_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
+		chunk_body: StaticBody3D) -> void:
+	var slot := {}
+	for m: Dictionary in chunk.get("massing", []):
+		if str(m.get("id", "")) == CYRIDE_HERO_ID:
+			slot = m
+			break
+	if slot.is_empty():
+		return ## Not this chunk's slot (the bake lost the way — the gate fails loudly).
+	var wall := Color(float(slot["c"][0]), float(slot["c"][1]), float(slot["c"][2]))
+	var roof := Color(wall.r * 0.78, wall.g * 0.78, wall.b * 0.82)
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var n := CYRIDE_RING.size()
+	## --- the walls: one quad per ring edge, the normal pointing OUT --------
+	for i: int in n:
+		var a := CYRIDE_RING[i]
+		var b := CYRIDE_RING[(i + 1) % n]
+		var mid := (a + b) * 0.5
+		var along := (b - a).normalized()
+		var out := Vector2(along.y, -along.x) ## One of the two perpendiculars.
+		if _in_polygon(mid.x + out.x * 0.05, mid.y + out.y * 0.05, CYRIDE_RING):
+			out = -out ## It pointed in: the other one is outward.
+		var nrm := Vector3(out.x, 0.0, out.y)
+		var a0 := Vector3(a.x, 0.0, a.y)
+		var b0 := Vector3(b.x, 0.0, b.y)
+		var a1 := a0 + Vector3.UP * CYRIDE_H
+		var b1 := b0 + Vector3.UP * CYRIDE_H
+		_push_face(verts, norms, cols, a0, a1, b1, nrm, wall)
+		_push_face(verts, norms, cols, a0, b1, b0, nrm, wall)
+	## --- the roof cap: the baker's own ear clip over the ring ---------------
+	for t: Vector3i in AmesBaker._triangulate(CYRIDE_RING):
+		var p0 := CYRIDE_RING[t.x]
+		var p1 := CYRIDE_RING[t.y]
+		var p2 := CYRIDE_RING[t.z]
+		_push_face(verts, norms, cols, Vector3(p0.x, CYRIDE_H, p0.y),
+				Vector3(p1.x, CYRIDE_H, p1.y), Vector3(p2.x, CYRIDE_H, p2.y),
+				Vector3.UP, roof)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = cols
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, _make_vertex_color_material())
+	var root := Node3D.new()
+	root.name = "HeroCyRide"
+	chunk_root.add_child(root)
+	var node := MeshInstance3D.new()
+	node.name = "Depot"
+	node.mesh = mesh
+	node.position = Vector3(-center.x, 0.0, -center.z) ## Pack-local vertices under a chunk node that sits at the tile center.
+	root.add_child(node)
+	var body := chunk_body
+	if body == null:
+		body = StaticBody3D.new()
+		body.name = "Placeholders"
+		body.collision_layer = 1 ## world
+		body.collision_mask = 0
+		chunk_root.add_child(body)
+	var faces := PackedVector3Array()
+	faces.resize(verts.size())
+	for i: int in verts.size():
+		faces[i] = verts[i] - center ## The body is the chunk's: chunk-local like every shape on it.
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	var cs := CollisionShape3D.new()
+	cs.name = "CyRideDepot"
+	cs.shape = shape
+	body.add_child(cs)
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for p: Vector2 in CYRIDE_RING:
+		lo = lo.min(p)
+		hi = hi.max(p)
+	_ground_polys.append({"ring": CYRIDE_RING, "lo": lo, "hi": hi, "top": CYRIDE_H})
+	_buffer_bytes += CYRIDE_RING.size() * 2 * 4 ## The polygon ground record's floats.
+	_hero_roof_tops[CYRIDE_HERO_ID] = Vector3(CYRIDE_CRUMB_XZ.x, CYRIDE_H, CYRIDE_CRUMB_XZ.y)
+	cyride_hero_parts.append({
+		"hero": "cyride_depot", "band": "ring",
+		"p": Vector3((lo.x + hi.x) * 0.5, CYRIDE_H * 0.5, (lo.y + hi.y) * 0.5),
+		"s": Vector3(hi.x - lo.x, CYRIDE_H, hi.y - lo.y),
+		"color": wall, "collide": true, "mesh": true,
+	})
+
+
+## (T-241) One triangle with its shading normal `nrm`, wound on Godot's
+## front face (clockwise seen from the shaded side — the T-239 law): the
+## order is CHOSEN so the geometric normal opposes `nrm`, whatever order the
+## caller passed, so no builder can light a face from the inside. The packed
+## arrays pass by reference — the appends land in the caller's mesh buffers.
+func _push_face(verts: PackedVector3Array, norms: PackedVector3Array,
+		cols: PackedColorArray, p: Vector3, q: Vector3, r: Vector3,
+		nrm: Vector3, color: Color) -> void:
+	if (q - p).cross(r - p).dot(nrm) > 0.0:
+		var swap := q
+		q = r
+		r = swap
+	verts.append_array([p, q, r])
+	norms.append_array([nrm, nrm, nrm])
+	cols.append_array([color, color, color])
+
+
+## (T-241) One axis-aligned box into the mesh buffers — center, size and a
+## colour, six faces through `_push_face`.
+func _push_box(verts: PackedVector3Array, norms: PackedVector3Array,
+		cols: PackedColorArray, c: Vector3, s: Vector3, color: Color) -> void:
+	var h := s * 0.5
+	for axis: int in 3:
+		for sign: float in [-1.0, 1.0]:
+			var n := Vector3.ZERO
+			n[axis] = sign
+			var u := Vector3.ZERO
+			var v := Vector3.ZERO
+			if axis == 0:
+				u = Vector3(0.0, h.y, 0.0)
+				v = Vector3(0.0, 0.0, h.z)
+			elif axis == 1:
+				u = Vector3(h.x, 0.0, 0.0)
+				v = Vector3(0.0, 0.0, h.z)
+			else:
+				u = Vector3(h.x, 0.0, 0.0)
+				v = Vector3(0.0, h.y, 0.0)
+			var fc := c + n * h[axis]
+			var p00 := fc - u - v
+			var p01 := fc - u + v
+			var p11 := fc + u + v
+			var p10 := fc + u - v
+			_push_face(verts, norms, cols, p00, p01, p11, n, color)
+			_push_face(verts, norms, cols, p00, p11, p10, n, color)
+
+
+## (T-241) One transit bus in CyRide's livery — a 40-foot Gillig Low Floor
+## (12.19 × 2.59 × 3.28 m, most of the fleet): five boxes in ONE mesh,
+## bottom to top — the dark underbody, the white skirt, the gold wave band,
+## the cardinal upper body, and the window band a hair proud of the walls so
+## it reads on every side. Local frame: the long axis on Z, y from the
+## ground. Colours ride LINEAR (the T-187 mesh law).
+func _make_cyride_bus_mesh() -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	_push_box(verts, norms, cols, Vector3(0.0, 0.18, 0.0), Vector3(2.3, 0.36, 11.6), _srgb_to_linear(BUS_UNDER))
+	_push_box(verts, norms, cols, Vector3(0.0, 0.73, 0.0), Vector3(2.6, 0.74, 12.2), _srgb_to_linear(BUS_WHITE))
+	_push_box(verts, norms, cols, Vector3(0.0, 1.33, 0.0), Vector3(2.6, 0.46, 12.2), _srgb_to_linear(BUS_GOLD))
+	_push_box(verts, norms, cols, Vector3(0.0, 2.42, 0.0), Vector3(2.6, 1.72, 12.2), _srgb_to_linear(BUS_CARDINAL))
+	_push_box(verts, norms, cols, Vector3(0.0, 2.46, 0.0), Vector3(2.64, 0.8, 11.4), _srgb_to_linear(BUS_GLASS))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = cols
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, _make_vertex_color_material())
+	return mesh
+
+
+## (T-241) The depot lots' bus row: ONE MultiMesh of the livery mesh, one
+## instance per kept bus stall, under `Parking/` — scenery like the lot
+## dressing (no colliders, nothing ticks). The bound is every instance's own
+## box, not the origins' 3 m pad: a bus is 12 m long.
+func _spawn_depot_buses(root: Node3D) -> void:
+	if parking == null:
+		return
+	var xfs: Array[Transform3D] = []
+	for lot: AmesParking.Lot in parking.lots:
+		xfs.append_array(lot.buses)
+	if xfs.is_empty():
+		return
+	var mm := _new_multimesh(xfs.size(), _make_cyride_bus_mesh())
+	var lo := Vector3(INF, INF, INF)
+	var hi := Vector3(-INF, -INF, -INF)
+	var half := Vector3(AmesParking.BUS_WIDTH * 0.5, AmesParking.BUS_HEIGHT,
+			AmesParking.BUS_LENGTH * 0.5)
+	for i: int in xfs.size():
+		mm.set_instance_transform(i, xfs[i])
+		mm.set_instance_color(i, Color.WHITE)
+		for sx: float in [-1.0, 1.0]:
+			for sy: float in [0.0, 1.0]:
+				for sz: float in [-1.0, 1.0]:
+					var corner: Vector3 = xfs[i] * Vector3(sx * half.x, sy * half.y, sz * half.z)
+					lo = lo.min(corner)
+					hi = hi.max(corner)
+	var node := MultiMeshInstance3D.new()
+	node.name = "DepotBuses"
+	node.multimesh = mm
+	mm.custom_aabb = AABB(lo, hi - lo)
+	root.add_child(node)
+
+
 ## --- chunk node plumbing ---------------------------------------------------
 
 
