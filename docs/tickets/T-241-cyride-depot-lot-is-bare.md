@@ -145,6 +145,12 @@ live, 0.1 m off its slot.
 bounding box. Every strongly non-convex named building in town gets the same
 treatment from the bake — a box over its own courtyard, driveway or yard.
 
+**Entry-hardware run (the Linux gate box, 2026-12-06, against `adb69ed`):**
+GATE1 PASS, GATE1B PASS 176/176 — the density leg's windows 539.9 / 543.4 /
+547.9 ms per 100 physics frames (median 543.4 against the 750 budget, flat
+like T-240's idle re-run; 42,108 nodes, six more than that run) — and GATE2
+PASS `ok=true fps=32` (floor 30).
+
 **Pending human pass:** Gate 3 — one circuit of the depot.
 
 ## Acceptance criteria
@@ -162,9 +168,10 @@ treatment from the bake — a box over its own courtyard, driveway or yard.
 - [x] *(added by the re-scope)* The T-231 parapet no longer roofs the yard
 - [x] `ames_parking_census`, the r5 ledger, the render-budget row and the R3
       swap-set row re-pinned; full Gate 1b green (176/176)
-- [ ] The entry-hardware 30 fps floor (T-215, `tools/gate-box.sh`) on the
-      pushed commit — the box runs the pushed ref, so it can only be checked
-      after this ticket lands; the result is recorded below
+- [x] The entry-hardware 30 fps floor (T-215, `tools/gate-box.sh`) on the
+      pushed commit `adb69ed` (2026-12-06): Gate 1 PASS, Gate 1b **176/176**
+      (the density leg at 543.4 ms per 100 frames against a 750 budget,
+      flat across its three windows), Gate 2 PASS at **32 fps** (floor 30)
 - [ ] Gate 3 (owner): one circuit of the depot — it reads as a bus yard
 
 ## Verification
