@@ -92,6 +92,11 @@ row and a Gate 3 line in the same change-set.
 
 ## Outcome (implemented)
 
+> **(T-246, 2026-12-06) — the screenshot box above failed its human pass.** The
+> 2026-12-04 QA review read the bare "F" as a stray character beside the hint
+> line. The behaviour this ticket pinned is untouched; T-246 put the letter in a
+> keycap badge, and VERIFICATION.md's two T-077 lines now say the same thing.
+
 Landed as specced, plus the machine side of the screenshot line:
 
 - `scripts/player.gd` — `poop_ready` getter beside `is_grounded` (`_poop_timer <= 0.0`);

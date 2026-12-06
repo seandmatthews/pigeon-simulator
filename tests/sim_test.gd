@@ -19429,8 +19429,12 @@ func _scenario_reticle_live_refresh_lock() -> void:
 ## immediately, it stays dim while the cooldown runs and freezes with a paused
 ## tree, it relights only after poop_cooldown of game time with no further
 ## press, it hides entirely while grounded, and restart_run() mid-cooldown
-## relights it. Registered beside the other poop scenarios — this stretch has
-## an unpaused tree and no live Main, and the scenario leaves it exactly that.
+## relights it. (T-246) The letter also wears a KEYCAP BADGE — the 2026-12-04 QA
+## review read the bare glyph as a stray character: a StyleBoxFlat `normal`
+## override, centred in its own rect, on the hint line's row past the hint box,
+## clear of every other HUD control. Registered beside the other poop scenarios
+## — this stretch has an unpaused tree and no live Main, and the scenario leaves
+## it exactly that.
 func _scenario_poop_ready_indicator_tracks_cooldown() -> void:
 	Game.save_path = SIM_SAVE_PATH
 	Game.reset_run()
@@ -19456,6 +19460,32 @@ func _scenario_poop_ready_indicator_tracks_cooldown() -> void:
 			and glyph.get_theme_color("font_outline_color").is_equal_approx(Color(0.0, 0.0, 0.0, 0.85)) \
 			and glyph.get_theme_constant("outline_size") == 4 \
 			and glyph.get_theme_font_size("font_size") == 16
+	## (T-246) THE KEYCAP BADGE — the T-077 human pass FAILED at the 2026-12-04
+	## QA review: the bare letter read as a stray character beside the hint
+	## line. The letter keeps every pin above; it now sits in a panel (a
+	## StyleBoxFlat `normal` override: rounded, at least half-opaque, with
+	## breathing room either side), centred in its own rect, on the hint
+	## line's row, starting at or past the hint box's right edge, and clear
+	## of every other HUD control's rect. Red-before: the pre-badge scene.
+	var badge := glyph.get_theme_stylebox("normal") as StyleBoxFlat
+	var badge_ok: bool = glyph.has_theme_stylebox_override("normal") and badge != null \
+			and badge.bg_color.a >= 0.5 and badge.corner_radius_top_left >= 3 \
+			and badge.content_margin_left >= 4.0 and badge.content_margin_right >= 4.0 \
+			and glyph.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER \
+			and glyph.vertical_alignment == VERTICAL_ALIGNMENT_CENTER
+	var cap_rect := glyph.get_rect()
+	var hint_rect: Rect2 = main_game.hint_label.get_rect()
+	var cap_row_ok: bool = absf(cap_rect.get_center().y - hint_rect.get_center().y) <= 3.0 \
+			and cap_rect.position.x >= hint_rect.end.x
+	var cap_clear_ok := true
+	var view_rect: Rect2 = glyph.get_viewport_rect()
+	for c: Node in glyph.get_parent().get_children():
+		if c is Control and c != glyph:
+			var r: Rect2 = (c as Control).get_rect()
+			## A full-screen wash (the off-world return fade) is an overlay, not
+			## a neighbour — only controls smaller than half the view count.
+			if r.get_area() < view_rect.get_area() * 0.5 and cap_rect.intersects(r):
+				cap_clear_ok = false
 	## A REAL poop action: the drop fires, the glyph dims immediately.
 	await _tap("poop")
 	await _wait_frames(2)
@@ -19525,11 +19555,12 @@ func _scenario_poop_ready_indicator_tracks_cooldown() -> void:
 	Game.hunger.player = null ## The autoload's clock outlives this scene instance.
 	Game.reset_run()
 	_check("poop_ready_indicator_tracks_cooldown",
-			lit_ok and style_ok and dim_ok and not early_lit and frozen_ok and resumed_ok
-					and relit and hidden_ok and airborne_again and cooling_again and restart_lit,
-			"lit=%s style=%s dim=%s early_lit=%s frozen=%s resumed=%s relit=%s hidden=%s air=%s cooling=%s restart_lit=%s" % [
-					lit_ok, style_ok, dim_ok, early_lit, frozen_ok, resumed_ok,
-					relit, hidden_ok, airborne_again, cooling_again, restart_lit])
+			lit_ok and style_ok and badge_ok and cap_row_ok and cap_clear_ok and dim_ok
+					and not early_lit and frozen_ok and resumed_ok and relit and hidden_ok
+					and airborne_again and cooling_again and restart_lit,
+			"lit=%s style=%s badge=%s row=%s clear=%s dim=%s early_lit=%s frozen=%s resumed=%s relit=%s hidden=%s air=%s cooling=%s restart_lit=%s" % [
+					lit_ok, style_ok, badge_ok, cap_row_ok, cap_clear_ok, dim_ok, early_lit, frozen_ok,
+					resumed_ok, relit, hidden_ok, airborne_again, cooling_again, restart_lit])
 
 
 ## --- scenarios (T-020 park elders) ------------------------------------------

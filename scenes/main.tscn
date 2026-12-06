@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/bread_spawner.gd" id="3_spawner"]
@@ -31,6 +31,22 @@ sky = SubResource("Sky_main")
 ambient_light_source = 3
 ambient_light_sky_contribution = 1.0
 tonemap_mode = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_poop_key"]
+content_margin_left = 6.0
+content_margin_top = 0.0
+content_margin_right = 6.0
+content_margin_bottom = 0.0
+bg_color = Color(0.09, 0.125, 0.2, 0.85)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.92, 0.6, 0.55)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hunger_track"]
 bg_color = Color(0, 0, 0, 0.35)
@@ -150,13 +166,16 @@ text = "W/S pitch · A/D turn · Space flap · F poop"
 [node name="PoopReady" type="Label" parent="HUD"]
 unique_name_in_owner = true
 visible = false
-offset_left = 504.0
-offset_top = 68.0
-offset_right = 528.0
-offset_bottom = 88.0
+offset_left = 506.0
+offset_top = 66.0
+offset_right = 532.0
+offset_bottom = 90.0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
 theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBoxFlat_poop_key")
+horizontal_alignment = 1
+vertical_alignment = 1
 text = "F"
 
 [node name="BreadPointer" type="Label" parent="HUD"]
