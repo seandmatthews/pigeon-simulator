@@ -91,6 +91,14 @@ scene, then the badge — each holding the tree at three moments: ready
 (bright), a third of a second after a real poop tap (cooling), and after the
 cooldown (relit). The sheet crops the HUD's hint row at 2×.
 
+**The entry-hardware floor (the gate box, 2026-12-06, on `982d255`):** Gate 1
+PASS; Gate 1b **178 / 178**; the density leg's windows 530.8 / 536.7 / 539.0 ms
+against the 750 ms budget (median 536.7, 42,432 nodes — unchanged from T-245);
+Gate 2 `ok=true` at **30 fps — the floor itself** (`fps=30 floor=30`, a PASS).
+The badge is one stylebox on one label, and the three box runs before it read
+31, 31 and 32, so this is the run-to-run band at its edge rather than a cost —
+but the next run deserves a look. `GATE-BOX RESULT: PASS`.
+
 ## Acceptance criteria
 
 - [x] In an airborne frame the cue reads as a key badge beside the hint
@@ -101,6 +109,8 @@ cooldown (relit). The sheet crops the HUD's hint row at 2×.
 - [x] VERIFICATION.md's T-077 Gate 3 line and known-issues note agree with
       each other and with the outcome
 - [x] Full Gate 1b green (178 / 178)
+- [x] The T-215 entry-hardware floor on the pushed commit — Gate 1b 178 / 178
+      at a 537 ms density median, Gate 2 at 30 fps, the floor itself (the Record)
 - [ ] Gate 3 (owner): fly, poop, watch the badge through one cooldown
 
 ## Verification
