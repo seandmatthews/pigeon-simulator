@@ -126,6 +126,21 @@ poses): `arboretum-before-after.jpg` (the ticket's two teleports),
 at 12 m), `arboretum-grove-plan.jpg` (the layout: ring, paths, creek,
 keep-outs, groves).
 
+**Entry-hardware runs (the Linux gate box, 2026-12-06, against `396db73`):**
+run 1 — GATE1 PASS, GATE1B **FAIL** on `density_cpu_budget` alone (775.2
+ms per 100 frames vs 750; windows 543.6 / 775.2 / 808.6), GATE2 PASS
+`ok=true fps=32`; run 2, box idle — GATE1 PASS, GATE1B PASS 175/175 (windows
+522.6 / 531.6 / 552.5). A baseline at the commit before this ticket
+(`ff5094b`) read 543.2 ms flat, so the 872 new tree colliders cost this leg
+nothing measurable. For scale: every stored box run through 2026-11-22 read
+~465–475 ms with 12,940 nodes; the town has stood at 40–42k nodes since,
+at 531–543 ms. Two things the owner should know: the leg is sensitive to
+whatever else the box is doing (the first run's step after window 1 is a
+disturbance pattern, and no gate ran on the box in the two weeks before
+today), and the documented one-liner fails on the box — its main checkout
+is on `main`, which predates the script; the runs read the script off the
+pushed branch (the VERIFICATION.md recipe now says so).
+
 **Pending human pass:** Gate 3 — the two teleports, and the layout question.
 
 ## Blast radius — what a fix re-pins
@@ -159,9 +174,14 @@ keep-outs, groves).
 - [x] The distill and bake stay deterministic (two runs, identical bytes)
 - [x] All count/ledger rows in Blast radius re-pinned (full Gate 1b green —
       175/175)
-- [ ] The entry-hardware 30 fps floor (T-215, `tools/gate-box.sh`) on the
-      pushed commit — the box runs the pushed ref, so it can only be
-      checked after this ticket lands; the result is recorded below
+- [x] The entry-hardware 30 fps floor (T-215, `tools/gate-box.sh`) on the
+      pushed commit — two runs on the box against `396db73` (2026-12-06):
+      Gate 1 passed both times, Gate 2 passed at **32 fps** (floor 30), and
+      Gate 1b passed **175/175** on the idle box (density 531.6 ms per 100
+      frames against a 750 budget). The FIRST run failed that one timing
+      leg at 775 ms — window 1 read the baseline's 543 ms, windows 2–3
+      jumped — and the same code read flat half an hour later, so it was a
+      transient on the box, not these trees (the Record has both runs)
 - [ ] Gate 3 (owner): the two teleports above — a wooded arboretum with its
       paths readable; and whether a real-bed layout is wanted (pending human
       playtest; the machine arms live in the `arboretum_planted`,
