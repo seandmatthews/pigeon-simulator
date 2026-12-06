@@ -140,6 +140,14 @@ ticket's criteria; a second quad on the same law would do it.
 shaded centre — in the before and the after frames alike, so it predates
 this ticket.
 
+**The entry-hardware floor (the gate box, 2026-12-06, on `341ac7e`):** Gate 1
+PASS; Gate 1b **178 / 178** — the legend leg read the same on Linux
+(`on_face=410`, the PNG re-measured true); the density leg's windows 529.1 /
+539.8 / 553.8 ms against the 750 ms budget (median 539.8, 42,432 nodes — two
+more than T-242's 42,430, the median inside the 535.0–543.4 band of the last
+three runs); Gate 2 `ok=true` at **31 fps** (floor 30). `GATE-BOX RESULT:
+PASS`.
+
 **Pending human pass:** Gate 3 — land at an all-way stop and read the sign
 from the pavement.
 
@@ -157,8 +165,8 @@ from the pavement.
       ticket's 20 / 11 / 83 / 34 / 80 predate T-242)
 - [x] A Gate 1b leg: legend instance count equals the sign assembly count
 - [x] Full Gate 1b green (178 / 178)
-- [ ] The T-215 entry-hardware floor on the pushed commit — recorded below
-      once the box has run it
+- [x] The T-215 entry-hardware floor on the pushed commit — Gate 1b 178 / 178
+      at a 540 ms density median, Gate 2 at 31 fps (the Record)
 - [ ] Gate 3 (owner): land at an all-way stop (e.g. a Campustown corner) and
       read the sign from the pavement
 
