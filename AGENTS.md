@@ -193,7 +193,14 @@ Med complex, the bus depot) from gables to parapets: porch deck+canopy pairs and
 ridge chimneys on the house-scale stock, cornices downtown, the scruff
 parapet/flat/penthouse mix in Campustown, rooftop mechanical screens on
 the campus big blocks — footprints machine-pinned identical, the bake
-schema `ames_chunks/v5`); **T-207** planted the canopy (all 6,753
+schema `ames_chunks/v5`; **T-248 (2026-12-06)** re-wound the gable prism —
+the unit gable under all 8,921 of those roofs was wound inside-out on every
+triangle and drawn double-sided, so each slope shaded with a flipped normal
+(every anonymous gable in town lit where the sun was not) and a rendered-lit
+slope shadow-acned (The Cafe's roof crosshatch); now wound outward,
+single-sided and bottom-less (its bottom sat coplanar with its own box top),
+and `hero_mesh_winding` walks the prism — the T-239 law reaches the massing
+stock); **T-207** planted the canopy (all 6,753
 mapped `natural=tree` nodes — oak 4,587 / boulevard 2,050 / shore 116 —
 one MultiMesh per archetype present per tree-bearing tile (172), a
 deterministic sway hint, NO collision: the pigeon brushes through; bake

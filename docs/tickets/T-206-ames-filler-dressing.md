@@ -197,3 +197,17 @@ note) and was otherwise accepted; the reviewer played the game and
 signed off. Status flipped to done in this ticket and the index row;
 the owner's filler-dressing eyeball folds into T-210 per the
 Verification line.
+
+### Later: the prism's winding (T-248, 2026-12-06)
+
+The unit gable this ticket built (`_make_prism_mesh()`) was wound
+inside-out on every triangle. That is why the first AFTER screenshots read
+black wedges on culled slopes, and why the material went double-sided:
+back-face culling was removing slopes that were back faces. Hidden that
+way, each slope shaded with a flipped normal — every anonymous gable lit
+where the sun was not — and a rendered-lit slope shadow-acned (The Cafe's
+roof crosshatch). T-248 re-wound the prism outward, dropped the bottom face
+(it sat coplanar with the prism's own box top) and made the material
+single-sided; `hero_mesh_winding` walks the prism now. The instance count,
+the bake and the dressing law are untouched. The record, the toggles and
+the before/after are in T-248.
