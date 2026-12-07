@@ -175,6 +175,23 @@ Gate 1b — the rows above. Gate 3 — the line above.
 
 ## Related
 
-T-231 (the same roofs' shapes), T-248 (shadow-edge quality — a darker roof
-makes the serrations more visible), T-237 (the same light-path question on the
-stadium bowl).
+T-231 (the same roofs' shapes), T-248 (the distance-artifact batch — its roof
+crosshatch turned out to be this same defect on the massing prism), T-237 (the
+same light-path question on the stadium bowl).
+
+## Later: the audit missed the massing prism (T-248, 2026-12-06)
+
+This ticket's law was pinned on the `Hero*` meshes only. The unit gable behind
+8,921 anonymous roofs — `_make_prism_mesh()`, T-206 — carried the same defect
+on all 8 triangles, hidden by a double-sided material: every gable shaded
+inverted, and The Cafe's rendered-lit slope shadow-acned. T-248 re-wound it and
+put the prism under this audit (`hero_mesh_winding` now reports `; prism 6
+tris`).
+
+Not audited either, as of 2026-12-06: the normal-up flat ArrayMeshes — the
+campus lawn (T-187) and the lot asphalt (T-249) — take the baker's
+ear-clipping order as their winding behind a double-sided material, and the
+unit triangle that draws the bake's own flats is mapped per instance. A
+mirrored triangle among them would shade as facing down. Lawns read uniform
+in every frame of the 2026-12-06 passes, which is what consistent winding
+looks like; nobody has checked.

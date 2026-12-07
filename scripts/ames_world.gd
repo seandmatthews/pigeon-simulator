@@ -8456,18 +8456,30 @@ func _make_water_mesh() -> ArrayMesh:
 	return mesh
 
 
-## (T-206) One unit gable prism — a closed 5-face solid: the ridge runs
-## along local X (length 0..1), the triangular cross-section spans local Z
-## (eaves at Z 0/1, ridge at Z 0.5) and rises local Y (eaves at 0). The bake
+## (T-206) One unit gable prism — a closed solid: the ridge runs along
+## local X (length 0..1), the triangular cross-section spans local Z (eaves
+## at Z 0/1, ridge at Z 0.5) and rises local Y (eaves at 0). The bake
 ## orients each instance with the ridge along the building's longer axis;
-## normals are per-face (the two slopes shade apart), culling stays default
-## because every face is wound outward.
+## normals are per-face (the two slopes shade apart).
+## (T-248) TWO CORRECTIONS, and `hero_mesh_winding` walks this mesh now.
+## THE WINDING: every triangle was wound INSIDE-OUT — the defect T-239
+## fixed on the heroes and never reached here. The material was
+## double-sided, so the renderer flipped each slope's normal: every
+## anonymous gable in town shaded INVERTED (a sun-facing slope dark, a
+## sun-away slope lit), and The Cafe's rendered-lit north slope carried a
+## shadow-acne crosshatch. Now every face is wound away from its normal
+## (clockwise seen from outside, Godot's front) and the material is
+## SINGLE-SIDED, so the winding is what the renderer culls by. Measured on
+## this corrected winding: a double-sided material draws the same clean
+## slope — the winding was the whole cause, the culling follows from it.
+## THE BOTTOM is gone: it sat coplanar with the prism's own box top (and
+## with a neighbour's where two envelopes overlap). The massing box closes
+## the building, so nothing opens under the eaves.
 func _make_prism_mesh() -> ArrayMesh:
 	var n_len_pos := Vector3(1.0, 0.0, 0.0)
 	var n_len_neg := Vector3(-1.0, 0.0, 0.0)
 	var n_slope_z0 := Vector3(0.0, 0.5, -1.0).normalized()
 	var n_slope_z1 := Vector3(0.0, 0.5, 1.0).normalized()
-	var n_down := Vector3(0.0, -1.0, 0.0)
 	## Corner shorthand: (x, y, z) — eaves at y 0, ridge at (·, 1, 0.5).
 	var a0 := Vector3(0.0, 0.0, 0.0) ## Eave, x=0, z=0.
 	var a1 := Vector3(1.0, 0.0, 0.0)
@@ -8475,24 +8487,22 @@ func _make_prism_mesh() -> ArrayMesh:
 	var b1 := Vector3(1.0, 0.0, 1.0)
 	var c0 := Vector3(0.0, 1.0, 0.5) ## Ridge, x=0.
 	var c1 := Vector3(1.0, 1.0, 0.5) ## Ridge, x=1.
+	## Each triangle runs clockwise seen from OUTSIDE — Godot's front face.
 	var verts := PackedVector3Array([
-		## Slope facing local −Z (wound so the normal points out/up).
-		a0, c0, c1, a0, c1, a1,
+		## Slope facing local −Z.
+		a0, c1, c0, a0, a1, c1,
 		## Slope facing local +Z.
-		b1, c1, c0, b1, c0, b0,
+		b1, c0, c1, b1, b0, c0,
 		## End cap x=0.
-		b0, c0, a0,
+		b0, a0, c0,
 		## End cap x=1.
-		a1, c1, b1,
-		## Bottom (never seen from flight, kept for solidity at grazing angles).
-		a0, a1, b1, a0, b1, b0,
+		a1, b1, c1,
 	])
 	var norms := PackedVector3Array([
 		n_slope_z0, n_slope_z0, n_slope_z0, n_slope_z0, n_slope_z0, n_slope_z0,
 		n_slope_z1, n_slope_z1, n_slope_z1, n_slope_z1, n_slope_z1, n_slope_z1,
 		n_len_neg, n_len_neg, n_len_neg,
 		n_len_pos, n_len_pos, n_len_pos,
-		n_down, n_down, n_down, n_down, n_down, n_down,
 	])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -8500,12 +8510,9 @@ func _make_prism_mesh() -> ArrayMesh:
 	arrays[Mesh.ARRAY_NORMAL] = norms
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	## Double-sided like the tri mesh: the declared per-face normals carry the
-	## shading, so winding can never cull a slope away (a missing half-roof
-	## reads as a black wedge from the air).
-	var mat := _make_vertex_color_material()
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mesh.surface_set_material(0, mat)
+	## Single-sided (the engine default): the winding above is the audit's
+	## law, and this makes it the renderer's too.
+	mesh.surface_set_material(0, _make_vertex_color_material())
 	return mesh
 
 

@@ -1326,6 +1326,17 @@ func _scenario_skunk_river_present() -> void:
 ## every albedo. The audit walks every `Hero*` node's own ArrayMeshes on the
 ## harness's running world — the law is about the built mesh, never the
 ## builder's text.
+## (T-248) THE SAME LAW ON THE MASSING PRISM — the unit gable that roofs
+## every anonymous house (8,921 instances), which this audit never
+## walked. It was wound inside-out like the heroes were, and
+## double-sided, so the renderer flipped each slope's normal: every gable
+## in town shaded INVERTED (a sun-facing slope dark, a sun-away slope
+## lit), and The Cafe's rendered-lit north slope carried a shadow-acne
+## crosshatch. Now pinned: every triangle wound away from its normal, six
+## triangles (no bottom — it sat coplanar with the prism's own box top),
+## and single-sided, so the winding is what the renderer culls by. On the
+## corrected winding a double-sided material draws the same clean slope:
+## the winding was the whole cause.
 func _scenario_hero_mesh_winding() -> void:
 	const S := "hero_mesh_winding"
 	var bad: PackedStringArray = PackedStringArray()
@@ -1382,8 +1393,36 @@ func _scenario_hero_mesh_winding() -> void:
 		bad.append("only %d Hero* nodes under the harness world — the audit would pass vacuously" % heroes)
 	if surfaces == 0:
 		bad.append("no hero ArrayMesh surface audited — the audit would pass vacuously")
-	print("SIM DATA %s: heroes %d, surfaces %d, triangles %d, inside-out surfaces %d" % [
-			S, heroes, surfaces, triangles, inside_out])
+	## (T-248) The massing prism under the same law.
+	var prism_tris := 0
+	var prism := world._prism_mesh as ArrayMesh
+	if prism == null:
+		bad.append("no unit gable prism mesh on the world")
+	else:
+		var pmat := prism.surface_get_material(0) as StandardMaterial3D
+		if pmat == null or pmat.cull_mode != BaseMaterial3D.CULL_BACK:
+			bad.append("the gable prism is not single-sided — its winding is law only while the renderer culls by it")
+		var parr: Array = prism.surface_get_arrays(0)
+		var pv: PackedVector3Array = parr[Mesh.ARRAY_VERTEX]
+		var pn: PackedVector3Array = parr[Mesh.ARRAY_NORMAL]
+		prism_tris = pv.size() / 3
+		if pv.size() != 18 or pn.size() != 18:
+			bad.append("the gable prism carries %d vertices — want six triangles, no bottom" % pv.size())
+		var p_toward := 0
+		var p_down := 0
+		for t: int in range(0, mini(pv.size(), pn.size()) - 2, 3):
+			var pgeo := (pv[t + 1] - pv[t]).cross(pv[t + 2] - pv[t])
+			if pgeo.length_squared() > 1e-12 \
+					and pgeo.dot(pn[t] + pn[t + 1] + pn[t + 2]) > 0.0:
+				p_toward += 1
+			if pn[t].y < -0.5:
+				p_down += 1
+		if p_toward > 0:
+			bad.append("the gable prism: %d of its triangles wind toward their own normal (lit inside-out)" % p_toward)
+		if p_down > 0:
+			bad.append("the gable prism kept %d downward faces — the bottom fights its own box top" % p_down)
+	print("SIM DATA %s: heroes %d, surfaces %d, triangles %d, inside-out surfaces %d; prism %d tris" % [
+			S, heroes, surfaces, triangles, inside_out, prism_tris])
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 
