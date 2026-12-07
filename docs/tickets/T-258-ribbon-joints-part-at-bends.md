@@ -93,8 +93,13 @@ the creek from `-380,30,324,135` at 2× — notched at each bend, then closed.
   `ok=true`. Density windows 455.1 / 459.3 / 503.8 ms against the 750 ms
   budget (median 459.3, 42,436 nodes); the render ledger unchanged at 2,072
   MultiMeshes / 63,726 instances.
-- **Entry-hardware floor (the gate box):** runs on the pushed commit; its
-  numbers go here.
+- **Entry-hardware floor (the gate box, 2026-12-06, on `918b5df`):** Gate 1
+  PASS; Gate 1b **180 / 180** (`checks=180`, zero script errors in either
+  log, the leg's own line identical to the local run — `4 joints meet their
+  miter` — and `ames_bake_determinism` green on the pushed bake); the
+  density leg's windows 533.8 / 550.9 / 567.9 ms against the 750 ms budget
+  (median 550.9, 42,436 nodes); Gate 2 `ok=true` at **31 fps** against the
+  floor of 30. `GATE-BOX RESULT: PASS`.
 
 ## Acceptance criteria
 
@@ -108,6 +113,8 @@ the creek from `-380,30,324,135` at 2× — notched at each bend, then closed.
   hairpin
 - [x] Every bake-identity row re-pinned (`BAKE_SHA256`; no count moved);
   full Gate 1b green — 180 results for 180 scenarios, zero script errors
+- [x] The T-215 entry-hardware floor on the pushed commit — Gate 1b 180 / 180
+      at a 551 ms density median, Gate 2 at 31 fps (the Verification above)
 - [ ] Gate 3 (owner): one low flight along College Creek and one along an
   Ada Hayden trail
 
