@@ -58,6 +58,23 @@ it.
 try at ground level on Welch (`-20,7,185,180`) landed the camera facing a
 wall.
 
+**Six more tries from height (2026-12-06, 20:20), also not reproduced:**
+`-256,40,-150,180`, `410,60,-40,-45`, `-20,60,230,20`, `-100,45,-60,120`,
+`536,45,-2909,90` and `1340,50,150,-60`. None shows the fringe. The one
+closest to the reference's situation — a tall building's shadow lying as a
+single straight edge across a flat roof, in the `410,60,-40,-45` frame —
+is straight and clean at 3×; so are the tree shadows on the pavement in
+the `-256,40,-150,180` frame. (These six ran on the day's build, which
+carries the T-239 and T-248 winding fixes; the 2026-12-04 reference
+predates both.)
+The reference's own view (a grey flat surface filling the frame below a
+pale band, a cream slab and a salmon column at the left, small houses far
+below) reads as a rooftop vantage beside a hero building; no record I hold
+carries that pose. Seven poses tried for it — one at ground level, six
+from height — besides the two measured above, and none shows it.
+**The cheapest next step is the owner's own flight:** it was found by eye
+once, and one screenshot with coordinates settles it.
+
 ## What follows
 
 1. **The pavement half can close as not-a-defect** — the owner's call.
