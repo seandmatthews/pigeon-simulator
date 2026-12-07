@@ -200,7 +200,11 @@ triangle and drawn double-sided, so each slope shaded with a flipped normal
 slope shadow-acned (The Cafe's roof crosshatch); now wound outward,
 single-sided and bottom-less (its bottom sat coplanar with its own box top),
 and `hero_mesh_winding` walks the prism — the T-239 law reaches the massing
-stock); **T-207** planted the canopy (all 6,753
+stock); **T-258 (2026-12-06)** mitered the creek and trail ribbons — at every bend
+the two segment quads now run `(width / 2) × tan(θ / 2)` past the joint (held to
+half the shorter arm) so their outer corners meet, the runs joined across way and
+entry boundaries first; re-bake `62c44523…`: 555 tiles, every count unchanged,
+`ribbon_joint_miter` pins four joints; **T-207** planted the canopy (all 6,753
 mapped `natural=tree` nodes — oak 4,587 / boulevard 2,050 / shore 116 —
 one MultiMesh per archetype present per tree-bearing tile (172), a
 deterministic sway hint, NO collision: the pigeon brushes through; bake

@@ -1,102 +1,136 @@
 # T-258 — Ribbon joints: the creek and the trails part at every bend
 
-- **Status:** proposed · **Category:** visual-design (bake) · **Ring:** split out
+- **Status:** done · **Category:** visual-design (bake) · **Ring:** split out
   of T-248 (QA pass 2026-12-04) · **Value (1-5):** 3 · **Risk (1-5):** 2
 - **Depends on:** T-174 (the creek ribbons), T-205 (the trail layer), the
   bake-identity rows (`BAKE_SHA256`, `MANIFEST_TOTALS`, the r5 ledger)
 - **Refs:** the 2026-12-04 QA pass ·
   [`artifact-creek-ribbon-seams.png`](../references/qa-2026-12-04/artifact-creek-ribbon-seams.png),
-  [`artifact-path-ribbon-seams.png`](../references/qa-2026-12-04/artifact-path-ribbon-seams.png)
+  [`artifact-path-ribbon-seams.png`](../references/qa-2026-12-04/artifact-path-ribbon-seams.png);
+  landing evidence:
+  [`ribbon-joints-before-after.jpg`](../references/qa-2026-12-04/ribbon-joints-before-after.jpg)
 
 This is part B of T-248, filed as its own ticket when T-248 landed only its
-parts C and D (2026-12-06). Nothing here has been changed yet.
+parts C and D (2026-12-06), and landed the same evening.
 
-## What the player sees
+## What the player saw
 
-At every bend of College Creek or a park path, a small notch on the OUTER
-edge of the ribbon where two straight segments meet — the lawn shows through.
-The QA wrote "a small cross-tick at every segment joint"; read at zoom, the
-two references show a wedge-shaped nick at the outer edge of each bend, not a
+At every bend of College Creek, Ioway Creek or a park path, a sliver of lawn
+on the OUTER edge of the ribbon where two straight segments met. The QA
+wrote "a small cross-tick at every segment joint"; read at zoom, the two
+references show a wedge-shaped notch at the outer edge of each bend, not a
 tick across the ribbon.
 
-## Why (code, re-checked 2026-12-06)
+How many joints, counted from the pack on 2026-12-06:
 
-The baker extrudes every centerline segment on its own.
-`_extrude_quad(a, b, width, y)` (`scripts/ames_baker.gd:1719`) offsets both
-ends along the segment's own perpendicular and returns one closed quad
-(`"q"`: four points):
+| Line | joints | turn > 5° | > 15° | > 30° | > 60° |
+| ---- | ----- | --------- | ----- | ----- | ----- |
+| College Creek | 161 | 112 | 42 | 16 | 1 |
+| Ioway Creek | 352 | 241 | 81 | 7 | 0 |
+| the four trail parks | 841 | 652 | 275 | 56 | 15 |
 
-- creek centerlines → `creek_quads` at `CREEK_Y` 0.05 (box tops at 0.06),
-  default width `CREEK_WIDTH` 6.0 m;
-- trail points → `trail_quads` at `TRAIL_Y` 0.06 (tops at 0.07), width by
-  trail kind.
+## Why (code)
 
-Both sit over the lawn flat at 0.04, so the gap shows the darker lawn. No
-two quads share a vertex. At a joint whose direction turns by θ, each
-rectangle's outer corner stops `(width / 2) × tan(θ/2)` short of the point
-where the ribbon's two outer edges should meet — for a 6 m creek about 0.26 m
-at a 10° bend and about 0.08 m at 3°. The lawn shows in that wedge.
+The baker extruded every centerline segment on its own.
+`_extrude_quad(a, b, width, y)` (`scripts/ames_baker.gd`) offsets both ends
+along the segment's own perpendicular and returns one closed quad. No two
+quads shared a vertex. At a joint whose direction turns by θ, each
+rectangle's outer corner stopped `(width / 2) × tan(θ / 2)` short of the
+point where the ribbon's two outer edges should meet — for a 6 m creek about
+0.26 m at a 10° bend. The lawn flat (0.04) showed in that wedge under the
+creek top (0.06) or the trail top (0.07).
 
-## Fix (proposed — bake-side, the renderer untouched)
+## What landed (2026-12-06)
 
-At every interior joint, extend each adjoining segment's end along its own
-direction by `(width / 2) × tan(θ/2)` (θ = the turn at that joint). The two
-outer corners then meet at that point. Each quad stays a rectangle:
-`"q"` keeps four points, the chunk schema does not change, and the unit-box
-instances that draw the flats are not touched. The insides of bends overlap
-by the same amount — same colour, same height, and overlapping on the inside
-of a bend is already how the ribbons draw today.
+**The rule** (`scripts/ames_baker.gd`, `_mitered_segments()` +
+`_joint_reach()` + `_joined_runs()`): at each interior joint both adjoining
+segments run `(width / 2) × tan(θ / 2)` past it along their own direction, so
+the two rectangles' outer corners meet at the geometric miter point. The
+reach is HELD to half the shorter adjoining segment. It is zero at the ends
+of an open line, on a straight joint (under 1°) and beside a degenerate
+segment. Centerline runs that end where another begins are joined first, and
+a closed ring miters at its closure too.
 
-Two things to decide at pickup:
+**The two decisions left at pickup, taken narrow:**
 
-- **Sharp bends.** The extension grows without bound as θ → 180°. Cap it
-  (a joint past about 60° keeps the plain quad, or clamps to one width) and
-  say which in the ticket that lands.
-- **Who gets it.** The same helper draws the street ribbons, the lane marks,
-  the rail ballast and the ties. Whether those nick the same way at their
-  corners is UNMEASURED — streets are wider and T-180's corner paint covers
-  some joints. The narrow default is the measured pair (creek + trails) with
-  the miter as an optional argument.
+- *Sharp bends need no special rule.* The hold does it: at the Moore
+  Memorial cycleway hairpin (102.8° on a 1.68 m arm) the miter would need
+  1.88 m and gets 0.84 — the notch halves and nothing can spike, because no
+  segment ever runs further past a joint than half of its shorter neighbour.
+- *Only the creeks and the trails miter.* The street ribbons, the lane marks
+  and the rail still use the plain quad. Whether they nick at their corners
+  is UNMEASURED (streets are wider and T-180's corner paint covers some
+  joints); `_mitered_segments()` is there if a corner ever shows it.
 
-## Not verified at filing
+**Measured on the re-bake** (`tools/bake_ames_chunks.gd`, 6.5 s): 555 tiles,
+every count unchanged — `creek_quads` 525, `trail_quads` 924 — 87 tiles'
+bytes moved, +115 bytes in all, and 28 chunk bounds grew (the extended
+corners; the bounds are computed from the quads, so the T-220 invariant
+holds without a change). Bake identity `e8e1ecf4…` → `62c44523…`.
 
-- The QA's two zooms came from College Creek; the pose was not recorded. Two
-  attempts to re-take a creek view on 2026-12-06 landed in the canopy and in
-  the ground. **First step at pickup: one recorded low pose over a creek
-  bend** (T-248's suggestion `-120,9,-15,180` is unverified) and one over an
-  Ada Hayden trail bend.
-- Whether a nick is visible at 3° from flight height. The geometry above is
-  arithmetic; the read is the owner's.
+**What it looks like.** Hidden pilot frames, the same orbit poses either
+side of the re-bake (`ribbon-joints-before-after.jpg`): College Creek from
+`-408.8,24,280.1,-45` — two wedge-shaped notches in the right bank at 2×, then
+a continuous bank; the ISU Arboretum path corner from `-709.2,16,563.9,-135`
+at 3× — a gap on the outside of the corner, then a closed corner; a path and
+the creek from `-380,30,324,135` at 2× — notched at each bend, then closed.
 
-## Blast radius
+## Verification
 
-- Every chunk carries the quads → `BAKE_SHA256` / `MANIFEST_TOTALS`
-  (`tests/sim_test.gd`, the r5 ledger's bake identity),
-  `ames_bake_determinism`, `ames_chunk_bounds_cover_flats` (T-220), and the
-  T-174 / T-205 rows. Quad COUNTS should not move — still one quad per
-  segment (`creek_quads` is pinned to the pack's non-degenerate creek
-  segments, `trail_quads` to 924) — but any pinned corner VALUE moves.
-- A full re-bake (553 tiles today) and the hosted build's data.
+- **Red, final leg on the un-mitered bake, full gate:** Gate 1b exit 1 —
+  `SIM FAIL ribbon_joint_miter: 14 failures in one line`: both quads at the
+  creek bend (the joint edge AT the joint, 1.30 m short of the miter; no
+  corner at the meeting point), both at the run-boundary bend (0.72 m), both
+  at the trail bend (0.46 m) and the hairpin's two edges (0.84 m) — 179 pass
+  + 1 fail = 180 results, zero script errors. A scratch probe (the leg's
+  failure function called from a throwaway scene, seconds instead of six
+  minutes) printed the same 14 first and `0 failure(s)` after the bake; its
+  files were deleted.
+- **Green, final bytes:** Gate 1 exit 0 on both legs; Gate 1b exit 0, **180
+  PASS / 0 FAIL / 0 SCRIPT ERROR**, `SIM DATA ribbon_joint_miter: 4 joints
+  meet their miter`; `ames_bake_determinism` green on the new hash (the
+  in-scenario re-bake reproduces `62c44523…`), every count row green; Gate 2
+  `ok=true`. Density windows 455.1 / 459.3 / 503.8 ms against the 750 ms
+  budget (median 459.3, 42,436 nodes); the render ledger unchanged at 2,072
+  MultiMeshes / 63,726 instances.
+- **Entry-hardware floor (the gate box):** runs on the pushed commit; its
+  numbers go here.
 
-## Acceptance criteria (proposed)
+## Acceptance criteria
 
-- [ ] No notch on the outer edge of any creek or trail bend in a recorded low
-      pass over College Creek and over an Ada Hayden trail (re-take the two
-      QA references at their zooms)
-- [ ] Still one quad per segment: `creek_quads` and `trail_quads` counts
-      unchanged; the four corners of one mitered joint pinned per family
-- [ ] Sharp bends behave as decided (no spike)
-- [ ] Every bake-identity row re-pinned; full Gate 1b green — the pass count
-      compared by number — and the T-215 entry-hardware floor on the box
+- [x] No notch on the outer edge of the four pinned bends — the creek bend,
+  the creek bend on a run boundary, the trail bend and the hairpin, each
+  checked against the baked quads (a full miter at the first three, the
+  held reach at the hairpin); the before/after frames show the meanders
+- [x] Still one quad per segment: `creek_quads` 525 and `trail_quads` 924
+  unchanged; every quad read is a rectangle of its family's width
+- [x] Sharp bends behave as decided (no spike) — the hold, pinned at the
+  hairpin
+- [x] Every bake-identity row re-pinned (`BAKE_SHA256`; no count moved);
+  full Gate 1b green — 180 results for 180 scenarios, zero script errors
 - [ ] Gate 3 (owner): one low flight along College Creek and one along an
-      Ada Hayden trail
+  Ada Hayden trail
 
-## Verification (proposed)
+## Record
 
-Gate 1b — the rows above. Gate 3 — the line above. Pilot repros (never
-`--sound`) to be recorded at pickup.
+Landed direct on the standing "start implementing those tickets" instruction:
+part of the original batch (T-248's B), presentation-only (ribbon geometry
+in the bake; no feel).
+
+- **Blast radius, as landed:** `scripts/ames_baker.gd` (three helpers, two
+  loops), the bake (87 tiles + the manifest), `tests/sim_test.gd` (one
+  scenario with four joints, one re-pinned hash), `VERIFICATION.md` (the
+  `ribbon_joint_miter` row, one Gate 3 line), `AGENTS.md` (one clause), notes
+  in the T-174 and T-205 tickets.
+- **Found on the way:** the filing's "first step at pickup" was right — two
+  earlier tries at a creek view had landed in the canopy and in the ground.
+  The poses that work are an ORBIT 34 m out and 24 m up around a named bend.
+  The after pass lost its first two stops to the known first-teleport drop
+  (one frame caught the camera before it had settled); four paired poses
+  survived, three of them in the sheet.
 
 ## Related
 
-T-248 (the batch this was filed in), T-174, T-205, T-236 (the river ribbon
-is drawn on the lakes' own path and has no joints to miter).
+T-248 (the batch this was filed in), T-174, T-205, T-220 (the chunk bounds
+the extended corners grew), T-236 (the river ribbon is drawn on the lakes'
+own path and has no joints to miter).

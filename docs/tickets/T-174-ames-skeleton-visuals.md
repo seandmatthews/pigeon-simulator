@@ -228,3 +228,14 @@ the red-check recorded in Review round 1).
    the 172 tiles are flats-only" (26 of 173 — the dressing tile (4, 5)).
    All corrected against the committed manifest (tallied: 173 chunks,
    26 massing==0).
+
+## Later: the creek's joints are mitered (T-258, 2026-12-06)
+
+The creek ribbon this ticket drew was one quad per centerline segment,
+extruded from each segment's raw ends — so at every bend the two rectangles
+parted on the outside of the turn and left a sliver of lawn (the 2026-12-04
+QA's "tick at every joint"). T-258 carries each segment
+`(width / 2) × tan(θ / 2)` past its joints, joins the creek's 17 runs where
+they meet and miters at each bend; `creek_quads` stays 525 (the lake-interior
+skip is untouched) and the quad-count law in this ticket's row is unchanged.
+The bake identity moved to `62c44523…` (87 tiles, +115 bytes).

@@ -185,6 +185,7 @@ func _run_scenarios() -> void:
 	await _scenario_ames_world_render_budget() ## T-173 — the resident bake inside the draw/memory budget.
 	await _scenario_ames_world_api_seam() ## T-173 — the city API over chunk data; the corridor is flyable.
 	await _scenario_hero_mesh_winding() ## T-239 — no hero mesh triangle winds toward its own normal (the inside-out loft law).
+	await _scenario_ribbon_joint_miter() ## T-258 — creek and trail quads meet on the outside of every bend (the mitered joint).
 	await _scenario_ames_skeleton_palette() ## T-174 — the baked dressing: pinned per-district ground colors, lane dashes, shore band, tie stripe.
 	await _scenario_ames_placeholder_dims() ## T-175 — the placeholders at their survey dims: authored slots, venue fixups, hero AABBs, the ranking's water/green/rail landmarks.
 	await _scenario_ames_placeholder_landable() ## T-175 — the campanile cap accepts the landing state; shaft/bowl colliders probe; the cap crumb rides ANCHOR_CRUMB_LIFT.
@@ -1424,6 +1425,189 @@ func _scenario_hero_mesh_winding() -> void:
 	print("SIM DATA %s: heroes %d, surfaces %d, triangles %d, inside-out surfaces %d; prism %d tris" % [
 			S, heroes, surfaces, triangles, inside_out, prism_tris])
 	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-258) RIBBON JOINTS ARE MITERED. The creek and trail ribbons are chains
+## of one quad per centerline segment. Until this ticket each quad was
+## extruded from its segment's RAW ends, so at every bend the two rectangles
+## stopped short on the outside of the turn and left a sliver of lawn — the
+## QA's "tick at every joint". The expected corner is derived here from the
+## PACK's own geometry (the joint, the turn angle and the ribbon's width) and
+## then looked for among the BAKED quads; the baker's miter code is never
+## called, so this leg cannot pass a miter that is merely self-consistent.
+## Red on the un-mitered bake: every quad's joint edge sits AT the joint, the
+## reach (1.30 m at the creek bend) short of where the miter puts it.
+##
+## Four joints, each read out of the committed chunks: an interior creek bend
+## (College Creek, 46.8°), a creek bend sitting on a RUN boundary (two
+## centerline runs meeting at 27° — joined first), a trail bend (the ISU
+## Arboretum path, 49.4°) and a hairpin (a Moore Memorial cycleway, 102.8°, a
+## 1.7 m arm) where the reach is capped at half the shorter segment. Every
+## quad read is still a rectangle of its family's width.
+func _scenario_ribbon_joint_miter() -> void:
+	const S := "ribbon_joint_miter"
+	var bad := _ribbon_joint_failures()
+	print("SIM DATA %s: %s" % [S, "; ".join(bad) if not bad.is_empty() else "4 joints meet their miter"])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## The T-258 joints against the committed bake.
+func _ribbon_joint_failures() -> PackedStringArray:
+	var bad := PackedStringArray()
+	var creek_lines: Array = []
+	var creek_w := 0.0
+	for wtr: Dictionary in AmesDataPack.water():
+		if str(wtr.get("kind", "")) == "creek" and str(wtr.get("name", "")) == "College Creek":
+			creek_w = float(wtr.get("width_m", AmesBaker.CREEK_WIDTH))
+			creek_lines = _ribbon_stitched(wtr.get("centerlines", []))
+	if creek_lines.is_empty():
+		bad.append("no College Creek centerline in the pack")
+		return bad
+	var creek_pins := [
+		["creek bend", Vector2(-384.77, 256.09), false],
+		["creek run boundary", Vector2(-34.93, -23.25), false],
+	]
+	for pin: Array in creek_pins:
+		var at := _ribbon_joint_at(creek_lines, pin[1])
+		if at.x < 0:
+			bad.append("the %s (%s) is not on the joined line" % [pin[0], str(pin[1])])
+			continue
+		bad.append_array(_ribbon_joint(pin[0], "creek_quads", creek_w, creek_lines[at.x], at.y, pin[2]))
+	## Trails group by park + kind, as the bake does, so a run that continues
+	## in its next entry joins across that boundary.
+	var groups := {}
+	for trail: Dictionary in AmesDataPack.trails():
+		var kind := str(trail.get("kind", ""))
+		var key := "%s|%s" % [str(trail.get("park", "")), kind]
+		if not groups.has(key):
+			groups[key] = {"kind": kind, "lines": []}
+		(groups[key]["lines"] as Array).append(trail.get("points", []))
+	var trail_pins := [
+		["trail bend", "ISU Arboretum|path", Vector2(-692.23, 580.85), false],
+		["trail hairpin", "Moore Memorial Park|cycleway", Vector2(-191.49, -2391.76), true],
+	]
+	for pin: Array in trail_pins:
+		if not groups.has(pin[1]):
+			bad.append("no %s runs in the pack" % pin[1])
+			continue
+		var group: Dictionary = groups[pin[1]]
+		var lines: Array = _ribbon_stitched(group["lines"])
+		var at := _ribbon_joint_at(lines, pin[2])
+		if at.x < 0:
+			bad.append("the %s (%s) is not on its joined line" % [pin[0], str(pin[2])])
+			continue
+		bad.append_array(_ribbon_joint(pin[0], "trail_quads",
+				float(AmesBaker.TRAIL_WIDTH_BY_KIND.get(str(group["kind"]), 2.0)), lines[at.x], at.y, pin[3]))
+	return bad
+
+
+## One joint against the bake. Both adjoining quads must run exactly `reach`
+## past the joint along their own direction — `(width / 2) × tan(θ / 2)`,
+## held to half the shorter arm — and unless `capped` (the arm is the shorter
+## one and the hold binds) both must carry a corner at the bend's geometric
+## meeting point. Each quad must still be a rectangle of the family's width.
+func _ribbon_joint(tag: String, family: String, width: float, pts: PackedVector2Array,
+		j: int, capped: bool) -> PackedStringArray:
+	var bad := PackedStringArray()
+	var p0 := pts[j - 1]
+	var p1 := pts[j]
+	var p2 := pts[j + 1]
+	var d_in := (p1 - p0).normalized()
+	var d_out := (p2 - p1).normalized()
+	var turn := absf(d_in.angle_to(d_out))
+	var reach := minf(width * 0.5 * tan(turn * 0.5), minf(p0.distance_to(p1), p1.distance_to(p2)) * 0.5)
+	var q_in := _ribbon_quad(family, (p0 + p1) * 0.5, d_in)
+	var q_out := _ribbon_quad(family, (p1 + p2) * 0.5, d_out)
+	if q_in.is_empty() or q_out.is_empty():
+		bad.append("%s: the baked quads were not found (in %d corners, out %d)" % [
+				tag, q_in.size(), q_out.size()])
+		return bad
+	var meet := p1 + (d_in - d_out).normalized() * (width * 0.5) / cos(turn * 0.5)
+	for which: int in 2:
+		var q: Array = q_in if which == 0 else q_out
+		var far := 1.0 if which == 0 else -1.0 ## the IN quad runs on past the joint; the OUT quad back
+		var c_a: Vector2 = q[2] if which == 0 else q[0] ## its joint-side corners
+		var c_b: Vector2 = q[3] if which == 0 else q[1]
+		for pair: Array in [[q[0], q[1]], [q[2], q[3]]]:
+			var side: float = (pair[0] as Vector2).distance_to(pair[1])
+			if absf(side - width) > 0.02:
+				bad.append("%s: a quad is %.2f m across, want %.1f" % [tag, side, width])
+		var edge := (c_a + c_b) * 0.5
+		var want := p1 + (d_in if which == 0 else d_out) * reach * far
+		if edge.distance_to(want) > 0.03:
+			bad.append("%s: a quad's joint edge sits %.2f m from where the miter puts it (%.2f m past the joint)" % [
+					tag, edge.distance_to(want), reach])
+		if not capped:
+			var nearest := minf(c_a.distance_to(meet), c_b.distance_to(meet))
+			if nearest > 0.03:
+				bad.append("%s: no corner within 3 cm of the bend's meeting point (%.2f m off)" % [tag, nearest])
+	return bad
+
+
+## The baked quad that draws the `family` segment whose mid-point is `mid`
+## and direction `dir`: of its chunk's quads running the same way, the one
+## whose centre lies nearest — as `[start+, start−, end−, end+]` in xz.
+## Empty when the segment paints none (a lake-interior creek segment).
+func _ribbon_quad(family: String, mid: Vector2, dir: Vector2) -> Array:
+	var tile: Vector2i = AmesBaker._chunk_of(mid.x, mid.y)
+	var chunk: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR,
+			"chunk_%d_%d.json" % [tile.x, tile.y])
+	var best: Array = []
+	var best_d := INF
+	for rec: Dictionary in chunk.get(family, []):
+		var q: Array = rec["q"]
+		var c: Array[Vector2] = [
+			Vector2(float(q[0]), float(q[2])), Vector2(float(q[3]), float(q[5])),
+			Vector2(float(q[6]), float(q[8])), Vector2(float(q[9]), float(q[11]))]
+		var axis := (c[2] + c[3]) * 0.5 - (c[0] + c[1]) * 0.5
+		if axis.length() < 1e-6 or axis.normalized().dot(dir) < 0.999:
+			continue
+		var d := ((c[0] + c[1] + c[2] + c[3]) * 0.25).distance_to(mid)
+		if d < best_d:
+			best_d = d
+			best = c
+	return best
+
+
+## Raw centerline runs with each point as Vector2, joined where one run ends
+## and another begins — the TEST's own stitch, independent of the baker's.
+func _ribbon_stitched(raw_runs: Array) -> Array:
+	var left: Array = []
+	for run: Array in raw_runs:
+		var pts := PackedVector2Array()
+		for p: Array in run:
+			pts.append(Vector2(float(p[0]), float(p[1])))
+		left.append(pts)
+	var out: Array = []
+	while not left.is_empty():
+		var carry: PackedVector2Array = left.pop_front()
+		var joined := true
+		while joined and carry.size() >= 2:
+			joined = false
+			for k: int in range(left.size()):
+				if left[k].size() >= 2 and left[k][0].distance_to(carry[carry.size() - 1]) < 0.01:
+					for i: int in range(1, left[k].size()):
+						carry.append(left[k][i])
+					left.remove_at(k)
+					joined = true
+					break
+		out.append(carry)
+	return out
+
+
+## The interior joint of `lines` nearest `target`, as `[line, index]`;
+## `[-1, -1]` when no line passes within half a metre.
+func _ribbon_joint_at(lines: Array, target: Vector2) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_d := 0.5
+	for li: int in range(lines.size()):
+		var pts: PackedVector2Array = lines[li]
+		for j: int in range(1, pts.size() - 1):
+			var d := pts[j].distance_to(target)
+			if d < best_d:
+				best_d = d
+				best = Vector2i(li, j)
+	return best
 
 
 func _scenario_ames_filler_variants() -> void:
@@ -17874,7 +18058,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT
 	## committed tree — the T-207 v6 bake).
 	const BAKE_SCHEMA := "ames_chunks/v6"
-	const BAKE_SHA256 := "e8e1ecf4f1d402317afd223c7cc1e82d1c44e01f1e95ebd42a0475b936310a72" ## (T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
+	const BAKE_SHA256 := "62c445238f3c4c25133d98a4a8cd8f69bec747680c9831968843e5929a77d6e8" ## (T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
 	const BAKE_TILES := 555
 	const MANIFEST_TOTALS := {
 		"massing": 10783, "roofs": 8921, "dress": 7465, "trees": 7189,

@@ -268,3 +268,11 @@ mount_y 5.4, letter 0.16, the tight-lot frontage band [1, 30] with the
 0.75 facing floor; north strip 5,622 buildings (65/27/5,530); rings
 2,044 / 261.26 km / 1,003 stops; corners 83 arterial + 34 signals +
 80 all-way; blades 130 (50/80); text ledger 194; crossings 14.
+
+## Later: the trails' joints are mitered (T-258, 2026-12-06)
+
+The trail stripes this ticket added were one quad per segment from the raw
+ends — a sliver of lawn on the outside of every bend. T-258 groups the trail
+runs by park + kind, joins the entries that meet and miters each joint;
+`trail_quads` stays 924 and every stripe still rides `TRAIL_Y`. The bake
+identity moved to `62c44523…`.
