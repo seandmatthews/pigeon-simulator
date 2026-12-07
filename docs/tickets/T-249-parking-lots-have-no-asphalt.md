@@ -137,6 +137,13 @@ cut from inside the core, the lot at 14 m, the CyRide yard).
   plate — the world-edge seam is T-244's.
 - The flats carry no collision (T-243).
 
+**The entry-hardware floor (the gate box, 2026-12-06, on `a2fb5e0`):** Gate 1
+PASS; Gate 1b **179 / 179** (`checks=179`, zero script errors in either log,
+and the leg's own line identical to the local run — `off_paint=0
+outside=0`); the density leg's windows 526.1 / 538.5 / 540.2 ms against the
+750 ms budget (median 538.5, 42,436 nodes); Gate 2 `ok=true` at **31 fps**
+against the floor of 30. `GATE-BOX RESULT: PASS`.
+
 ## Acceptance criteria
 
 - [x] Every lot that stages cars shows an asphalt surface under the stalls
@@ -150,6 +157,8 @@ cut from inside the core, the lot at 14 m, the CyRide yard).
 - [x] A Gate 1b leg: dressed lots ⊆ painted lots (read off the world tree)
       — `parking_lot_asphalt`, red before, green after
 - [x] Full Gate 1b green — 179 results for 179 scenarios, zero script errors
+- [x] The T-215 entry-hardware floor on the pushed commit — Gate 1b 179 / 179
+      at a 539 ms density median, Gate 2 at 31 fps (the Record)
 - [ ] Gate 3 (owner): the east-edge teleports above and one look at the CyRide
       lot
 
