@@ -511,6 +511,10 @@ const TRAIL_WIDTH_BY_KIND: Dictionary = {
 	"cycleway": 3.0, "footway": 2.0, "path": 2.0, "pedestrian": 2.5,
 }
 const BALLAST_WIDTH := 5.0 ## Single main-line track ballast (bake constant).
+## (T-258) Ribbon joints: two centerline runs whose end and start lie within
+## this distance are one line, and a turn under the other figure reads straight.
+const RUN_JOIN_EPS := 0.01
+const MITER_MIN_TURN_DEG := 1.0
 ## Rail segments are subdivided to at most this length (m) so the crossing
 ## gaps hug the roads (a sub-segment is skipped whole, so the step bounds the
 ## gap's slack along the track).
@@ -931,18 +935,18 @@ static func bake_to_dir(out_dir: String) -> Dictionary:
 					})
 		elif str(wtr.get("kind", "")) == "creek":
 			var cw := float(wtr.get("width_m", CREEK_WIDTH))
-			for line: Array in wtr.get("centerlines", []):
-				for i: int in range(line.size() - 1):
-					var a: Array = line[i]
-					var b3: Array = line[i + 1]
-					var quad := _extrude_quad(Vector2(float(a[0]), float(a[1])),
-							Vector2(float(b3[0]), float(b3[1])), cw, CREEK_Y)
-					if quad.is_empty():
-						continue
-					var mid := (Vector2(float(a[0]), float(a[1])) + Vector2(float(b3[0]), float(b3[1]))) * 0.5
-					if _mid_in_lake(mid, lake_rings):
-						continue
-					(_chunk_at(tiles, _chunk_of(mid.x, mid.y))["creek_quads"] as Array).append({"q": quad})
+			## (T-258) The runs join where they meet and every bend miters — two
+			## neighbouring quads' outer corners meet, no sliver of lawn between.
+			for seg: Array in _mitered_segments(wtr.get("centerlines", []), cw):
+				var raw_a: Vector2 = seg[0]
+				var raw_b: Vector2 = seg[1]
+				var quad := _extrude_quad(seg[2] as Vector2, seg[3] as Vector2, cw, CREEK_Y)
+				if quad.is_empty():
+					continue
+				var mid := (raw_a + raw_b) * 0.5
+				if _mid_in_lake(mid, lake_rings):
+					continue
+				(_chunk_at(tiles, _chunk_of(mid.x, mid.y))["creek_quads"] as Array).append({"q": quad})
 
 	# --- parks: lawn polygon flats ----------------------------------------
 	# (T-205) A park entry may carry `holes` (a park-lake's stored ring): the
@@ -985,18 +989,23 @@ static func bake_to_dir(out_dir: String) -> Dictionary:
 	# stack sits the stripe top (TRAIL_Y + half thickness = 0.07) above the
 	# lawn flats (0.04) and the creek tops (0.06), under the road ribbons
 	# (0.09) — a trail crossing a creek reads as the ford/bridge deck it is.
+	# (T-258) The runs group by park + kind first, so a trail that continues
+	# in its next entry joins across that boundary like any other bend.
+	var trail_runs := {}
 	for trail: Dictionary in AmesDataPack.trails():
-		var width := float(TRAIL_WIDTH_BY_KIND.get(str(trail.get("kind", "")), 2.0))
-		var pts: Array = trail.get("points", [])
-		for i: int in range(pts.size() - 1):
-			var a: Array = pts[i]
-			var b3: Array = pts[i + 1]
-			var quad := _extrude_quad(Vector2(float(a[0]), float(a[1])),
-					Vector2(float(b3[0]), float(b3[1])), width, TRAIL_Y)
+		var kind := str(trail.get("kind", ""))
+		var key := "%s|%s" % [str(trail.get("park", "")), kind]
+		if not trail_runs.has(key):
+			trail_runs[key] = {"kind": kind, "lines": []}
+		(trail_runs[key]["lines"] as Array).append(trail.get("points", []))
+	for key: String in trail_runs:
+		var group: Dictionary = trail_runs[key]
+		var width := float(TRAIL_WIDTH_BY_KIND.get(str(group["kind"]), 2.0))
+		for seg: Array in _mitered_segments(group["lines"], width):
+			var quad := _extrude_quad(seg[2] as Vector2, seg[3] as Vector2, width, TRAIL_Y)
 			if quad.is_empty():
 				continue
-			var mid := (Vector2(float(a[0]), float(a[1]))
-					+ Vector2(float(b3[0]), float(b3[1]))) * 0.5
+			var mid: Vector2 = ((seg[0] as Vector2) + (seg[1] as Vector2)) * 0.5
 			(_chunk_at(tiles, _chunk_of(mid.x, mid.y))["trail_quads"] as Array).append({"q": quad})
 
 	# --- trees: the mapped canopy points (T-207) ---------------------------
@@ -1727,6 +1736,85 @@ static func _extrude_quad(a: Vector2, b: Vector2, width: float, y: float) -> Arr
 		_r(b.x - n.x), _r(y), _r(b.y - n.y),
 		_r(b.x + n.x), _r(y), _r(b.y + n.y),
 	]
+
+
+## (T-258) Raw centerline runs as Vector2 lines, each joined to the run that
+## starts where it ends (list order, repeated while some run continues the
+## line) — a creek split into ways or a trail split into entries miters
+## across that boundary like any other bend.
+static func _joined_runs(raw: Array) -> Array:
+	var left: Array = []
+	for run: Array in raw:
+		var pts := PackedVector2Array()
+		for p: Array in run:
+			pts.append(Vector2(float(p[0]), float(p[1])))
+		left.append(pts)
+	var out: Array = []
+	while not left.is_empty():
+		var carry: PackedVector2Array = left.pop_front()
+		var joined := true
+		while joined and carry.size() >= 2:
+			joined = false
+			for k: int in range(left.size()):
+				if left[k].size() >= 2 and left[k][0].distance_to(carry[carry.size() - 1]) < RUN_JOIN_EPS:
+					for i: int in range(1, left[k].size()):
+						carry.append(left[k][i])
+					left.remove_at(k)
+					joined = true
+					break
+		out.append(carry)
+	return out
+
+
+## (T-258) How far the two segments meeting at `pts[j]` run PAST the joint so
+## that their rectangles' outer corners meet instead of leaving a sliver of
+## lawn on the outside of the bend: `(width / 2) × tan(θ / 2)` for the turn θ
+## there, held to half the shorter adjoining segment — a short arm between
+## sharp bends gets a partial miter, never a spike. Zero at the ends of an
+## open line, on a straight joint (under MITER_MIN_TURN_DEG) and beside a
+## degenerate segment. A closed ring (`closed`) miters at its closure too.
+static func _joint_reach(pts: PackedVector2Array, j: int, width: float, closed: bool) -> float:
+	var n := pts.size()
+	var prev_i := j - 1
+	var next_i := j + 1
+	if closed:
+		j = 0 if j >= n - 1 else j
+		prev_i = (j - 1 + n - 1) % (n - 1)
+		next_i = (j + 1) % (n - 1)
+	elif j <= 0 or j >= n - 1:
+		return 0.0
+	var d_in := pts[j] - pts[prev_i]
+	var d_out := pts[next_i] - pts[j]
+	if d_in.length_squared() < 1e-10 or d_out.length_squared() < 1e-10:
+		return 0.0
+	var turn := absf(d_in.normalized().angle_to(d_out.normalized()))
+	if turn < deg_to_rad(MITER_MIN_TURN_DEG):
+		return 0.0
+	return minf(width * 0.5 * tan(turn * 0.5), minf(d_in.length(), d_out.length()) * 0.5)
+
+
+## (T-258) Every segment of a centerline as `[a, b, a_mitered, b_mitered]`:
+## the raw ends (the mid-point tests read them) and the ends the quad is
+## extruded from. Each interior joint carries both adjoining segments
+## `_joint_reach()` past it along their own direction.
+static func _mitered_segments(lines: Array, width: float) -> Array:
+	var out: Array = []
+	for line: PackedVector2Array in _joined_runs(lines):
+		var n := line.size()
+		if n < 2:
+			continue
+		var closed := n >= 4 and line[0].distance_to(line[n - 1]) < RUN_JOIN_EPS
+		for i: int in range(n - 1):
+			var a := line[i]
+			var b := line[i + 1]
+			var ext_a := a
+			var ext_b := b
+			if a.distance_squared_to(b) > 1e-10:
+				var dir := (b - a).normalized()
+				ext_a = a - dir * _joint_reach(line, i, width, closed)
+				ext_b = b + dir * _joint_reach(line, i + 1, width, closed)
+			out.append([a, b, ext_a, ext_b])
+	return out
 
 
 ## (T-236) TRUE when the ring edge a→b lies ON the core box boundary — both

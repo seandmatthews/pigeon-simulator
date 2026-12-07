@@ -427,7 +427,7 @@ recipe live in
 [`../references/qa-2026-12-04/`](../references/qa-2026-12-04/research.md)).
 Flight controls and the street map held up; the defects are in how things look.
 T-230, T-231, T-232 and T-233 landed on 2026-12-04; T-251, T-235, T-236,
-T-237 and T-238 landed on 2026-12-05 and T-239, T-240, T-241, T-242, T-245, T-246, T-247, T-248, T-249 and T-250 on 2026-12-06 (each with its Record in the ticket); the others are `proposed`
+T-237 and T-238 landed on 2026-12-05 and T-239, T-240, T-241, T-242, T-245, T-246, T-247, T-248, T-249, T-250 and T-258 on 2026-12-06 (each with its Record in the ticket); the others are `proposed`
 with no build-order pick yet.
 Four QA findings did
 not become tickets: the lone red "flasher" disc is the Duff Avenue wigwag by
@@ -476,7 +476,7 @@ to confirm at pickup).
 | T-252 | [The fleet falls out of the world when the pigeon loiters deep inside a campus block](T-252-fleet-falls-out-inside-campus-block.md) | traffic | B | T-147, T-178, T-183 (pipeline) | proposed |
 | T-253 | [Worrell and Clear Creeks are missing: the named-stream rule is a bread-economy change](T-253-worrell-clear-creeks-missing.md) | water | C | T-174, T-176, T-236 (pipeline) | proposed |
 | T-257 | [A Gate 1b scenario that dies mid-flight is a silent pass](T-257-gate1b-dead-scenario-is-silent.md) | tooling | B | — | proposed |
-| T-258 | [Ribbon joints: the creek and the trails part at every bend](T-258-ribbon-joints-part-at-bends.md) | water · trails · bake | C | T-174, T-205 | proposed |
+| T-258 | [Ribbon joints: the creek and the trails part at every bend](T-258-ribbon-joints-part-at-bends.md) | water · trails · bake | C | T-174, T-205 | done |
 | T-259 | [Shadow edges: a sawtooth fringe on one wall reference, and pavement edges that are not serrated](T-259-shadow-edges-fringe-and-pavement.md) | render · lighting | C | T-209, T-215 | proposed |
 
 **Found while landing the batch (2026-12-04, T-230's Gate 2):** T-251 and
@@ -494,13 +494,13 @@ script error part-way through reports nothing, is counted nowhere, and the
 run stays green: 177 result lines for 178 scenarios, `0 failure(s)`, exit
 0. Caught by comparing the pass count by eye. No recorded result is
 affected; the gate's pass definition needs the fix.
-**Split out of T-248 (2026-12-06):** T-248 lands only its parts C and D —
+**Split out of T-248 (2026-12-06):** T-248 landed only its parts C and D —
 the gable prism's winding (every anonymous roof in town shaded inverted;
-The Cafe's roof crosshatch was its shadow acne). The other two parts are
+The Cafe's roof crosshatch was its shadow acne). The other two parts became
 their own tickets: T-259, the shadow edges — the measurement split that
 item in two (the pavement reference is straight at zoom; the wall fringe
 is real and was not reproduced) — and T-258, the ribbon joints, a
-bake-side miter behind a re-bake.
+bake-side miter that landed the same evening.
 
 **Grouping at pickup (no order imposed):**
 
