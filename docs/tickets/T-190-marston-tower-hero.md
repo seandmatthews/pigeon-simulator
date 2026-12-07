@@ -202,6 +202,12 @@ palette #EDEDEA / #D8D8D4 / #C9C9C4 pinned, brace + medallion darkness-lawed.
 
 ## Decisions & forks
 
+> **(T-250, 2026-12-06) — a relief clause, not a change of letter.** The medallion law
+> (luminance ≤ 0.45, no bright sign-like discs) stands. Hilton's seal, built under it as
+> one dark disc, read as a hole on its shaded east wall; it is now a ring around a proud
+> inner face a tone lighter — the Marston `MedallionRing` / `MedallionDisc` construction —
+> with both tones inside the law (`stadium_complex_dims` pins the pair).
+
 - The bake is UNTOUCHED (no re-bake, no manifest edit): the id already rides
   the bake's `heroes` list, so only the runtime placeholder supersession was
   needed. A future re-bake changes nothing for this ticket.

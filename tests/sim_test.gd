@@ -11354,6 +11354,43 @@ func _scenario_stadium_complex_dims() -> void:
 			var face_x: Vector3 = seal_node.transform.basis * Vector3.UP
 			if absf(face_x.x - 1.0) > 0.01 or absf(face_x.y) > 0.01:
 				bad.append("seal faces %s != due east" % face_x)
+			## (T-250) THE RELIEF — one dark disc read as a HOLE on the east wall
+			## (the QA pass's frame). The seal is a ring with an inner FACE a step
+			## proud of it and a tone lighter, both inside the medallion law, so it
+			## reads as a framed seal in flat shade. Red-before: the bare disc.
+			var face_node := hilton_root.get_node_or_null("SealFace") as MeshInstance3D
+			if face_node == null:
+				bad.append("the seal has no inner face (SealFace missing) - a bare disc reads as a hole")
+			else:
+				var face_mesh := face_node.mesh as CylinderMesh
+				var face_mat := face_mesh.material as StandardMaterial3D if face_mesh != null else null
+				var ring_mesh := seal_node.mesh as CylinderMesh
+				if face_mesh == null or face_mat == null or ring_mesh == null:
+					bad.append("the seal face carries no cylinder + material")
+				else:
+					## Both cylinders run along their local +Y, turned due east: the
+					## east-most point of each is its origin.x + half its height.
+					var step := (face_node.transform.origin.x + face_mesh.height * 0.5) \
+							- (seal_node.transform.origin.x + ring_mesh.height * 0.5)
+					var face_axis: Vector3 = face_node.transform.basis * Vector3.UP
+					var lum_ring := _luminance(seal_mat.albedo_color)
+					var lum_face := _luminance(face_mat.albedo_color)
+					if step < 0.03 or step > 0.10:
+						bad.append("the seal face stands %.3f m proud of the ring (want 0.03..0.10)" % step)
+					var face_r := face_mesh.top_radius
+					var ring_r := ring_mesh.top_radius
+					if absf(face_mesh.bottom_radius - face_r) > 0.001 \
+							or absf(ring_mesh.bottom_radius - ring_r) > 0.001:
+						bad.append("the seal tapers are not straight cylinders")
+					if face_r > ring_r * 0.85 or face_r < ring_r * 0.6:
+						bad.append("the seal face radius %.2f does not sit inside the ring %.2f" % [
+								face_r, ring_r])
+					if absf(face_axis.x - 1.0) > 0.01 \
+							or (face_node.transform.origin - seal_node.transform.origin).length() > 0.1:
+						bad.append("the seal face is not concentric with the ring, facing east")
+					if lum_face > 0.45 or lum_ring > 0.45 or lum_face - lum_ring < 0.08:
+						bad.append("seal tones ring %.3f / face %.3f break the medallion law or read as one" % [
+								lum_ring, lum_face])
 
 	## --- E. the seams, live ------------------------------------------------------
 	var space := get_world_3d().direct_space_state
@@ -17519,7 +17556,7 @@ func _scenario_r5_cutover_ledger() -> void:
 		"mu_parks_parts": 92,
 		"marston_parts": 62,
 		"stadium_parts": 106,
-		"hilton_parts": 17,
+		"hilton_parts": 18, ## (T-250) +1 the seal face's record entry
 		"bandshell_parts": 65,
 		"civic_parts": 12,
 		"depot_parts": 28,
