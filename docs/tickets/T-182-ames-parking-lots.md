@@ -58,6 +58,11 @@ Gate 1 · Gate 1b + one row · Gate 2 · Gate 3 folded into T-184.
 > — 106 kept lots / 8,862 stalls (105 / 8,798 here), plus a twelve-bus row in its own
 > livery MultiMesh.
 
+> **(T-249, 2026-12-06)** Every dressed lot is painted now — one flat family under
+> `ParkingLots/LotFlats` — and the bake's core box is the stall guard's first check: the two
+> lots past the east edge lost the 123 stalls and 21 gap slots that stood beyond it (106 kept
+> lots / 8,739 stalls; the yard's 12 buses unchanged). Visual-only still: collision remains
+> T-243's.
 **Data layer** (`tools/ames_distill.py`, the census rule verbatim — hard-fail
 guards): the pack gains the `parking` layer — 480 areas / 73.6 ha
 (amenity=parking, bbox center in core, areas by shoelace, plus the one

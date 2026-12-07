@@ -136,6 +136,25 @@ static func local_to_wgs84(pos: Vector3) -> Vector2:
 			ORIGIN_LAT - pos.z / M_PER_DEG_LAT)
 
 
+## (T-249) The core box in pack-local metres — the bake's own footprint, read
+## off the pack's `core_bbox_wsen` through the one transform above. Nothing
+## outside it was ever painted, so a lot polygon or a stall that runs past an
+## edge stands on the bare plate. `Rect2()` when the pack is missing (callers
+## skip the clip).
+static var _core_rect := Rect2()
+
+
+static func core_rect() -> Rect2:
+	if _core_rect.size == Vector2.ZERO:
+		var bb: Array = meta().get("core_bbox_wsen", [])
+		if bb.size() < 4:
+			return Rect2()
+		var nw := wgs84_to_local(float(bb[0]), float(bb[3])) ## W, N
+		var se := wgs84_to_local(float(bb[2]), float(bb[1])) ## E, S
+		_core_rect = Rect2(nw.x, nw.z, se.x - nw.x, se.z - nw.z)
+	return _core_rect
+
+
 ## Compass facing (0 = north, 90 = east) -> Godot yaw radians.
 static func facing_to_yaw(facing_deg: float) -> float:
 	return -deg_to_rad(facing_deg)

@@ -303,10 +303,14 @@ var stadium_hero_parts: Array[Dictionary] = []
 ## segments (concrete + streak panels), the arc roof slab, the portico
 ## canopy/columns and the seal medallion (`mesh` marks the named extras).
 var hilton_hero_parts: Array[Dictionary] = []
-## (T-191) The tailgate-lot dress records: the paved flats' ear-clip tri
-## count over the pack's Iowa State Center lot polygons and the white
-## stall-marking transforms (world-local), retained on the headless law.
+## (T-191) The lot dress records: the paved flats' ear-clip tri count and
+## the white stall-marking transforms (world-local), retained on the
+## headless law. (T-249) The flats paint EVERY dressed lot now —
+## `lot_flat_lots` of them, `lot_flat_clipped` cut at the core box — not
+## the tailgate lots alone.
 var lot_flat_tris: int = 0
+var lot_flat_lots: int = 0
+var lot_flat_clipped: int = 0
 var lot_marking_xfs: Array[Transform3D] = []
 ## (T-208) The tailgate-dress records, the same headless law: one transform
 ## queue per prop part (canopy slab / leg / RV body / window band / table
@@ -592,6 +596,8 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	stadium_hero_parts = [] ## (T-191) The stadium-complex record rebuilds with the world.
 	hilton_hero_parts = [] ## (T-191) The Hilton drum record rebuilds with it.
 	lot_flat_tris = 0 ## (T-191) The tailgate-lot dress records rebuild with it.
+	lot_flat_lots = 0 ## (T-249) The lot-asphalt records rebuild with it.
+	lot_flat_clipped = 0
 	lot_marking_xfs = []
 	tailgate_tent_xfs = [] ## (T-208) The tailgate-dress records rebuild with it.
 	tailgate_tent_leg_xfs = []
@@ -687,7 +693,8 @@ func generate_step_finish() -> void:
 	_build_swans() ## (T-185) Lancelot & Elaine on their lake circuit.
 	_build_reiman_butterflies() ## (T-204) The gardens' butterfly accents over the entrance beds.
 	_build_campus_lawn() ## (T-187) The lawn slab, the crossing axes' ribbons, the fountain.
-	_build_tailgate_lots() ## (T-191) The Iowa State Center lot flats + stall-marking hint.
+	_build_lot_asphalt() ## (T-249) Every dressed lot's asphalt — one flat family.
+	_build_tailgate_lots() ## (T-191) The Iowa State Center stall-marking hint + the T-208 dress.
 	_build_downtown_fabric() ## (T-192) The Main Street cornices + the maroon furniture + the blade seeds.
 	_build_rail_corridor() ## (T-194) The depot rides its chunk; this is the corridor dress: crossbucks, fence, the coal drag.
 	_build_venue_signs() ## (T-198) The Tier-1 venue names on their street walls.
@@ -737,7 +744,9 @@ func generate_step_finish() -> void:
 		"marston_parts": marston_hero_parts.size(), ## (T-190) The water-tower hero is live.
 		"stadium_parts": stadium_hero_parts.size(), ## (T-191) The bowl hero is live.
 		"hilton_parts": hilton_hero_parts.size(), ## (T-191) The drum hero is live.
-		"lot_flat_tris": lot_flat_tris, ## (T-191) The tailgate-lot flats are live.
+		"lot_flat_tris": lot_flat_tris, ## (T-191, T-249) Every dressed lot's flat is live.
+		"lot_flat_lots": lot_flat_lots, ## (T-249) The dressed lots the one family paints.
+		"lot_flat_clipped": lot_flat_clipped, ## (T-249) The lots cut at the core box.
 		"lot_markings": lot_marking_xfs.size(), ## (T-191) The stall-marking hint is live.
 		"tailgate_tents": int(tg_counts["tents"]), ## (T-208) The gameday dress is live.
 		"tailgate_rvs": int(tg_counts["rvs"]),
@@ -5235,11 +5244,12 @@ func _elliptic_slab_mesh(rx: float, rz: float, thickness: float,
 ## The surrounding Iowa State Center lots as paved flats with a white
 ## stall-marking hint (§1.3's LOD row: "L0 ground splats + prop scatter" —
 ## the populated dressing IS T-208's, built right after the hint below).
+## (T-249) The flats moved OUT of this builder: `_build_lot_asphalt` paints
+## every dressed lot, these included, under `ParkingLots/LotFlats`. What
+## stays here is the tailgate lots' markings and the T-208 dress.
 ## The data path is the parking census's own lot list (`AmesParking.lots`,
 ## the census §3 tailgate box filter that file carries) — one data source,
-## paint and dressing can never disagree. The flats ride the T-187 mesh
-## path (ear-clip over the baker's own ring-split, mesh-carried vertex
-## colors converted sRGB→linear at the build); the markings ride a box
+## paint and dressing can never disagree. The markings ride a box
 ## MultiMesh at the 30 mm-proud step the ribbon read proved depth-safe.
 ## All the families live OUTSIDE the bake-derived render metric (the T-187
 ## corner-dress law), records retained for the gate. Zero RNG of any
@@ -5268,12 +5278,52 @@ func _build_tailgate_lots() -> void:
 		union = union.merge(lot.aabb)
 	if lots.is_empty():
 		return ## The census lost the lot sea — the gate fails loudly.
-	_build_lot_flats(root, lots)
 	_build_lot_markings(root, lots, union)
 	_build_tailgate_dressing(root, tailgate_lots, union)
 
 
-## The paved flats: every tailgate lot polygon ear-clipped (the baker's own
+## --- T-249 the lot asphalt -----------------------------------------------------
+## EVERY dressed lot is painted — the T-191 painter reused: each lot that
+## stages cars gets its polygon as a `LOT_ASPHALT` flat at the tailgate
+## flats' own level, all of them in ONE vertex-colored mesh under
+## `ParkingLots/LotFlats`. Before this only the tailgate lots were paved and
+## every other lot's cars stood on grass (the QA pass's east-edge find).
+## THE CORE BOX: two lots run past the bake's east edge. Only the part inside
+## the core box is painted, and the stalls take the same cut in
+## `AmesParking._guarded_stall` — the surface and its cars end together.
+## Every other lot rides its polygon RAW, so the tailgate flats stay the
+## triangles T-191 pinned: a clipper pass over a polygon already inside the
+## box drops collinear vertices (a probe took the tailgate count 396 →
+## 394), so only a lot that crosses the edge meets the clipper.
+func _build_lot_asphalt() -> void:
+	if parking == null:
+		return ## The parking system never built — nothing dresses, nothing paints.
+	var root := Node3D.new()
+	root.name = "ParkingLots"
+	add_child(root)
+	var core := AmesDataPack.core_rect()
+	var box := PackedVector2Array()
+	if core.has_area():
+		box = PackedVector2Array([core.position, Vector2(core.end.x, core.position.y),
+				core.end, Vector2(core.position.x, core.end.y)])
+	var lots: Array[PackedVector2Array] = []
+	var clipped := 0
+	for lot: AmesParking.Lot in parking.lots:
+		if lot.polygon.size() < 3:
+			continue
+		if not core.has_area() or core.encloses(lot.aabb):
+			lots.append(lot.polygon)
+			continue
+		clipped += 1
+		for piece: PackedVector2Array in Geometry2D.intersect_polygons(lot.polygon, box):
+			if piece.size() >= 3:
+				lots.append(piece)
+	lot_flat_lots = parking.lots.size()
+	lot_flat_clipped = clipped
+	_build_lot_flats(root, lots)
+
+
+## The paved flats: every lot polygon given to it ear-clipped (the baker's own
 ## triangulator, fed through its own ring-split first — the T-187 law) into
 ## ONE vertex-colored ArrayMesh at the pinned flat level.
 func _build_lot_flats(root: Node3D, lots: Array[PackedVector2Array]) -> void:
