@@ -161,8 +161,13 @@ edit that builds a roof basis without going through `_roof_basis()`.
 - **The extraction is look-neutral by construction** (the same two bases),
   and was photographed anyway: the sheet's poses re-taken on the
   refactored build show the same roofs in the same places.
-- **Entry-hardware floor (the gate box):** runs on the pushed commit; its
-  numbers go here.
+- **Entry-hardware floor (the gate box, 2026-12-06, on `3a574c1`):** Gate 1
+  PASS; Gate 1b **180 / 180** (`checks=180`, zero script errors in either
+  log, the arm's own line identical to the local run — `8921 roof bases, 0
+  mirrored`); the density leg's windows 535.0 / 537.6 / 547.7 ms against
+  the 750 ms budget (median 537.6, 42,436 nodes); Gate 2 `ok=true` at
+  **31 fps** against the floor of 30. The box was idle around the run (no
+  other Godot process before the launch). `GATE-BOX RESULT: PASS`.
 
 ## A → T-259, B → T-258 (not landed here)
 
