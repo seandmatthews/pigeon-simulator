@@ -118,8 +118,14 @@ so roofs read darker from the north and east than they did on 2026-12-05.
   Density windows 446.8 / 470.7 / 526.1 ms against the 750 ms budget (median
   470.7, 42,436 nodes); the render ledger unchanged at 2,072 MultiMeshes /
   63,726 instances / 838 cruise / 80 hover draws.
-- **Entry-hardware floor (the gate box):** runs on the pushed commit; its
-  numbers go into the Record.
+- **Entry-hardware floor (the gate box, 2026-12-06, on `dd85f2b`):** Gate 1
+  PASS; Gate 1b **179 / 179** (`checks=179`, zero script errors in either
+  log, the leg's own line identical to the local run — `inside-out surfaces
+  0; prism 6 tris`); the density leg's windows 533.2 / 538.2 / 538.5 ms
+  against the 750 ms budget (median 538.2, 42,436 nodes); Gate 2 `ok=true`
+  at **30 fps** — exactly the floor, the band's low edge, where T-246 and
+  T-247 also read (T-249 and T-250 read 31). The box was idle around the
+  run (no other Godot process, load 0.24 after). `GATE-BOX RESULT: PASS`.
 
 ## A → T-259, B → T-258 (not landed here)
 
@@ -149,6 +155,8 @@ re-pins the bake identity. Measurements and the design in T-258.
       downward faces). NOT shown by a before/after: the QA's rings do not
       reproduce on today's bake
 - [x] Full Gate 1b green — 179 results for 179 scenarios, zero script errors
+- [x] The T-215 entry-hardware floor on the pushed commit — Gate 1b 179 / 179
+      at a 538 ms density median, Gate 2 at 30 fps (the Verification above)
 - [ ] Gate 3 (owner): The Cafe from `536,15,-2909,180`, the same spot from
       `536,55,-2909,180`, and the Welch lawn at `-20,12,180,0`
 - moved to T-259: A's wall and pavement shadow boundaries
