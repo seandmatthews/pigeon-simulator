@@ -475,6 +475,7 @@ to confirm at pickup).
 | T-251 | [A pending fell-out swap survives the restart: the car spawner's retry loop trips on a freed car](T-251-fell-out-swap-survives-restart.md) | traffic | B | T-010, T-183 | done |
 | T-252 | [The fleet falls out of the world when the pigeon loiters deep inside a campus block](T-252-fleet-falls-out-inside-campus-block.md) | traffic | B | T-147, T-178, T-183 (pipeline) | proposed |
 | T-253 | [Worrell and Clear Creeks are missing: the named-stream rule is a bread-economy change](T-253-worrell-clear-creeks-missing.md) | water | C | T-174, T-176, T-236 (pipeline) | proposed |
+| T-257 | [A Gate 1b scenario that dies mid-flight is a silent pass](T-257-gate1b-dead-scenario-is-silent.md) | tooling | B | — | proposed |
 
 **Found while landing the batch (2026-12-04, T-230's Gate 2):** T-251 and
 T-252. In the windowed autoplay's last four seconds the whole car fleet falls
@@ -486,6 +487,11 @@ loop, an intermittent `SCRIPT ERROR` in Gate 2. Evidence:
 default ("every named stream") would have added up to 768 bread spots, so
 the creeks list stayed hard-coded and the generalisation became its own,
 pipeline-routed ticket.
+**Found while landing T-250 (2026-12-06):** T-257 — a scenario that hits a
+script error part-way through reports nothing, is counted nowhere, and the
+run stays green: 177 result lines for 178 scenarios, `0 failure(s)`, exit
+0. Caught by comparing the pass count by eye. No recorded result is
+affected; the gate's pass definition needs the fix.
 
 **Grouping at pickup (no order imposed):**
 
