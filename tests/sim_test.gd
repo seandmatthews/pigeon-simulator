@@ -203,6 +203,7 @@ func _run_scenarios() -> void:
 	await _scenario_ames_ped_zones() ## T-181 — the pedestrian zones: pinned caps, the crossing fence, the live crowd at its caps, the T-165 gait pins, the bench sitters, 0 mid-block road walkers.
 	await _scenario_ames_parking_census() ## T-182 — the parking census: the lot stock matches the data, the curb re-target, the dressing at its caps, the fleet's lot staging, the blinker reach, the T-147 probe.
 	await _scenario_cyride_depot_yard() ## T-241 — the CyRide depot stands on its true outline and its yard parks the buses.
+	await _scenario_parking_lot_asphalt() ## T-249 — every dressed lot is painted; no car stands on grass, none past the core box.
 	await _scenario_ames_economy_pins() ## T-183 — the economy scale: the M2 favor pins diff-proven across the build, the favor benches live at their pack-derived positions with the share loop closing, the reach gate at the spend targets.
 	await _scenario_laverne_swans() ## T-185 — the LaVerne shore read + the two ambient swans: exactly 2, always in the water, the yield law, the shore polish, the dims re-pin.
 	await _scenario_campanile_hero_dims() ## T-186 — the campanile hero: the 1:1 slot swap, the 33.5 m stack, the live collision class + open arcades, the pinned crumb.
@@ -7597,7 +7598,7 @@ func _scenario_ames_parking_census() -> void:
 				rail_ok = false
 	dress_ok = dress_ok and poly_ok and ground_ok \
 			and int(parking.dressed_car_count()) == kept_total \
-			and kept_total == 8862 and int(parking.dressed_tailgate()) == 3147 \
+			and kept_total == 8739 and int(parking.dressed_tailgate()) == 3147 \
 			and gap_total > 0 and gap_total < kept_total
 	var body_mm := _city.get_node_or_null("Parking/LotBodies") as MultiMeshInstance3D
 	var cabin_mm := _city.get_node_or_null("Parking/LotCabins") as MultiMeshInstance3D
@@ -10845,6 +10846,258 @@ func _scenario_marston_hero_dims() -> void:
 	world.queue_free()
 
 
+## --- scenario (T-249 the parking-lot asphalt) ----------------------------------
+## (T-249) EVERY DRESSED LOT IS PAINTED. One vertex-colored mesh,
+## `ParkingLots/LotFlats`, carries every lot of the parking record as an
+## asphalt flat at the T-191 flat level; a lot that runs past the core box is
+## clipped to it and its stalls take the same cut. All re-derived here off the
+## retained record, never a flag:
+## A. THE MESH — one ArrayMesh surface of whole triangles, every vertex at
+##    `LOT_FLAT_Y` with the UP normal and the asphalt #56585C (the mesh path's
+##    linear conversion), the vertex-color + two-sided material law.
+## B. THE RECOUNT — the mesh's triangle count equals the ear-clip over each
+##    dressed lot's (clipped) polygon, and the paint covers the lots' own
+##    shoelace area — so a triangulator that dropped triangles would show.
+## C. NO CAR ON GRASS — every kept stall, gap slot and bus of every dressed
+##    lot stands inside a triangle of the mesh, and none stands outside the
+##    core box (grid-bucketed lookups; ~9k points).
+## D. THE CORE BOX — exactly the two east-edge lots are clipped; no mesh
+##    vertex leaves the box; the east-edge lot `way/196544343` still crosses
+##    it, paints only inside and still stages cars.
+## E. THE TAILGATE FLATS UNCHANGED — the tailgate lots ride raw, and their
+##    share of the mesh is the 396 triangles T-191 pinned.
+## Red-before (the bare grass): no ParkingLots root at all.
+func _scenario_parking_lot_asphalt() -> void:
+	const S := "parking_lot_asphalt"
+	const EAST_ID := "way/196544343"
+	const TAILGATE_FLAT_TRIS := 396 ## T-191's pinned count — the raw tailgate polygons.
+	const CLIPPED_LOTS := 2 ## The two lots past the bake's east edge (a probe, 2026-12-06).
+	const CELL := 64.0 ## The lookup grid's cell (m).
+	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	world.position = AMES_WORLD_OFFSET
+	add_child(world)
+	await get_tree().physics_frame
+	var parking = world.parking
+	var root := world.get_node_or_null("ParkingLots") as Node3D
+	var flats: MeshInstance3D = null
+	if root != null:
+		flats = root.get_node_or_null("LotFlats") as MeshInstance3D
+	if parking == null or root == null or flats == null:
+		_check(S, false, "no asphalt family (parking=%s root=%s flats=%s) — the dressed lots stand on grass" % [
+				parking != null, root != null, flats != null])
+		world.queue_free()
+		return
+	var bad: PackedStringArray = PackedStringArray()
+	var dressed: Array = parking.lots
+	var core: Rect2 = AmesDataPack.core_rect()
+	var box := PackedVector2Array()
+	if core.has_area():
+		box = PackedVector2Array([core.position, Vector2(core.end.x, core.position.y),
+				core.end, Vector2(core.position.x, core.end.y)])
+
+	## --- A. the mesh -----------------------------------------------------------
+	var mesh := flats.mesh as ArrayMesh
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	if mesh == null or mesh.get_surface_count() != 1:
+		bad.append("LotFlats is not one ArrayMesh surface (%s)" % (
+				"no ArrayMesh" if mesh == null else str(mesh.get_surface_count())))
+	else:
+		if mesh.surface_get_primitive_type(0) != Mesh.PRIMITIVE_TRIANGLES:
+			bad.append("LotFlats is not a triangle surface")
+		var arrays: Array = mesh.surface_get_arrays(0)
+		if arrays.size() > Mesh.ARRAY_COLOR:
+			verts = arrays[Mesh.ARRAY_VERTEX]
+			norms = arrays[Mesh.ARRAY_NORMAL]
+			cols = arrays[Mesh.ARRAY_COLOR]
+		var mat := mesh.surface_get_material(0) as StandardMaterial3D
+		if mat == null or not mat.vertex_color_use_as_albedo \
+				or mat.cull_mode != BaseMaterial3D.CULL_DISABLED:
+			bad.append("LotFlats lost the vertex-color + two-sided material law")
+	if verts.is_empty() or verts.size() % 3 != 0:
+		bad.append("LotFlats carries %d vertices — not whole triangles" % verts.size())
+	if norms.size() != verts.size() or cols.size() != verts.size():
+		bad.append("LotFlats: %d vertices, %d normals, %d colors — one of each" % [
+				verts.size(), norms.size(), cols.size()])
+	var paint_bad := 0
+	var level_bad := 0
+	var up_bad := 0
+	for i: int in verts.size():
+		if absf(verts[i].y - AmesWorld.LOT_FLAT_Y) > 0.0005:
+			level_bad += 1
+		if i < norms.size() and norms[i].dot(Vector3.UP) < 0.999:
+			up_bad += 1
+		if i < cols.size() \
+				and _color_gap(_linear_to_srgb(cols[i]), AmesWorld.LOT_ASPHALT) > 0.02:
+			paint_bad += 1
+	if level_bad > 0:
+		bad.append("%d flat vertices left the flat level %.3f" % [level_bad, AmesWorld.LOT_FLAT_Y])
+	if up_bad > 0:
+		bad.append("%d flat normals do not point up" % up_bad)
+	if paint_bad > 0:
+		bad.append("%d flat vertices do not wear the asphalt #56585C (linear-space)" % paint_bad)
+
+	## --- B. the recount over the retained record -----------------------------
+	var tris := 0
+	var tailgate_tris := 0
+	var area_pieces := 0.0
+	var clipped := 0
+	var pieces_by_lot: Array = []
+	for lot: AmesParking.Lot in dressed:
+		var pieces: Array[PackedVector2Array] = []
+		if not core.has_area() or core.encloses(lot.aabb):
+			pieces.append(lot.polygon)
+		else:
+			clipped += 1
+			for piece: PackedVector2Array in Geometry2D.intersect_polygons(lot.polygon, box):
+				if piece.size() >= 3:
+					pieces.append(piece)
+		pieces_by_lot.append(pieces)
+		if pieces.is_empty():
+			bad.append("lot %s clips to nothing at the core box" % lot.id)
+		for piece: PackedVector2Array in pieces:
+			area_pieces += absf(_shoelace(piece))
+			for ring: PackedVector2Array in AmesBaker._split_rings(piece):
+				var n: int = AmesBaker._triangulate(ring).size()
+				tris += n
+				if lot.in_tailgate:
+					tailgate_tris += n
+	var area_mesh := 0.0
+	var t := 0
+	while t + 2 < verts.size():
+		area_mesh += _tri_area_xz(verts[t], verts[t + 1], verts[t + 2])
+		t += 3
+	if verts.size() / 3 != tris or world.lot_flat_tris != tris:
+		bad.append("lot flats: mesh %d tris / record %d != the ear-clip recount %d" % [
+				verts.size() / 3, world.lot_flat_tris, tris])
+	if absf(area_mesh - area_pieces) > 1.0:
+		bad.append("the paint covers %.1f m2, the lots are %.1f m2" % [area_mesh, area_pieces])
+	if world.lot_flat_lots != dressed.size():
+		bad.append("the record paints %d lots, %d are dressed" % [world.lot_flat_lots, dressed.size()])
+	if clipped != CLIPPED_LOTS or world.lot_flat_clipped != clipped:
+		bad.append("%d lots clip at the core box (record %d) — want the %d east-edge lots" % [
+				clipped, world.lot_flat_clipped, CLIPPED_LOTS])
+	if tailgate_tris != TAILGATE_FLAT_TRIS:
+		bad.append("the tailgate lots' flat share %d != the %d T-191 pinned" % [
+				tailgate_tris, TAILGATE_FLAT_TRIS])
+
+	## --- C. no car on grass, none outside the core box -----------------------
+	var grid: Dictionary = {} ## Vector2i cell → the triangle starts (vertex indices).
+	t = 0
+	while t + 2 < verts.size():
+		var a: Vector3 = verts[t]
+		var b: Vector3 = verts[t + 1]
+		var c: Vector3 = verts[t + 2]
+		var gx0 := int(floor(minf(a.x, minf(b.x, c.x)) / CELL))
+		var gx1 := int(floor(maxf(a.x, maxf(b.x, c.x)) / CELL))
+		var gz0 := int(floor(minf(a.z, minf(b.z, c.z)) / CELL))
+		var gz1 := int(floor(maxf(a.z, maxf(b.z, c.z)) / CELL))
+		for gx: int in range(gx0, gx1 + 1):
+			for gz: int in range(gz0, gz1 + 1):
+				var key := Vector2i(gx, gz)
+				if not grid.has(key):
+					grid[key] = []
+				(grid[key] as Array).append(t)
+		t += 3
+	var stalls := 0
+	var gaps := 0
+	var buses := 0
+	var off_paint := 0
+	var outside := 0
+	var first_off := ""
+	var first_out := ""
+	for lot: AmesParking.Lot in dressed:
+		stalls += lot.stalls.size()
+		gaps += lot.gaps.size()
+		buses += lot.buses.size()
+		var groups: Array = [lot.stalls, lot.gaps, lot.buses]
+		for g: int in groups.size():
+			for xf: Transform3D in (groups[g] as Array):
+				var p := Vector2(xf.origin.x, xf.origin.z)
+				if core.has_area() and not core.has_point(p):
+					outside += 1
+					if first_out == "":
+						first_out = "%s %s" % [lot.id, str(p)]
+				var bucket: Array = grid.get(
+						Vector2i(int(floor(p.x / CELL)), int(floor(p.y / CELL))), [])
+				var hit := false
+				for t0: int in bucket:
+					if _point_in_tri_xz(p, verts[t0], verts[t0 + 1], verts[t0 + 2]):
+						hit = true
+						break
+				if not hit:
+					off_paint += 1
+					if first_off == "":
+						first_off = "%s %s" % [lot.id, str(p)]
+	if outside > 0:
+		bad.append("%d stalls/gaps/buses stand outside the core box (first: %s)" % [outside, first_out])
+	if off_paint > 0:
+		bad.append("%d stalls/gaps/buses stand off the paint (first: %s)" % [off_paint, first_off])
+
+	## --- D. the core box and the east-edge lot --------------------------------
+	var vert_out := 0
+	if core.has_area():
+		for v: Vector3 in verts:
+			if v.x < core.position.x - 0.01 or v.x > core.end.x + 0.01 \
+					or v.z < core.position.y - 0.01 or v.z > core.end.y + 0.01:
+				vert_out += 1
+	if vert_out > 0:
+		bad.append("%d flat vertices stand outside the core box" % vert_out)
+	var east := -1
+	for k: int in dressed.size():
+		if (dressed[k] as AmesParking.Lot).id == EAST_ID:
+			east = k
+	var east_stalls := 0
+	if east < 0:
+		bad.append("the east-edge lot %s is not dressed" % EAST_ID)
+	else:
+		var el: AmesParking.Lot = dressed[east]
+		east_stalls = el.stalls.size()
+		if not core.has_area() or core.encloses(el.aabb):
+			bad.append("the east-edge lot no longer crosses the core box — the clip arm needs a new subject")
+		else:
+			var ex := -INF
+			for piece: PackedVector2Array in (pieces_by_lot[east] as Array):
+				for q: Vector2 in piece:
+					ex = maxf(ex, q.x)
+			if ex > core.end.x + 0.01 or ex < core.end.x - 1.0:
+				bad.append("the east-edge lot paints to x %.1f, the core box ends at %.1f" % [
+						ex, core.end.x])
+		if el.stalls.is_empty():
+			bad.append("the east-edge lot stages no cars")
+	print("SIM DATA %s: lots=%d clipped=%d tris=%d tailgate=%d area=%.0f/%.0f stalls=%d gaps=%d buses=%d east_stalls=%d off_paint=%d outside=%d" % [
+			S, dressed.size(), clipped, verts.size() / 3, tailgate_tris, area_mesh, area_pieces,
+			stalls, gaps, buses, east_stalls, off_paint, outside])
+	_check(S, bad.is_empty(), "lots=%d tris=%d stalls=%d gaps=%d buses=%d; %s" % [
+			dressed.size(), verts.size() / 3, stalls, gaps, buses, "; ".join(bad)])
+	world.queue_free()
+
+
+static func _shoelace(p: PackedVector2Array) -> float:
+	var a := 0.0
+	for i: int in p.size():
+		var q: Vector2 = p[(i + 1) % p.size()]
+		a += p[i].x * q.y - q.x * p[i].y
+	return a * 0.5
+
+
+static func _tri_area_xz(a: Vector3, b: Vector3, c: Vector3) -> float:
+	return absf((b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)) * 0.5
+
+
+## Inclusive on the edges, either winding. A sliver triangle (under 1e-6 m²)
+## paints nothing — an ear-clip degenerate is not ground.
+static func _point_in_tri_xz(p: Vector2, a: Vector3, b: Vector3, c: Vector3) -> bool:
+	if _tri_area_xz(a, b, c) < 0.000001:
+		return false
+	var ab := (b.x - a.x) * (p.y - a.z) - (b.z - a.z) * (p.x - a.x)
+	var bc := (c.x - b.x) * (p.y - b.z) - (c.z - b.z) * (p.x - b.x)
+	var ca := (a.x - c.x) * (p.y - c.z) - (a.z - c.z) * (p.x - c.x)
+	return (ab >= -0.0000001 and bc >= -0.0000001 and ca >= -0.0000001) \
+			or (ab <= 0.0000001 and bc <= 0.0000001 and ca <= 0.0000001)
+
+
 ## --- scenario (T-191 the Jack Trice Stadium complex) -------------------------
 
 
@@ -10894,14 +11147,13 @@ func _scenario_marston_hero_dims() -> void:
 ##    the stadium's re-pins at the press-tower roof (the superseded
 ##    ring-top read's new anchor, recorded in-ticket), Hilton's
 ##    byte-identical at the drum roof top.
-## F. THE TAILGATE LOTS — the flats' ear-clip tri count equals the
-##    in-scenario recount over the census §3 tailgate box (the literals
+## F. THE TAILGATE LOTS — the stall-marking count equals the recount of the
+##    coarse grid over the census §3 tailgate box (the literals
 ##    lat < 42.0225, lon −93.6445…−93.6260 — re-derived from the pack's
-##    parking layer, never through the world's flags), the stall-marking
-##    count equals the recount of the coarse grid over the same polygons,
-##    every marking transform inside the tailgate union, the LotFlats
-##    vertex color the asphalt hex (through the mesh path's linear
-##    conversion) and the marking MM mounted white.
+##    parking layer, never through the world's flags), every marking
+##    transform inside the tailgate union and the marking MM mounted white.
+##    (T-249: the lot flats left this family — every dressed lot's asphalt
+##    and its color law are `parking_lot_asphalt`'s now.)
 func _scenario_stadium_complex_dims() -> void:
 	const S := "stadium_complex_dims"
 	var bad: PackedStringArray = PackedStringArray()
@@ -11497,11 +11749,8 @@ func _scenario_stadium_complex_dims() -> void:
 	if lot_polys.is_empty():
 		bad.append("the tailgate recount found no lots — the census §3 box is broken")
 	else:
-		var tris := 0
 		var marks := 0
 		for poly2: PackedVector2Array in lot_polys:
-			for ring: PackedVector2Array in AmesBaker._split_rings(poly2):
-				tris += AmesBaker._triangulate(ring).size()
 			var min_x2 := INF
 			var min_z2 := INF
 			var max_x2 := -INF
@@ -11533,9 +11782,6 @@ func _scenario_stadium_complex_dims() -> void:
 						marks += 1
 					stall += 2.75
 				row += 6.0
-		if world.lot_flat_tris != tris:
-			bad.append("lot flat tris %d != the ear-clip recount %d" % [
-					world.lot_flat_tris, tris])
 		if world.lot_marking_xfs.size() != marks:
 			bad.append("lot markings %d != the grid recount %d" % [
 					world.lot_marking_xfs.size(), marks])
@@ -11548,21 +11794,17 @@ func _scenario_stadium_complex_dims() -> void:
 				bad.append("lot marking at %s outside the tailgate union" % pos)
 				break
 		var lots_root := world.get_node_or_null("StadiumLots") as Node3D
-		var flats: MeshInstance3D = null
 		var marks_node: MultiMeshInstance3D = null
 		if lots_root != null:
-			flats = lots_root.get_node_or_null("LotFlats") as MeshInstance3D
 			marks_node = lots_root.get_node_or_null("LotMarkings") as MultiMeshInstance3D
-		if lots_root == null or flats == null or marks_node == null:
-			bad.append("the StadiumLots family is not mounted (root=%s flats=%s marks=%s)" % [
-					lots_root != null, flats != null, marks_node != null])
-		else:
-			var arrays: Array = (flats.mesh as ArrayMesh).surface_get_arrays(0)
-			var cols: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-			if cols.is_empty() or _color_gap(_linear_to_srgb(cols[0]), Color("56585c")) > 0.02:
-				bad.append("lot flats vertex color != the asphalt #56585C (linear-space)")
-			if marks_node.multimesh.instance_count != world.lot_marking_xfs.size():
-				bad.append("marking MM %d != the retained record %d" % [
+			## (T-249) The flats are ParkingLots' now — every dressed lot.
+			if lots_root.get_node_or_null("LotFlats") != null:
+				bad.append("StadiumLots kept a LotFlats — the flats are ParkingLots' now")
+		if lots_root == null or marks_node == null:
+			bad.append("the StadiumLots family is not mounted (root=%s marks=%s)" % [
+					lots_root != null, marks_node != null])
+		elif marks_node.multimesh.instance_count != world.lot_marking_xfs.size():
+			bad.append("marking MM %d != the retained record %d" % [
 						marks_node.multimesh.instance_count, world.lot_marking_xfs.size()])
 	_check(S, bad.is_empty(), "jt=%d hi=%d bowl=%.1fx%.1f drum=%.1fx%.1f lots=%d/%d; %s"
 			% [jt_record.size(), hi_record.size(),
@@ -11964,7 +12206,7 @@ func _scenario_tailgate_dressing_pins() -> void:
 					or node is CollisionObject3D:
 				bad.append("the tailgate family carries physics at %s" % node.name)
 				break
-		for family: String in ["LotFlats", "LotMarkings", "TentCanopies", "TentLegs",
+		for family: String in ["LotMarkings", "TentCanopies", "TentLegs",
 				"RvBodies", "RvBands", "Tables", "Coolers", "FlagPoles", "Flags"]:
 			var fam: Node = lots_root.get_node_or_null(NodePath(family))
 			if fam == null:
@@ -12054,8 +12296,6 @@ func tailgate_families_flag(world: AmesWorld) -> Array[Transform3D]:
 
 func tailgate_family_count(world: AmesWorld, family: String) -> int:
 	match family:
-		"LotFlats":
-			return -1 ## Not a MM — the count arm skips it via the type check.
 		"LotMarkings":
 			return world.lot_marking_xfs.size()
 		"TentCanopies":
@@ -17493,7 +17733,7 @@ func _scenario_r4_cutover_text_ledger() -> void:
 ##     nodes / 2,044 runs / 261.26 km), the T-180 corner set (143 pinned /
 ##     40 signals — T-242's south spine joined the pin law), the T-181 zones
 ##     (5 zones, 10 bench seats), the T-182
-##     parking system (106 kept lots / 92 curb runs / 8,862 dressed cars —
+##     parking system (106 kept lots / 92 curb runs / 8,739 dressed cars —
 ##     T-241's depot yard joined),
 ##     the T-185 swan pair, the T-194 rail (14 crossbuck crossings, the
 ##     32-box coal drag);
@@ -17546,7 +17786,7 @@ func _scenario_r5_cutover_ledger() -> void:
 		"ped_benches": 10,
 		"parking_lots": 106, ## (T-241) the depot yard.
 		"parking_curb_runs": 92,
-		"parking_dressed": 8862,
+		"parking_dressed": 8739, ## (T-249) the core box took 123 east-edge stalls
 		"swans": 2,
 		"crossbuck_crossings": 14,
 		"train_boxes": 32,
@@ -17567,7 +17807,9 @@ func _scenario_r5_cutover_ledger() -> void:
 		"campus_slab_tris": 105,
 		"campus_plaza_tris": 17,
 		"fabric_parts": 126,
-		"lot_flat_tris": 396,
+		"lot_flat_tris": 1002, ## (T-249) every dressed lot; the tailgate share stays T-191's 396
+		"lot_flat_lots": 106, ## (T-249) every dressed lot paints
+		"lot_flat_clipped": 2, ## (T-249) the two lots past the east edge
 		"lot_markings": 6360,
 		"butterflies": 8,
 		"lake_pale_quads": 117,
@@ -17587,6 +17829,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	}
 	const RING_ROOTS := ["Chunks", "Intersections", "PedZones", "Parking",
 			"Lake", "Swans", "RailCorridor", "CampusLawn", "StadiumLots",
+			"ParkingLots", ## (T-249) every dressed lot's asphalt.
 			"DowntownFabric", "ReimanButterflies", "VenueSigns",
 			"VenueSignsTiers", "GhostPlaques", "StreetBlades", "CampusPlaques"]
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT

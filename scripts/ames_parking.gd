@@ -25,8 +25,9 @@ extends RefCounted
 ##    the Iowa State Center tailgate zone + the Campustown census window +
 ##    the census §3 "biggest single lots" cut (≥ LOT_BIG_AREA) + (T-241) the
 ##    lots beside a building NAMED as a bus depot. Guards: a
-##    stall inside a building footprint, on street asphalt, inside Lake
-##    LaVerne or on the rail ballast drops. Dressing bodies are SCENERY —
+##    stall past the CORE BOX's edge (T-249), inside a building footprint,
+##    on street asphalt, inside Lake LaVerne or on the rail ballast drops.
+##    Dressing bodies are SCENERY —
 ##    the splat/favor stock stays the T-147 fleet exactly as tuned (the
 ##    anti-farm math does not re-derive here; IDEAS.md B-6 stays parked):
 ##    the fleet's parked placement stages REAL cars into the dressing's gap
@@ -429,9 +430,17 @@ func _stalls_for(dress: Lot) -> void:
 
 ## One stall's guard chain ({kept: bool, xf} — the transform pack-local, yaw
 ## facing the row's aisle; kept stalls dress the lot, gaps stay parkable) —
-## empty when any guard drops it.
+## empty when any guard drops it. (T-249) The core box is the first guard,
+## and `_bus_clear` rides this chain at nine points, so the bus row takes
+## the same cut.
 func _guarded_stall(x: float, z: float, facing: Vector2, counter: int,
 		candidates: Array) -> Dictionary:
+	## (T-249) The core box first: a stall past an edge would stand on the
+	## bare plate — nothing the bake painted. Its lot's asphalt is cut by the
+	## same rect (`_build_lot_asphalt`), so surface and stalls end together.
+	var core := AmesDataPack.core_rect()
+	if core.has_area() and not core.has_point(Vector2(x, z)):
+		return {} ## Outside the core box.
 	if _in_polygon(x, z, _lake):
 		return {} ## Never in the lake.
 	var ground := _world.ground_height(

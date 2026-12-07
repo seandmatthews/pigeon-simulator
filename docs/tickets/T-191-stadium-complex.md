@@ -235,3 +235,19 @@ salmon-and-cream (`jack-trice-orbit.jpg`). T-237 changed three things in
   night floodlighting; the towers are daytime steel, no `Light3D`).
 
 Part count 78 → 106. Details and measurements: T-237's Record.
+
+## Superseded in part by T-249 (2026-12-06)
+
+The 2026-12-04 QA pass found every lot outside the tailgate zone standing on grass
+(`east-edge-lot-from-air.jpg`). T-249 moved the flats out of this record's family:
+
+- **The flats** are no longer built here. `_build_lot_asphalt` paints EVERY dressed lot
+  — these eighteen included — into one mesh under `ParkingLots/LotFlats`; a lot that
+  runs past the bake's core box is clipped to it. The tailgate lots ride their polygons
+  raw, so their 396 triangles are the ones this record pinned; the whole mesh is 1,002.
+- **The markings and the T-208 dress** stay under `StadiumLots`, unchanged.
+- **The gates**: the flats' recount and colour law moved to `parking_lot_asphalt`; this
+  ticket's `stadium_complex_dims` keeps the marking recount and now asserts
+  `StadiumLots` carries no `LotFlats`.
+
+Details and measurements: T-249's Record.

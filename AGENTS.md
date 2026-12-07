@@ -35,7 +35,9 @@ bands), T-182 staged the PARKING stock on the census curbs and lots
 (`scripts/ames_parking.gd`; T-241's depot rule dresses the first NAMED lot —
 the CyRide bus yard, twelve buses in one livery MultiMesh — and stands its
 building on the true 34-node L outline as a runtime hero, the first to retire
-a bake dress entry), and T-183 put the FAVOR economy on the real
+a bake dress entry; T-249 paints every dressed lot with asphalt in ONE flat family,
+`ParkingLots/LotFlats`, and makes the bake's core box the stall guard's first check —
+the two lots past the east edge are cut to it), and T-183 put the FAVOR economy on the real
 gathering places (the zone benches seat the favor elders — campus 3 + downtown
 2 + shore 2, each with its bread spot at the toss line; the trust/share loop
 runs there). Since the **T-196 R3 cutover the town's LANDMARKS are the real
