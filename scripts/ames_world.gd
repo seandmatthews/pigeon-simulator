@@ -4585,7 +4585,12 @@ const HILTON_STREAK := Color(0.549, 0.522, 0.478) ## #8C857A the stain streaks.
 const STADIUM_VIDEOBOARD := Color(0.12, 0.12, 0.13) ## Dark law: luminance ≤ 0.25.
 const STATUE_BRONZE := Color(0.29, 0.22, 0.15) ## Dark law: luminance ≤ 0.35.
 const STATUE_STONE := Color(0.34, 0.34, 0.33) ## Dark law: luminance ≤ 0.35.
-const HILTON_SEAL := Color(0.38, 0.36, 0.33) ## Medallion law: luminance ≤ 0.45.
+## (T-250) The seal's relief: the one dark disc read as a HOLE on the east
+## wall — that face sits in the sun's shade, which crushes a 0.38 albedo to
+## near-black. The seal is a ring around an inner FACE a step proud of it and
+## a tone lighter; both stay inside the medallion law.
+const HILTON_SEAL := Color(0.30, 0.28, 0.255) ## The ring. Medallion law: luminance ≤ 0.45.
+const HILTON_SEAL_FACE := Color(0.46, 0.44, 0.41) ## The proud inner face. Same law.
 ## (T-237) The four corner light towers: a pale steel mast and a near-black
 ## lamp head (no `Light3D` — night floodlighting stays out of scope). Both
 ## are estimates: the survey lists no tower.
@@ -4682,6 +4687,9 @@ const HILTON_PORTICO_CANOPY := Vector3(13.0, 1.0, 26.0) ## Center (+72.0, 8.7, 0
 const HILTON_PORTICO_COL := Vector3(0.9, 8.2, 0.9) ## Centers (+77.5, 4.1, ±11.5).
 const HILTON_SEAL_POS := Vector3(69.1, 13.0, 0.0)
 const HILTON_SEAL_R := 1.6
+const HILTON_SEAL_FACE_R := 1.22 ## (T-250) The inner face, 0.76 of the ring.
+const HILTON_SEAL_FACE_T := 0.12
+const HILTON_SEAL_FACE_STEP := 0.05 ## Its centre east of the ring's — 7 cm proud.
 
 ## The band -> color table (the records and the render share this one
 ## mapping; the deck bands split the ring palette).
@@ -5078,6 +5086,16 @@ func _build_hilton_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
 			Vector3(h.x + HILTON_SEAL_POS.x, HILTON_SEAL_POS.y,
 			h.y + HILTON_SEAL_POS.z) - center)
 	root.add_child(seal)
+	## (T-250) The seal's inner face: a second taper a step proud of the ring
+	## and a tone lighter, so the medallion reads as a framed seal in shade.
+	var seal_face := MeshInstance3D.new()
+	seal_face.name = "SealFace"
+	seal_face.mesh = _row_taper_mesh(HILTON_SEAL_FACE_R, HILTON_SEAL_FACE_R,
+			HILTON_SEAL_FACE_T, HILTON_SEAL_FACE)
+	seal_face.transform = Transform3D(face,
+			Vector3(h.x + HILTON_SEAL_POS.x + HILTON_SEAL_FACE_STEP, HILTON_SEAL_POS.y,
+			h.y + HILTON_SEAL_POS.z) - center)
+	root.add_child(seal_face)
 	## The roof's collision: one elliptic-prism convex at the slab's spot.
 	var shape := CollisionShape3D.new()
 	var convex := ConvexPolygonShape3D.new()
@@ -5119,6 +5137,13 @@ func _build_hilton_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
 				h.y + HILTON_SEAL_POS.z),
 		"s": Vector3(0.08, HILTON_SEAL_R * 2.0, HILTON_SEAL_R * 2.0),
 		"color": HILTON_SEAL, "collide": false, "mesh": true,
+	})
+	hilton_hero_parts.append({
+		"hero": "hilton", "band": "hilton_seal",
+		"p": Vector3(h.x + HILTON_SEAL_POS.x + HILTON_SEAL_FACE_STEP, HILTON_SEAL_POS.y,
+				h.y + HILTON_SEAL_POS.z),
+		"s": Vector3(HILTON_SEAL_FACE_T, HILTON_SEAL_FACE_R * 2.0, HILTON_SEAL_FACE_R * 2.0),
+		"color": HILTON_SEAL_FACE, "collide": false, "mesh": true,
 	})
 	## The roof crumb: byte-identical to the bake-derived roof pin this
 	## swap retires.
