@@ -128,6 +128,13 @@ adds a 3 × crop of the disc.
 - The cast letters stay the R4 legal pass's deferred item.
 - Marston's medallion (ring and disc at one tone, relief only) is untouched.
 
+**The entry-hardware floor (the gate box, 2026-12-06, on `4b734d0`):** Gate 1
+PASS; Gate 1b **178 / 178** (`checks=178`, zero script errors in either log);
+the density leg's windows 528.8 / 537.6 / 642.4 ms against the 750 ms budget
+(median 537.6, 42,434 nodes — two more than T-247's run; the face is one
+node, the second was not traced); Gate 2 `ok=true` at **31 fps** against the
+floor of 30 — off the floor the T-246 and T-247 runs sat on.
+`GATE-BOX RESULT: PASS`.
 
 ## Acceptance criteria
 
@@ -140,6 +147,8 @@ adds a 3 × crop of the disc.
       in the same change-set, seen red first
 - [x] Full Gate 1b green — 178 result lines for 178 scenarios, zero script
       errors
+- [x] The T-215 entry-hardware floor on the pushed commit — Gate 1b 178 / 178
+      at a 538 ms density median, Gate 2 at 31 fps (the Record)
 - [ ] Gate 3 (owner): the east approach to Hilton Coliseum
 
 ## Verification
