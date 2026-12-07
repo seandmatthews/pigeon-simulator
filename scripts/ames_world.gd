@@ -2089,8 +2089,9 @@ func _placeholders_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 ## bake's `a` picks the world axis the ridge runs along, `p` is the eave
 ## center at the box top and `s` = [len, span, ridge_h] in that axis order.
 ## The "z" orientation is a proper 90° rotation (negative X span column —
-## determinant stays +1, no mirrored winding). Fades WITH the massing (a
-## roof beyond its walls' fade band would float).
+## determinant stays +1, no mirrored winding); `_roof_basis` is the one
+## place that is decided. Fades WITH the massing (a roof beyond its walls'
+## fade band would float).
 func _roofs_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 	var roofs: Array = chunk.get("roofs", [])
 	if roofs.is_empty():
@@ -2101,25 +2102,32 @@ func _roofs_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 		var p: Array = r["p"]
 		var s: Array = r["s"]
 		var c: Array = r["c"]
-		var length := float(s[0])
-		var span := float(s[1])
-		var xf: Transform3D
-		if str(r.get("a", "x")) == "x":
-			xf = Transform3D(
-					Basis(Vector3(length, 0.0, 0.0), Vector3(0.0, float(s[2]), 0.0),
-							Vector3(0.0, 0.0, span)),
-					Vector3.ZERO)
-		else:
-			xf = Transform3D(
-					Basis(Vector3(0.0, 0.0, length), Vector3(0.0, float(s[2]), 0.0),
-							Vector3(-span, 0.0, 0.0)),
-					Vector3.ZERO)
+		var xf := Transform3D(
+				_roof_basis(str(r.get("a", "x")), float(s[0]), float(s[1]), float(s[2])),
+				Vector3.ZERO)
 		var pos := Vector3(float(p[0]), float(p[1]), float(p[2])) - center
 		## Center the unit prism's (0.5, ·, 0.5) midplane on the eave center.
 		xf.origin = pos - (xf.basis.x + xf.basis.z) * 0.5
 		mm.set_instance_transform(i, xf)
 		mm.set_instance_color(i, Color(float(c[0]), float(c[1]), float(c[2])))
 	return mm
+
+
+## (T-248) The basis of one gable instance: X = ridge length, Y = ridge rise,
+## Z = span, for a ridge along world X (`axis` "x") or world Z (anything
+## else). Both are PROPER — a positive determinant; the Z case is a 90°
+## rotation with a negative X span column. That sign is law: the prism's
+## material is single-sided, and a mirrored basis flips the unit prism's
+## winding, so the renderer culls the slopes (measured 2026-12-06 — the Z
+## basis mirrored as a temporary edit left a pale box top where a gable
+## belongs). `_roofs_multimesh` builds every instance's basis here, and
+## `hero_mesh_winding` runs every baked roof record through this function.
+static func _roof_basis(axis: String, length: float, span: float, rise: float) -> Basis:
+	if axis != "x":
+		return Basis(Vector3(0.0, 0.0, length), Vector3(0.0, rise, 0.0),
+				Vector3(-span, 0.0, 0.0))
+	return Basis(Vector3(length, 0.0, 0.0), Vector3(0.0, rise, 0.0),
+			Vector3(0.0, 0.0, span))
 
 
 ## (T-206) One vertex-color unit-box MultiMesh of the chunk's dressing boxes

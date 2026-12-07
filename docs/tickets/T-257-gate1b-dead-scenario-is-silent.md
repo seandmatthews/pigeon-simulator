@@ -102,3 +102,11 @@ Gate 1b — the self-test. Gate 2 and the box — unchanged behaviour, run once.
 ## Related
 
 T-250 (the leg that found it), T-215 (the box gate), T-211 (the box runner).
+
+**A second shape of silent pass, met the same day (T-248's instance arm):**
+not a dead scenario but a live one reading an API that returns a default.
+On 4.7.2's headless path `MultiMesh.get_instance_transform` hands back
+identity for a MultiMesh built through `set_instance_transform`, so an arm
+that read the built instances could not fail: 180 PASS / 0 FAIL on a
+mirrored build. Only the red-before showed it. No gate-definition change
+catches that class; the red proof is the defence (recorded in T-248).

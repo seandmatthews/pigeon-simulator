@@ -199,8 +199,9 @@ triangle and drawn double-sided, so each slope shaded with a flipped normal
 (every anonymous gable in town lit where the sun was not) and a rendered-lit
 slope shadow-acned (The Cafe's roof crosshatch); now wound outward,
 single-sided and bottom-less (its bottom sat coplanar with its own box top),
-and `hero_mesh_winding` walks the prism — the T-239 law reaches the massing
-stock); **T-258 (2026-12-06)** mitered the creek and trail ribbons — at every bend
+and `hero_mesh_winding` walks the prism — and, through `_roof_basis`, every
+one of its 8,921 instance bases — the T-239 law reaches the massing stock);
+**T-258 (2026-12-06)** mitered the creek and trail ribbons — at every bend
 the two segment quads now run `(width / 2) × tan(θ / 2)` past the joint (held to
 half the shorter arm) so their outer corners meet, the runs joined across way and
 entry boundaries first; re-bake `62c44523…`: 555 tiles, every count unchanged,

@@ -1337,7 +1337,15 @@ func _scenario_skunk_river_present() -> void:
 ## triangles (no bottom — it sat coplanar with the prism's own box top),
 ## and single-sided, so the winding is what the renderer culls by. On the
 ## corrected winding a double-sided material draws the same clean slope:
-## the winding was the whole cause.
+## the winding was the whole cause. THE INSTANCES: the single-sided material
+## is safe only while every prism instance keeps a PROPER basis (a positive
+## determinant) — a mirrored one flips the winding and the slopes are
+## culled. A MultiMesh built through set_instance_transform does not hand
+## its data back on 4.7.2's headless path (get_instance_transform returns
+## identity, `buffer` is empty): the first draft of this arm read the built
+## instances and PASSED on a mirrored build. So it walks the BUILDER — every
+## baked roof record through `AmesWorld._roof_basis`, the one function
+## `_roofs_multimesh` makes a basis with.
 func _scenario_hero_mesh_winding() -> void:
 	const S := "hero_mesh_winding"
 	var bad: PackedStringArray = PackedStringArray()
@@ -1422,8 +1430,31 @@ func _scenario_hero_mesh_winding() -> void:
 			bad.append("the gable prism: %d of its triangles wind toward their own normal (lit inside-out)" % p_toward)
 		if p_down > 0:
 			bad.append("the gable prism kept %d downward faces — the bottom fights its own box top" % p_down)
-	print("SIM DATA %s: heroes %d, surfaces %d, triangles %d, inside-out surfaces %d; prism %d tris" % [
-			S, heroes, surfaces, triangles, inside_out, prism_tris])
+	## (T-248) The instances under the material's law.
+	var roof_records := 0
+	var mirrored := 0
+	var first_mirrored := ""
+	var manifest: Dictionary = AmesBaker.read_manifest(AMES_CHUNKS_DIR)
+	for entry: Dictionary in manifest.get("chunks", []):
+		var chunk: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
+		if chunk.is_empty():
+			bad.append("chunk_file_missing:%s" % entry["file"])
+			continue
+		for r: Dictionary in chunk.get("roofs", []):
+			var s: Array = r["s"]
+			roof_records += 1
+			if AmesWorld._roof_basis(str(r.get("a", "x")), float(s[0]), float(s[1]),
+					float(s[2])).determinant() <= 0.0:
+				mirrored += 1
+				if first_mirrored.is_empty():
+					first_mirrored = "%s p=%s" % [entry["file"], str(r["p"])]
+	if roof_records == 0:
+		bad.append("no baked roof record read — the instance arm would pass vacuously")
+	if mirrored > 0:
+		bad.append("%d of %d baked roofs get a mirrored basis from _roof_basis — the first at %s — single-sided culling hides their slopes" % [
+				mirrored, roof_records, first_mirrored])
+	print("SIM DATA %s: heroes %d, surfaces %d, triangles %d, inside-out surfaces %d; prism %d tris, %d roof bases, %d mirrored" % [
+			S, heroes, surfaces, triangles, inside_out, prism_tris, roof_records, mirrored])
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 

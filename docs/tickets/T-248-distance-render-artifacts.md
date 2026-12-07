@@ -127,6 +127,43 @@ so roofs read darker from the north and east than they did on 2026-12-05.
   T-247 also read (T-249 and T-250 read 31). The box was idle around the
   run (no other Godot process, load 0.24 after). `GATE-BOX RESULT: PASS`.
 
+**Later the same day — the instances pinned.** The single-sided material is
+safe only while every prism INSTANCE keeps a proper basis: a mirrored one
+flips the winding and the renderer culls the slopes. That is measured, not
+formal —
+[`prism-instance-mirror.jpg`](../references/qa-2026-12-04/prism-instance-mirror.jpg)
+pairs the landed build against the Z basis mirrored by a temporary edit
+(never committed): a pale box top where a gable belongs. Nothing bakes a
+mirrored basis today, but that lived in a code comment. `_roof_basis()`
+(`scripts/ames_world.gd`) is now the one function that makes a gable
+instance's basis — the same two bases, built in one place — and
+`hero_mesh_winding` runs every baked roof record through it: 8,921 proper,
+0 mirrored.
+
+**The first draft of that arm was vacuous, and only its red showed it.** It
+read the built instances (`MultiMesh.get_instance_transform`), and with the
+Z basis mirrored the gate came back 180 PASS / 0 FAIL. Probed: on 4.7.2's
+headless path a MultiMesh built through `set_instance_transform` does not
+hand its data back — the read is identity, `buffer` is empty and the
+RenderingServer reports 0 instances — in a bare script and in the harness
+world alike. So the arm walks the builder. What it cannot catch: a future
+edit that builds a roof basis without going through `_roof_basis()`.
+
+- **Red, final leg on the mirrored helper:** `SIM FAIL hero_mesh_winding:
+  3930 of 8921 baked roofs get a mirrored basis from _roof_basis — the first
+  at chunk_-3_-24.json p=[-606.14, 11.0, -6088.75] — single-sided culling
+  hides their slopes`; 179 pass + 1 fail = 180 results, exit 1, zero script
+  errors. The helper was restored and md5-checked before the green chain.
+- **Green, final bytes:** Gate 1 exit 0 both legs; Gate 1b exit 0, **180
+  PASS / 0 FAIL / 0 SCRIPT ERROR**, `prism 6 tris, 8921 roof bases, 0
+  mirrored`; Gate 2 `ok=true` at 140 fps. Density windows 569.3 / 593.8 /
+  621.4 ms against the 750 ms budget (median 593.8, 42,436 nodes).
+- **The extraction is look-neutral by construction** (the same two bases),
+  and was photographed anyway: the sheet's poses re-taken on the
+  refactored build show the same roofs in the same places.
+- **Entry-hardware floor (the gate box):** runs on the pushed commit; its
+  numbers go here.
+
 ## A → T-259, B → T-258 (not landed here)
 
 **A — serrated shadow edges.** The filing's premise was wrong. 4.7.2's
@@ -171,6 +208,10 @@ Landed direct on the standing "start implementing those tickets" instruction
   `tests/sim_test.gd` (one scenario, four arms), `VERIFICATION.md` (the
   `hero_mesh_winding` row, one Gate 3 line), `AGENTS.md` (the T-206 clause).
   No bake-identity row moved.
+- **Later the same day (the instance pin):** `scripts/ames_world.gd`
+  (`_roof_basis()` — the same two bases, built in one place),
+  `tests/sim_test.gd` (the builder arm), `VERIFICATION.md` (the row), the
+  paired sheet and its research row. No re-bake, no look change.
 - **Found on the way:** an evidence sheet that reads well at 640 px can still
   be labelled wrong — the first draft of the Welch row named "the north
   slope", which the camera's yaw rules out. The labels were re-derived from
