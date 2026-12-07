@@ -469,13 +469,15 @@ to confirm at pickup).
 | T-245 | [Stop signs have no STOP legend](T-245-stop-signs-have-no-legend.md) | corners | C | T-143, T-180 | done |
 | T-246 | [The poop-ready cue renders as a bare "F"](T-246-poop-ready-cue-bare-F.md) | HUD | C | T-077 | done |
 | T-247 | [The game never names Ames](T-247-the-game-never-names-ames.md) | menus | C | T-010, T-197 | done |
-| T-248 | [Distance render artifacts](T-248-distance-render-artifacts.md) | render · bake | C | T-206, T-174, T-205 | proposed |
+| T-248 | [Distance render artifacts](T-248-distance-render-artifacts.md) | render · bake | C | T-206, T-174, T-205 | doing |
 | T-249 | [Parking lots have no asphalt: cars stand on grass](T-249-parking-lots-have-no-asphalt.md) | parking | C | T-182, T-191 | done |
 | T-250 | [Hilton Coliseum's medallion reads as a black hole](T-250-hilton-medallion-reads-as-black-hole.md) | heroes | B (by design — may close) | T-190, T-191 | done |
 | T-251 | [A pending fell-out swap survives the restart: the car spawner's retry loop trips on a freed car](T-251-fell-out-swap-survives-restart.md) | traffic | B | T-010, T-183 | done |
 | T-252 | [The fleet falls out of the world when the pigeon loiters deep inside a campus block](T-252-fleet-falls-out-inside-campus-block.md) | traffic | B | T-147, T-178, T-183 (pipeline) | proposed |
 | T-253 | [Worrell and Clear Creeks are missing: the named-stream rule is a bread-economy change](T-253-worrell-clear-creeks-missing.md) | water | C | T-174, T-176, T-236 (pipeline) | proposed |
 | T-257 | [A Gate 1b scenario that dies mid-flight is a silent pass](T-257-gate1b-dead-scenario-is-silent.md) | tooling | B | — | proposed |
+| T-258 | [Ribbon joints: the creek and the trails part at every bend](T-258-ribbon-joints-part-at-bends.md) | water · trails · bake | C | T-174, T-205 | proposed |
+| T-259 | [Shadow edges: a sawtooth fringe on one wall reference, and pavement edges that are not serrated](T-259-shadow-edges-fringe-and-pavement.md) | render · lighting | C | T-209, T-215 | proposed |
 
 **Found while landing the batch (2026-12-04, T-230's Gate 2):** T-251 and
 T-252. In the windowed autoplay's last four seconds the whole car fleet falls
@@ -492,15 +494,22 @@ script error part-way through reports nothing, is counted nowhere, and the
 run stays green: 177 result lines for 178 scenarios, `0 failure(s)`, exit
 0. Caught by comparing the pass count by eye. No recorded result is
 affected; the gate's pass definition needs the fix.
+**Split out of T-248 (2026-12-06):** T-248 lands only its parts C and D —
+the gable prism's winding (every anonymous roof in town shaded inverted;
+The Cafe's roof crosshatch was its shadow acne). The other two parts are
+their own tickets: T-259, the shadow edges — the measurement split that
+item in two (the pavement reference is straight at zoom; the wall fringe
+is real and was not reproduced) — and T-258, the ribbon joints, a
+bake-side miter behind a re-bake.
 
 **Grouping at pickup (no order imposed):**
 
 - *Script-only and small, no re-bake:* T-230, T-233 (one pack POI), T-238,
   T-245, T-246, T-247, T-250.
-- *One re-bake cycle covers* T-231, T-235, T-236, T-239 part 2, T-240 and the
-  ribbon half of T-248 — all re-pin the same bake-identity rows, so landing
-  them together pays that re-pin once. (Landed one ticket at a time in the
-  event — each re-pin ran on its own.)
+- *One re-bake cycle covers* T-231, T-235, T-236, T-239 part 2, T-240 and
+  T-258 (T-248's ribbon half) — all re-pin the same bake-identity rows, so
+  landing them together pays that re-pin once. (Landed one ticket at a time
+  in the event — each re-pin ran on its own.)
 - *Feel changes — pipeline:* T-234, T-243 and T-244; T-253 moves the
   bread supply.
 - *Ledgers that move together:* T-242 (every corner-driven count) and T-232
