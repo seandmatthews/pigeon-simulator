@@ -76,21 +76,46 @@ car's centreline.
 
 ## Acceptance criteria (proposed)
 
-- [ ] `car_wheels_seated` (Gate 1b, new row): the four `Visual/Wheel*`
+- [x] `car_wheels_seated` (Gate 1b, new row): the four `Visual/Wheel*`
   nodes' mesh AABBs are mirror-symmetric about the car's centre plane (left
   and right outer faces equal within 1 cm; the front and rear pairs equal),
   and every tire's outer face lies within 0.1 m inside the lower body's
   flank. Proven RED on today's tree with the final row code — the existing
   car checks beside `tests/sim_test.gd:19468` only assert the nodes exist
   and share one mesh
-- [ ] Both flanks read with wheels from a standing-height camera: a
+  (run record 2026-12-08: pre-fix tree `SIM FAIL car_wheels_seated` with FL/RL
+  −0.760…−0.317 / FR/RR −0.000…0.443 — mirror 0.317 off, seat 0.380 inside the
+  0.823 flank; 180 other rows PASS. Fixed tree: `SIM PASS car_wheels_seated`,
+  spans FL/RL −0.760…−0.317 / FR/RR 0.317…0.760, every outer face 0.063 inside
+  the flank; full suite 181/181, exit 0)
+- [x] Both flanks read with wheels from a standing-height camera: a
   before/after pair at the `car-road-side.jpg` and `car-curb-side.jpg` poses
-- [ ] The bake, re-run, prints the corrected seats (or the ticket records
+  (the research's own staging re-driven — `spawn_car` landed the same sedan at
+  (375.94, 0, −204.17) facing west; camera posed by the call verb while paused.
+  `.captures/review/`: `t256_before_car_road_side.png` (left flank, wheels in
+  both arches), `t256_before_car_curb_side.png` (right flank, two empty black
+  arches — the defect), `t256_after_car_road_side.png`, `t256_after_car_curb_side.png`
+  (right flank, both arches filled — the mirror of the left pair))
+- [x] The bake, re-run, prints the corrected seats (or the ticket records
   why it was not re-run)
+  (re-run 2026-12-08: `BAKE car wheel seats: left -0.380 / right 0.697 (right
+  tire 0.317…0.760) — outer faces ±0.760, 0.063 inside the ±0.823 glass+trim
+  flank`, per-node shipped-tire spans printed beside each translation; the five
+  `.res` meshes re-saved BYTE-IDENTICAL — `git status assets/` clean after the
+  run, the wheel mesh itself was never the defect)
 - [ ] `car_blinker*` and the traffic rows stay green; full Gate 1b green;
   Gate 2 ok=true
+  (local headless legs green 2026-12-08: `car_blinkers_sit_on_the_body` PASS,
+  `ames_traffic_routes` / `ames_traffic_density` / `ames_traffic_calm` /
+  `traffic_placement_budget` PASS, the dev-verb `car_blinker` legs PASS inside
+  `dev_verb_pack`, full Gate 1b 181/181 exit 0, Gate 1 import+boot exit 0.
+  Gate 2 NOT run on this machine — the owner's desktop, no visible window may
+  open; it runs on the Linux gate box with the rest of this branch)
 - [ ] Gate 3 (owner): fly down a kerbed street — both sides of the parked
   cars have wheels
+  (PENDING HUMAN — the agent-side evidence above stands in until then: both
+  flanks now read with wheels at the evidence poses, including the kerb side,
+  which is the side players see from the pavement)
 
 ## Verification (proposed)
 
