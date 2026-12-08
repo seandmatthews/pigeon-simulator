@@ -562,8 +562,9 @@ sudo systemctl enable --now pigeon-xorg.service   # the :98 hardware-GL display
 the integration branch (`ames/campaign` while the Ames campaign rides it,
 `develop` after the T-210 cutover) for gate runs and the testing deploy.
 
-**The gate runner (T-213)** — one ssh line gates any pushed ref; the
-pipeline and sweep machine-gate legs call exactly this:
+**The gate runner (T-213)** — one ssh line gates any pushed ref by hand (the
+saved workflows' gate legs have their own forms — see the two dated notes
+below):
 
 ```bash
 ssh -i ~/.ssh/basement_box sean@192.168.1.247 \
@@ -586,7 +587,15 @@ ssh -i ~/.ssh/basement_box sean@192.168.1.247 \
 # a full 40-hex SHA runs that exact commit; a branch name runs its tip
 ```
 
-The pipeline and sweep legs that call the T-213 line need the same form.
+**(2026-12-08) The `pigeon-ticket-pipeline` leg was moved off both lines.** It
+reads the runner off the pushed integration branch
+(`origin/<integration>:tools/gate-box.sh`, `ames/campaign` as the fallback for a
+checkout whose own branch predates it) into a private temp file, and runs it
+under a box-wide lock (`flock /tmp/pigeon-gate-box.lock`; exit 99 = it waited
+25 min behind another gate run and tested nothing). A leg that reaches no
+verdict is no longer read as a red gate there: it spends no implementer round
+and triggers no auto-revert. The `pigeon-sweep` leg still calls the stale-copy
+form and needs the same change before its next run.
 And read `density_cpu_budget` on the box with its noise in mind: it read
 775 ms (over its 750 budget) in one run of `396db73` and 531.6 ms in the
 next, on the same commit (T-240's Record has both).

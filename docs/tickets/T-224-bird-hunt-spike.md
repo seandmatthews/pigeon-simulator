@@ -1,6 +1,8 @@
 # T-224 — The bird hunt: find / import / animate a better pigeon from the internet
 
-- **Status:** doing · **Category:** visual-design (spike phase) ·
+- **Status:** done (2026-11-29: 30+ screened, 8 rendered in-engine; the
+  owner picked MuteAssets "Low Poly Birds" — carried into T-229) ·
+  **Category:** visual-design (spike phase) ·
   **Value (1-5):** 5 · **Risk (1-5):** 3
 - **Depends on:** T-223's census (the byte law the winner inherits) · owner
   direction 2026-11-29
