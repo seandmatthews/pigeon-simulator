@@ -1,6 +1,6 @@
 # T-256 — Cars have no wheels on their right side
 
-- **Status:** proposed · **Category:** visual-design · **Ring:** owner finding
+- **Status:** doing · **Category:** visual-design · **Ring:** owner finding
   2026-12-06 ("Also, speaking of cars, they don't have wheels") ·
   **Value (1-5):** 4 · **Risk (1-5):** 1
 - **Depends on:** T-124 (the Kenney car bake)
