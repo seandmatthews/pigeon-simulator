@@ -1,10 +1,29 @@
 # T-213 — Box gate runner · the machine gates run on the Ubuntu box
 
-- **Status:** doing · **Category:** dev-tooling · **Value (1-5):** 4 · **Risk (1-5):** 2
+- **Status:** blocked · **Category:** dev-tooling · **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** T-211 (the POSIX pilot port + the box's gate recipes) ·
   T-212 (the testing deploy target)
 - **Refs:** T-170 (the hidden-launch contract this makes moot) · T-014
   (pilot harness) · the deploy leg stays Windows-side until its own ticket
+- **Parked 2026-12-08 (owner: "close it for now, we'll revisit it later").**
+  Where it stands — landed in substance, bookkeeping never closed: the
+  runner, VERIFICATION.md's gate box section and the checkout layout landed
+  2026-11-17 (528941a), with the T-215 runner fixes after it (0239244,
+  347c07e, 96b10b9 — the DPMS wake + the 30 fps floor). The saved
+  `pigeon-ticket-pipeline` and `pigeon-sweep` gate legs call the box runner
+  over ssh, so no workflow gate leg spawns a Windows Godot window, and box
+  gate runs have served every ticket since. The checkboxes below were never
+  revisited — this file has had one commit, its own landing. Remaining at
+  pickup: (1) the saved `pigeon-sweep` gate leg still calls
+  `cd ~/pigeon-simulator-testing && tools/gate-box.sh`, and that copy stopped
+  at T-213 (no DPMS wake, no 30 fps floor — confirmed on the box 2026-12-08);
+  it needs the read-off-the-pushed-branch form. The `pigeon-ticket-pipeline`
+  leg was moved to that form the same day, with a box-side queue lock
+  (VERIFICATION.md, the 2026-12-08 note); (2) the box's
+  `~/pigeon-simulator-testing` is therefore not at the integration tip — the first criterion below is
+  false today; (3) the implementer agent still runs its own iteration gates
+  with the Windows Godot binary (Gate 2's autoplay window included) —
+  outside these criteria, inside the "offload all the testing" directive.
 
 ## Why
 

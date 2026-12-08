@@ -9,7 +9,7 @@ Verification gates: [`VERIFICATION.md`](../../VERIFICATION.md). Design rationale
 world is real Ames, Iowa at every boot — R1–R5 all landed with gates green and
 the entry-hardware bar machine-checked. Open work: the **web-mobile Option A
 build-out** (owner pick 2026-11-28, section at the bottom), T-213 (box gate
-runner, doing), the R6 owner-pick tickets T-216/T-218/T-221/T-222, the
+runner, parked 2026-12-08 — revisit later), the R6 owner-pick tickets T-216/T-218/T-221/T-222, the
 owner's deferred Gate-3 flights, and the **QA-pass batch** (2026-12-04:
 T-230…T-250, an eyes-on review of the whole Ames world — T-230, T-231, T-232
 and T-233 landed the same day, the rest `proposed` with no build-order pick
@@ -414,10 +414,12 @@ T-176→T-177); R2 mostly parallel after T-178; R3 heroes fully parallel after
 their T-177 dependency (recommend the survey's recognition order: stadium →
 LaVerne → campanile → campus → rail); R4 serial after T-197; R5 parallel
 after T-203. Within-ring parallelism rides the per-ticket worktree lanes;
-cross-ring is serial by design. Pipeline runs use `deploy:false` while the
-hosted box is dead.
+cross-ring is serial by design. Pipeline runs deploy nothing by default;
+`deploy:true` publishes a merged build to the testing site only — production is
+never a pipeline target (it deploys from `main`, and its redeploy waits on the
+slim build).
 | T-212 | [The testing deploy target: the Ames branch at /pigeon-simulator/testing](T-212-testing-deploy-target.md) | tooling | 3 | 1 | done |
-| T-213 | [Box gate runner: the machine gates run on the Ubuntu box](T-213-box-gate-runner.md) | tooling | 4 | 2 | doing |
+| T-213 | [Box gate runner: the machine gates run on the Ubuntu box](T-213-box-gate-runner.md) | tooling | 4 | 2 | blocked (parked 2026-12-08 — revisit later; landed in substance, the saved sweep's gate leg is the remainder — see the ticket's note) |
 
 ## QA pass — the Ames world (2026-12-04)
 
@@ -563,7 +565,7 @@ measurement wire.
 | T-225 | [Sub-slice the city_visuals boot phase: the one 3.6 s frame becomes N paintable slices](T-225-boot-slice.md) | platform | 4 | 2 | proposed |
 | T-226 | [The adaptive shell: the site knows phone from desktop and serves each the right build](T-226-adaptive-web-shell.md) | platform | 4 | 2 | proposed |
 | T-228 | [The streamed map: boot the spawn region, fetch chunks as you fly](T-228-streamed-map.md) | platform | 5 | 4 | proposed |
-| T-229 | [The MuteAssets pigeon swap: the $2.99 bird becomes the player pigeon](T-229-muteassets-pigeon-swap.md) | visual-design | 5 | 3 | doing (files acquired 2026-11-29; license verified; Dive clip authored; swap in flight) |
+| T-229 | [The MuteAssets pigeon swap: the $2.99 bird becomes the player pigeon](T-229-muteassets-pigeon-swap.md) | visual-design | 5 | 3 | done (Gate 3 open: the owner flies the new bird) |
 
 **The spike's findings (2026-11-28):** first load 82.0 MiB wire; the bird's
 six S3TC textures are 21.34 MiB of the 44 MiB pck (48%) AND ship with zero
