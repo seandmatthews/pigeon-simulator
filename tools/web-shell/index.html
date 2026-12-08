@@ -154,16 +154,19 @@ $GODOT_HEAD_INCLUDE
 
 		<div id="status">
 			<div id="loader-brand">
-				<!-- The pigeon mark: a stylized bronze pigeon, nose-right, on the navy. -->
+				<!-- The pigeon mark: a stylized bronze pigeon, nose-right, on the navy.
+				     Tail and the single side-profile leg draw before the body so the joints
+				     stay clean; the tail is one plain fan (the old two-prong tail read as a
+				     fish, and two legs fought the side profile). -->
 				<svg id="loader-mark" viewBox="0 0 96 72" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A pigeon">
 					<g fill="#f2e89c">
+						<polygon points="24,36 6,38 6,56 24,46"/>
 						<ellipse cx="46" cy="44" rx="26" ry="16"/>
+						<rect x="43" y="55" width="3" height="11" rx="1.2"/>
+						<path d="M43 65 L51.5 65 L51.5 67 L43 67 Z"/>
 						<circle cx="68" cy="28" r="9"/>
 						<polygon points="76,26 90,29 76,32"/>
 						<circle cx="70" cy="26" r="1.6" fill="#293854"/>
-						<polygon points="24,40 4,30 10,44 4,58"/>
-						<path d="M34 58 L34 66 L40 58 Z"/>
-						<path d="M52 59 L52 67 L58 59 Z"/>
 						<path d="M28 36 Q44 26 60 36 L56 42 Q44 34 32 42 Z" fill="#e0cf7a"/>
 					</g>
 				</svg>
