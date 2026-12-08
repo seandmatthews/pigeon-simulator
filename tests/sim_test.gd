@@ -270,6 +270,7 @@ func _run_scenarios() -> void:
 	await _scenario_reticle_live_refresh_lock() ## T-110 — the tuned live cadence, bare-rig value lock.
 	await _scenario_poop_ready_indicator_tracks_cooldown() ## T-077 — unpaused tree, no live Main, like the poop block.
 	await _scenario_car_blinkers_sit_on_the_body() ## T-162 — the lamps sit on the paint body.
+	await _scenario_car_wheels_seated() ## T-256 — the four wheel seats mirror about the centre plane, every tire seated in its arch.
 	await _scenario_civilian_palette_reserved() ## T-121 — the reservation law + the grown flag, bare value pins.
 	await _scenario_people_on_one_rig() ## T-138 — the one rigged people source, whitelist-pruned clips, adult scale, rate-matched walks.
 	await _scenario_locomotion_rate_ledger() ## T-165 — the sprint/shuffle/sit-pacing rate pins + the import-stamp ledger (the walk-rate leg stays in the row above).
@@ -20299,6 +20300,99 @@ func _clip_triangle_into_box(a: Vector3, b: Vector3, c: Vector3,
 			if poly.is_empty():
 				return false
 	return poly.size() >= 3
+
+
+## T-256 — the four wheels are SEATED, not just present. The bake ships ONE
+## wheel mesh (the pack's front-right mesh, modelled about an off-centre
+## pivot: the node sits at the tire's OUTER face, the mesh spans x
+## −0.380…+0.063 about its origin) and the scene seats it at four nodes, so
+## the right-hand pair must carry the mirrored seat origin or its tires run
+## INBOARD from their nodes — the red-before tree measured the right tires at
+## car x 0.000…0.443 against the left pair's −0.760…−0.317 (inner faces
+## meeting at the centreline, outer faces 0.32 m short of the arch — the
+## wheel-less right flank the owner caught). The law, measured on a bare
+## CAR_SCENE instance: each wheel's mesh AABB (node transform × the eight
+## AABB corners, car space) is mirror-symmetric about the car's centre plane
+## per axle (FR = −FL and RR = −RL within 1 cm on BOTH x faces), the front
+## and rear pairs agree (FL = RL, FR = RR), and every tire's outer face lies
+## 0…0.1 m inside the lower body's flank (the widest x of the glass + trim
+## AABBs — ±0.823 on the Kenney bake, a correct tire 0.063 inside).
+func _scenario_car_wheels_seated() -> void:
+	var car: Node3D = CAR_SCENE.instantiate()
+	## The lower body's flank: glass and trim reach widest (the paint flares
+	## further out, but the arch mouth is the lower body's line).
+	var flank := 0.0
+	var parts_ok := true
+	for part_path in ["Visual/Glass", "Visual/Trim"]:
+		var part := car.get_node_or_null(part_path) as MeshInstance3D
+		parts_ok = parts_ok and part != null and part.mesh != null
+		if part != null and part.mesh != null:
+			var ab := part.mesh.get_aabb()
+			flank = maxf(flank, maxf(absf(ab.position.x), absf(ab.end.x)))
+	var fl := _wheel_x_span(car.get_node_or_null("Visual/WheelFL"))
+	var fr := _wheel_x_span(car.get_node_or_null("Visual/WheelFR"))
+	var rl := _wheel_x_span(car.get_node_or_null("Visual/WheelRL"))
+	var rr := _wheel_x_span(car.get_node_or_null("Visual/WheelRR"))
+	var present := fl.x != INF and fr.x != INF and rl.x != INF and rr.x != INF
+	## The shared-mesh leg stays from the T-124-era check: one bake mesh, four nodes.
+	var shared_ok := true
+	var wheel_mesh: Mesh = null
+	for wheel_path in ["Visual/WheelFL", "Visual/WheelFR", "Visual/WheelRL", "Visual/WheelRR"]:
+		var mi := car.get_node_or_null(wheel_path) as MeshInstance3D
+		shared_ok = shared_ok and mi != null and mi.mesh != null
+		if mi != null and mi.mesh != null:
+			if wheel_mesh == null:
+				wheel_mesh = mi.mesh
+			shared_ok = shared_ok and mi.mesh == wheel_mesh
+	## Mirror symmetry per axle: the right AABB folds onto the left one about
+	## the centre plane — both x faces agree within 1 cm (outer: fr.y == −fl.x,
+	## inner: fr.x == −fl.y; same for the rear pair).
+	var mirror_ok := absf(fr.y + fl.x) <= 0.01 and absf(fr.x + fl.y) <= 0.01 \
+			and absf(rr.y + rl.x) <= 0.01 and absf(rr.x + rl.y) <= 0.01
+	## The front and rear pairs equal within 1 cm (the same tire at Kenney's
+	## two axle seats).
+	var pairs_ok := absf(fl.y - rl.y) <= 0.01 and absf(fl.x - rl.x) <= 0.01 \
+			and absf(fr.y - rr.y) <= 0.01 and absf(fr.x - rr.x) <= 0.01
+	## Every tire's outer face sits 0…0.1 m inside the lower body's flank —
+	## in its arch, not buried at the centreline and not poking past the paint.
+	var seat_ok := true
+	var seat_reads := ""
+	for span: Vector2 in [fl, fr, rl, rr]:
+		if span.x == INF:
+			seat_ok = false
+			seat_reads += "missing "
+			continue
+		var outer := maxf(absf(span.x), absf(span.y))
+		var inside := flank - outer
+		seat_ok = seat_ok and inside >= 0.0 and inside <= 0.1
+		seat_reads += "%.3f…%.3f(in %.3f) " % [span.x, span.y, inside]
+	car.free()
+	_check("car_wheels_seated",
+			present and shared_ok and parts_ok and flank > 0.0
+					and mirror_ok and pairs_ok and seat_ok,
+			"present=%s shared=%s parts=%s flank=%.3f mirror=%s pairs=%s seat=%s · FL %s FR %s RL %s RR %s" % [
+					present, shared_ok, parts_ok, flank, mirror_ok, pairs_ok, seat_reads,
+					fl, fr, rl, rr])
+
+
+## One wheel's mesh AABB x-extent in car space (its node transform × the eight
+## mesh AABB corners), as (min_x, max_x) — (INF, −INF) when the node or its
+## mesh is missing, so every consumer can fail loud instead of vacuously.
+func _wheel_x_span(wheel: Node) -> Vector2:
+	var mi := wheel as MeshInstance3D
+	if mi == null or mi.mesh == null:
+		return Vector2(INF, -INF)
+	var ab := mi.mesh.get_aabb()
+	var xf := mi.transform
+	var lo := INF
+	var hi := -INF
+	for cx: float in [ab.position.x, ab.end.x]:
+		for cy: float in [ab.position.y, ab.end.y]:
+			for cz: float in [ab.position.z, ab.end.z]:
+				var corner := xf * Vector3(cx, cy, cz)
+				lo = minf(lo, corner.x)
+				hi = maxf(hi, corner.x)
+	return Vector2(lo, hi)
 
 
 ## --- scenarios (T-113 citizen classes) --------------------------------------

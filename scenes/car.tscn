@@ -90,12 +90,20 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.55, 2.63, 0.8)
 visible = false
 mesh = SubResource("Mesh_flag_banner")
 
+; (T-256) One wheel mesh (the pack's front-right mesh, off-centre pivot, node
+; at the tire's OUTER face, mesh x span −0.380…+0.063 about its origin) seated
+; at all four nodes UNMIRRORED. The left pair carries Kenney's own seat (x
+; −0.38 — the reuse extends outboard, the intended left geometry); the right
+; pair must carry the mirrored OUTER-FACE seat (x +0.697 = 0.760 − 0.063, the
+; tire then spanning x 0.317…0.760) or its tires run inboard from their nodes
+; and the right flank reads wheel-less (pinned by `car_wheels_seated`).
+; Kenney's z seats (±0.66) under the ×1.73 length stretch → ±1.139.
 [node name="WheelFL" type="MeshInstance3D" parent="Visual"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.38, 0.38, -1.139)
 mesh = ExtResource("6_wheel")
 
 [node name="WheelFR" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.38, 0.38, -1.139)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.697, 0.38, -1.139)
 mesh = ExtResource("6_wheel")
 
 [node name="WheelRL" type="MeshInstance3D" parent="Visual"]
@@ -103,7 +111,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.38, 0.38, 1.139)
 mesh = ExtResource("6_wheel")
 
 [node name="WheelRR" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.38, 0.38, 1.139)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.697, 0.38, 1.139)
 mesh = ExtResource("6_wheel")
 
 ; (T-134) Amber corner blinkers — front/rear x left/right, dark at rest,
