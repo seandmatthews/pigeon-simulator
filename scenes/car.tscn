@@ -91,19 +91,23 @@ visible = false
 mesh = SubResource("Mesh_flag_banner")
 
 ; (T-256) One wheel mesh (the pack's front-right mesh, off-centre pivot, node
-; at the tire's OUTER face, mesh x span −0.380…+0.063 about its origin) seated
-; at all four nodes UNMIRRORED. The left pair carries Kenney's own seat (x
-; −0.38 — the reuse extends outboard, the intended left geometry); the right
-; pair must carry the mirrored OUTER-FACE seat (x +0.697 = 0.760 − 0.063, the
-; tire then spanning x 0.317…0.760) or its tires run inboard from their nodes
-; and the right flank reads wheel-less (pinned by `car_wheels_seated`).
-; Kenney's z seats (±0.66) under the ×1.73 length stretch → ±1.139.
+; at the tire's OUTER face, mesh x span −0.380…+0.063 about its origin, HUB on
+; the −x end — the +x cap is all dark tire) seated at all four nodes at
+; Kenney's own seats: x ±0.38 (Kenney ±0.30 under the ×1.2667 width fit), z
+; ±1.139 (Kenney ±0.66 under the ×1.73 length stretch). The left pair mounts
+; identity — its −x hub end faces outboard. The right pair is YAWED 180° about
+; Y in Car._ready (`_face_wheels_outboard`; AGENTS.md keeps rotations out of
+; scene files): same tire span as the left pair mirrored (0.317…0.760) and the
+; hub end outboard on the kerb flank. Seated unrotated the right tires span
+; 0.000…0.443 inboard (round 0 — the wheel-less flank); an origin-only fix
+; (round 1, x 0.697) held the span but showed the dark inboard cap. Both
+; pinned by `car_wheels_seated`.
 [node name="WheelFL" type="MeshInstance3D" parent="Visual"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.38, 0.38, -1.139)
 mesh = ExtResource("6_wheel")
 
 [node name="WheelFR" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.697, 0.38, -1.139)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.38, 0.38, -1.139)
 mesh = ExtResource("6_wheel")
 
 [node name="WheelRL" type="MeshInstance3D" parent="Visual"]
@@ -111,7 +115,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.38, 0.38, 1.139)
 mesh = ExtResource("6_wheel")
 
 [node name="WheelRR" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.697, 0.38, 1.139)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.38, 0.38, 1.139)
 mesh = ExtResource("6_wheel")
 
 ; (T-134) Amber corner blinkers — front/rear x left/right, dark at rest,

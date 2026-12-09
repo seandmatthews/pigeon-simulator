@@ -376,6 +376,8 @@ var _cached_pass_gap := INF
 @onready var _blink_fr: MeshInstance3D = $Visual/BlinkFR
 @onready var _blink_rl: MeshInstance3D = $Visual/BlinkRL
 @onready var _blink_rr: MeshInstance3D = $Visual/BlinkRR
+@onready var _wheel_fr: MeshInstance3D = $Visual/WheelFR
+@onready var _wheel_rr: MeshInstance3D = $Visual/WheelRR
 
 
 func _ready() -> void:
@@ -387,6 +389,7 @@ func _ready() -> void:
 	mat.albedo_color = body_color
 	_body_mesh.material_override = mat
 	_seat_blinkers() ## (T-162) The lenses sit on the paint body — derived from the mesh.
+	_face_wheels_outboard() ## (T-256) The right pair faces its hub end outboard.
 	match citizen_class:
 		CitizenClass.Kind.VISITOR:
 			_show_flag(CitizenClass.VISITOR_BLACK \
@@ -429,6 +432,23 @@ func _show_flag(banner_color: Color) -> void:
 	_flag_banner.material_override = banner_mat
 	_flag_pole.visible = true
 	_flag_banner.visible = true
+
+
+## (T-256) The ONE wheel mesh is the pack's right-hand wheel, modelled with
+## its node at the tire's outer face and its HUB on the mesh's −x end (the
+## +x cap is all dark tire). The left pair sits at Kenney's own −x seat
+## mounted identity, so its hub end reads outboard; the right pair at the +x
+## seat mounted unrotated shows the dark inboard cap — the kerb flank read as
+## black arches (round 0 seated the pair 0.38 m inboard; the round-1
+## origin-only fix x 0.697 held the mirrored tire span but stayed
+## back-to-front). Yaw the right pair 180° about Y in its own Kenney seat:
+## the tire span is unchanged (0.317…0.760, the mirror of the left pair — the
+## `car_wheels_seated` law holds), the winding stays valid (a rotation, not a
+## mirror), and the hub end faces outboard exactly like the left pair's.
+func _face_wheels_outboard() -> void:
+	var yaw := Basis(Vector3.UP, PI)
+	_wheel_fr.basis = _wheel_fr.basis * yaw
+	_wheel_rr.basis = _wheel_rr.basis * yaw
 
 
 func _physics_process(delta: float) -> void:
