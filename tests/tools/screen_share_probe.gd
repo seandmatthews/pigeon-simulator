@@ -77,10 +77,67 @@ func _run() -> void:
 	var legacy_share := _measure_share(vp)
 	print("SHARE legacy-rig ground stand share=%.2f%% of viewport height (bbox %s)" % [
 			legacy_share * 100.0, _bbox_px])
-	print("SHARE ratio new/legacy=%.3f (criterion: within 0.10 of 1.0)" % [
+	print("SHARE ground ratio new/legacy=%.3f (criterion: within 0.10 of 1.0)" % [
 			new_share / legacy_share])
+	## --- the flight legs (T-254 round 1): the same steady hands-off flight
+	## through the real camera — the top-speed dive AND the trim-pace glide —
+	## new rig first, then the full legacy rig (arms AND position_rate AND
+	## model scale). The steady follow lag is a METRE quantity, so an unscaled
+	## position_rate shadows the short arm and shrinks the bird on screen;
+	## these legs are the machine measure the criterion's "at cruise" half
+	## rides on.
+	var new_dive: float = await _flight_leg(vp, 0.44, 0.276, 1.283, 1.144, 45.6,
+			28.8, -33.0)
+	var legacy_dive: float = await _flight_leg(vp, 2.23, 1.4, 6.5, 5.8, 12.0,
+			28.8, -33.0)
+	print("SHARE flight dive share new=%.2f%% legacy=%.2f%% ratio=%.3f (criterion: within 0.10 of 1.0)" % [
+			new_dive * 100.0, legacy_dive * 100.0, new_dive / legacy_dive])
+	var new_glide: float = await _flight_leg(vp, 0.44, 0.276, 1.283, 1.144, 45.6,
+			11.8, -10.0)
+	var legacy_glide: float = await _flight_leg(vp, 2.23, 1.4, 6.5, 5.8, 12.0,
+			11.8, -10.0)
+	print("SHARE flight glide share new=%.2f%% legacy=%.2f%% ratio=%.3f (criterion: within 0.10 of 1.0)" % [
+			new_glide * 100.0, legacy_glide * 100.0, new_glide / legacy_glide])
 	print("SHARE DONE")
 	tree.quit(0)
+
+
+## One steady flight leg: force the rig constants, park the bird at altitude
+## in a hands-off steady state (speed + nose pitch; the velocity aligner holds
+## the attitude), let attitude and arm settle, then median the per-tick
+## unprojected silhouette share over a sampling window. The dive pair mirrors
+## the round-1 repro (28.8 m/s at -33 deg); the glide pair rides the trim pace.
+const DIVE_SETTLE_TICKS := 120
+const DIVE_SAMPLE_TICKS := 60
+
+
+func _flight_leg(vp: Vector2, model_scale: float, pivot_air: float, arm_air: float,
+		arm_fast: float, pos_rate: float, speed: float, pitch_deg: float) -> float:
+	var tree := get_tree()
+	(_visual.get_node("Model") as Node3D).scale = Vector3.ONE * model_scale
+	_player.chase_camera.pivot_height_air = pivot_air
+	_player.chase_camera.pivot_height_ground = pivot_air * 0.43 ## The legacy ratio, roughly — flight only reads the air values.
+	_player.chase_camera.arm_length_air = arm_air
+	_player.chase_camera.arm_length_air_fast = arm_fast
+	_player.chase_camera.position_rate = pos_rate
+	_player.reset_flight(Vector3(0.0, 300.0, 0.0), 0.0)
+	_player.velocity = Vector3.ZERO
+	_player.rotate_object_local(Vector3.RIGHT, deg_to_rad(pitch_deg))
+	_player.velocity = (-_player.transform.basis.z) * speed
+	for _i in DIVE_SETTLE_TICKS:
+		await tree.physics_frame
+	var samples: Array[float] = []
+	var dists: Array[float] = []
+	for _i in DIVE_SAMPLE_TICKS:
+		await tree.physics_frame
+		samples.append(_measure_share(vp))
+		dists.append(_cam.global_position.distance_to(_player.global_position))
+	samples.sort()
+	dists.sort()
+	print("SHARE flight rig model=%.2f arm=%.3f pos_rate=%.1f speed=%.1f -> lens-to-bird %.2f m (median), share %.2f%% (median)" % [
+			model_scale, _player.chase_camera.arm_length, pos_rate, speed,
+			dists[dists.size() / 2], samples[samples.size() / 2] * 100.0])
+	return samples[samples.size() / 2]
 
 
 var _bbox_px: Rect2

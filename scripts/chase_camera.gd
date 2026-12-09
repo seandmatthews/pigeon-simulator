@@ -7,7 +7,7 @@ extends Node3D
 ## rig tucks in closer, lower and lazier while grounded.
 
 @export_group("Follow")
-@export var position_rate: float = 12.0 ## 1/s exponential follow of the pigeon's position.
+@export var position_rate: float = 45.6 ## 1/s exponential follow of the pigeon's position. (T-254 r1: the follow lag is a METRE and had to scale with the rig — an unscaled 12/s left ~4.5 physics ticks of travel between the bird and a 1.14-1.28 m arm, reading the bird at 50-74% of its legacy screen size in flight. The 12/s rig trailed 2.14 m at the 28.8 m/s dive; the measured trail follows v·dt·e/(1−e) with e = exp(−rate·dt) in the 60 Hz loop, and 45.6 makes the new trail exactly the legacy trail × the rig factor 0.1973 (0.42 m — the same fraction of a 1.14-1.28 m arm the old trail was of 5.8-6.5). The measured cross-check lives in tests/tools/screen_share_probe.gd: the flight-dive share lands within the criterion's 10% band against the legacy rig.)
 @export var yaw_rate_air: float = 4.5 ## 1/s rig yaw damping while airborne.
 @export var yaw_rate_ground: float = 2.0 ## Lazier rig yaw while grounded.
 @export var pitch_rate: float = 3.5 ## 1/s rig pitch damping.
