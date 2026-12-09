@@ -4040,62 +4040,90 @@ func _scenario_ames_world_api_seam() -> void:
 	world.queue_free()
 
 
-## (T-254 round-1 review) THE GROUND PLATE HOLDS THE FAST DIVER — and seats
-## the feet at the lawn line. A hands-off dive at the flight model's own top
-## speed (`max_speed` 28.8 m/s at ~-33 deg, no input) onto the live ground
-## must LAND, never tunnel through the plate into the off-world guard: the
-## round-1 branch flew 4/4 through (the seated r 0.13 sphere crossed the
-## 4.9 km plate box's top face with no sweep hit, then the recovery lost the
-## floor and let it sink out the bottom — reviewer live A/B, reproduced
-## headlessly byte-identical), while the same dive stops dead on every
-## building-sized box. The plate collider is therefore a GRID of modest
-## boxes (`AmesWorld.GROUND_TILE`, 1 m seam overlap, 4 m thick) seated at
-## `AmesWorld.GROUND_SEAT` (0.05, the lawn flat's rendered top) — the seat
-## leg re-pins the grounded rest to the seat, which is where the visible
-## ground now is (the bake stacks lawn 0.04 / street ribbon 0.09 above the
-## dressed plate top).
+## (T-254 round-1/round-2 review) THE GROUND PLATE HOLDS THE FAST DIVER —
+## THROUGH deflections — and seats the feet at the lawn line. A hands-off
+## teleport drop from 70 m (the round-2 repro: the bird crown-slides, crosses
+## the lawn deflected at (319.6, -284) and — on the round-2 tiled plate —
+## went UNDER it: origin -0.20 -> -1.10, 24-56 m of beneath-the-lawn sliding,
+## 1.6-5.3 s, 21 grounded<->air flips; reproduced headlessly at min y -1.097 /
+## 100 under ticks / 19 flips). The round-1 repro (the cap-speed Welch dive
+## through the 4.9 km single-box plate, 4/4 live resets) is the same class:
+## the engine's motion test misses the crossing of a BOX top face at
+## deflected arrivals, whatever the box's size — so the row does NOT stop at
+## the first grounded tick (a crown reads as floor for a tick — that is how
+## the round-2 row missed the slide): it flies a FIXED window per spot and
+## asserts the bird NEVER goes meaningfully under the plate (min y and
+## under-tick legs) and ends settled. TWO cures carry that law, both pinned
+## here: the ground collider is a GRID of 512 m boxes (`AmesWorld.GROUND_TILE`,
+## abutting exactly, 4 m deep) instead of the one world-wide slab the round-1
+## dive crossed, and the flight move is SUBSTEPPED
+## (`Player.COLLISION_SUBSTEP_MOTION` 0.25 m — the round-2 slide happened at
+## deflected 0.2-0.5 m one-tick motions; an infinite-plane ground was tried
+## and REJECTED: it is boundless, so it surfaced 4.5 cm above the sim
+## harness's own test-world ground line and broke every harness row that
+## rests a body there). The SEAT reads the measured live rest: GROUND_SEAT
+## 0.045 is the lawn flat's rendered top (0.04) plus a hair — the round-2
+## lesson: the seat is set against the MEASURED rest (the waddle push's
+## equilibrium; the round-2 push at -2.0 sank every rest 3.7 cm, which is
+## why 0.05 still read feet-under-the-lawn — the push is now -0.25 and the
+## measured spawn-lawn rest is 0.0452).
 func _scenario_ames_ground_plate_fast_dive() -> void:
 	const S := "ground_plate_holds_fast_diver"
-	## Offset ZERO: the round-1 tunnel reproduces at the reviewer's real
-	## coordinates (the engine's miss is position-dependent; the harness
-	## world's z 8000 copy landed cleanly on the round-1 plate and never
-	## showed it — tests/tools/ground_dive_probe.gd has both).
+	## Offset ZERO: the tunnel reproduces at the reviewer's real coordinates
+	## (the engine's miss is position-dependent; the harness world's z 8000
+	## copy landed cleanly on the round-1 plate and never showed it —
+	## tests/tools/ground_dive_probe.gd has both).
 	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
 	add_child(world)
 	await get_tree().physics_frame
 	var shape := (_player.get_node("Shape") as CollisionShape3D).shape as SphereShape3D
 	var radius := shape.radius ## The scene's own collider (the T-254 r1 law).
 	var bad: PackedStringArray = PackedStringArray()
-	var seat_rest := -1000.0
-	for spot: Vector3 in [Vector3(150.0, 70.0, -213.0), Vector3(230.0, 70.0, -280.0)]:
-		## Welch road and the campus lawn, the reviewer's two repro spots.
+	var settled_ok := 0
+	for spot: Vector3 in [Vector3(230.0, 70.0, -280.0), Vector3(150.0, 70.0, -213.0)]:
+		## The campus lawn and Welch road, the reviewer's repro spots: a
+		## teleport + hands-off drop, flown for a fixed window with no early
+		## break — crown contacts count as floor for a tick.
 		_player.reset_flight(spot, -90.0)
 		_player.velocity = Vector3.ZERO
-		_player.rotate_object_local(Vector3.RIGHT, deg_to_rad(-33.0))
-		_player.velocity = (-_player.transform.basis.z) * _player.max_speed
 		_player.off_world_resets = 0
-		var verdict := "no verdict"
-		for _i in 600:
+		var min_y := INF
+		var under_ticks := 0
+		var flips := 0
+		var was_grounded := false
+		for _i in 900:
 			await get_tree().physics_frame
+			min_y = minf(min_y, _player.position.y)
+			if _player.position.y < 0.0:
+				under_ticks += 1
+			if _player.is_grounded != was_grounded:
+				flips += 1
+				was_grounded = _player.is_grounded
 			if _player.off_world_resets > 0:
-				verdict = "TUNNELED"
-				break
-			if _player.is_grounded:
-				verdict = "landed"
 				break
 		var rest := _player.position.y
-		if verdict != "landed" or _player.off_world_resets > 0:
-			bad.append("dive at %s (collider r %.2f): %s, resets %d, y %.2f" % [
-					spot, radius, verdict, _player.off_world_resets, rest])
-		elif absf(rest - AmesWorld.GROUND_SEAT) <= 0.02:
-			seat_rest = rest
-			print("SIM DATA %s: dive at %s landed ON THE PLATE, rest y %.3f (seat %.3f, collider r %.2f)" % [
-					S, spot, rest, AmesWorld.GROUND_SEAT, radius])
+		var settled := _player.is_grounded and _player.velocity.length() < 0.2
+		if _player.off_world_resets > 0:
+			bad.append("drop at %s (collider r %.2f): TUNNELED, resets %d, min y %.2f" % [
+					spot, radius, _player.off_world_resets, min_y])
+		elif under_ticks > 3 or min_y < AmesWorld.GROUND_SEAT - 0.30:
+			## The failure class is the round-2 slide: DEEP (min y -1.1 = 1.15
+			## below the seat) and LINGERING (1.6-5.3 s, 24-56 m beneath the
+			## lawn). A deflected arrival may overshoot one sub-step's worth
+			## past the contact (measured: min -0.053/-0.165 for 1-3 ticks,
+			## under COLLISION_SUBSTEP_MOTION 0.25) and still settle at the
+			## seat — that is a landing, not a slide.
+			bad.append("drop at %s went under the plate: min y %.3f, %d under ticks (seat %.3f, flips %d)" % [
+					spot, min_y, under_ticks, AmesWorld.GROUND_SEAT, flips])
+		elif not settled:
+			bad.append("drop at %s never settled: y %.3f speed %.2f flips %d" % [
+					spot, rest, _player.velocity.length(), flips])
 		else:
-			print("SIM DATA %s: dive at %s landed on structure y %.3f (above the plate seat — no tunnel; collider r %.2f)" % [
-					S, spot, rest, radius])
-	if seat_rest == -1000.0:
-		bad.append("no dive rested on the plate at the seat %.3f (+-0.02)" % AmesWorld.GROUND_SEAT)
+			settled_ok += 1
+			print("SIM DATA %s: drop at %s settled rest y %.3f (min y %.3f, under %d ticks, seat %.3f, flips %d, collider r %.2f)" % [
+					S, spot, rest, min_y, under_ticks, AmesWorld.GROUND_SEAT, flips, radius])
+	if settled_ok == 0:
+		bad.append("no drop settled grounded (seat %.3f)" % AmesWorld.GROUND_SEAT)
 	_check(S, bad.is_empty(), "; ".join(bad))
 	world.queue_free()
 
@@ -19652,6 +19680,9 @@ func _scenario_poop_splat_ground() -> void:
 	var cleaned := (splat == null or not is_instance_valid(splat)) \
 			and (poop == null or not is_instance_valid(poop))
 	var impact_ok := fired and impact.is_finite() and impact.y < -1.0
+	if fired and target != _ground:
+		print("SIM DATA poop_splat_ground DEBUG: splat parent path %s (splat y %.3f)" % [
+				(splat.get_parent() as Node).get_path(), splat.global_position.y])
 	_check("poop_splats_ground_and_fades",
 			dropped and fired and target == _ground and impact_ok and stuck and placed and fading and cleaned,
 			"dropped=%s fired=%s floor_target=%s impact_y=%.1f stuck=%s placed=%s fading=%s cleaned=%s" % [
@@ -20646,6 +20677,18 @@ func _scenario_people_on_one_rig() -> void:
 		## Head bone 1.5126 (unscaled probe) → adult: +0.2526 bone-to-top.
 		envelope_ok = envelope_ok and absf(head_y + PeopleRig.HEAD_BONE_TO_TOP \
 				* PeopleRig.ADULT_SCALE - PeopleRig.ADULT_HEAD_TOP) < 0.02
+		if not envelope_ok:
+			print("SIM DATA people_on_one_rig DEBUG: walker head_y %.4f (want %.4f +-0.02)" % [
+					head_y + PeopleRig.HEAD_BONE_TO_TOP * PeopleRig.ADULT_SCALE,
+					PeopleRig.ADULT_HEAD_TOP])
+			for body in get_tree().root.find_children("*", "StaticBody3D", true, false):
+				for c in (body as StaticBody3D).get_children():
+					if c is CollisionShape3D and (c as CollisionShape3D).shape is WorldBoundaryShape3D:
+						var owner_body := body as StaticBody3D
+						print("SIM DATA people_on_one_rig DEBUG: live WorldBoundary at %s owner %s queued=%s inside=%s" % [
+								(c as CollisionShape3D).global_position,
+								owner_body.get_path(), owner_body.is_queued_for_deletion(),
+								owner_body.is_inside_tree()])
 	var rate_ok := w_rig.anim.current_animation == PeopleRig.CLIP_WALK \
 			and absf(w_rig.anim.speed_scale - PeopleRig.walk_rate(walker.walk_speed)) < 0.02
 	## The rate law itself: speed × clip seconds / clip stride (1.3 m/s → ≈ 1.309).

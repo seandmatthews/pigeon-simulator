@@ -188,7 +188,11 @@ beside the spawned sedan, the dive — `.captures/review/` on the worktree
    massing box already proves. Pinned by the new
    `ground_plate_holds_fast_diver` Gate 1b row (both reviewer spots at the
    real-world coordinates; RED on the round-1 plate builder: the Welch dive
-   TUNNELED, resets 1 — the round-1 tunnel, machine-reproduced).
+   TUNNELED, resets 1 — the round-1 tunnel, machine-reproduced). *The tile
+   grid alone proved necessary but not sufficient — the round-2 deflected
+   slide and its cure (the flight-move substep) are recorded in the Round 2
+   section below; the tiles now abut exactly (no seam overlap — see the
+   round-2 contact-cost note).*
 2. **Finding 2's hover was swapped for a sink.** The plate collider's top sat
    at y 0 while the bake stacks every visible flat ABOVE it (ground cells
    0.014, lawn 0.04, street ribbon 0.09), so the live feet line rested 5-13
@@ -203,7 +207,10 @@ beside the spawned sedan, the dive — `.captures/review/` on the worktree
    dressed top under the flats — only the invisible collider moved.
    `ground_height()` keeps answering 0.0 for the plate (it is the massing
    data law, not the collider); physics-resting bodies (citizens, cars)
-   rise with the plate and sit closer to their visuals than before.
+   rise with the plate and sit closer to their visuals than before. *The
+   0.05 seat was itself superseded by the round-2 review (the waddle push's
+   3.7 cm recovery sink live below ANY collider top) — the final seat is
+   0.045 with the push at −0.25; see the Round 2 section.*
 3. **The share criterion failed at cruise.** The rig metres scaled with the
    bird but `position_rate` (12/s) did not — the exponential follow's
    steady lag is ~4.5 physics ticks of travel, small against the old 6.5 m
@@ -224,6 +231,55 @@ beside the spawned sedan, the dive — `.captures/review/` on the worktree
    `reviewer-r1-pair-spawn-grounded-legacy-vs-new.png` left panel; the
    AFTER half is recaptured on the round-2 tree, where the seat fix makes
    the feet read planted on the lawn.
+
+## Round 2 (review, 2026-12-09) — what came back, and what changed
+
+1. **A tree-DEFLECTED dive still went under the tiled plate.** At the campus
+   spot the round-2 grid held clean and steep dives (0 resets in 20), but a
+   crown-deflected arrival crossed the lawn and slid BENEATH it: origin
+   −0.20 → −1.10, 24-56 m of under-lawn sliding for 1.6-5.3 s, 21
+   grounded<->air flips, 2/2 live. Reproduced headlessly at min y −1.097 /
+   100 under ticks / 19 flips — the motion test misses a box top face at
+   deflected arrivals whatever the box's size (the round-1 4.9 km box and
+   the round-2 512 m tiles both). **Fix: the flight move is SUBSTEPPED**
+   (`player.gd` `_move_substepped`, `COLLISION_SUBSTEP_MOTION` 0.25 m): no
+   single motion call exceeds a quarter-metre, slides carry into the
+   remaining sub-calls, and the flight model's forces/pacing/speeds are
+   untouched — `dive_gains_speed` re-measured byte-identical to the
+   committed tree (8.64 → 19.74 m/s). The first cut of this loop double-
+   divided the carried velocity and bent three flight rows (dive/pullup/
+   street_flyover) — caught by the suite and fixed before landing. Pinned
+   by `ground_plate_holds_fast_diver`, reworked per the review: it flies a
+   FIXED window (a crown reads as floor for a tick — breaking at the first
+   grounded tick is how the round-2 row missed the slide) with min-y,
+   under-tick and settled legs, plus the round-1 cap-speed dive spots; RED
+   on the stashed-fix tree (the campus drop dipped under, 4 under ticks),
+   GREEN landed (both spots settle at the lawn line).
+2. **The seat fix assumed the body rests on the collider top; live it rests
+   3.7 cm lower** — the waddle push's recovery equilibrium (measured −0.037
+   under a −2.0 push on both trees), so the round-1 seat at 0.05 still read
+   feet 2.7 cm under the lawn and 7.7 under street ribbon, legless in the
+   reviewer's pairs. **Fix, two ends: the waddle push is −2.0 → −0.25**
+   (still holds floor contact on the flat world; the sink scales with the
+   push and at −0.25 is ~0 — live reads on the final tree: spawn lawn rest
+   0.0452, Welch area 0.0451) **and `GROUND_SEAT` 0.05 → 0.045 = the lawn
+   flat's rendered top (0.04) plus a hair.** The feet now read planted on
+   the lawn (the recaptured spawn shot shows the red feet on the grass);
+   street ribbon leaves ~4.5 cm of ankle — the recorded compromise of one
+   flat collider under two visual heights. The harness slab law (feet within
+   2 cm) is untouched: the sink is now ~0, measured −0.001 on the slab.
+3. **The beside-car shot showed no feet** (cut at the belly by the road).
+   Recaptured on the final tree; a pavement side view at rest 0.0451 vs
+   ribbon top 0.09 shows the recorded ankle compromise — the lawn, where
+   the bird lives and eats, reads planted.
+
+Round-2 also weighed and REJECTED an infinite-plane ground
+(WorldBoundaryShape3D at the seat): it kills the tunnel class outright (no
+faces to miss) but it is boundless, so it surfaced 4.5 cm above the sim
+harness's own test-world ground line (pinned at y 0 by absolute-height rows
+like the people rig's ±2 cm envelope) and broke every harness row that
+rests a body there. Finite tiles stay, with the substep holding the
+deflected-arrival class.
 
 ## Acceptance criteria (proposed)
 
