@@ -1,6 +1,6 @@
 # T-254 — The pigeon is the size of a car (and hovers 30 cm off the ground)
 
-- **Status:** proposed · **Category:** player · **Ring:** owner finding
+- **Status:** doing · **Category:** player · **Ring:** owner finding
   2026-12-06 ("The pigeon is too large" … "it's the size of a car") ·
   **Value (1-5):** 5 · **Risk (1-5):** 4
 - **Depends on:** T-229 (the swap that set the 2.23× instance scale), T-002
@@ -124,26 +124,94 @@ Unitless tunables (`grounded_squat`, the rates) stay.
 
 **5. Pin it** — see the first two criteria.
 
+## Landed (2026-12-08) — what shipped, and one re-derivation
+
+**The rig factor is 0.1973, not 0.44, and here is why.** The fix table above
+scales the camera rig by 0.44 (`arm_length_air` 6.5 → 2.87 etc.) — but 0.44
+is the model-scale VALUE (native 1.0 → 0.44), while the bird's actual size
+change is 2.23 → 0.44, a factor of **0.1973**. The framing law this same
+ticket states ("on-screen size is the bird's size divided by the camera's
+distance") and the binding criterion below ("on-screen share matches today's
+within 10%") both require the rig to scale by the SIZE change: 6.5 × 0.1973
+= 1.283, not 2.87 (a 2.87 m arm behind a 0.35 m bird would shrink the bird
+to ~45% of today's screen share — 5× outside the 10% band). The criteria
+block is the definition of done, so the rig constants ride 0.44/2.23. The
+felt consequence the table predicted as "2.3×" is therefore **~5.1×**: at
+the same metres per second the world sweeps five times faster across the
+screen, which is what a real pigeon's eye gets (13.6 m/s = 39 body lengths
+a second). The R6 flight-feel pass owns the feel, exactly as the ticket
+already says. The bird-relative metre cosmetics are NOT part of this
+re-derivation — they keep the table's ×0.44 (they were tuned on the 0.80 m
+sculpt, so ×0.44 restores their sculpt proportions on the 0.35 m bird).
+
+Landed constants:
+
+| | was | landed |
+| -- | -- | -- |
+| model scale | 2.23 | 0.44 |
+| collider | r 0.3 at origin | r 0.13 seated (0, 0.13, 0) — underside = feet line |
+| `pivot_height_air` / `_ground` | 1.4 / 0.6 | 0.276 / 0.118 |
+| `arm_length_air` / `_air_fast` / `_ground` | 6.5 / 5.8 / 3.5 | 1.283 / 1.144 / 0.691 |
+| spring arm sphere / margin | 0.2 / 0.25 | 0.04 / 0.05 |
+| `shake_max_offset` | 0.18 | 0.036 (felt jolt = offset/distance, unchanged) |
+| waddle bob / head thrust / peck lunge / idle bob | 0.03 / 0.05 / 0.06 / 0.012 | 0.013 / 0.022 / 0.026 / 0.005 (×0.44) |
+| `poop_drop_offset` / feather poof | 0.3 / +0.2 | 0.13 / +0.09 (×0.44) |
+| dust puff | −0.15 world-down | **+0.07** — re-derived: the old offset aimed from a hover-seated origin at the lawn between it and the feet; the seated origin already stands ON the surface, so world-down −0.066 would bury the burst; it keeps its scaled 0.15 × 0.44 height above the lawn |
+
+Evidence record: `tests/tools/flight_probe.gd` SIZED/FLOOR before
+(model_scale=2.23, collider_r=0.30; stand 1.323 × 1.674 × 1.756; feet hover
+0.301) and after (model_scale=0.44, collider_r=0.13; stand 0.261 × 0.330 ×
+0.346; feet 0.001); `pigeon_world_scale` RED (181 other rows passing) then
+the full suite 182/182 exit 0; `tests/tools/screen_share_probe.gd` new
+30.34% vs legacy 30.82% grounded stand share. Screenshot pairs: spawn lawn,
+beside the spawned sedan, the dive — `.captures/review/` on the worktree
+(before/after naming), taken through the pilot harness.
+
 ## Acceptance criteria (proposed)
 
 - [x] The owner's pick recorded here: **A — a real pigeon** (2026-12-06)
-- [ ] `pigeon_world_scale` (Gate 1b, new row): the standing bird CPU-skinned
+- [x] `pigeon_world_scale` (Gate 1b, new row): the standing bird CPU-skinned
   in the real scene is the pick's length within 5%; wingspan and height
-  reported in the row. RED on today's tree first
-- [ ] The same row's second leg: grounded on a slab, the lowest skinned
-  vertex rests within 2 cm of the slab top (today 0.301 m)
-- [ ] The collider is inside the standing silhouette, and the T-217 flight
-  probes fly the scene's own radius (today they hard-code a 0.3 m sphere at
-  `tests/sim_test.gd:2469` and `:2500`)
-- [ ] The bird's on-screen share at cruise and on the ground matches today's
-  within 10% — a before/after pair at the same pose
-- [ ] Every row whose bar moved is re-pinned with the reason in the row (the
+  reported in the row. RED on today's tree first — **landed: 0.347 m long
+  (err 1.0% vs the 0.35 m pick), span 0.261 m, height 0.330 m; the RED run
+  read 1.756 m, err 401.8%**
+- [x] The same row's second leg: grounded on a slab, the lowest skinned
+  vertex rests within 2 cm of the slab top (today 0.301 m) — **landed:
+  −0.001 m** (the flight probe agrees: feet 0.001 m above the slab, was
+  0.301)
+- [x] The collider is inside the standing silhouette, and the T-217 flight
+  probes fly the scene's own radius (they were hard-coded at 0.3 in the
+  `_scenario_ames_tree_collision` probes; now read live off `player.tscn`)
+  — **landed: r 0.13 seated at (0, 0.13, 0), `inside=true` (5 mm fit);
+  RED read `inside=false`**
+- [x] The bird's on-screen share at cruise and on the ground matches today's
+  within 10% — a before/after pair at the same pose — **landed: machine-
+  measured by `tests/tools/screen_share_probe.gd` (the same forced stand
+  frame unprojected through the real camera, the legacy rig constants
+  forced back in for the before leg): new 30.34% vs legacy 30.82% of
+  viewport height grounded, ratio 0.985. The before/after screenshot pairs
+  (spawn lawn, beside a parked sedan, the dive) are in the ticket evidence;
+  the probe exists because idle-clip phase and lighting make raw screenshot
+  pixel-measurement noisy**
+- [x] Every row whose bar moved is re-pinned with the reason in the row (the
   list under *What re-derives*); a row that did not move says so. Full Gate
-  1b green
-- [ ] A walk-by still eats (`crumb_eaten_grounded_only`: the crumb's eat
+  1b green — **landed: `camera_fov_kick` (< 1.2), `camera_tucks_in_grounded`
+  (< 0.9), `waddles_on_ground`, `roof_landing`, `bench_landing`,
+  `hard_landing_skids` (min y > −0.05), `ames_roof_landable`, the cap
+  landing, the spawn-corridor flyable leg, `pigeon_muteassets_visual`
+  (scale text), the T-217 canopy row (scene radius); `camera_follows_yaw`,
+  `trim_glide_lands_clean`, `natural_glide_touch_dust` and the three juice
+  rows did NOT move (said so in their rows, with re-measured evidence).
+  Full suite: 182/182 PASS, exit 0 (RED: 181 + the new row failing on all
+  three legs). The flight-model rows byte-matched across the change (pump
+  13.15 m/s both runs — the quartet untouched, as pinned)**
+- [x] A walk-by still eats (`crumb_eaten_grounded_only`: the crumb's eat
   sphere is 1.1 m, so this should hold — confirm, don't assume); takeoff,
-  waddle and peck read right at the new scale (Record shots)
-- [ ] Gate 2 ok=true
+  waddle and peck read right at the new scale (Record shots) — **confirmed:
+  the row re-ran green and the pilot walk-by ate live (`crumb_eaten` in the
+  session events, the peck firing with it); Record shots captured**
+- [ ] Gate 2 ok=true — **not run on this desktop (the owner's machine rule:
+  no visible-window runs from an agent); the workflow's gate box runs it**
 - [ ] Gate 3 (owner): spawn → Lincoln Way → a roof landing → a waddle beside
   a parked car. *Does the town feel right around this bird?*
 
@@ -174,6 +242,7 @@ the flight above, flown at the new scale. Evidence — the probe's `SIZED` and
 ## Related
 
 T-229 (the swap whose scale this re-derives), T-255 (the flap lurch — its
-Gate 3 flight happens at this scale, because the closer rig makes the
-per-flap bob 2.3× bigger on screen), T-016 / T-024 / T-044 (the readability
+Gate 3 flight happens at this scale: the landed rig makes the per-flap bob
+~5.1× bigger on screen — the proposal's "2.3×" rode the rig factor the
+Landed section re-derives), T-016 / T-024 / T-044 (the readability
 law this keeps), R6 flight-feel (master plan §9 d).
