@@ -184,6 +184,7 @@ func _run_scenarios() -> void:
 	await _scenario_ames_extension_north() ## T-205 — the v4 bbox north: the consts, Ada Hayden's twin quarry lakes at data geometry (the twin-lobed ring, the quarry shore), the trail ring walkable-adjacent, The Cafe placed at its true Northridge position, the north parks per data.
 	await _scenario_ames_world_render_budget() ## T-173 — the resident bake inside the draw/memory budget.
 	await _scenario_ames_world_api_seam() ## T-173 — the city API over chunk data; the corridor is flyable.
+	await _scenario_ames_ground_plate_fast_dive() ## T-254 r1 — the top-speed dive lands on the live plate, at the lawn-line seat.
 	await _scenario_hero_mesh_winding() ## T-239 — no hero mesh triangle winds toward its own normal (the inside-out loft law).
 	await _scenario_ribbon_joint_miter() ## T-258 — creek and trail quads meet on the outside of every bend (the mitered joint).
 	await _scenario_ames_skeleton_palette() ## T-174 — the baked dressing: pinned per-district ground colors, lane dashes, shore band, tie stripe.
@@ -4036,6 +4037,66 @@ func _scenario_ames_world_api_seam() -> void:
 	_check(S, bad.is_empty() and grounded_ok and flyable_ok,
 			"%s; grounded=%s at y=%.2f, takeoff peak %.2f" % ["; ".join(bad),
 					_player.is_grounded, _player.position.y, peak_y])
+	world.queue_free()
+
+
+## (T-254 round-1 review) THE GROUND PLATE HOLDS THE FAST DIVER — and seats
+## the feet at the lawn line. A hands-off dive at the flight model's own top
+## speed (`max_speed` 28.8 m/s at ~-33 deg, no input) onto the live ground
+## must LAND, never tunnel through the plate into the off-world guard: the
+## round-1 branch flew 4/4 through (the seated r 0.13 sphere crossed the
+## 4.9 km plate box's top face with no sweep hit, then the recovery lost the
+## floor and let it sink out the bottom — reviewer live A/B, reproduced
+## headlessly byte-identical), while the same dive stops dead on every
+## building-sized box. The plate collider is therefore a GRID of modest
+## boxes (`AmesWorld.GROUND_TILE`, 1 m seam overlap, 4 m thick) seated at
+## `AmesWorld.GROUND_SEAT` (0.05, the lawn flat's rendered top) — the seat
+## leg re-pins the grounded rest to the seat, which is where the visible
+## ground now is (the bake stacks lawn 0.04 / street ribbon 0.09 above the
+## dressed plate top).
+func _scenario_ames_ground_plate_fast_dive() -> void:
+	const S := "ground_plate_holds_fast_diver"
+	## Offset ZERO: the round-1 tunnel reproduces at the reviewer's real
+	## coordinates (the engine's miss is position-dependent; the harness
+	## world's z 8000 copy landed cleanly on the round-1 plate and never
+	## showed it — tests/tools/ground_dive_probe.gd has both).
+	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	add_child(world)
+	await get_tree().physics_frame
+	var shape := (_player.get_node("Shape") as CollisionShape3D).shape as SphereShape3D
+	var radius := shape.radius ## The scene's own collider (the T-254 r1 law).
+	var bad: PackedStringArray = PackedStringArray()
+	var seat_rest := -1000.0
+	for spot: Vector3 in [Vector3(150.0, 70.0, -213.0), Vector3(230.0, 70.0, -280.0)]:
+		## Welch road and the campus lawn, the reviewer's two repro spots.
+		_player.reset_flight(spot, -90.0)
+		_player.velocity = Vector3.ZERO
+		_player.rotate_object_local(Vector3.RIGHT, deg_to_rad(-33.0))
+		_player.velocity = (-_player.transform.basis.z) * _player.max_speed
+		_player.off_world_resets = 0
+		var verdict := "no verdict"
+		for _i in 600:
+			await get_tree().physics_frame
+			if _player.off_world_resets > 0:
+				verdict = "TUNNELED"
+				break
+			if _player.is_grounded:
+				verdict = "landed"
+				break
+		var rest := _player.position.y
+		if verdict != "landed" or _player.off_world_resets > 0:
+			bad.append("dive at %s (collider r %.2f): %s, resets %d, y %.2f" % [
+					spot, radius, verdict, _player.off_world_resets, rest])
+		elif absf(rest - AmesWorld.GROUND_SEAT) <= 0.02:
+			seat_rest = rest
+			print("SIM DATA %s: dive at %s landed ON THE PLATE, rest y %.3f (seat %.3f, collider r %.2f)" % [
+					S, spot, rest, AmesWorld.GROUND_SEAT, radius])
+		else:
+			print("SIM DATA %s: dive at %s landed on structure y %.3f (above the plate seat — no tunnel; collider r %.2f)" % [
+					S, spot, rest, radius])
+	if seat_rest == -1000.0:
+		bad.append("no dive rested on the plate at the seat %.3f (+-0.02)" % AmesWorld.GROUND_SEAT)
+	_check(S, bad.is_empty(), "; ".join(bad))
 	world.queue_free()
 
 

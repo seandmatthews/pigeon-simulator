@@ -167,6 +167,64 @@ the full suite 182/182 exit 0; `tests/tools/screen_share_probe.gd` new
 beside the spawned sedan, the dive — `.captures/review/` on the worktree
 (before/after naming), taken through the pilot harness.
 
+## Round 1 (review, 2026-12-08) — what came back, and what changed
+
+1. **The fast dive fell THROUGH the world (regression).** A hands-off dive at
+   the flight model's top speed (28.8 m/s, ~-33°, no input) crossed the
+   ground plate and fired the off-world guard — 4/4 live on the branch, 3/3
+   clean landings on the legacy r 0.3 tree. Reproduced headlessly
+   byte-identical: the seated r 0.13 sphere's motion test missed the
+   **4.9 km-wide plate box's** top-face crossing entirely, touched floor for
+   one tick, then the recovery lost it and let the body sink out of the
+   1 m plate (lateral jitter, vy never held); an underground survey shows
+   only the plate there, and the same dive stops dead on every
+   building-sized box — the engine's sweep simply does not see a small fast
+   body cross a single gigantic face. **Fix (`ames_world.gd`): the ground
+   collider is a grid of modest boxes** (`GROUND_TILE` 512 m squares, 1 m
+   seam overlap, `PLATE_THICKNESS` 1 → 4 m of capture depth; 256 m squares
+   were measured at +142 ms per 100 physics frames in the density budget's
+   own window — every grounded citizen/car gained seam contacts — and 512 m
+   holds the diver while the budget keeps its headroom) — the regime every
+   massing box already proves. Pinned by the new
+   `ground_plate_holds_fast_diver` Gate 1b row (both reviewer spots at the
+   real-world coordinates; RED on the round-1 plate builder: the Welch dive
+   TUNNELED, resets 1 — the round-1 tunnel, machine-reproduced).
+2. **Finding 2's hover was swapped for a sink.** The plate collider's top sat
+   at y 0 while the bake stacks every visible flat ABOVE it (ground cells
+   0.014, lawn 0.04, street ribbon 0.09), so the live feet line rested 5-13
+   cm under the surface — belly-deep on grass, half the bird hidden on
+   pavement (the reviewer's side-view shots). **Fix: the collider rises to
+   `GROUND_SEAT` 0.05 — the lawn flat's rendered top**, the surface the bird
+   lives and eats on; the dive now rests at y 0.050 on the plate (the new
+   row's seat leg), the harness slab law (feet within 2 cm) is untouched
+   (the slab is the harness's own body at its own top), and the recorded
+   compromise is street ribbon: one flat collider under two visual heights
+   leaves ~5 cm of ankle on pavement. The visual plate slab stays at its
+   dressed top under the flats — only the invisible collider moved.
+   `ground_height()` keeps answering 0.0 for the plate (it is the massing
+   data law, not the collider); physics-resting bodies (citizens, cars)
+   rise with the plate and sit closer to their visuals than before.
+3. **The share criterion failed at cruise.** The rig metres scaled with the
+   bird but `position_rate` (12/s) did not — the exponential follow's
+   steady lag is ~4.5 physics ticks of travel, small against the old 6.5 m
+   arm and dominant against a 1.14-1.28 m one: live same-pose A/B had the
+   dive camera 8.81 m out on legacy vs 3.47 m on the branch (the bird at
+   50% of legacy size), the glide 0.69. **Fix: `position_rate` 12 → 45.6** —
+   the value that makes the MEASURED trail (the 60 Hz loop's trail follows
+   v·dt·e/(1−e), not v/rate) exactly the legacy trail × the rig factor
+   0.1973: 2.14 m at the dive on legacy → 0.42 m. Measured through the real
+   camera (`screen_share_probe` flight legs): dive 11.51% vs legacy 11.29%
+   (ratio 1.019), glide 11.85% vs 11.83% (ratio 1.001), grounded stand
+   0.985 — all inside the 10% band. The follow stiffens with the bird's
+   size; looseness there is R6 flight-feel territory, like the pace.
+4. **The spawn-ground pair was not a pair.** The round-1
+   `before_ground_spawn.png` was a mis-saved beside-car frame (byte-identical
+   to the beside-car shot) — withdrawn along with its crop, and the ticket's
+   evidence sentence corrected. The true legacy half is the reviewer's own
+   `reviewer-r1-pair-spawn-grounded-legacy-vs-new.png` left panel; the
+   AFTER half is recaptured on the round-2 tree, where the seat fix makes
+   the feet read planted on the lawn.
+
 ## Acceptance criteria (proposed)
 
 - [x] The owner's pick recorded here: **A — a real pigeon** (2026-12-06)
@@ -186,13 +244,18 @@ beside the spawned sedan, the dive — `.captures/review/` on the worktree
   RED read `inside=false`**
 - [x] The bird's on-screen share at cruise and on the ground matches today's
   within 10% — a before/after pair at the same pose — **landed: machine-
-  measured by `tests/tools/screen_share_probe.gd` (the same forced stand
-  frame unprojected through the real camera, the legacy rig constants
-  forced back in for the before leg): new 30.34% vs legacy 30.82% of
-  viewport height grounded, ratio 0.985. The before/after screenshot pairs
-  (spawn lawn, beside a parked sedan, the dive) are in the ticket evidence;
-  the probe exists because idle-clip phase and lighting make raw screenshot
-  pixel-measurement noisy**
+  measured by `tests/tools/screen_share_probe.gd` (the same forced pose
+  unprojected through the real camera, the legacy rig constants forced back
+  in for the before leg): grounded stand 30.34% vs 30.82% (ratio 0.985), and
+  after the round-1 review also IN FLIGHT — the steady top-speed dive
+  11.51% vs 11.29% (ratio 1.019) and the trim glide 11.85% vs 11.83%
+  (ratio 1.001), which is what forced `position_rate` to scale with the rig
+  (see the Landed section's round-1 block). The before/after screenshot
+  pairs: beside a parked sedan and the dive (this ticket's captures), and
+  the spawn-grounded pair whose LEGACY half is the reviewer's own
+  `reviewer-r1-pair-spawn-grounded-legacy-vs-new.png` left panel — the
+  round-1 implementer's "before_ground_spawn" was a mis-saved beside-car
+  frame and was withdrawn; the AFTER half is recaptured on the fixed tree**
 - [x] Every row whose bar moved is re-pinned with the reason in the row (the
   list under *What re-derives*); a row that did not move says so. Full Gate
   1b green — **landed: `camera_fov_kick` (< 1.2), `camera_tucks_in_grounded`
