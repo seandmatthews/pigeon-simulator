@@ -532,7 +532,7 @@ readings the same day: a real pigeon, and "the wobble is the flap".
 | -- | ------ | ---- | -------- | ---------- | ------ |
 | T-254 | [The pigeon is the size of a car (and hovers 30 cm off the ground)](T-254-pigeon-is-the-size-of-a-car.md) | player · scale · feel | A | T-229, T-002, T-044 (pipeline) | proposed — the owner picked A, a real pigeon (2026-12-06) |
 | T-255 | [The pigeon lurches on every flap (the "wobble")](T-255-pigeon-lurches-on-every-flap.md) | flight · feel | A | T-229, T-011 (pipeline) | proposed |
-| T-256 | [Cars have no wheels on their right side](T-256-cars-have-no-wheels-on-the-right.md) | cars | B | T-124 | proposed |
+| T-256 | [Cars have no wheels on their right side](T-256-cars-have-no-wheels-on-the-right.md) | cars | B | T-124 | done |
 
 **What the measuring found:** the bird is about five times a real pigeon
 (1.76–1.95 m long, a 2.26 m wingspan, as tall as a person when it stands) and

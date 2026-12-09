@@ -90,6 +90,18 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.55, 2.63, 0.8)
 visible = false
 mesh = SubResource("Mesh_flag_banner")
 
+; (T-256) One wheel mesh (the pack's front-right mesh, off-centre pivot, node
+; at the tire's OUTER face, mesh x span −0.380…+0.063 about its origin, HUB on
+; the −x end — the +x cap is all dark tire) seated at all four nodes at
+; Kenney's own seats: x ±0.38 (Kenney ±0.30 under the ×1.2667 width fit), z
+; ±1.139 (Kenney ±0.66 under the ×1.73 length stretch). The left pair mounts
+; identity — its −x hub end faces outboard. The right pair is YAWED 180° about
+; Y in Car._ready (`_face_wheels_outboard`; AGENTS.md keeps rotations out of
+; scene files): same tire span as the left pair mirrored (0.317…0.760) and the
+; hub end outboard on the kerb flank. Seated unrotated the right tires span
+; 0.000…0.443 inboard (round 0 — the wheel-less flank); an origin-only fix
+; (round 1, x 0.697) held the span but showed the dark inboard cap. Both
+; pinned by `car_wheels_seated`.
 [node name="WheelFL" type="MeshInstance3D" parent="Visual"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.38, 0.38, -1.139)
 mesh = ExtResource("6_wheel")
