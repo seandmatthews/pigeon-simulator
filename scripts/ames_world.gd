@@ -88,8 +88,51 @@ const FLAT_THICKNESS := 0.02
 ## takes a sun highlight and the sky at grazing angles — a surface, never a
 ## hole. Low enough to glint, not low enough to mirror.
 const WATER_ROUGHNESS := 0.25
-## Plate visual/physics thickness (m) — top face at y 0.
-const PLATE_THICKNESS := 1.0
+## Plate physics thickness (m) — the collider boxes' top sits at GROUND_SEAT
+## (the lawn line) and they reach 4 m down, so a fast fall that lands has
+## metres of capture depth below the contact face.
+const PLATE_THICKNESS := 4.0
+## (T-254 r1/r2) The ground collider's seat: the collision top used to be y 0
+## while the bake stacks every visible flat ABOVE it (ground cells top 0.014,
+## lawn flats 0.04, street ribbons 0.09), so the bird's feet line rested 5-13
+## cm under the surface it stands on. The seat is set against the MEASURED
+## rest, not the collider top: the waddle push's recovery equilibrium IS the
+## sink (the round-2 push at -2.0 sank every rest 3.7 cm — with the seat at
+## 0.05 the feet still read 2.7 cm under the lawn; the round-2 review's
+## spawn-lawn measurement). The push is now -0.25 (player.gd) and its
+## equilibrium sink is ~0, so a 0.045 seat rests the feet at the lawn flat's
+## rendered top (0.04, AmesBaker LAWN_Y) — live reads: spawn lawn 0.0452,
+## Welch road area 0.0451. Street ribbons render 9 cm up and leave ~5 cm of
+## ankle, the recorded compromise of one flat collider under two visual
+## heights. The VISUAL plate slab stays at its dressed top (y 0, under the
+## flats) — only the invisible collider rose.
+const GROUND_SEAT := 0.045
+## (T-254 r1) The ground collider is a GRID of modest boxes, not one
+## world-wide slab: the engine's motion test missed a fast small body's
+## crossing of the 4.9 km box's single top face (the round-1 review's
+## top-speed dives fell THROUGH the plate to the off-world guard 4/4 live,
+## reproduced headlessly byte-identical; the same dive stops dead on every
+## building-sized box), and the recovery then lost the floor and let the
+## body sink out of the 1 m plate. Tile-sized boxes sit in the engine's proven
+## regime — every massing box already catches the bird reliably. 512 m tiles
+## (~110 boxes over the whole world, half-extents 256 vs the failed box's
+## ~2450). Round 2 measured 256 m tiles at +142 ms per 100 physics frames in
+## the density budget (every grounded citizen/car gained seam contacts).
+## (T-254 r2) A WorldBoundaryShape3D plane at the seat was ALSO tried this
+## round and REJECTED: the plane killed the tunnel class outright (no faces
+## to miss) but it is INFINITE, so it surfaced 4.5 cm above the sim
+## harness's own test-world ground line (pinned at y 0 by absolute-height
+## rows) and broke every harness row that rests a body there. Finite tiles
+## stay; the deflected-arrival under-slide that tiles alone still had is
+## held by the flight move's collision substep (player.gd,
+## COLLISION_SUBSTEP_MOTION).
+const GROUND_TILE := 512.0
+## Adjacent tiles ABUT exactly (no overlap — overlap doubled the contact
+## pairs at every seam and cost ~+140 ms per 100 physics frames in the
+## density budget): the shared face coordinates come from the same
+## arithmetic on both sides, so there is no gap, and coplanar tops give a
+## sliding body one up-normal contact.
+const GROUND_TILE_OVERLAP := 0.0
 ## (T-217) The tree-flora physics layer — project.godot's `layer_7="flora"`
 ## (bit 7 = 64). The canopy's trunks and crowns ride ONLY this layer, so the
 ## bird's mask (player.tscn: world + npc + flora) is the sole colliding class;
@@ -1911,18 +1954,30 @@ func _make_chunks_root() -> Node3D:
 	return root
 
 
-## The ground plate: one physics box (top at y 0, layer 1) + one visual slab
-## under the bake's stacked flats (the baker's y conventions reserve y 0 for
-## exactly this plate). Bounds = manifest extents + GROUND_MARGIN per side.
-## The plate IS the residential district's ground (T-174): the bake's ground
-## cells only tint where the v0 rule says another district stands, so the
-## plate color and the un-tinted cells are the same seed by construction —
-## one source of truth in `AmesBaker.DISTRICT_GROUND`.
+## The ground plate: a GRID of layer-1 physics boxes (tops at GROUND_SEAT,
+## GROUND_TILE squares abutting exactly, PLATE_THICKNESS deep) + one visual
+## slab under the bake's stacked flats (the baker's y conventions reserve y 0
+## for exactly this plate's VISUAL top — see GROUND_SEAT for why the collider
+## rises above it, and GROUND_TILE for why the collider is tiled). Bounds =
+## manifest extents + GROUND_MARGIN per side. The plate IS the residential
+## district's ground (T-174): the bake's ground cells only tint where the v0
+## rule says another district stands, so the plate color and the un-tinted
+## cells are the same seed by construction — one source of truth in
+## `AmesBaker.DISTRICT_GROUND`.
 func _build_ground_plate() -> void:
 	var size := _bounds_max - _bounds_min + Vector3.ONE * (GROUND_MARGIN * 2.0)
 	var center := (_bounds_min + _bounds_max) * 0.5
-	_add_collider("Ground", Vector3(size.x, PLATE_THICKNESS, size.z),
-			Vector3(center.x, -PLATE_THICKNESS * 0.5, center.z))
+	var start := _bounds_min - Vector3.ONE * GROUND_MARGIN
+	var tiles_x := ceili(size.x / GROUND_TILE)
+	var tiles_z := ceili(size.z / GROUND_TILE)
+	var box_size := Vector3(GROUND_TILE + GROUND_TILE_OVERLAP, PLATE_THICKNESS,
+			GROUND_TILE + GROUND_TILE_OVERLAP)
+	for ix in tiles_x:
+		for iz in tiles_z:
+			var cx := start.x + minf((ix + 0.5) * GROUND_TILE, size.x - GROUND_TILE * 0.5)
+			var cz := start.z + minf((iz + 0.5) * GROUND_TILE, size.z - GROUND_TILE * 0.5)
+			_add_collider("Ground", box_size,
+					Vector3(cx, GROUND_SEAT - PLATE_THICKNESS * 0.5, cz))
 	var slab := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(size.x, PLATE_THICKNESS, size.z)

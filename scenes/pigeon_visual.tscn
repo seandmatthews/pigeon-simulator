@@ -8,7 +8,7 @@
 script = ExtResource("1_bird")
 
 [node name="Model" parent="." instance=ExtResource("2_real")]
-scale = Vector3(2.23, 2.23, 2.23)
+scale = Vector3(0.44, 0.44, 0.44)
 
 [node name="HeadPivot" type="Node3D" parent="."]
 
