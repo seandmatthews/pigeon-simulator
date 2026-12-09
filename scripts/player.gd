@@ -125,7 +125,7 @@ var off_world_resets: int = 0
 @export_group("Poop")
 @export var poop_scene: PackedScene = preload("res://scenes/poop.tscn") ## Projectile the poop action spawns.
 @export var poop_cooldown: float = 1.0 ## Seconds between drops — mashing F stays at one dropping per second.
-@export var poop_drop_offset: float = 0.3 ## Spawn distance below the body (m).
+@export var poop_drop_offset: float = 0.13 ## Spawn distance below the body (m). (T-254: ×0.44 with the bird.)
 
 @export_group("Audio") ## T-012: the sounds ride the state machine's own events.
 @export var effort_climb_speed: float = 1.6 ## Upward speed (m/s) the pigeon must ALREADY be climbing at for a flap to also play the strained wing-beat effort sound (the impulse itself would flatter every flap). (T-133: ×0.8 of 2.0 — climbs at the slower pace are shallower.)
@@ -280,7 +280,11 @@ func _land_effects(impact_vy: float, impact_speed: float) -> void:
 	if -impact.y >= dust_impact_min:
 		var puff: OneShotBurst = dust_scene.instantiate()
 		add_child(puff)
-		puff.global_position = global_position - Vector3(0.0, 0.15, 0.0)
+		## (T-254) The old −0.15 aimed from a hover-seated origin (0.3 m up) at
+		## the lawn between it and the feet; the seated collider puts the origin
+		## ON the surface, so the puff keeps its scaled 0.15 × 0.44 height ABOVE
+		## it — world-down −0.066 would bury the burst under the lawn.
+		puff.global_position = global_position + Vector3(0.0, 0.07, 0.0)
 	chase_camera.add_shake(land_shake * clampf(impact.length() / max_land_speed, 0.15, 1.0))
 
 
@@ -291,7 +295,7 @@ func _poof_feathers() -> void:
 	var poof: OneShotBurst = feather_scene.instantiate()
 	add_child(poof)
 	poof.global_transform = Transform3D(OneShotBurst.basis_from_dir(global_transform.basis.y),
-			global_position + global_transform.basis.y * 0.2)
+			global_position + global_transform.basis.y * 0.09) ## (T-254: ×0.44 with the bird.)
 
 
 ## (T-123) The grounded voice — cadence knobs for the idle and waddle coos.

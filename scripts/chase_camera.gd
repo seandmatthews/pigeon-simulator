@@ -16,11 +16,11 @@ extends Node3D
 
 @export_group("Framing")
 @export var base_pitch_deg: float = -18.0 ## Rest rig pitch: negative pitches the arm up so the camera sits above, looking slightly down.
-@export var pivot_height_air: float = 1.4 ## Rig height above the pigeon in flight.
-@export var pivot_height_ground: float = 0.6 ## Rig height above the pigeon while grounded.
-@export var arm_length_air: float = 6.5
-@export var arm_length_air_fast: float = 5.8 ## Airborne arm length at the kick's saturation speed (fov_speed): the rig pulls in with speed so the bird reads bigger exactly when landing judgement happens at pace (T-044).
-@export var arm_length_ground: float = 3.5
+@export var pivot_height_air: float = 0.276 ## Rig height above the pigeon in flight. (T-254: every rig metre scaled by the bird's size factor 0.44/2.23 — the on-screen share the framing law keeps is size/distance, so the rig must shrink exactly as the bird does.)
+@export var pivot_height_ground: float = 0.118 ## Rig height above the pigeon while grounded (T-254 size factor).
+@export var arm_length_air: float = 1.283
+@export var arm_length_air_fast: float = 1.144 ## Airborne arm length at the kick's saturation speed (fov_speed): the rig pulls in with speed so the bird reads bigger exactly when landing judgement happens at pace (T-044). (T-254 size factor.)
+@export var arm_length_ground: float = 0.691
 @export var framing_rate: float = 4.0 ## 1/s damping of arm length and pivot height.
 
 @export_group("Speed feel")
@@ -31,14 +31,14 @@ extends Node3D
 @export var fov_rate: float = 4.0 ## 1/s FOV damping.
 
 @export_group("Shake") ## T-013: tiny and cozy — landings and your own splat hits, never nauseating.
-@export var shake_max_offset: float = 0.18 ## Lens offset (m) at full trauma.
-@export var shake_max_roll: float = 0.03 ## Lens roll (rad) at full trauma.
+@export var shake_max_offset: float = 0.036 ## Lens offset (m) at full trauma (T-254: scaled with the rig, so the felt jolt — offset over camera distance — is unchanged).
+@export var shake_max_roll: float = 0.03 ## Lens roll (rad) at full trauma — angular, unscaled.
 @export var shake_decay: float = 1.4 ## Trauma fractions shed per second — a hit's tick lasts ~0.2 s.
 @export var shake_rate: float = 24.0 ## How fast the shake pattern wanders (noise units/s).
 
 var _yaw: float = 0.0
 var _pitch: float = 0.0
-var _pivot_height: float = 1.4
+var _pivot_height: float = 0.276
 var _trauma: float = 0.0 ## 0..1; the shake strength is trauma² so small hits stay tiny.
 var _shake_clock: float = 0.0
 ## Fixed-seed noise: the shake pattern is identical run to run, so a sim

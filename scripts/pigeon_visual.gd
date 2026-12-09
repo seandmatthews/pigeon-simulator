@@ -3,9 +3,13 @@ extends Node3D
 ## The pigeon presentation, driven by the player's flight state machine
 ## through `drive()` every physics frame. Since T-229 the visible bird is the
 ## MuteAssets low-poly pigeon (`assets/models/muteassets_pigeon/pigeon.glb`,
-## the owner's T-224 pick, instanced at 2.23x — its body length matches the
-## old sculpt's 0.80 m gameplay read and its feet sit on the model origin, so
-## no ground-line drop is needed). The drive() clip contract is UNCHANGED
+## the owner's T-224 pick); since T-254 it is instanced at 0.44x — a real
+## rock pigeon (standing length ≈ 0.35 m, the owner's pick over the T-229
+## 2.23x that read 1.76 m, "the size of a car") and the metre cosmetics below
+## ride the same factor the old 0.80 m sculpt's proportions carried. The
+## model's feet sit on the model origin, and the player's collider is seated
+## so its underside is that same feet line — the origin stands ON the ground.
+## The drive() clip contract is UNCHANGED
 ## (pigeon_glide/dive/waddle/stand + the pigeon_flap/pigeon_peck one-shots);
 ## at ready the six contract names alias the pack's clips through
 ## `_CLIP_SOURCES` (same Animation resources, per-clip retiming: the pack's
@@ -52,9 +56,9 @@ const _CLIP_SOURCES := {
 @export_group("Waddle")
 @export var grounded_squat: float = 0.82 ## Root Y scale while grounded — readable "I'm walking now" pose.
 @export var waddle_bob_rate: float = 10.0 ## Bob cycles per second while waddling.
-@export var waddle_bob_height: float = 0.03 ## Vertical bob amplitude (m).
+@export var waddle_bob_height: float = 0.013 ## Vertical bob amplitude (m). (T-254: ×0.44 with the bird — the 0.80 m sculpt's proportion.)
 @export var waddle_sway: float = 0.1 ## Cosmetic roll amplitude of the waddle bob (rad).
-@export var head_thrust: float = 0.05 ## Forward head-thrust amplitude while waddling (m) — the pigeon head-bob.
+@export var head_thrust: float = 0.022 ## Forward head-thrust amplitude while waddling (m) — the pigeon head-bob. (T-254: ×0.44.)
 
 @export_group("Wing poses")
 @export var glide_lift: float = 0.14 ## Wing dihedral (rad above horizontal) in the glide pose.
@@ -74,10 +78,10 @@ const _CLIP_SOURCES := {
 @export var peck_seconds: float = 0.4 ## Length of the whole peck (down and back up).
 @export var peck_angle: float = 1.9 ## How far the head dives down (rad) at the peck's bottom.
 @export var peck_body_pitch: float = 0.22 ## Forward body lean (rad) at the peck's bottom.
-@export var peck_head_lunge: float = 0.06 ## Forward head lunge (m) at the peck's bottom.
+@export var peck_head_lunge: float = 0.026 ## Forward head lunge (m) at the peck's bottom. (T-254: ×0.44.)
 
 @export_group("Idle")
-@export var idle_head_bob: float = 0.012 ## Standing head-bob amplitude (m) — a pigeon never sits still.
+@export var idle_head_bob: float = 0.005 ## Standing head-bob amplitude (m) — a pigeon never sits still. (T-254: ×0.44.)
 @export var idle_head_rate: float = 2.2 ## Standing head-bob cycles per second.
 
 ## The pose currently mirrored from the flight state machine.
