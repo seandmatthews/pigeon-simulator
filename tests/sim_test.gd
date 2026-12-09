@@ -311,6 +311,7 @@ func _run_scenarios() -> void:
 	await _scenario_pigeon_ground_poses()
 	await _scenario_pigeon_peck()
 	await _scenario_pigeon_muteassets_visual()
+	await _scenario_pigeon_world_scale() ## T-254 — the bird's world size and ground seat, pinned.
 	await _scenario_juice_splat_burst()
 	await _scenario_juice_feather_poof()
 	await _scenario_juice_dust_puff()
@@ -2714,19 +2715,22 @@ func _scenario_ames_tree_collision() -> void:
 		var crown_mid4 := float(spec4["crown_cy"]) * float(s4[1])
 		## Any radial approach — both cylinders are yaw-invariant.
 		var dir4 := Vector3(1.0, 0.0, 0.0)
-		## The bird class (player.tscn's exact mask): a 0.3 m sphere flying
-		## straight at the tree at pigeon-cruise speed is HELD outside the
-		## trunk cylinder (y 2, below every crown bottom) and outside the
-		## crown cylinder (at crown mid-height).
-		for probe_def: Array in [[2.0, trunk_r4 + 0.3, 6.0],
-				[crown_mid4, crown_r4 + 0.3, 8.0]]:
+		## The bird class (player.tscn's exact mask AND, since T-254, its own
+		## collider — the probes fly the scene's radius, not a hard-coded 0.3,
+		## so the collider re-seat re-derives the hold bars by construction): a
+		## bird-sized sphere flying straight at the tree at pigeon-cruise speed
+		## is HELD outside the trunk cylinder (y 2, below every crown bottom)
+		## and outside the crown cylinder (at crown mid-height).
+		var bird_r := _player_collider_radius()
+		for probe_def: Array in [[2.0, trunk_r4 + bird_r, 6.0],
+				[crown_mid4, crown_r4 + bird_r, 8.0]]:
 			var y4 := float(probe_def[0])
 			var min_hold := float(probe_def[1])
 			var start4 := float(probe_def[2])
 			var bird := CharacterBody3D.new()
 			var bird_shape := CollisionShape3D.new()
 			var sphere := SphereShape3D.new()
-			sphere.radius = 0.3
+			sphere.radius = bird_r
 			bird_shape.shape = sphere
 			bird.add_child(bird_shape)
 			bird.collision_layer = 2
@@ -4012,13 +4016,14 @@ func _scenario_ames_world_api_seam() -> void:
 			bad.append("spawn corridor not massing-clear: ground %.2f" % \
 					world.ground_height(world.spawn_point))
 	## ... and flyable: a drop into the corridor settles grounded on the
-	## plate (top y 0 — the pigeon stands at its own 0.3 half-height), then
-	## the flap_takes_off_ground contract: one grounded flap returns to flight.
+	## plate (top y 0 — since T-254 the seated collider rests the ORIGIN on
+	## the plate top), then the flap_takes_off_ground contract: one grounded
+	## flap returns to flight.
 	await _set_up(true, world.spawn_point - Vector3.UP * world.spawn_drop_height
 			+ Vector3.UP * 3.0, Vector3.ZERO)
 	await _await_grounded(150)
-	var grounded_ok := _player.is_grounded and _player.position.y > 0.15 \
-			and _player.position.y < 0.45 and _player.velocity.is_finite()
+	var grounded_ok := _player.is_grounded and _player.position.y > -0.15 \
+			and _player.position.y < 0.15 and _player.velocity.is_finite()
 	var peak_y := _player.position.y
 	await _tap("flap")
 	for _i in 60:
@@ -4896,18 +4901,19 @@ func _scenario_ames_placeholder_landable() -> void:
 			bad.append("bowl rim ray hit z %.2f outside the south ring at x-60 (want %.1f ±4)" % [
 					rim_z, bowl_c.y + 91.55])
 	## The landing state: a drop from 3 m over the cap settles grounded on
-	## the pad (the pigeon stands at its own 0.3 half-height), then one
+	## the pad — since T-254 the seated collider puts the ORIGIN on the pad
+	## top (the old 0.3-radius sphere made it rest a radius above) — then one
 	## grounded flap returns it to flight.
 	var cap_center := world.to_global(Vector3(float(cap["p"][0]), cap_top, float(cap["p"][2])))
 	await _set_up(true, cap_center + Vector3.UP * 3.0, Vector3.ZERO)
 	await _await_grounded(150)
 	var grounded_ok := _player.is_grounded \
-			and _player.position.y > cap_top + 0.15 \
-			and _player.position.y < cap_top + 0.45 \
+			and _player.position.y > cap_top - 0.15 \
+			and _player.position.y < cap_top + 0.15 \
 			and _player.velocity.is_finite()
 	if not grounded_ok:
 		bad.append("cap landing failed: grounded=%s y=%.2f (want %.2f +-0.15)" % [
-				_player.is_grounded, _player.position.y, cap_top + 0.3])
+				_player.is_grounded, _player.position.y, cap_top])
 	var peak_y := _player.position.y
 	await _tap("flap")
 	for _i in 60:
@@ -5495,13 +5501,13 @@ func _scenario_ames_roof() -> void:
 		await _set_up(true, at + Vector3(0.0, 0.35, 0.0), Vector3.ZERO)
 		await _await_grounded(120)
 		var y := _player.position.y
-		var on_roof := _player.is_grounded and absf(y - (top + 0.3)) < 0.2
+		var on_roof := _player.is_grounded and absf(y - top) < 0.2 ## (T-254) the origin rests ON the roof now, not a radius above it.
 		await _wait_frames(10)
 		var pos0: Vector3 = _player.position
 		await _hold("pitch_up", 14)
 		walked = _player.position.distance_to(pos0)
 		landed_ok = on_roof and _player.is_grounded and walked > 0.15 \
-				and absf(_player.position.y - (top + 0.3)) < 0.3
+				and absf(_player.position.y - top) < 0.3
 		await _tap("flap")
 		peak = _player.position.y
 		for _i in 60:
@@ -18653,15 +18659,20 @@ func _scenario_chase_camera() -> void:
 	## against the old 4.0 threshold, so the relative assert had gone blind.
 	## The bounds prove the kick survives (fov_air 72 sits below the floor)
 	## but stops pinning at cruise (the old pinned fov_max 86 measured 85.9
-	## here and failed), and the arm must read pulled in with speed (the old
-	## fixed 6.5 m target measured 6.50 here and failed < 6.2).
+	## here and failed), and the arm must read pulled in with speed. (T-254
+	## re-pin) the arm bar rides the rig's own scale factor (0.44/2.23): the
+	## 26 m/s read is arm_length_air_fast 1.144 and the 8 m/s leg sits at
+	## lerp(1.283, 1.144, 0.4) ≈ 1.23, so < 1.2 discriminates exactly as the
+	## old < 6.2 did between the 5.8 cruise and 6.5 rest arms.
 	_check("camera_fov_kick",
-			cam.fov <= 80.0 and cam.fov >= 74.0 and cam.arm_length < 6.2,
-			"fov %.1f at 26 m/s (bounds 74.0-80.0; 8 m/s leg read %.1f), arm %.2f m (< 6.2)" % [
+			cam.fov <= 80.0 and cam.fov >= 74.0 and cam.arm_length < 1.2,
+			"fov %.1f at 26 m/s (bounds 74.0-80.0; 8 m/s leg read %.1f), arm %.2f m (< 1.2)" % [
 					cam.fov, fov_cruise, cam.arm_length])
 	await _set_up(false, Vector3(0.0, 0.4, 0.0), Vector3.ZERO)
 	await _wait_frames(60)
-	_check("camera_tucks_in_grounded", cam.arm_length < 4.5,
+	## (T-254 re-pin) ground arm 0.691 vs air 1.283 — the tuck bar moves with
+	## the same rig factor the kick bar did.
+	_check("camera_tucks_in_grounded", cam.arm_length < 0.9,
 			"arm length %.2f m while grounded" % cam.arm_length)
 
 
@@ -18674,7 +18685,9 @@ func _scenario_ground_waddle() -> void:
 	await _set_up(true, Vector3(0.0, 3.0, 0.0), Vector3.ZERO)
 	await _await_grounded(120)
 	var pos0: Vector3 = _player.position
-	var landed := _player.is_grounded and absf(_player.position.y - 0.3) < 0.15
+	## (T-254 re-pin) the plate top is y 0 and the seated collider rests the
+	## ORIGIN on it — the old 0.3-radius sphere rested the origin at 0.3.
+	var landed := _player.is_grounded and absf(_player.position.y) < 0.15
 	await _hold("pitch_up", 20)
 	var walked: Vector3 = _player.position - pos0
 	var hspeed := Vector2(_player.velocity.x, _player.velocity.z).length()
@@ -18704,7 +18717,8 @@ func _scenario_ground_waddle() -> void:
 func _scenario_roof_landing() -> void:
 	await _set_up(true, Vector3(12.0, 6.3, -12.0), Vector3.ZERO)
 	await _await_grounded(150)
-	_check("roof_landing", _player.is_grounded and absf(_player.position.y - 5.8) < 0.25,
+	## (T-254 re-pin) rest is ON the roof top — the old bar sat a radius (0.3) above it.
+	_check("roof_landing", _player.is_grounded and absf(_player.position.y - 5.5) < 0.25,
 			"grounded at y=%.2f on the roof (top 5.5)" % _player.position.y)
 	await _tap("flap")
 	var peak_y := _player.position.y
@@ -18721,11 +18735,12 @@ func _scenario_bench_landing() -> void:
 	await _await_grounded(150)
 	await _wait_frames(15) ## let the touchdown slide bleed before the walk leg
 	var pos0: Vector3 = _player.position
-	var on_bench := _player.is_grounded and absf(_player.position.y - 0.9) < 0.2
+	## (T-254 re-pin) the origin rests ON the bench top (0.6) — the old bar sat a radius above it.
+	var on_bench := _player.is_grounded and absf(_player.position.y - 0.6) < 0.2
 	await _hold("pitch_up", 14)
 	var walked: Vector3 = _player.position - pos0
 	_check("bench_landing", on_bench and _player.is_grounded and walked.length() > 0.15
-			and absf(_player.position.y - 0.9) < 0.2,
+			and absf(_player.position.y - 0.6) < 0.2,
 			"grounded on the bench at y=%.2f, walked %.2f m" % [_player.position.y, walked.length()])
 	await _tap("flap")
 	var peak_y := _player.position.y
@@ -18758,9 +18773,13 @@ func _scenario_hard_landing() -> void:
 			skid_was_air = true
 		if _player.is_grounded and _player.velocity.length() < 0.8:
 			break
-	var ok := skid_was_air and min_y > 0.1 and all_finite \
+	## (T-254 re-pin) the no-tunnel bar rode the old hover: the origin rested at
+	## 0.3, so "min y > 0.1" proved it had not sunk half a radius into the floor.
+	## The seated collider rests the origin ON the floor, so the same proof is
+	## "min y > -0.05" — nothing under the surface, the sphere's own radius gone.
+	var ok := skid_was_air and min_y > -0.05 and all_finite \
 			and _player.is_grounded and _player.velocity.length() < 0.8
-	_dbg("hard landing: min y %.2f (bar > 0.1), rest %.2f m/s (bar < 0.8)" % [
+	_dbg("hard landing: min y %.2f (bar > -0.05), rest %.2f m/s (bar < 0.8)" % [
 			min_y, _player.velocity.length()])
 	print("SIM DATA hard_landing_skids: min y %.2f, rest %.2f m/s" % [min_y, _player.velocity.length()]) ## (T-081) margin evidence
 	_check("hard_landing_skids", ok,
@@ -25711,6 +25730,126 @@ func _scenario_pigeon_muteassets_visual() -> void:
 					and glide_sweep < 0.3 and fold_sweep > 0.7,
 			"source=%s meshes=%d clips=%d/6 glide_sweep=%.2f (< 0.3) fold_sweep=%.2f (> 0.7)" % [
 					model_source, mesh_count, clips, glide_sweep, fold_sweep])
+
+
+## (T-254) The bird's true CPU-skinned AABB — a skinned mesh's bind-pose AABB
+## lies (the T-224 lesson, the flight probe's math, tests/tools/flight_probe.gd):
+## every vertex skinned through the live skeleton, returned in `visual`'s OWN
+## frame, or in world space for ground-seat reads.
+func _bird_skinned_aabb(visual: Node3D, world_space: bool = false) -> AABB:
+	var mi: MeshInstance3D = null
+	for m in visual.find_children("*", "MeshInstance3D", true, false):
+		mi = m
+		break
+	var skel := visual.find_child("Skeleton3D", true, false) as Skeleton3D
+	if mi == null or skel == null or mi.skin == null:
+		return AABB()
+	var arrays := mi.mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var rel := visual.global_transform.affine_inverse() if not world_space \
+			else Transform3D.IDENTITY
+	var xfs: Array[Transform3D] = []
+	for i in mi.skin.get_bind_count():
+		var bi := mi.skin.get_bind_bone(i)
+		if bi < 0: ## A bind may NAME its bone; get_bind_bone then reads -1.
+			bi = skel.find_bone(mi.skin.get_bind_name(i))
+		xfs.append(rel * skel.global_transform * skel.get_bone_global_pose(bi)
+				* mi.skin.get_bind_pose(i))
+	var box := AABB()
+	var first := true
+	for v in verts.size():
+		var p := Vector3.ZERO
+		for k in 4:
+			var w := weights[v * 4 + k]
+			if w > 0.0:
+				p += (xfs[bones[v * 4 + k]] * verts[v]) * w
+		box = box.expand(p) if not first else AABB(p, Vector3.ZERO)
+		first = false
+	return box
+
+
+## The player scene's OWN collider radius, read live off the packed scene —
+## (T-254) the bird-class probes fly it instead of a hard-coded 0.3 m, so a
+## collider re-derivation re-derives the canopy hold bars with it.
+func _player_collider_radius() -> float:
+	var packed: PackedScene = load("res://scenes/player.tscn") as PackedScene
+	var inst := packed.instantiate()
+	var shape := inst.get_node("Shape") as CollisionShape3D
+	var r := (shape.shape as SphereShape3D).radius
+	inst.free()
+	return r
+
+
+## (T-254) The bird's WORLD scale and ground seat, machine-pinned through the
+## REAL player scene, three legs:
+## 1. the standing bird CPU-skinned is the owner pick's length within 5% —
+##    option A, a real pigeon (owner decision 2026-12-06), 0.35 m beak-to-tail
+##    (Cornell: 30–36 cm); span and height reported in the row;
+## 2. grounded on a slab, the lowest skinned vertex rests within 2 cm of the
+##    slab top — the old tree hovered the feet a full collider radius (0.301 m);
+## 3. the collider sits INSIDE the standing silhouette — the re-seated sphere
+##    (radius and seat read off the scene) fits the skinned stand-pose box.
+func _scenario_pigeon_world_scale() -> void:
+	const S := "pigeon_world_scale"
+	const PICK_LENGTH := 0.35 ## Option A's standing length: a real rock pigeon.
+	const SLAB_TOP := 2.0
+	var bird: PigeonVisual = _player.pigeon
+	var anim: AnimationPlayer = bird.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	## Leg 1 — the standing silhouette read airborne (root cosmetics at rest,
+	## exactly the probe's methodology): force the stand clip mid-frame; drive()
+	## leaves it playing (it only re-plays when the POSE changes, and the bird
+	## stays in the glide pose until the next set-up).
+	await _set_up(true, Vector3(0.0, 20.0, 0.0), Vector3.ZERO)
+	await _wait_frames(10)
+	if anim != null and anim.has_animation("pigeon_stand"):
+		anim.play("pigeon_stand")
+		anim.seek(anim.get_animation("pigeon_stand").length * 0.5, true)
+		await get_tree().process_frame
+		await get_tree().process_frame
+	var stand_box := _bird_skinned_aabb(bird, false)
+	var length_err := absf(stand_box.size.z - PICK_LENGTH) / PICK_LENGTH
+	var sized_ok := not stand_box.size.is_zero_approx() and length_err <= 0.05
+	## Leg 3 — read in the same breath, while the bird's cosmetic transform sits
+	## at its reset identity: the scene's collider sphere (radius + seat) must
+	## fit the standing box (5 mm fit tolerance).
+	var shape_node := _player.get_node("Shape") as CollisionShape3D
+	var sphere := shape_node.shape as SphereShape3D
+	var seat: Vector3 = shape_node.position
+	var sphere_box := AABB(seat - Vector3(sphere.radius, sphere.radius, sphere.radius),
+			Vector3.ONE * sphere.radius * 2.0)
+	var inside := not stand_box.size.is_zero_approx() \
+			and stand_box.grow(0.005).encloses(sphere_box)
+	print("SIM DATA %s: stand box span(x)=%.3f height(y)=%.3f length(z)=%.3f (pick %.2f, err %.1f%%) min=%s max=%s | collider r=%.3f seat=%s inside=%s" % [
+			S, stand_box.size.x, stand_box.size.y, stand_box.size.z, PICK_LENGTH,
+			length_err * 100.0, stand_box.position, stand_box.end, sphere.radius, seat, inside])
+	## Leg 2 — the slab: a raised world body the pigeon is dropped onto, so the
+	## feet line is read against a known top well off the harness plate.
+	var slab := StaticBody3D.new()
+	slab.collision_layer = 1
+	slab.collision_mask = 0
+	var slab_shape := CollisionShape3D.new()
+	var slab_box := BoxShape3D.new()
+	slab_box.size = Vector3(6.0, 1.0, 6.0)
+	slab_shape.shape = slab_box
+	slab.add_child(slab_shape)
+	add_child(slab)
+	slab.position = Vector3(400.0, SLAB_TOP - 0.5, 0.0)
+	await get_tree().physics_frame
+	await _set_up(true, Vector3(400.0, SLAB_TOP + 1.2, 0.0), Vector3.ZERO)
+	await _await_grounded(150)
+	await _wait_frames(10) ## The grounded squat eases in; the feet line is seated.
+	var feet_box := _bird_skinned_aabb(bird, true)
+	var hover := feet_box.position.y - SLAB_TOP
+	var seated_ok := _player.is_grounded and absf(hover) < 0.02
+	print("SIM DATA %s: slab top %.2f, grounded=%s, rest y=%.3f, lowest skinned vertex %.3f -> feet %.3f m off the slab" % [
+			S, SLAB_TOP, _player.is_grounded, _player.position.y, feet_box.position.y, hover])
+	slab.queue_free()
+	_check(S, sized_ok and seated_ok and inside,
+			"length %.3f m (pick %.2f +-5%%: %s), span %.3f m height %.3f m | slab feet hover %.3f m (bar 0.02: %s) | collider r %.3f at %s inside the silhouette: %s" % [
+					stand_box.size.z, PICK_LENGTH, sized_ok, stand_box.size.x,
+					stand_box.size.y, hover, seated_ok, sphere.radius, seat, inside])
 
 
 ## --- scenarios (T-013 juice pass) -------------------------------------------
