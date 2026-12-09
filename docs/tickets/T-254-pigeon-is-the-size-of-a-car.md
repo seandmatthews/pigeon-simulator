@@ -222,7 +222,8 @@ beside the spawned sedan, the dive — `.captures/review/` on the worktree
    0.1973: 2.14 m at the dive on legacy → 0.42 m. Measured through the real
    camera (`screen_share_probe` flight legs): dive 11.51% vs legacy 11.29%
    (ratio 1.019), glide 11.85% vs 11.83% (ratio 1.001), grounded stand
-   0.985 — all inside the 10% band. The follow stiffens with the bird's
+   0.985 — all inside the 10% band (re-measured identically on the round-3
+   fixed substep loop). The follow stiffens with the bird's
    size; looseness there is R6 flight-feel territory, like the pace.
 4. **The spawn-ground pair was not a pair.** The round-1
    `before_ground_spawn.png` was a mis-saved beside-car frame (byte-identical
@@ -281,6 +282,35 @@ like the people rig's ±2 cm envelope) and broke every harness row that
 rests a body there. Finite tiles stay, with the substep holding the
 deflected-arrival class.
 
+## Round 3 (review, 2026-12-09) — the substep moved 1.5x, two shots were wrong
+
+1. **The substep moved the bird 1.5x its velocity above 15 m/s (flight
+   regression).** The round-2 `_move_substepped` divided each sub-call by
+   the REMAINING count (`full / (sub − i)`) without shrinking the carried
+   `full` on contact-free sub-calls — the last sub-call took the whole
+   remaining motion. At the 28.8 m/s dive (two sub-calls): 0.713-0.727 m
+   per tick against a stated 0.474-0.483 — **1.5x**, live through the real
+   camera (the steady-dive lens-to-bird 1.941 m vs the round-2 1.732 m =
+   0.896 of the legacy on-screen size). `velocity` was restored to `full`
+   at tick end, which is why the flight rows still read the same speeds —
+   the position ran ahead of them. **Fix: the even share** — every sub-call
+   takes `full / sub`; only a slide/contact adopts the slid value. The tick
+   now moves exactly its stated distance; `dive_gains_speed` and
+   `pullup_gains_height` re-measured byte-identical to the committed tree
+   (8.64 → 19.74 m/s; peak +3.28 m), `street_flyover` crossed. The share
+   probe's flight legs re-measured on the fixed loop: dive 11.51% vs legacy
+   11.29% (1.019), glide 11.85% vs 11.83% (1.001) — the legacy leg is
+   honest again (the reviewer's re-run of the committed probe printed
+   10.21% vs 10.02% because its "legacy" leg ran the same buggy substep).
+2. **The dive-pair AFTER half was a grounded bird.** The round-3 capture
+   fired after the dive had already crossed the 30 m (the 1.5x bug hurried
+   it down) — the frame showed the bird grounded. Recaptured on the fixed
+   loop: the same recipe now yields a real mid-dive frame.
+3. **The waddle Record shot was on the pavement** (the beside-car spot, no
+   grass, the ankle compromise in frame). Recaptured on the spawn LAWN,
+   where the feet read planted — the pavement ankle stays the recorded
+   compromise, not the waddle record's surface.
+
 ## Acceptance criteria (proposed)
 
 - [x] The owner's pick recorded here: **A — a real pigeon** (2026-12-06)
@@ -306,7 +336,8 @@ deflected-arrival class.
   after the round-1 review also IN FLIGHT — the steady top-speed dive
   11.51% vs 11.29% (ratio 1.019) and the trim glide 11.85% vs 11.83%
   (ratio 1.001), which is what forced `position_rate` to scale with the rig
-  (see the Landed section's round-1 block). The before/after screenshot
+  (see the Landed section's round-1 block); re-measured identically on the
+  round-3 fixed substep loop. The before/after screenshot
   pairs: beside a parked sedan and the dive (this ticket's captures), and
   the spawn-grounded pair whose LEGACY half is the reviewer's own
   `reviewer-r1-pair-spawn-grounded-legacy-vs-new.png` left panel — the

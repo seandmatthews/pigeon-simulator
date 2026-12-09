@@ -264,25 +264,38 @@ func _air_physics(delta: float) -> void:
 		_try_settle(velocity.y, velocity.length())
 
 
-## (T-254 r2) The flight move, split so no single motion call exceeds
-## COLLISION_SUBSTEP_MOTION (0.25 m). The
-## engine's motion test missed ground crossings at 0.2-0.5 m one-tick
-## motions, while every short-motion contact in the game lands exactly. The
-## FULL-step velocity rides in `full` and each sub-call gets its even share;
-## a slide/contact adopts the slid value for the remaining sub-calls (the
-## single-call semantics), while contact-free sub-calls leave `full`
-## untouched — dividing the carried value again would shrink every later
-## sub-step (the first cut of this loop moved the dive only 2/3 per tick and
-## bent three flight rows).
+## (T-254 r2/r3) The flight move, split so no single motion call exceeds
+## COLLISION_SUBSTEP_MOTION (0.25 m) and the tick moves EXACTLY the distance
+## its velocity states: each sub-call takes the EVEN SHARE `full / sub`, and
+## only a slide/contact adopts the slid value into `full` for the remaining
+## sub-calls (the single-call slide semantics). Contact-free sub-calls leave
+## `full` untouched. The first cuts of this loop got the share wrong twice:
+## the round-2 cut divided the carried value again (the dive moved only 2/3
+## per tick and bent three flight rows), and the round-3 cut shrank the
+## divisor without shrinking `full` — the last sub-call then took the whole
+## remaining motion, moving the bird 1.5x its stated travel above 15 m/s
+## (live: the steady-dive lens-to-bird 1.941 m vs the round-2 1.732 m).
+## The gate is a downward RAY along the tick's motion, self-excluded: high
+## flight pays the ray and nothing more (the density budget keeps its
+## headroom), while ground approaches substep — including the SHALLOW
+## crown-slide-off crossings a descent-speed gate would skip (the pigeon's
+## cruise always sinks a little; a vy gate cannot exclude it).
 func _move_substepped(delta: float) -> void:
 	var motion := velocity.length() * delta
 	if motion <= COLLISION_SUBSTEP_MOTION:
 		move_and_slide()
 		return
+	var space := get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(global_position,
+			global_position + velocity * delta + Vector3(0.0, -0.5, 0.0),
+			collision_mask, [get_rid()])
+	if space.intersect_ray(ray).is_empty():
+		move_and_slide()
+		return
 	var sub := ceili(motion / COLLISION_SUBSTEP_MOTION)
 	var full := velocity
 	for i in sub:
-		velocity = full / float(sub - i)
+		velocity = full / float(sub)
 		move_and_slide()
 		if get_slide_collision_count() > 0:
 			full = velocity
