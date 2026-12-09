@@ -91,7 +91,7 @@ enum State { AIR, GROUND }
 @export var flare_max_sink: float = 6.4 ## Lower edge of the flare band (m/s): sinks steeper than this are dives — the speed tool — and keep their speed. (T-133: ×0.8 of 8.0 — the shallower-sinking bird shifts the dive-vs-flare edge down with it.)
 
 @export_group("Bounds") ## T-042: the off-world guard — under the world there is no floor and no fail state but starvation.
-@export var off_world_y: float = -5.0 ## The guard line (m). Unreachable over real terrain — the lowest walkable surface is the ground slab top at y = 0 — so only the void past the apron ever dips below it.
+@export var off_world_y: float = -5.0 ## The guard line (m). Unreachable over real terrain — the lowest walkable surface is the ground plate at GROUND_SEAT — so only the void past the apron ever dips below it.
 
 @export_group("Edge nudge") ## T-023: the prevention layer ahead of the T-042 guard — past the apron nothing bent the course home, so straight-line escape was free until the fall. The nudge makes it impossible; the guard stays for anyone who fights it.
 @export var home_center: Vector3 = Vector3.ZERO ## Flat-world home the nudge steers toward — Main wires the city origin in (`_ready()`), the same Main-only wiring as `respawn_point` (Player has no City reference).
@@ -107,6 +107,14 @@ var respawn_point: Vector3 = Vector3.ZERO
 ## reset cannot oscillate — the corridor sits ~360 m inside the world box, so a
 ## second fire would mean the respawn point itself is off-world.
 var off_world_resets: int = 0
+
+## (T-254 r2) The longest single motion call (m): the engine's motion test for
+## this small sphere missed ground crossings at one-tick motions of 0.2-0.5 m,
+## so longer flight motions split into even sub-calls (slides carry forward).
+## A collision-integration cap, not a flight constant — no speed/pacing value
+## changes. 0.25 halves the extra motion calls against a 0.1 cap and still
+## caps every deflected arrival the round-2 repro produced.
+const COLLISION_SUBSTEP_MOTION := 0.25
 
 @export_group("Landing & waddle")
 @export var max_land_speed: float = 16.0 ## Total speed below which a floor touch settles into the waddle; faster ones skid. (T-021 raised 12 → 16: the model's own trim glide touches down at 15.3–17.2 m/s, so the bar must sit above the natural arrival. T-133 re-measured at the ×0.8 pace — the trim glide now arrives ~12–14 m/s — and KEPT 16: the bar sits further above the natural arrival, so landings are more forgiving.)
@@ -237,7 +245,11 @@ func _air_physics(delta: float) -> void:
 	_apply_flight_forces(delta, was_on_floor)
 	var pre_vy := velocity.y
 	var pre_speed := velocity.length()
-	move_and_slide()
+	## (T-254 r2) The flight move is SUBSTEPPED (see _move_substepped): the
+	## round-2 tree-deflected dive crossed the ground plate at one-tick
+	## motions the engine's motion test missed and slid 24-56 m beneath the
+	## lawn; no single motion call may exceed COLLISION_SUBSTEP_MOTION.
+	_move_substepped(delta)
 	if not is_on_floor() or _air_grace > 0:
 		return
 	if not was_on_floor:
@@ -250,6 +262,31 @@ func _air_physics(delta: float) -> void:
 		## (T-021) A later AIR frame on the floor is the T-003 skid: its touch
 		## was already judged and rejected, so it may only settle near rest.
 		_try_settle(velocity.y, velocity.length())
+
+
+## (T-254 r2) The flight move, split so no single motion call exceeds
+## COLLISION_SUBSTEP_MOTION (0.25 m). The
+## engine's motion test missed ground crossings at 0.2-0.5 m one-tick
+## motions, while every short-motion contact in the game lands exactly. The
+## FULL-step velocity rides in `full` and each sub-call gets its even share;
+## a slide/contact adopts the slid value for the remaining sub-calls (the
+## single-call semantics), while contact-free sub-calls leave `full`
+## untouched — dividing the carried value again would shrink every later
+## sub-step (the first cut of this loop moved the dive only 2/3 per tick and
+## bent three flight rows).
+func _move_substepped(delta: float) -> void:
+	var motion := velocity.length() * delta
+	if motion <= COLLISION_SUBSTEP_MOTION:
+		move_and_slide()
+		return
+	var sub := ceili(motion / COLLISION_SUBSTEP_MOTION)
+	var full := velocity
+	for i in sub:
+		velocity = full / float(sub - i)
+		move_and_slide()
+		if get_slide_collision_count() > 0:
+			full = velocity
+	velocity = full
 
 
 ## Floor contact while airborne: the touch frame judges the pre-move velocity —
@@ -308,7 +345,13 @@ var _coo_clock: float = 0.0
 func _waddle(delta: float) -> void:
 	stalled = false
 	forward_speed = 0.0
-	velocity.y = -2.0 ## Keep floor contact while waddling.
+	## (T-254 r2) The floor-contact push shrank 2.0 -> 0.25: the recovery
+	## equilibrium under this push IS the ground sink (measured 3.7 cm at
+	## -2.0 on both the legacy and the seated collider — the round-2 finding
+	## put the feet 2.7 cm under the lawn and 7.7 cm under street ribbon),
+	## and the sink scales with the push. -0.25 holds floor contact on the
+	## flat world and settles the sink to ~5 mm.
+	velocity.y = -0.25 ## Keep floor contact while waddling.
 	var walk_input := Input.get_axis("pitch_down", "pitch_up")
 	var turn_input := Input.get_axis("turn_right", "turn_left")
 	rotate_y(turn_input * waddle_turn_rate * delta)
