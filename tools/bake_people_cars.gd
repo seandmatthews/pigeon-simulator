@@ -158,12 +158,48 @@ func _bake_car() -> int:
 		push_error("BAKE car: wheel save failed")
 		return werr
 	## Wheel node placements (scaled + yaw-flipped node translations, seated
-	## at the uniform wheel radius).
+	## at the uniform wheel radius). (T-256) The print follows the FULL
+	## transform: the bake ships ONE wheel mesh — the pack's front-right mesh,
+	## modelled about an off-centre pivot with the node at the tire's OUTER
+	## face and the HUB on the mesh's −x end — and the scene seats all four
+	## at Kenney's own ±x seats. The 180° yaw lands the pack's RIGHT nodes on
+	## the car's LEFT flank, where the unmirrored reuse extends outboard with
+	## its hub end outboard (the intended left geometry, mounted identity);
+	## the pack's LEFT nodes land on the car's RIGHT flank, where the same
+	## mesh must be mounted YAWED 180° about Y (Car._ready
+	## `_face_wheels_outboard` — rotations stay out of the scene file): the
+	## tire span mirrors the left pair's exactly AND the hub end reads
+	## outboard on the kerb flank. Seated unrotated the right pair spans
+	## INBOARD (0.000…0.443 — the wheel-less flank the owner caught), and an
+	## origin-only unrotation (round 1's x 0.697) fixes the span but shows
+	## the dark inboard cap — the round-1 review. The seats line derives the
+	## right seat from the left flank's measured outer face (outer-face
+	## mirror plus the mesh's inboard reach), so a copy from a re-bake cannot
+	## reintroduce the asymmetry or the back-to-front mount.
 	var wheel_radius := 0.3 * ws
+	var w_ab := w_mesh.get_aabb()
+	var left_origin := 0.0
+	var left_outer := 0.0
 	for wheel_name in ["wheel-front-right", "wheel-front-left", "wheel-back-right", "wheel-back-left"]:
 		var node := inst.find_child(wheel_name, true, false) as Node3D
 		var p := rot * Vector3(node.position.x * s.x, wheel_radius, node.position.z * s.z)
-		print("BAKE car wheel %s -> (%.3f, %.3f, %.3f)" % [wheel_name, p.x, p.y, p.z])
+		if p.x < 0.0: ## Lands on the car's left flank — mounted identity.
+			left_origin = p.x
+			left_outer = p.x + w_ab.position.x
+			print("BAKE car wheel %s -> (%.3f, %.3f, %.3f) identity, tire x %.3f…%.3f" % [
+					wheel_name, p.x, p.y, p.z, p.x + w_ab.position.x, p.x + w_ab.end.x])
+		else: ## Lands on the car's right flank — mounted yawed 180° about Y.
+			print("BAKE car wheel %s -> (%.3f, %.3f, %.3f) yaw 180°, tire x %.3f…%.3f (unrotated %.3f…%.3f)" % [
+					wheel_name, p.x, p.y, p.z,
+					p.x - w_ab.end.x, p.x - w_ab.position.x,
+					p.x + w_ab.position.x, p.x + w_ab.end.x])
+	var glass_trim := _aabb_of(roles["glass"]["verts"]).merge(_aabb_of(roles["trim"]["verts"]))
+	var right_origin := -left_outer + w_ab.position.x
+	print("BAKE car wheel seats: left %.3f identity (tire %.3f…%.3f) / right %.3f yaw 180° about Y (tire %.3f…%.3f) — outer faces ±%.3f, %.3f inside the ±%.3f glass+trim flank; right unrotated would span %.3f…%.3f (T-256)" % [
+			left_origin, left_origin + w_ab.position.x, left_origin + w_ab.end.x,
+			right_origin, right_origin - w_ab.end.x, right_origin - w_ab.position.x,
+			-left_outer, glass_trim.end.x + left_outer, glass_trim.end.x,
+			right_origin + w_ab.position.x, right_origin + w_ab.end.x])
 	## Body landmarks for the flag/cooler placement.
 	print("BAKE car body aabb: ", _aabb_of(roles["paint"]["verts"]))
 	inst.queue_free()
