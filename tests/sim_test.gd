@@ -20302,23 +20302,34 @@ func _clip_triangle_into_box(a: Vector3, b: Vector3, c: Vector3,
 	return poly.size() >= 3
 
 
-## T-256 — the four wheels are SEATED, not just present. The bake ships ONE
-## wheel mesh (the pack's front-right mesh, modelled about an off-centre
-## pivot: the node sits at the tire's OUTER face, the mesh spans x
-## −0.380…+0.063 about its origin) and the scene seats it at four nodes, so
-## the right-hand pair must carry the mirrored seat origin or its tires run
-## INBOARD from their nodes — the red-before tree measured the right tires at
-## car x 0.000…0.443 against the left pair's −0.760…−0.317 (inner faces
-## meeting at the centreline, outer faces 0.32 m short of the arch — the
-## wheel-less right flank the owner caught). The law, measured on a bare
-## CAR_SCENE instance: each wheel's mesh AABB (node transform × the eight
-## AABB corners, car space) is mirror-symmetric about the car's centre plane
-## per axle (FR = −FL and RR = −RL within 1 cm on BOTH x faces), the front
-## and rear pairs agree (FL = RL, FR = RR), and every tire's outer face lies
+## T-256 — the four wheels are SEATED AND FACING OUT, not just present. The
+## bake ships ONE wheel mesh (the pack's front-right mesh, modelled about an
+## off-centre pivot: the node sits at the tire's OUTER face, the mesh spans x
+## −0.380…+0.063 about its origin, and the HUB is the mesh's −x end — the
+## +x cap is all dark tire). The scene seats all four at Kenney's own ±0.38,
+## so the right-hand pair must be YAWED 180° about Y (`Car._ready`
+## `_face_wheels_outboard`): unrotated its tires run INBOARD from their nodes
+## (the round-0 tree measured the right tires at car x 0.000…0.443 against
+## the left pair's −0.760…−0.317 — the wheel-less right flank the owner
+## caught), and the round-1 origin-only fix (x 0.697, identity basis) held
+## that span but left the pair BACK-TO-FRONT — the hub end inboard, the kerb
+## flank showing the dark inboard cap, so it still read as black arches
+## (red-before round 2, this row with the orientation leg, 180 other rows
+## PASS). The law, measured on a live CAR_SCENE instance (added to the tree
+## so `_ready` has run — the yaw lives in script, not the scene file, per
+## AGENTS.md): each wheel's mesh AABB (node transform × the eight AABB
+## corners, car space) is mirror-symmetric about the car's centre plane per
+## axle (FR = −FL and RR = −RL within 1 cm on BOTH x faces), the front and
+## rear pairs agree (FL = RL, FR = RR), every tire's outer face lies
 ## 0…0.1 m inside the lower body's flank (the widest x of the glass + trim
-## AABBs — ±0.823 on the Kenney bake, a correct tire 0.063 inside).
+## AABBs — ±0.823 on the Kenney bake, a correct tire 0.063 inside), AND the
+## right pair's basis is the 180° yaw of the left's (an x-extent law alone
+## cannot see a back-to-front mounting — exactly how round 1 passed).
 func _scenario_car_wheels_seated() -> void:
-	var car: Node3D = CAR_SCENE.instantiate()
+	var car: Car = CAR_SCENE.instantiate()
+	car.mode = Car.Mode.PARKED ## Traffic-null escape hatch, the T-162 pattern.
+	car.position = Vector3(60.0, 0.0, 60.0) ## Bare space — the rig alone under test.
+	add_child(car) ## `_ready` must run: the right pair's outboard yaw lives there.
 	## The lower body's flank: glass and trim reach widest (the paint flares
 	## further out, but the arch mouth is the lower body's line).
 	var flank := 0.0
@@ -20366,13 +20377,26 @@ func _scenario_car_wheels_seated() -> void:
 		var inside := flank - outer
 		seat_ok = seat_ok and inside >= 0.0 and inside <= 0.1
 		seat_reads += "%.3f…%.3f(in %.3f) " % [span.x, span.y, inside]
-	car.free()
+	## Orientation (round 2): the mesh's hub is its −x end, so the right pair
+	## must carry the 180° yaw of the left pair's basis or its dark inboard
+	## cap faces the kerb — a span-only law passes a back-to-front pair.
+	var yaw180 := Basis(Vector3.UP, PI)
+	var fl_mi := car.get_node("Visual/WheelFL") as MeshInstance3D
+	var fr_mi := car.get_node("Visual/WheelFR") as MeshInstance3D
+	var rl_mi := car.get_node("Visual/WheelRL") as MeshInstance3D
+	var rr_mi := car.get_node("Visual/WheelRR") as MeshInstance3D
+	var orient_ok := fr_mi != null and rr_mi != null \
+			and fr_mi.basis.is_equal_approx(fl_mi.basis * yaw180) \
+			and rr_mi.basis.is_equal_approx(rl_mi.basis * yaw180)
+	var orient_reads := "FL%s FR%s RL%s RR%s" % [fl_mi.basis, fr_mi.basis, rl_mi.basis, rr_mi.basis]
+	car.queue_free()
+	await _wait_frames(2)
 	_check("car_wheels_seated",
 			present and shared_ok and parts_ok and flank > 0.0
-					and mirror_ok and pairs_ok and seat_ok,
-			"present=%s shared=%s parts=%s flank=%.3f mirror=%s pairs=%s seat=%s · FL %s FR %s RL %s RR %s" % [
-					present, shared_ok, parts_ok, flank, mirror_ok, pairs_ok, seat_reads,
-					fl, fr, rl, rr])
+					and mirror_ok and pairs_ok and seat_ok and orient_ok,
+			"present=%s shared=%s parts=%s flank=%.3f mirror=%s pairs=%s seat=%s orient=%s · spans %s· %s" % [
+					present, shared_ok, parts_ok, flank, mirror_ok, pairs_ok, seat_ok,
+					orient_ok, seat_reads, orient_reads])
 
 
 ## One wheel's mesh AABB x-extent in car space (its node transform × the eight
