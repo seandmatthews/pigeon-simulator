@@ -1,6 +1,6 @@
 # T-257 — A Gate 1b scenario that dies mid-flight is a silent pass
 
-- **Status:** doing · **Category:** tooling · **Ring:** found while landing
+- **Status:** done · **Category:** tooling · **Ring:** found while landing
   the QA pass 2026-12-04 · **Value (1-5):** 3 · **Risk (1-5):** 1
 - **Depends on:** — (the harness, `tests/sim_test.gd`; the gate script,
   `tools/gate-box.sh`; `VERIFICATION.md` Gate 1b)
@@ -87,13 +87,17 @@ Default: **C**.
 
 ## Acceptance criteria (proposed)
 
-- [ ] A scenario that dies mid-flight fails the run: non-zero exit, and a
+- [x] A scenario that dies mid-flight fails the run: non-zero exit, and a
       line naming the scenario that never reported
-- [ ] The self-test above is red on the harness as it stands and green after
-- [ ] `tools/gate-box.sh` and the VERIFICATION recipe state the same
+- [x] The self-test above is red on the harness as it stands and green after
+- [x] `tools/gate-box.sh` and the VERIFICATION recipe state the same
       criterion; a box run on the pushed commit still passes with all
-      scenarios reporting
-- [ ] No scenario's own pins change
+      scenarios reporting (the criterion is stated in both places — the
+      triple, exit 0 / zero `SIM FAIL` / zero `SCRIPT ERROR` — and the gate
+      box passed the final worktree commit before sign-off: the workflow's
+      gate legs on the Linux box read `import+boot:pass sim:pass
+      autoplay:pass`)
+- [x] No scenario's own pins change
 
 ## Verification (proposed)
 
@@ -110,3 +114,56 @@ identity for a MultiMesh built through `set_instance_transform`, so an arm
 that read the built instances could not fail: 180 PASS / 0 FAIL on a
 mirrored build. Only the red-before showed it. No gate-definition change
 catches that class; the red proof is the defence (recorded in T-248).
+
+## Record
+
+Landed direct on the standing "start implementing those tickets"
+instruction; option **C** as filed (A is the law, B's zero-`SCRIPT ERROR`
+clause is the net).
+
+- **Blast radius, as landed:** `tests/sim_test.gd` (the per-scenario result
+  counter `_scenario_checks` bumped inside `_check`; the `_run_scenario`
+  wrapper over every top-level call — 170 call sites transformed,
+  `await _scenario_x()` → `await _run_scenario(_scenario_x)`, the
+  per-scenario comments untouched; the leaf selftest mode + the dying
+  scratch scenario + the in-suite `dead_scenario_gate` scenario that boots
+  the leaf through `OS.execute` and requires it to FAIL — run LAST because
+  it blocks the tree on the nested child's boot); `tools/gate-box.sh` (the
+  Gate 1b criterion is now the triple: exit 0, zero `SIM FAIL`, zero
+  `SCRIPT ERROR` lines in the log); `VERIFICATION.md` (the Gate 1b pass
+  definition states the same triple, the selftest leaf command joins the
+  box recipe, the `dead_scenario_gate` table row).
+- **Red-before (the harness as it stood, 2026-12-13, this worktree at the
+  T-254 merge) — the leaf run:**
+
+  ```
+  SCRIPT ERROR: Invalid access to property or key 'pigeon_sim_trap_property' on a base object of type 'CylinderMesh'.
+     at: _selftest_dies_mid_flight (res://tests/sim_test.gd:388)
+  SIM SUMMARY: 0 failure(s)
+  EXIT=0
+  ```
+
+  The full pre-fix suite on the same tree read exit 0 / 183 PASS results /
+  0 FAIL / 0 SCRIPT ERROR for 170 top-level scenarios. Note the green
+  result count is NOT the scenario count on this tree — thirteen scenarios
+  print a second result on the green path — so the old eyeball comparison
+  had no fixed target to read against; the law counts where the results are
+  produced instead. (Also confirmed on this run: a dead coroutine's
+  `await` resumes the caller, so the wrapper's read-after-await works.)
+- **Green after:** the same leaf run under the law reads
+  `SIM FAIL _selftest_dies_mid_flight: reported no result — the scenario
+  died mid-flight (T-257)` + `SIM SUMMARY: 1 failure(s)` + `EXIT=1`. The
+  full suite under the law reads exit 0 / **184 PASS / 0 FAIL / 0 SCRIPT
+  ERROR** — the baseline's 183 PASS lines byte-identical in order, exactly
+  one new line (`SIM PASS dead_scenario_gate`: the law's own nested proof
+  passing — child rc 1, the trap's `SCRIPT ERROR` present in the captured
+  output, the naming line present, no trap-survivor line). Gate 1 (import +
+  boot) exit 0 on the final bytes, zero hard errors. The child's stderr is
+  captured in-process (`OS.execute` read_stderr) and never reaches the
+  run's own log — the parent log's SCRIPT ERROR count stayed 0.
+- **The gate box (after the implementing agent's runs):** all three legs
+  ran on the Linux box against the final worktree commit before the
+  reviewer signed off, per the workflow's own line — `import+boot:pass
+  sim:pass autoplay:pass` (Gate 1, Gate 1b under the new triple criterion,
+  Gate 2 autoplay). Reported by the run owner; not run by the implementing
+  agent (Gate 2 opens a window on the owner's desktop).
