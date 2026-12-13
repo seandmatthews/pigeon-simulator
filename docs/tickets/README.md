@@ -477,7 +477,7 @@ to confirm at pickup).
 | T-251 | [A pending fell-out swap survives the restart: the car spawner's retry loop trips on a freed car](T-251-fell-out-swap-survives-restart.md) | traffic | B | T-010, T-183 | done |
 | T-252 | [The fleet falls out of the world when the pigeon loiters deep inside a campus block](T-252-fleet-falls-out-inside-campus-block.md) | traffic | B | T-147, T-178, T-183 (pipeline) | proposed |
 | T-253 | [Worrell and Clear Creeks are missing: the named-stream rule is a bread-economy change](T-253-worrell-clear-creeks-missing.md) | water | C | T-174, T-176, T-236 (pipeline) | proposed |
-| T-257 | [A Gate 1b scenario that dies mid-flight is a silent pass](T-257-gate1b-dead-scenario-is-silent.md) | tooling | B | — | proposed |
+| T-257 | [A Gate 1b scenario that dies mid-flight is a silent pass](T-257-gate1b-dead-scenario-is-silent.md) | tooling | B | — | done |
 | T-258 | [Ribbon joints: the creek and the trails part at every bend](T-258-ribbon-joints-part-at-bends.md) | water · trails · bake | C | T-174, T-205 | done |
 | T-259 | [Shadow edges: a sawtooth fringe on one wall reference, and pavement edges that are not serrated](T-259-shadow-edges-fringe-and-pavement.md) | render · lighting | C | T-209, T-215 | proposed |
 

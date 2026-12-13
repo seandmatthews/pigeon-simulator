@@ -25,6 +25,12 @@
 ## the hardware's, not the monitor's power state, and keeps the panel from
 ## re-sleeping mid-run.
 ##
+## (T-257) Gate 1b's criterion is the harness's own report law plus a log net:
+## exit 0, zero `SIM FAIL` lines, AND zero `SCRIPT ERROR` lines in the log.
+## The report law (a scenario that dies mid-flight fails the run with a line
+## naming it) catches the zero-report death; the log scan catches the partial
+## one (some pins checked, then the crash) and any other quiet error.
+##
 ## Run it from any box checkout (it fetches the ref itself):
 ##   ssh -i ~/.ssh/basement_box sean@192.168.1.247 \
 ##       'cd ~/pigeon-simulator && tools/gate-box.sh ames/campaign'
@@ -91,10 +97,17 @@ nice -n 10 "$GODOT" --headless --fixed-fps 60 --path "$WT" res://tests/sim_test.
 SIM_RC=$?
 SIM_PASS=$(grep -c "^SIM PASS" "$WT.gate1b.log")
 SIM_FAIL=$(grep -c "^SIM FAIL" "$WT.gate1b.log")
-if [ "$SIM_RC" -eq 0 ] && [ "$SIM_FAIL" -eq 0 ]; then
+## (T-257) The net over the harness's own report law (every scenario must
+## report at least one result, or the run fails itself): a `SCRIPT ERROR` line
+## in the Gate 1b log is a scenario dying mid-flight or worse. The law fails
+## the zero-report deaths; the log scan catches the PARTIAL death (some pins
+## checked, then the crash) — T-250's dead scenario rode out as rc=0/fails=0
+## alone, and the run's exit code carried it.
+SIM_SCRIPT_ERRORS=$(grep -c "^SCRIPT ERROR:" "$WT.gate1b.log")
+if [ "$SIM_RC" -eq 0 ] && [ "$SIM_FAIL" -eq 0 ] && [ "$SIM_SCRIPT_ERRORS" -eq 0 ]; then
     echo "GATE1B PASS checks=$SIM_PASS"
 else
-    echo "GATE1B FAIL rc=$SIM_RC fails=$SIM_FAIL (log: $WT.gate1b.log)"
+    echo "GATE1B FAIL rc=$SIM_RC fails=$SIM_FAIL script_errors=$SIM_SCRIPT_ERRORS (log: $WT.gate1b.log)"
     FAILED=1
 fi
 
