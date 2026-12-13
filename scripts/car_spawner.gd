@@ -68,6 +68,13 @@ signal car_splatted(car: Car)
 ## patience honks ride `Car.honk_count` and never touch this counter (T-134).
 var honk_count: int = 0
 
+## (T-252) Cars this run lost through `Car.fell_out` — the autoplay DONE line
+## reports it (informational first per the ticket; a ceiling waits for the
+## ring to soak). The off-world net is the LAST line of defense: the ground
+## guard chain below every placement path is the prevention. Lifetime of the
+## process, like `honk_count` — the restart's fresh run reads what it caught.
+var fell_out_count: int = 0
+
 ## (T-114) The bread service the tailgate crumbs drop through — resolved from
 ## `bread_spawner_path` in _ready; the sim harness assigns directly. Null
 ## (bare rigs) means the fleet grows coolers but no crumbs.
@@ -169,13 +176,14 @@ func _physics_process(delta: float) -> void:
 ## relay and the `_cars` registration), so cleanup, crosswalk yield and the
 ## recycle machinery see it exactly like a populate-seeded car — no orphan
 ## nodes. (Round 1 review) Placement walks the NEAREST block centers with the
-## spawn band ignored and takes the nearest FREE curb spot overall — the old
-## `_blocks_in_band` pool put the dev car 22-24 m out while fleet cars sat
-## nearer, so the documented blink-the-spawned-car flow forced a stranger.
-## The sightline gate is likewise not consulted — it exists to keep gameplay
-## pop-in off-screen, and a dev spawn is meant to be seen. The 1-slot class
-## quota makes the draw a deterministic civilian. Returns the new car, or
-## null when city/player are missing or none of the nearest blocks has a
+## spawn band ignored and takes the nearest FREE ON-WORLD curb spot overall
+## (the T-252 ground guard skips in-massing spots — physics, not a view gate)
+## — the old `_blocks_in_band` pool put the dev car 22-24 m out while fleet
+## cars sat nearer, so the documented blink-the-spawned-car flow forced a
+## stranger. The sightline gate is likewise not consulted — it exists to keep
+## gameplay pop-in off-screen, and a dev spawn is meant to be seen. The 1-slot
+## class quota makes the draw a deterministic civilian. Returns the new car,
+## or null when city/player are missing or none of the nearest blocks has a
 ## free curb spot (the verb logs the refusal).
 func dev_spawn_car() -> Car:
 	if city == null or player == null:
@@ -191,8 +199,8 @@ func dev_spawn_car() -> Car:
 					< _flat_dist(city.to_global(b.pos), anchor))
 		for spot in spots:
 			var global_spot: Vector3 = city.to_global(spot.pos)
-			if _spot_taken(global_spot):
-				continue
+			if _spot_taken(global_spot) or not _stage_ok(global_spot):
+				continue ## (T-252) Nearest free ON-WORLD curb spot — physics, not a view gate.
 			_begin_class_quota(1)
 			return _spawn_parked(block, global_spot, spot.yaw, living_cars().size())
 	return null
@@ -297,6 +305,7 @@ func _stage_ok(global_pos: Vector3) -> bool:
 func _on_car_fell_out(car: Car) -> void:
 	if city == null or not is_instance_valid(car):
 		return
+	fell_out_count += 1 ## (T-252) The net's count, visible in the autoplay DONE line.
 	if not _fell_out.has(car):
 		_fell_out.append(car)
 	_swap_fell_out()
@@ -361,12 +370,14 @@ func _recycle_far() -> void:
 				continue
 		else:
 			var placement := _route_rejoin(block, car, false)
-			if not _sightline_ok(placement.pos):
+			if not _sightline_ok(placement.pos) or not _stage_ok(placement.pos):
 				var scan := _offscreen_route_rejoin(blocks, car)
-				if not scan.is_empty():
+				if not scan.is_empty() and _stage_ok(scan.placement.pos):
 					block = scan.block
 					placement = scan.placement
-			## else: least-bad — the drawn rejoin stands (in view, documented).
+				elif not _stage_ok(placement.pos):
+					continue ## (T-252) No on-world rejoin — the car stays far and retries.
+			## else: least-bad — the drawn rejoin stands (in view, on-world).
 			car.start_route(placement.pos, placement.points, placement.entries,
 					city.to_global(block), _block_centers_cache,
 					_encode_grid_node(placement.end))
@@ -423,13 +434,15 @@ func _replace_car(spent: Car) -> bool:
 			placed = true
 	else:
 		var placement := _route_rejoin(block, fresh, true)
-		if not _sightline_ok(placement.pos):
+		if not _sightline_ok(placement.pos) or not _stage_ok(placement.pos):
 			var scan := _offscreen_route_rejoin(blocks, fresh)
-			if not scan.is_empty():
+			if not scan.is_empty() and _stage_ok(scan.placement.pos):
 				block = scan.block
 				placement = scan.placement
 			else:
-				placement = {} ## No gate-passing rejoin anywhere — keep the spent car.
+				## (T-252) No gate-passing on-world rejoin anywhere — keep the
+				## spent car (the strict-gate contract, the graph arm's shape).
+				placement = {}
 		if not placement.is_empty():
 			add_child(fresh)
 			fresh.start_route(placement.pos, placement.points, placement.entries,
@@ -487,6 +500,15 @@ func _spawn_traffic(block_local: Vector3, index: int) -> void:
 		placement = _route_placement(nodes, city.to_global(block_local), car,
 				true, fmod(index * 0.37, 1.0))
 		deals += 1
+	## (T-183 round 1, T-252) The populate's own ground guard — the grid seam
+	## mirrors the graph arm's shape: an in-massing rejoin walks the off-screen
+	## scan for an on-world stand-in, else the least-bad placement stands (the
+	## fleet COUNT contract fills; the net behind the guard is `Car.fell_out`).
+	if not _stage_ok(placement.pos):
+		var scan := _offscreen_route_rejoin(_fallback_blocks(_anchor_flat()),
+				car)
+		if not scan.is_empty() and _stage_ok(scan.placement.pos):
+			placement = scan.placement
 	var built := _build_route(placement.nodes)
 	car.start_route(placement.pos, built.points, built.entries,
 			city.to_global(block_local), _block_centers_cache,
@@ -959,6 +981,10 @@ func _try_place_parked(anchor: Vector2, index: int, gate: bool) -> bool:
 	var global_spot: Vector3 = city.to_global(spot.pos)
 	if _spot_taken(global_spot):
 		return false
+	## (T-252) The ground guard on the grid seam's parked draw too — a spot
+	## inside a massing is refused and the attempt spent (the caller retries).
+	if not _stage_ok(global_spot):
+		return false
 	if gate and not _sightline_ok(global_spot):
 		var offscreen := _offscreen_spot(spots)
 		if offscreen.is_empty():
@@ -981,28 +1007,40 @@ func _recycle_parked_to(car: Car, block: Vector3, blocks: Array[Vector3]) -> boo
 	var global_spot: Vector3 = city.to_global(spot.pos)
 	if _spot_taken(global_spot):
 		return false
-	if not _sightline_ok(global_spot):
+	## (T-252) The ground guard rides the grid seam's re-park: a drawn spot
+	## inside a massing walks the same chain as a gated one, and when the walk
+	## finds nothing on-world the car keeps its spot for the next scan — never
+	## staged inside a footprint (the T-183 r1 depenetration, one chain, no
+	## arm left out).
+	var drawn_bad := not _sightline_ok(global_spot) or not _stage_ok(global_spot)
+	if drawn_bad:
 		var walked := _offscreen_spot(spots)
 		if not walked.is_empty():
 			spot = walked
+			global_spot = city.to_global(spot.pos)
 		else:
 			var band := _offscreen_band_spot(blocks)
 			if not band.is_empty():
 				block = band["block"]
 				spot = band["spot"]
-		## else: least-bad — the free drawn spot stands (in view, documented).
-		global_spot = city.to_global(spot.pos)
+				global_spot = city.to_global(spot.pos)
+			elif not _stage_ok(global_spot):
+				return false ## The drawn spot is inside a massing — retry next scan.
+		## else: least-bad — the free drawn spot stands (in view, on-world).
 	car.park_at(global_spot, spot.yaw, city.to_global(block))
 	return true
 
 
 ## The first curb spot on one block that is free AND passes the sightline
-## gate — the walk a gated drawn spot falls back to. Empty when every spot on
-## the block is taken or still inside the window. Deterministic, RNG-free.
+## gate AND stands on the world (the T-252 ground guard — one chain, no arm
+## left out) — the walk a gated drawn spot falls back to. Empty when every
+## spot on the block is taken, still inside the window, or inside a massing.
+## Deterministic, RNG-free.
 func _offscreen_spot(spots: Array[Dictionary]) -> Dictionary:
 	for spot in spots:
 		var global_spot: Vector3 = city.to_global(spot.pos)
-		if not _spot_taken(global_spot) and _sightline_ok(global_spot):
+		if not _spot_taken(global_spot) and _sightline_ok(global_spot) \
+				and _stage_ok(global_spot):
 			return spot
 	return {}
 
@@ -1326,8 +1364,12 @@ func _route_rejoin_edge(first_edge: int, mover: Car, gate: bool,
 ## A recycled traffic car's gate-passing rejoin over the graph: the band
 ## edges in density order (weight descending, id ascending — the T-089
 ## light-first preference's weighted analogue) for the first whose rejoin
-## lands off-screen. Empty when none does (the caller keeps the drawn
-## rejoin — the documented least-bad fallback).
+## lands off-screen AND on the world (the T-252 ground guard in the walk's
+## own acceptance — at the campus-block roost the first sightline-ok hits
+## sat inside massings and every caller rejected the scan wholesale; walking
+## past them is what makes the scan actually find an on-world rejoin there).
+## Empty when none does (the caller keeps the drawn rejoin — the documented
+## least-bad fallback).
 func _offscreen_rejoin_graph(anchor: Vector2, mover: Car) -> Dictionary:
 	var graph := city.traffic_graph
 	var lxz := _anchor_local_xz(anchor)
@@ -1340,7 +1382,7 @@ func _offscreen_rejoin_graph(anchor: Vector2, mover: Car) -> Dictionary:
 	band = PackedInt32Array(ordered)
 	for edge: int in band:
 		var placement := _route_rejoin_edge(edge, mover, true, 0.0)
-		if _sightline_ok(placement["pos"]):
+		if _sightline_ok(placement["pos"]) and _stage_ok(placement["pos"]):
 			return placement
 	return {}
 
@@ -1412,16 +1454,25 @@ func _spawn_traffic_graph(index: int) -> void:
 	car.traffic = traffic_ctrl ## Null when the protocol hatch is off.
 	car.player = player ## (T-166) The patience-honk gate, before _ready.
 	add_child(car)
-	var edge := _draw_band_edge(_anchor_flat())
-	var placement := _route_rejoin_edge(edge, car, sightline_gate_enabled,
-			fmod(index * 0.37, 1.0))
-	## (T-183 round 1) The populate's own ground guard — same law as every
-	## other staging seam (an in-massing rejoin depenetrates through the
-	## plate; the net behind this guard is `Car.fell_out`).
-	if not _stage_ok(placement["pos"]):
+	## (T-183 round 1, T-252) The populate's own ground guard — same law as
+	## every other staging seam (an in-massing rejoin depenetrates through the
+	## plate; the net behind this guard is `Car.fell_out`). The ladder: the
+	## drawn band edge first; an in-massing placement re-deals a fresh edge
+	## (up to four draws — the T-128 sightline loop's shape) and walks the
+	## density-ordered band-edge scan; the least-bad drawn rejoin stands only
+	## after all of that fails (the fleet COUNT contract fills — the net is
+	## `Car.fell_out`, and the roost leg pins the walks finding on-world spots).
+	var placement := {}
+	for deals in 4:
+		var edge := _draw_band_edge(_anchor_flat())
+		placement = _route_rejoin_edge(edge, car, sightline_gate_enabled,
+				fmod((index + deals) * 0.37, 1.0))
+		if _stage_ok(placement["pos"]):
+			break
 		var scan := _offscreen_rejoin_graph(_anchor_flat(), car)
 		if not scan.is_empty() and _stage_ok(scan["pos"]):
 			placement = scan
+			break
 	car.start_route(placement["pos"], placement["points"], placement["entries"],
 			placement["block"], _block_centers_cache, placement["end"])
 	car.route_exhausted.connect(_on_route_exhausted)
@@ -1446,7 +1497,10 @@ func _try_place_parked_graph(anchor: Vector2, index: int, gate: bool) -> bool:
 				AmesParking.LOT_PARK_RADIUS):
 			var global_spot := city.to_global(
 					Vector3(spot["pos"].x, spot["pos"].y, spot["pos"].z))
-			if _spot_taken(global_spot):
+			## (T-252) The ground guard rides this arm too — one guard chain,
+			## no arm left out: the populate's parked placements stage through
+			## the same law the churn replacements already passed (T-183 r1).
+			if _spot_taken(global_spot) or not _stage_ok(global_spot):
 				continue
 			if gate and not _sightline_ok(global_spot):
 				continue
@@ -1458,7 +1512,8 @@ func _try_place_parked_graph(anchor: Vector2, index: int, gate: bool) -> bool:
 		for spot: Dictionary in graph.run_curb_spots(run_id):
 			var global_spot := city.to_global(
 					Vector3(spot["pos"].x, 0.0, spot["pos"].y))
-			if _spot_taken(global_spot):
+			## (T-252) The ground guard on the populate's curb arm — same chain.
+			if _spot_taken(global_spot) or not _stage_ok(global_spot):
 				continue
 			if gate and not _sightline_ok(global_spot):
 				continue
@@ -1471,8 +1526,11 @@ func _try_place_parked_graph(anchor: Vector2, index: int, gate: bool) -> bool:
 ## The graph recycle scan's far-fleet action: spent cars churn through
 ## `_replace_car`, live cars rejoin a fresh weighted band edge (the drawn
 ## rejoin first, then the density-ordered off-screen scan — the grid
-## `_offscreen_route_rejoin`'s shape). No teleport for spendables; the same
-## node teleports onto the fresh route for the rest.
+## `_offscreen_route_rejoin`'s shape) — ON-WORLD, in view AND in radius
+## (T-252: the reband a saturated band cannot hold leaves the car driving
+## its current route instead of staging an overflow it would re-teleport
+## away every scan). No teleport for spendables; the same node teleports
+## onto the fresh route for the rest.
 func _recycle_far_graph(far: Array[Car]) -> void:
 	var anchor := _anchor_flat()
 	for car in far.duplicate():
@@ -1483,13 +1541,29 @@ func _recycle_far_graph(far: Array[Car]) -> void:
 			continue
 		var edge := _draw_band_edge(anchor)
 		var placement := _route_rejoin_edge(edge, car, false, _rng.randf())
-		if not _sightline_ok(placement["pos"]) or not _stage_ok(placement["pos"]):
+		## (T-252) The radius re-band: a rejoin beyond `recycle_radius` re-enters
+		## the far set on the very next scan and re-teleports forever — measured
+		## live at the T-252 roost (the pigeon deep inside a campus block), the
+		## whole fleet churning 160–490 m out every 0.5 s scan. A far point
+		## passes both the sightline and the ground gate, so the arm never even
+		## reached the band-edge walk that IS the placement ladder's documented
+		## re-band. Now: the drawn rejoin must be on-world, in view AND in
+		## radius, else the walk answers, else the car keeps DRIVING its current
+		## route — the T-147 place-then-free law's spirit on the teleport arm:
+		## a reband the band cannot hold must never stage (the same overflow
+		## re-staged every scan is the churn itself), and a far car driving its
+		## route is the honest state for an anchor whose bubble cannot reach a
+		## street (the next scan retries, and a moved anchor re-bands normally).
+		var gated_bad := not _sightline_ok(placement["pos"]) \
+				or not _stage_ok(placement["pos"]) \
+				or _flat_dist(placement["pos"], anchor) > recycle_radius
+		if gated_bad:
 			var scan := _offscreen_rejoin_graph(anchor, car)
-			if not scan.is_empty() and _stage_ok(scan["pos"]):
+			if not scan.is_empty() and _stage_ok(scan["pos"]) \
+					and _flat_dist(scan["pos"], anchor) <= recycle_radius:
 				placement = scan
 			else:
-				continue ## No on-world rejoin this scan — the car stays far and retries.
-		## else: least-bad — the drawn rejoin stands (in view, documented).
+				continue ## The band holds nothing on-world this scan — the car keeps its route.
 		car.start_route(placement["pos"], placement["points"], placement["entries"],
 				placement["block"], _block_centers_cache, placement["end"])
 
@@ -1583,15 +1657,24 @@ func _replace_car_graph(spent: Car) -> bool:
 func _on_car_stuck(car: Car) -> void:
 	if city == null or city.traffic_graph == null or not is_instance_valid(car):
 		return
-	var edge := _draw_band_edge(_anchor_flat())
-	var placement := _route_rejoin_edge(edge, car, sightline_gate_enabled,
-			_rng.randf())
-	## (T-183 round 1) The wedge escape's teleport carries the same ground
-	## guard: an off-screen rejoin stands in only when it stands ON the world.
-	if not _stage_ok(placement["pos"]):
+	## (T-183 round 1, T-252) The wedge escape's teleport carries the same
+	## ground guard — an in-massing rejoin walks fresh deals (up to four) and
+	## the density-ordered band-edge scan, and when no on-world rejoin exists
+	## the escape stands down: the car keeps its (wedged) route and the next
+	## patience break retries, never staged inside a footprint.
+	var placement := {}
+	for deals in 4:
+		var edge := _draw_band_edge(_anchor_flat())
+		placement = _route_rejoin_edge(edge, car, sightline_gate_enabled,
+				_rng.randf())
+		if _stage_ok(placement["pos"]):
+			break
 		var scan := _offscreen_rejoin_graph(_anchor_flat(), car)
 		if not scan.is_empty() and _stage_ok(scan["pos"]):
 			placement = scan
+			break
+	if not _stage_ok(placement["pos"]):
+		return
 	car.start_route(placement["pos"], placement["points"], placement["entries"],
 			placement["block"], _block_centers_cache, placement["end"])
 
@@ -1614,9 +1697,10 @@ func _on_route_exhausted_graph(car: Car) -> void:
 
 ## The `spawn_car` dev verb's Ames branch: the same one-car-near-the-pigeon
 ## contract through the populate loop's own parked path — the nearest runs'
-## curb spots, nearest FREE spot overall, no sightline gate, no spawn band
-## (a dev spawn is meant to be seen). Returns the new car, or null when none
-## of the nearest runs has a free curb spot (the verb logs the refusal).
+## curb spots, nearest FREE ON-WORLD spot overall, no sightline gate, no spawn
+## band (a dev spawn is meant to be seen; the ground guard is physics, not a
+## view gate, and stays — T-252). Returns the new car, or null when none of
+## the nearest runs has a free curb spot (the verb logs the refusal).
 func _dev_spawn_car_graph() -> Car:
 	var anchor := _anchor_flat()
 	var lxz := _anchor_local_xz(anchor)
@@ -1630,7 +1714,7 @@ func _dev_spawn_car_graph() -> Car:
 		for spot: Dictionary in spots:
 			var global_spot := city.to_global(
 					Vector3(spot["pos"].x, 0.0, spot["pos"].y))
-			if _spot_taken(global_spot):
+			if _spot_taken(global_spot) or not _stage_ok(global_spot):
 				continue
 			_begin_class_quota(1)
 			return _spawn_parked(_run_block_local(run_id), global_spot,
