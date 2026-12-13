@@ -124,6 +124,7 @@ var _off_world_signal_fires: int = 0 ## `off_world_reset` emissions caught in th
 var _return_signal_fires: int = 0 ## (T-087) `off_world_reset(from)` emissions caught in the return-beat scenario — same member rule.
 var _return_signal_from: Vector3 ## (T-087) The departure position carried by the last caught emission.
 var _touch_flap_events: int = 0 ## (T-119) `flapped` relays caught for the touch-button/multitouch scenarios — member so lambda handlers can count.
+var _flap_burst_impulses: int = 0 ## (T-255) `flapped` emissions caught for the flap-beat burst leg — member so lambda handlers can count.
 var _boot_finished_fires: int = 0 ## (T-129) `boot_finished` emissions caught from the stepped-boot Main — same member rule as `_regen_relay`.
 var _scenario_checks: int = 0 ## (T-257) The per-scenario result counter: `_run_scenario` clears it before a scenario runs, `_check` bumps it wherever a result prints, and the wrapper reads it after the scenario returns — exact by construction and independent of names (the reported names are not the function names, and one scenario may report under several).
 
@@ -320,6 +321,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_pigeon_peck)
 	await _run_scenario(_scenario_pigeon_muteassets_visual)
 	await _run_scenario(_scenario_pigeon_world_scale) ## T-254 — the bird's world size and ground seat, pinned.
+	await _run_scenario(_scenario_pigeon_flap_beat) ## T-255 — the flap beat is a wingbeat, not a lurch: glide-anchored edges, no slam, no body travel, no swallowed impulses.
 	await _run_scenario(_scenario_juice_splat_burst)
 	await _run_scenario(_scenario_juice_feather_poof)
 	await _run_scenario(_scenario_juice_dust_puff)
@@ -26043,6 +26045,181 @@ func _scenario_pigeon_world_scale() -> void:
 			"length %.3f m (pick %.2f +-5%%: %s), span %.3f m height %.3f m | slab feet hover %.3f m (bar 0.02: %s) | collider r %.3f at %s inside the silhouette: %s" % [
 					stand_box.size.z, PICK_LENGTH, sized_ok, stand_box.size.x,
 					stand_box.size.y, hover, seated_ok, sphere.radius, seat, inside])
+
+
+## (T-255) The flap beat reads as a wingbeat, not a lurch. Drives the REAL
+## player through `drive()` + a flap tap at 60 Hz and samples the skeleton's
+## wing span axes and Body bone every tick (the flight probe's own math,
+## tests/tools/flight_probe.gd). Four bars:
+## (a) the beat's first and last frames sit within 5 deg of the live glide
+##     wing pose — the beat starts and ends at the glide elevation;
+## (b) the fastest wing swing at either hand-off (the blend in and the hand
+##     back) is no faster than the stroke's own peak per-tick swing;
+## (c) the Body bone's Y travel over one beat stays <= 0.02 m — the overlay
+##     carries no body translation (the physics owns the flap's lift);
+## (d) a 15-flap burst at 0.20 s spacing swallows no impulse — every flap
+##     shows its beat (less at most the last), or the wings stay in the flap
+##     cycle throughout.
+func _scenario_pigeon_flap_beat() -> void:
+	const S := "pigeon_flap_beat"
+	const BEAT_DEG_BAR := 5.0
+	const BODY_TRAVEL_BAR := 0.02
+	const BURST_FLAPS := 15
+	const BURST_SPACING_TICKS := 12 ## 0.20 s at the fixed 60 Hz.
+	var bird: PigeonVisual = _player.pigeon
+	var skel := bird.find_child("Skeleton3D", true, false) as Skeleton3D
+	var anim: AnimationPlayer = bird.find_child("AnimationPlayer", true, false) as AnimationPlayer
+
+	## Leg A — one clean, isolated flap from a settled cruise glide.
+	await _set_up(true, Vector3(0.0, 20.0, 0.0), Vector3(0.0, 0.0, -13.6))
+	await _wait_frames(45) ## Settle into the trim glide (the air-poses recipe).
+	var leg_a: Array[Dictionary] = []
+	for _i in 6: ## Pre-flap glide samples: the pose the beat must start from.
+		await get_tree().physics_frame
+		leg_a.append(_flap_beat_tick_sample(skel, anim))
+	await _tap("flap")
+	for _i in 48: ## 0.8 s: the whole beat, the hand-back and margin.
+		await get_tree().physics_frame
+		leg_a.append(_flap_beat_tick_sample(skel, anim))
+	## Per wing, the span axis is the basis column whose Y swings most over the
+	## leg (the analyser's rule); the elevation series follows it.
+	var elev := _flap_beat_elevations(leg_a)
+	var beat_first := -1
+	var beat_last := -1
+	for i in leg_a.size():
+		if leg_a[i]["anim"] == "pigeon_flap":
+			if beat_first < 0:
+				beat_first = i
+			beat_last = i
+	var glide_ref: float = elev[maxi(beat_first - 1, 0)]
+	var edge_ok := beat_first > 0 and beat_last > beat_first
+	var dev_first := absf(elev[beat_first] - glide_ref) if edge_ok else INF
+	var dev_last := absf(elev[beat_last] - glide_ref) if edge_ok else INF
+	## The hand-off ALSO covers the first tick after the beat — the pose the
+	## beat left behind is what the hand-back blend starts from.
+	var dev_after := absf(elev[beat_last + 1] - glide_ref) \
+			if edge_ok and beat_last + 1 < elev.size() else INF
+	var edge_deg: float = maxf(dev_first, maxf(dev_last, dev_after))
+	## Per-tick swings, split into the hand-off windows and the stroke.
+	var swings: Array[float] = []
+	for i in elev.size() - 1:
+		swings.append(absf(elev[i + 1] - elev[i]))
+	var handoff := 0.0
+	var stroke := 0.0
+	if edge_ok:
+		for i in swings.size():
+			var at_handoff := i <= beat_first + 2 or i >= beat_last - 2
+			if at_handoff:
+				handoff = maxf(handoff, swings[i])
+			elif i > beat_first and i < beat_last:
+				stroke = maxf(stroke, swings[i])
+	var body_y: Array[float] = []
+	for s in leg_a:
+		body_y.append(s["body_y"])
+	var body_travel := 0.0
+	if edge_ok:
+		var by_lo := INF
+		var by_hi := -INF
+		for i in range(maxi(beat_first - 1, 0), mini(beat_last + 2, body_y.size() - 1) + 1):
+			by_lo = minf(by_lo, body_y[i])
+			by_hi = maxf(by_hi, body_y[i])
+		body_travel = by_hi - by_lo
+
+	## Leg B — the burst: 15 taps 0.20 s apart, every impulse getting its beat.
+	_flap_burst_impulses = 0
+	var count_impulse := func() -> void: _flap_burst_impulses += 1
+	_player.flapped.connect(count_impulse)
+	await _set_up(true, Vector3(0.0, 26.0, 0.0), Vector3(0.0, 0.0, -13.6))
+	await _wait_frames(45)
+	var beats := 0
+	var prev_anim := ""
+	var prev_pos := -1.0
+	var flap_ticks := 0
+	for i in BURST_FLAPS * BURST_SPACING_TICKS + 40: ## The burst + the tail.
+		if i % BURST_SPACING_TICKS == 0 and i < BURST_FLAPS * BURST_SPACING_TICKS:
+			Input.action_press("flap")
+		elif i % BURST_SPACING_TICKS == 2:
+			Input.action_release("flap")
+		await get_tree().physics_frame
+		var a: String = anim.current_animation
+		var p: float = anim.current_animation_position
+		if a == "pigeon_flap":
+			flap_ticks += 1
+			## A beat start: the clip begins, or its clock wrapped (a chained
+			## beat re-phases inside the same clip name).
+			if prev_anim != "pigeon_flap" or p < prev_pos:
+				beats += 1
+		prev_anim = a
+		prev_pos = p
+	Input.action_release("flap")
+	_player.flapped.disconnect(count_impulse)
+	await _wait_frames(40) ## The burst tail: at most one queued beat, then glide.
+	var tail_clear := anim.current_animation == "pigeon_glide" and not bird.flap_beating
+	var impulses := _flap_burst_impulses
+	## The ticket's bar: N beats for N impulses, less at most the last — or the
+	## wings stayed in the flap cycle throughout (the chained-continuous read).
+	var no_swallow := beats >= impulses - 1 or flap_ticks >= BURST_FLAPS * BURST_SPACING_TICKS
+	var pose_ok: bool = bird.pose == PigeonVisual.Pose.GLIDE
+
+	print("SIM DATA %s: beat ticks %d..%d glide_ref %.1f edge %.1f deg (bar %.1f) handoff %.1f stroke %.1f deg/tick body %.3f m (bar %.3f) burst %d beats / %d impulses tail_clear=%s" % [
+			S, beat_first, beat_last, glide_ref, edge_deg, BEAT_DEG_BAR,
+			handoff, stroke, body_travel, BODY_TRAVEL_BAR, beats, impulses,
+			tail_clear])
+	_check(S, edge_ok and edge_deg <= BEAT_DEG_BAR and stroke > 0.0 \
+			and handoff <= stroke + 0.5 and body_travel <= BODY_TRAVEL_BAR \
+			and no_swallow and tail_clear and pose_ok,
+			"edge %.1f deg (bar %.1f), handoff %.1f vs stroke %.1f deg/tick, body %.3f m (bar %.3f), burst %d beats / %d impulses, tail_clear=%s, pose_ok=%s" % [
+					edge_deg, BEAT_DEG_BAR, handoff, stroke, body_travel,
+					BODY_TRAVEL_BAR, beats, impulses, tail_clear, pose_ok])
+
+
+## (T-255) One tick's wing/body read for the flap-beat row: per wing, the span
+## elevation of all three basis columns (degrees), and the Body bone's origin
+## Y in the PLAYER's frame — the flight probe's math (bone basis coned into
+## player space, the analyser's atan2 over the picked column).
+func _flap_beat_tick_sample(skel: Skeleton3D, anim: AnimationPlayer) -> Dictionary:
+	var to_local := _player.global_transform.affine_inverse() * skel.global_transform
+	var cols: Array = [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0]] ## per column: [elevL, elevR]
+	for w in 2:
+		var bi := skel.find_bone("WingL" if w == 0 else "WingR")
+		if bi >= 0:
+			var bb := (to_local.basis * skel.get_bone_global_pose(bi).basis).orthonormalized()
+			for c in 3:
+				var col: Vector3 = bb[c]
+				cols[c][w] = rad_to_deg(atan2(col.y, Vector2(col.x, col.z).length()))
+	var body_y := 0.0
+	var body_bi := skel.find_bone("Body")
+	if body_bi >= 0:
+		body_y = (to_local * skel.get_bone_global_pose(body_bi)).origin.y
+	return {"anim": anim.current_animation, "animpos": anim.current_animation_position,
+			"cols": cols, "body_y": body_y}
+
+
+## (T-255) The mean wing span elevation series over a leg of tick samples:
+## per wing the basis column whose Y swings most across the leg (the flight
+## probe analyser's rule), then the two wings averaged per tick.
+func _flap_beat_elevations(leg: Array[Dictionary]) -> Array[float]:
+	var out: Array[float] = []
+	if leg.is_empty():
+		return out
+	var axis := [0, 0]
+	for w in 2:
+		var best := 0
+		var best_range := -1.0
+		for c in 3:
+			var lo := INF
+			var hi := -INF
+			for s in leg:
+				var e: float = s["cols"][c][w]
+				lo = minf(lo, e)
+				hi = maxf(hi, e)
+			if hi - lo > best_range:
+				best_range = hi - lo
+				best = c
+		axis[w] = best
+	for s in leg:
+		out.append((s["cols"][axis[0]][0] + s["cols"][axis[1]][1]) * 0.5)
+	return out
 
 
 ## --- scenarios (T-013 juice pass) -------------------------------------------
