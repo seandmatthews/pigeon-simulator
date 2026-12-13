@@ -130,6 +130,9 @@ func _ready() -> void:
 	## the player's actual record in user://highscore.cfg.
 	Game.save_path = SIM_SAVE_PATH
 	Game.settings_path = SIM_SETTINGS_PATH ## (T-122) Settings never touch the real file either.
+	if OS.get_cmdline_user_args().has("--sim-selftest=dead"):
+		_run_selftest_dead() ## (T-257) Leaf mode — no rig, one dying scratch scenario; see below.
+		return
 	_build_world()
 	_player = PLAYER_SCENE.instantiate()
 	add_child(_player)
@@ -355,6 +358,35 @@ func _check(scenario: String, ok: bool, detail: String) -> void:
 	else:
 		_failures += 1
 		print("SIM FAIL %s: %s" % [scenario, detail])
+
+
+## --- T-257 selftest: a scenario that dies mid-flight must not be a silent pass
+
+
+## (T-257) Leaf mode for the dead-scenario selftest — boot with
+##   godot --headless --fixed-fps 60 --path . res://tests/sim_test.tscn -- --sim-selftest=dead
+## No rig is built; ONE scratch scenario runs and deliberately dies mid-flight
+## in the T-250 shape. Once the T-257 report law lands the run must FAIL
+## (exit 1, a line naming the scenario that never reported); on the harness as
+## it stood before T-257 it prints `SIM SUMMARY: 0 failure(s)` and exits 0 —
+## the red proof recorded in the ticket.
+func _run_selftest_dead() -> void:
+	print("SIM SELFTEST dead-scenario: a scenario that dies mid-flight must fail the run (T-257)")
+	await _selftest_dies_mid_flight()
+	print("SIM SUMMARY: %d failure(s)" % _failures)
+	get_tree().quit(1 if _failures > 0 else 0)
+
+
+## (T-257) The selftest's scratch scenario: a few live physics frames first
+## (the mid-flight shape — a live coroutine dies, not a setup line), then a
+## property that does not exist. The SCRIPT ERROR aborts the coroutine before
+## any _check; the fallback below is UNREACHABLE — its line in the output
+## means the trap did not fire.
+func _selftest_dies_mid_flight() -> void:
+	await _wait_frames(3)
+	var trap: Variant = CylinderMesh.new()
+	var _never: Variant = trap.pigeon_sim_trap_property ## SCRIPT ERROR — the coroutine aborts here.
+	_check("selftest_trap_survived", false, "the trap did not fire — the dying scenario survived")
 
 
 func _wait_frames(count: int) -> void:
