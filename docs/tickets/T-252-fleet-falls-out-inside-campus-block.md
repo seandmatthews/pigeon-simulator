@@ -115,6 +115,29 @@ one diagnostic run of `tests/autoplay.tscn` rode a hidden pilot window):
 Fell-out visibility (fix 2) and the placement guard chain (fix 1) landed as
 proposed; the radius re-band is the third piece the live roost demanded.
 
+## Round 2 (2026-12-13 — the gate box's first run)
+
+The box failed `density_cpu_budget` (median 996.3 ms vs the 750 budget,
+fleet/node counts byte-identical to the passing t-255/t-257 runs; window 1
+read 691.8 — inside the box's historical 649–684 band — and windows 2–3
+spiked to ~1000): the re-band's band-edge walk costs a deal + placement
+walk per band edge, and running it for the SAME far car every 0.5 s scan
+(a cost the pre-fix arm never paid — its far cars took the drawn rejoin
+without any walk) spiked the box once far cars accumulated mid-scenario.
+Two bounds keep the re-band law and price it:
+1. **The 8-scan re-band cooldown** — a failed walk puts the car on
+   `_reband_cooldowns` (~4 s of keep-driving silence — the state that
+   closed the churn), re-probing the band afterwards so a moved anchor
+   still re-bands; cooldowns die with the fleet on every populate and
+   dead ids prune once per scan.
+2. **The radius-only edge probe** — the scan's per-edge walk used to be a
+   full `_route_rejoin_edge` (deal + the whole multi-leg walk + its far
+   fallbacks) per edge; now each edge first answers a cheap pass-1-only
+   single-leg probe (`_route_placement_graph`'s new `radius_only` mode:
+   no deal, no pass 2, no saturation rung, no lane0 fallback), and only an
+   edge whose leg 0 holds an in-radius clear candidate earns the full
+   walk for the real placement.
+
 ## Hypothesis (NOT verified — check this first)
 
 The far-recycle arms teleport out-of-range cars to curb spots near the pigeon

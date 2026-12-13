@@ -99,6 +99,25 @@ var _cars: Array[Car] = []
 ## the fleet count never dips while the swap is pending).
 var _fell_out: Array[Car] = []
 
+## (T-252 round 2) Far cars whose full re-band walk FAILED, keyed by instance
+## id, counting scans of silence. A failed walk costs a deal + placement walk
+## over EVERY band edge; re-running it for the same keep-driving car every
+## 0.5 s scan measured a ~300 ms spike per 100-frame window on the gate box
+## (`density_cpu_budget` 996.3 vs the 750 budget — window 1 sat in the
+## historical band, the spike rode the scans once far cars accumulated). The
+## cooldown keeps the keep-driving state that closed the churn and re-probes
+## the band every `REBAND_COOLDOWN_SCANS` scans, so a moved anchor still
+## re-bands.
+var _reband_cooldowns: Dictionary = {}
+
+## The silence length (scans) after a failed re-band walk — 8 scans ≈ 4 s.
+const REBAND_COOLDOWN_SCANS := 8
+
+## (T-252 round 2) The scan's probe budget: band edges tried per car-scan,
+## density order (the T-089 light-first preference's weighted analogue) —
+## the corridor band is wide and the gate box priced the unbounded walk.
+const REBAND_PROBE_EDGES := 8
+
 ## (T-128) The chase camera rig the sightline cone reads — resolved once off
 ## the player's typed children (the rig is a direct `top_level` child in
 ## player.tscn, so its basis is world-frame); null falls the view direction
@@ -218,6 +237,9 @@ func _populate() -> void:
 	## first line and errored — a coin toss on whether a swap was pending
 	## when the restart wiped the fleet (T-230's Gate 2 found it).
 	_fell_out.clear()
+	## (T-252 round 2) The re-band cooldowns die with the fleet too — the new
+	## fleet re-probes the band from scan one.
+	_reband_cooldowns.clear()
 	if city == null or player == null:
 		return
 	_rng.seed = city.seed_value
@@ -1266,8 +1288,14 @@ func _stop_entry_graph(node: int, in_edge: int, out_edge: int) -> Dictionary:
 ## spread-nearest vertex of leg 1 stands — the documented least-bad fallback
 ## that keeps the fleet COUNT contract from ever starving. Deterministic,
 ## RNG-free (the spread fraction carries the caller's draw).
+## (T-252 round 2) `radius_only` runs pass 1 alone and answers {} when it
+## yields nothing — no pass 2, no saturation rung, no lane0 fallback: the
+## re-band scan's cheap per-edge probe, priced so scanning the whole band
+## never costs a deal + far-fallback walk per edge (the gate box's
+## `density_cpu_budget` spike). Full walks stay the re-banded car's prize.
 func _route_placement_graph(route: PackedInt32Array, block_global: Vector3,
-		mover: Car, gate: bool, spread: float) -> Dictionary:
+		mover: Car, gate: bool, spread: float,
+		radius_only: bool = false) -> Dictionary:
 	var graph := city.traffic_graph
 	var anchor := _anchor_flat()
 	## (T-178 round 1) The placement ladder, built so NO rung can stage two
@@ -1297,7 +1325,7 @@ func _route_placement_graph(route: PackedInt32Array, block_global: Vector3,
 	## (lane_off + 7.3, the T-134 law at the measured width) + nose 2.2 +
 	## 1.0 m margin — 12.5 m on a residential street, 19.5 m on Lincoln Way.
 	const STAGE_LINE_MARGIN := Car.HALF_LENGTH + 1.0
-	for radius_guarded in [true, false]:
+	for radius_guarded in ([true] if radius_only else [true, false]):
 		var spread_clear := {}
 		var spread_clear_d := INF
 		var clearest := {}
@@ -1350,6 +1378,8 @@ func _route_placement_graph(route: PackedInt32Array, block_global: Vector3,
 			return spread_clear
 		if not clearest.is_empty():
 			return clearest
+	if radius_only:
+		return {} ## Pass 1 said no — the scan walks the next edge; the far fallbacks would only stage what the re-band rejects.
 	if not sat_best.is_empty():
 		return sat_best
 	var lane0 := graph.edge_points(route[0])
@@ -1400,11 +1430,40 @@ func _offscreen_rejoin_graph(anchor: Vector2, mover: Car) -> Dictionary:
 			return graph.edge_weight(a) > graph.edge_weight(b)
 		return a < b)
 	band = PackedInt32Array(ordered)
+	## (T-252 round 2) The probe budget: the scan tries at most the first
+	## REBAND_PROBE_EDGES edges of the density order per car-scan — the cooldown
+	## spaces the attempts, so the next attempt walks the same top-weight head
+	## and a healthy anchor re-bands off it; the per-edge probes are microseconds
+	## each but the corridor band is wide, and the gate box priced the
+	## unbounded version at +300 ms per measured window.
+	if band.size() > REBAND_PROBE_EDGES:
+		band = band.slice(0, REBAND_PROBE_EDGES)
 	for edge: int in band:
-		var placement := _route_rejoin_edge(edge, mover, true, 0.0)
-		if _sightline_ok(placement["pos"]) and _stage_ok(placement["pos"]) \
-				and _flat_dist(placement["pos"], anchor) <= recycle_radius:
-			return placement
+		## (T-252 round 2) The cheap probe first: ONE radius-only single-leg
+		## walk — no deal, no pass 2, no saturation rung — judged in place
+		## (sightline + ground + radius on the probe's own position). An edge
+		## whose leg 0 holds no in-radius clear candidate costs microseconds to
+		## skip, where a full rejoin (deal + the whole multi-leg walk + its far
+		## fallbacks) per edge was the gate box's `density_cpu_budget` spike.
+		var probe := _route_placement_graph(PackedInt32Array([edge]),
+				_edge_block_global(edge), mover, true, 0.0, true)
+		if probe.is_empty():
+			continue
+		var probe_pos: Vector3 = probe["pos"]
+		if not _sightline_ok(probe_pos) or not _stage_ok(probe_pos) \
+				or _flat_dist(probe_pos, anchor) > recycle_radius:
+			continue
+		## The probe IS `_route_rejoin_edge`'s pass 1 on the same edge (same
+		## candidate order, same spread) — its pos is the placement. The only
+		## thing it lacks is the built route, so build THAT directly: the
+		## single rejoin leg, and the standard route-exhaustion extension
+		## machinery deals the continuation when the car drives off its end.
+		var start_node: int = graph.edge_from(edge)
+		var built := _build_route_graph(start_node, PackedInt32Array([edge]),
+				int(probe["next"]), -1)
+		return {"pos": probe_pos, "points": built["points"],
+				"entries": built["entries"], "end": built["end"],
+				"block": _edge_block_global(edge)}
 	return {}
 
 
@@ -1554,11 +1613,27 @@ func _try_place_parked_graph(anchor: Vector2, index: int, gate: bool) -> bool:
 ## onto the fresh route for the rest.
 func _recycle_far_graph(far: Array[Car]) -> void:
 	var anchor := _anchor_flat()
+	## (T-252 round 2) Dead cooldowns fall off here — a freed car's entry
+	## would otherwise linger forever (the dict is bounded by the fleet size,
+	## the prune is one pass over it per scan).
+	for id: int in _reband_cooldowns.keys():
+		var car_by_id: Object = instance_from_id(int(id))
+		if car_by_id == null or not (car_by_id is Car) \
+				or not is_instance_valid(car_by_id):
+			_reband_cooldowns.erase(id)
 	for car in far.duplicate():
 		if not is_instance_valid(car):
 			continue
 		if car.splatted_once:
 			_replace_car(car)
+			continue
+		## (T-252 round 2) A car whose re-band walk just failed keeps driving —
+		## silently, while its cooldown counts down; the walk cost (a deal +
+		## placement walk per band edge) is exactly what the gate box spiked on.
+		var car_id: int = car.get_instance_id()
+		var cool: int = int(_reband_cooldowns.get(car_id, 0))
+		if cool > 0:
+			_reband_cooldowns[car_id] = cool - 1
 			continue
 		var edge := _draw_band_edge(anchor)
 		var placement := _route_rejoin_edge(edge, car, false, _rng.randf())
@@ -1570,11 +1645,12 @@ func _recycle_far_graph(far: Array[Car]) -> void:
 		## reached the band-edge walk that IS the placement ladder's documented
 		## re-band. Now: the drawn rejoin must be on-world, in view AND in
 		## radius, else the walk answers, else the car keeps DRIVING its current
-		## route — the T-147 place-then-free law's spirit on the teleport arm:
-		## a reband the band cannot hold must never stage (the same overflow
-		## re-staged every scan is the churn itself), and a far car driving its
-		## route is the honest state for an anchor whose bubble cannot reach a
-		## street (the next scan retries, and a moved anchor re-bands normally).
+		## route on a cooldown — the T-147 place-then-free law's spirit on the
+		## teleport arm: a reband the band cannot hold must never stage (the
+		## same overflow re-staged every scan is the churn itself), and a far
+		## car driving its route is the honest state for an anchor whose bubble
+		## cannot reach a street (the cooldown's re-probe catches a moved
+		## anchor within ~4 s).
 		var gated_bad := not _sightline_ok(placement["pos"]) \
 				or not _stage_ok(placement["pos"]) \
 				or _flat_dist(placement["pos"], anchor) > recycle_radius
@@ -1584,7 +1660,9 @@ func _recycle_far_graph(far: Array[Car]) -> void:
 					and _flat_dist(scan["pos"], anchor) <= recycle_radius:
 				placement = scan
 			else:
-				continue ## The band holds nothing on-world this scan — the car keeps its route.
+				_reband_cooldowns[car_id] = REBAND_COOLDOWN_SCANS
+				continue ## The band holds nothing on-world — the car keeps its route.
+		_reband_cooldowns.erase(car_id)
 		car.start_route(placement["pos"], placement["points"], placement["entries"],
 				placement["block"], _block_centers_cache, placement["end"])
 
