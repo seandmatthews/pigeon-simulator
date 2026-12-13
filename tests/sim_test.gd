@@ -26095,24 +26095,31 @@ func _scenario_pigeon_flap_beat() -> void:
 	var edge_ok := beat_first > 0 and beat_last > beat_first
 	var dev_first := absf(elev[beat_first] - glide_ref) if edge_ok else INF
 	var dev_last := absf(elev[beat_last] - glide_ref) if edge_ok else INF
-	## The hand-off ALSO covers the first tick after the beat — the pose the
-	## beat left behind is what the hand-back blend starts from.
+	## And the first tick AFTER the beat: the pose the hand-back blend starts
+	## from (pre-fix the clip's wings-up end pose only appeared there).
 	var dev_after := absf(elev[beat_last + 1] - glide_ref) \
 			if edge_ok and beat_last + 1 < elev.size() else INF
 	var edge_deg: float = maxf(dev_first, maxf(dev_last, dev_after))
-	## Per-tick swings, split into the hand-off windows and the stroke.
+	## Per-tick swings, split into the hand-off windows and the stroke. The
+	## hand-off is what a pose gap between the beat's edges and the glide pose
+	## produces: the jump INTO the beat (last glide tick -> first beat tick)
+	## and the blend-out ticks after it (the pre-fix slam landed on their
+	## second tick). The stroke is every swing strictly inside the beat — its
+	## own steep downstroke included, which is the bar the hand-off must not
+	## beat. (The blend-in's ramp ticks hold the clip at its first frame, so a
+	## real edge gap shows in the boundary jump, not later inside the beat.)
 	var swings: Array[float] = []
 	for i in elev.size() - 1:
 		swings.append(absf(elev[i + 1] - elev[i]))
 	var handoff := 0.0
 	var stroke := 0.0
 	if edge_ok:
-		for i in swings.size():
-			var at_handoff := i <= beat_first + 2 or i >= beat_last - 2
-			if at_handoff:
-				handoff = maxf(handoff, swings[i])
-			elif i > beat_first and i < beat_last:
-				stroke = maxf(stroke, swings[i])
+		if beat_first >= 1:
+			handoff = maxf(handoff, absf(elev[beat_first] - elev[beat_first - 1]))
+		for i in range(beat_last, mini(beat_last + 9, swings.size())):
+			handoff = maxf(handoff, swings[i])
+		for i in range(beat_first, beat_last):
+			stroke = maxf(stroke, swings[i])
 	var body_y: Array[float] = []
 	for s in leg_a:
 		body_y.append(s["body_y"])
