@@ -531,7 +531,7 @@ readings the same day: a real pigeon, and "the wobble is the flap".
 | ID | Ticket | Area | Severity | Depends on | Status |
 | -- | ------ | ---- | -------- | ---------- | ------ |
 | T-254 | [The pigeon is the size of a car (and hovers 30 cm off the ground)](T-254-pigeon-is-the-size-of-a-car.md) | player · scale · feel | A | T-229, T-002, T-044 (pipeline) | done (Gate 3 open: does the town feel right around this bird — the owner's flight) |
-| T-255 | [The pigeon lurches on every flap (the "wobble")](T-255-pigeon-lurches-on-every-flap.md) | flight · feel | A | T-229, T-011 (pipeline) | proposed |
+| T-255 | [The pigeon lurches on every flap (the "wobble")](T-255-pigeon-lurches-on-every-flap.md) | flight · feel | A | T-229, T-011 (pipeline) | done (Gate 3 open: the owner's own flight pass — the flap reading as a wingbeat on a climb, a glide and a landing approach) |
 | T-256 | [Cars have no wheels on their right side](T-256-cars-have-no-wheels-on-the-right.md) | cars | B | T-124 | done |
 
 **What the measuring found:** the bird is about five times a real pigeon
