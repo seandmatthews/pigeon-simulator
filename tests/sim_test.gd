@@ -5,6 +5,9 @@ extends Node3D
 ## Run from the repo root:
 ##   godot --headless --fixed-fps 60 --path . res://tests/sim_test.tscn
 ## Prints one "SIM PASS/FAIL <name>" line per scenario; exits 0 only when all pass.
+## (T-257) Every top-level scenario must REPORT at least one result: one that
+## dies mid-flight is failed by `_run_scenario` with a line naming it, so a
+## dead scenario can never ride out of the run as a silent pass again.
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 const AMES_WORLD_SCENE: PackedScene = preload("res://scenes/ames_world.tscn") ## (T-173) The resident Ames world rig.
@@ -122,6 +125,7 @@ var _return_signal_fires: int = 0 ## (T-087) `off_world_reset(from)` emissions c
 var _return_signal_from: Vector3 ## (T-087) The departure position carried by the last caught emission.
 var _touch_flap_events: int = 0 ## (T-119) `flapped` relays caught for the touch-button/multitouch scenarios — member so lambda handlers can count.
 var _boot_finished_fires: int = 0 ## (T-129) `boot_finished` emissions caught from the stepped-boot Main — same member rule as `_regen_relay`.
+var _scenario_checks: int = 0 ## (T-257) The per-scenario result counter: `_run_scenario` clears it before a scenario runs, `_check` bumps it wherever a result prints, and the wrapper reads it after the scenario returns — exact by construction and independent of names (the reported names are not the function names, and one scenario may report under several).
 
 
 func _ready() -> void:
@@ -174,177 +178,178 @@ func _add_box(box_name: String, size: Vector3, pos: Vector3) -> StaticBody3D:
 
 
 func _run_scenarios() -> void:
-	await _scenario_ames_data_integrity() ## T-171 — FIRST: pure data over the committed Ames pack; touches no rig and no city.
-	await _scenario_ames_bake_census() ## T-172 — pure data over the committed chunk bake; still no rig and no city.
-	await _scenario_ames_bake_determinism() ## T-172 — re-bake in-scenario must reproduce the committed manifest hash.
-	await _scenario_ames_chunk_bounds_cover_flats() ## T-220 — every flat primitive a chunk draws lies inside the bounds the renderer culls it by (the trail-cull invariant).
-	await _scenario_skunk_river_present() ## T-236 — the South Skunk River: the pack's kind=river bank polygon (last in water[], no centerlines), its baked surface + bank band off the committed chunks, the Sleepy Hollow proximity, the stack.
-	await _scenario_ames_filler_variants() ## T-206 — the district-variant set: the §3 roof/setback/porch law over the committed bake, per-district distribution pinned, footprints identical, determinism re-manifested.
-	await _scenario_ames_tree_canopy() ## T-207 — the mapped canopy: all 6,753 pack tree nodes at their mapped positions (±0 m), the archetype law over the four placements, the per-chunk MultiMesh discipline, the foliage convention.
-	await _scenario_ames_tree_collision() ## T-217 — the canopy is solid to the BIRD: one flora-layer body per tree-bearing chunk (trunk + crown cylinders off the archetype table), rays answer at the cap/trunk faces, bird-class flight probes are HELD at the cylinders, the citizen class walks through, and only the player's mask rides the flora bit.
-	await _scenario_arboretum_planted() ## T-240 — the ISU Arboretum's planted-tree overlay: provenance, keep-outs, spacing, and every point baked with an archetype.
-	await _scenario_ames_bbox_east() ## T-203 — the v2 bbox east: the new consts, Bandshell Park playable inside the core (ground, hero supersede, bread reach), the census re-pins diff-proven against the recorded v1 pins.
-	await _scenario_ames_extension_north() ## T-205 — the v4 bbox north: the consts, Ada Hayden's twin quarry lakes at data geometry (the twin-lobed ring, the quarry shore), the trail ring walkable-adjacent, The Cafe placed at its true Northridge position, the north parks per data.
-	await _scenario_ames_world_render_budget() ## T-173 — the resident bake inside the draw/memory budget.
-	await _scenario_ames_world_api_seam() ## T-173 — the city API over chunk data; the corridor is flyable.
-	await _scenario_ames_ground_plate_fast_dive() ## T-254 r1 — the top-speed dive lands on the live plate, at the lawn-line seat.
-	await _scenario_hero_mesh_winding() ## T-239 — no hero mesh triangle winds toward its own normal (the inside-out loft law).
-	await _scenario_ribbon_joint_miter() ## T-258 — creek and trail quads meet on the outside of every bend (the mitered joint).
-	await _scenario_ames_skeleton_palette() ## T-174 — the baked dressing: pinned per-district ground colors, lane dashes, shore band, tie stripe.
-	await _scenario_ames_placeholder_dims() ## T-175 — the placeholders at their survey dims: authored slots, venue fixups, hero AABBs, the ranking's water/green/rail landmarks.
-	await _scenario_ames_placeholder_landable() ## T-175 — the campanile cap accepts the landing state; shaft/bowl colliders probe; the cap crumb rides ANCHOR_CRUMB_LIFT.
-	await _scenario_ames_bread_reach() ## T-176 — the survival re-base: spawn over Central Campus, the core-wide bread reach grid, the Windrow-baseline crumb supply, café tables at real cafés.
-	await _scenario_ames_bread_spawner() ## T-176 round 1 — the Ames spawner at the shipped target: boot ring ≤ 60 m, the live count held at target across top-up cycles, eat-and-refill reconverges exactly.
-	await _scenario_ames_hunger_pins() ## T-176 — the drain quartet + favor ceiling diff-proven across the ames build.
-	await _scenario_ames_street_flyover() ## T-177 — the flyover re-pin: Lincoln Way west→east at 60 m over the real skeleton.
-	await _scenario_ames_roof() ## T-177 — the roof re-pin: an authored building's top is landable and walkable.
-	await _scenario_ames_traffic_routes() ## T-178 — the traffic graph: census-shape lanes, Lincoln Way end-to-end, the live fleet on its directed lanes.
-	await _scenario_ames_traffic_density() ## T-178 — the density law value-locked + the fleet's class mix at the cruise camera and low-hover positions, stable across seeds.
-	await _scenario_ames_traffic_calm() ## T-179 — the T-166 calm etiquette re-derived on the real graph: staged honk gates, the pass on real lanes, the live fleet's hold/blinker/honk reads.
-	await _scenario_ames_intersections() ## T-180 — the pinned corner set: census counts, adapted T-134 paint at measured widths, the T-143 relief, the signal phase, traffic obeys.
-	await _scenario_south_spine_corners() ## T-242 — the south spine's corners: the pin law both
+	await _run_scenario(_scenario_ames_data_integrity) ## T-171 — FIRST: pure data over the committed Ames pack; touches no rig and no city.
+	await _run_scenario(_scenario_ames_bake_census) ## T-172 — pure data over the committed chunk bake; still no rig and no city.
+	await _run_scenario(_scenario_ames_bake_determinism) ## T-172 — re-bake in-scenario must reproduce the committed manifest hash.
+	await _run_scenario(_scenario_ames_chunk_bounds_cover_flats) ## T-220 — every flat primitive a chunk draws lies inside the bounds the renderer culls it by (the trail-cull invariant).
+	await _run_scenario(_scenario_skunk_river_present) ## T-236 — the South Skunk River: the pack's kind=river bank polygon (last in water[], no centerlines), its baked surface + bank band off the committed chunks, the Sleepy Hollow proximity, the stack.
+	await _run_scenario(_scenario_ames_filler_variants) ## T-206 — the district-variant set: the §3 roof/setback/porch law over the committed bake, per-district distribution pinned, footprints identical, determinism re-manifested.
+	await _run_scenario(_scenario_ames_tree_canopy) ## T-207 — the mapped canopy: all 6,753 pack tree nodes at their mapped positions (±0 m), the archetype law over the four placements, the per-chunk MultiMesh discipline, the foliage convention.
+	await _run_scenario(_scenario_ames_tree_collision) ## T-217 — the canopy is solid to the BIRD: one flora-layer body per tree-bearing chunk (trunk + crown cylinders off the archetype table), rays answer at the cap/trunk faces, bird-class flight probes are HELD at the cylinders, the citizen class walks through, and only the player's mask rides the flora bit.
+	await _run_scenario(_scenario_arboretum_planted) ## T-240 — the ISU Arboretum's planted-tree overlay: provenance, keep-outs, spacing, and every point baked with an archetype.
+	await _run_scenario(_scenario_ames_bbox_east) ## T-203 — the v2 bbox east: the new consts, Bandshell Park playable inside the core (ground, hero supersede, bread reach), the census re-pins diff-proven against the recorded v1 pins.
+	await _run_scenario(_scenario_ames_extension_north) ## T-205 — the v4 bbox north: the consts, Ada Hayden's twin quarry lakes at data geometry (the twin-lobed ring, the quarry shore), the trail ring walkable-adjacent, The Cafe placed at its true Northridge position, the north parks per data.
+	await _run_scenario(_scenario_ames_world_render_budget) ## T-173 — the resident bake inside the draw/memory budget.
+	await _run_scenario(_scenario_ames_world_api_seam) ## T-173 — the city API over chunk data; the corridor is flyable.
+	await _run_scenario(_scenario_ames_ground_plate_fast_dive) ## T-254 r1 — the top-speed dive lands on the live plate, at the lawn-line seat.
+	await _run_scenario(_scenario_hero_mesh_winding) ## T-239 — no hero mesh triangle winds toward its own normal (the inside-out loft law).
+	await _run_scenario(_scenario_ribbon_joint_miter) ## T-258 — creek and trail quads meet on the outside of every bend (the mitered joint).
+	await _run_scenario(_scenario_ames_skeleton_palette) ## T-174 — the baked dressing: pinned per-district ground colors, lane dashes, shore band, tie stripe.
+	await _run_scenario(_scenario_ames_placeholder_dims) ## T-175 — the placeholders at their survey dims: authored slots, venue fixups, hero AABBs, the ranking's water/green/rail landmarks.
+	await _run_scenario(_scenario_ames_placeholder_landable) ## T-175 — the campanile cap accepts the landing state; shaft/bowl colliders probe; the cap crumb rides ANCHOR_CRUMB_LIFT.
+	await _run_scenario(_scenario_ames_bread_reach) ## T-176 — the survival re-base: spawn over Central Campus, the core-wide bread reach grid, the Windrow-baseline crumb supply, café tables at real cafés.
+	await _run_scenario(_scenario_ames_bread_spawner) ## T-176 round 1 — the Ames spawner at the shipped target: boot ring ≤ 60 m, the live count held at target across top-up cycles, eat-and-refill reconverges exactly.
+	await _run_scenario(_scenario_ames_hunger_pins) ## T-176 — the drain quartet + favor ceiling diff-proven across the ames build.
+	await _run_scenario(_scenario_ames_street_flyover) ## T-177 — the flyover re-pin: Lincoln Way west→east at 60 m over the real skeleton.
+	await _run_scenario(_scenario_ames_roof) ## T-177 — the roof re-pin: an authored building's top is landable and walkable.
+	await _run_scenario(_scenario_ames_traffic_routes) ## T-178 — the traffic graph: census-shape lanes, Lincoln Way end-to-end, the live fleet on its directed lanes.
+	await _run_scenario(_scenario_ames_traffic_density) ## T-178 — the density law value-locked + the fleet's class mix at the cruise camera and low-hover positions, stable across seeds.
+	await _run_scenario(_scenario_ames_traffic_calm) ## T-179 — the T-166 calm etiquette re-derived on the real graph: staged honk gates, the pass on real lanes, the live fleet's hold/blinker/honk reads.
+	await _run_scenario(_scenario_ames_intersections) ## T-180 — the pinned corner set: census counts, adapted T-134 paint at measured widths, the T-143 relief, the signal phase, traffic obeys.
+	await _run_scenario(_scenario_south_spine_corners) ## T-242 — the south spine's corners: the pin law both
 	## directions, the two QA corners signalled + named on the mast, McCarthy × Beach bare.
-	await _scenario_stop_sign_legend() ## T-245 — every stop sign's legend: one instanced textured quad per assembly, on its octagon's face, facing the driver.
-	await _scenario_ames_ped_zones() ## T-181 — the pedestrian zones: pinned caps, the crossing fence, the live crowd at its caps, the T-165 gait pins, the bench sitters, 0 mid-block road walkers.
-	await _scenario_ames_parking_census() ## T-182 — the parking census: the lot stock matches the data, the curb re-target, the dressing at its caps, the fleet's lot staging, the blinker reach, the T-147 probe.
-	await _scenario_cyride_depot_yard() ## T-241 — the CyRide depot stands on its true outline and its yard parks the buses.
-	await _scenario_parking_lot_asphalt() ## T-249 — every dressed lot is painted; no car stands on grass, none past the core box.
-	await _scenario_ames_economy_pins() ## T-183 — the economy scale: the M2 favor pins diff-proven across the build, the favor benches live at their pack-derived positions with the share loop closing, the reach gate at the spend targets.
-	await _scenario_laverne_swans() ## T-185 — the LaVerne shore read + the two ambient swans: exactly 2, always in the water, the yield law, the shore polish, the dims re-pin.
-	await _scenario_campanile_hero_dims() ## T-186 — the campanile hero: the 1:1 slot swap, the 33.5 m stack, the live collision class + open arcades, the pinned crumb.
-	await _scenario_campanile_palette() ## T-186 — the photo-corrected buff/tan palette: every band at its pinned hex, the F-01 not-red law, the live cap/dial reads.
-	await _scenario_central_campus_layout() ## T-187 — the lawn slab + the crossing axes + the fountain at its data position + the campus sit benches, all re-derived from the committed lawn layer.
-	await _scenario_campus_row_heroes() ## T-188 — the campus row west heroes: the 1:1 slot swaps (Beardshear's dome, Morrill's turret, Farm House, the Marston hint), the AABB/palette pins, the live seams.
-	await _scenario_mu_parks_heroes() ## T-189 — the MU + Parks heroes: the 1:1 slot swaps at the CORRECT corner (the tower at Lincoln Way & Morrill/Lynn), the zodiac decal at the Gold Star Hall threshold, the tower-estimate pin, the live seams.
-	await _scenario_marston_hero_dims() ## T-190 — the Marston Water Tower hero: the 1:1 slot swap, the 51.2 m survey pin + photo-11 proportions, the white-steel palette pin, the east-facing seal medallion, the live seams.
-	await _scenario_stadium_complex_dims() ## T-191 — the Jack Trice Stadium complex hero: the 1:1 slot swaps, the 183×208 N–S bowl re-pin + the N–S field assertion, the hillside/press/Sukup/statue pins, the Hilton drum re-pin with the arc roof + portico, the tailgate lot dress, the live seams.
-	await _scenario_tailgate_dressing_pins() ## T-208 — the gameday lot dress: the tiered stadium-ward density (near fill > mid, far car-only), the aisle-band site lattice off the T-182 module, the pinned fill/kind/color rolls, the gentle cardinal-gold mix, the stall-gap clearance, visual-only + the additive law.
-	await _scenario_downtown_heroes() ## T-192 — the downtown heroes: the bandshell at its true OSM position (the copper arch over the mint shells), the City Hall + Municipal civic pair's 1:1 slot swaps with the photo-02 cartouche stone, the Main Street fabric (cornices, the maroon furniture run, the blue banners, the neon blade seeds), the live seams.
-	await _scenario_civic_tanks_dims() ## T-193 — the civic water tanks: the bulb-on-stem pair's 1:1 slot swaps at the data positions, the photo-02 mushroom shoulder + banding pairs + roof dome, the diamond logo as painted geometry on the town-facing walls (the hue-law palette), the solid-but-not-landable crown, the live seams.
-	await _scenario_rail_dressing_pins() ## T-194 — the rail corridor: the depot's 1:1 slot swap (the corrected track-face canopy), the crossbuck set at the 9 at-grade crossings, the right-of-way fence lines, the coal drag's chained route + loop schedule + livery, and the no-traffic-gating probe (a real car crosses the straddled consist).
-	await _scenario_elevator_cluster_dims() ## T-195 — the SE grain-elevator cluster: the 1:1 slot swap (the styled silo bank + headhouse + bins + leg tower), the 30–40 m band assertion (the honesty pin), the composition + closed palette vs the Iowa refs, the walk-parity ground record, the live seams.
-	await _scenario_reiman_gardens_dims() ## T-204 — the south-gate set piece: the QA-split conservatory at its whole 59 × 88 dims with the Hughes glasshouse a NAMED 465 m² volume inside, the wing-roof massing, the canopy at the recorded estimate, 8 ambient butterflies (≤ 12), the placed plaque slot, the playable roof/ridge/walk reads.
-	await _scenario_r3_cutover_swap_set() ## T-196 — the R3 cutover: the ring's swap set complete (every hero ticket's slot swapped, zero orphan placeholders at hero positions), the supersede identity against the ring table, the honest LOD0 remainder intact.
-	await _scenario_sign_text_legibility() ## T-197 — the sign capability: typology scenes at their pinned dims and letter heights, faces on the bundled OFL font at cap-true pixel sizes, the legibility budget locked per typology.
-	await _scenario_credits_screen_content() ## T-197 — the credits screen: the three attribution classes (OSM, photos, font) live on the title screen.
-	await _scenario_venue_signs_tier1() ## T-198 — the fourteen Tier-1 venue names at their verified mounts, re-derived from the bake + pack.
-	await _scenario_venue_signs_tiers() ## T-199 — the tiers 2–3 names + the mourned ghost plaques at their verified mounts, re-derived from the bake + pack.
-	await _scenario_street_blades_pins() ## T-200 — the spine street-name blades at the pinned corners: the corner list + text pins, re-derived from the graph + pack.
-	await _scenario_campus_plaques_pins() ## T-201 — the campus + civic name plaques: the building list + text pins, re-derived from the hero records.
-	await _scenario_r4_cutover_text_ledger() ## T-202 — the R4 cutover: the four text tickets joined into ONE ledger — every family live at its pinned count on the default boot, the legibility law re-run over all 162 texts (T-204's re-pin: the blades 99 ring + the placed Reiman plaque), the visual-only guard over the joined roots, the one staged spec + both honest ledgers still closed.
-	await _scenario_r5_cutover_ledger() ## T-210 — the R5 cutover: the WHOLE TOWN joined into ONE ledger on the resident default boot — the five rings' report keys live at their pinned counts, the bake identity (v6/553/sha), the v4 bbox consts + the three strip stamps, the canopy at its pinned archetype mix over its 172 chunk MultiMeshes, the tailgate dress at its pinned tiers + canopy mix, and the T-209 audit numbers (mm_nodes 2001 / instances 60186 / buffer 10303472 / max 8 per chunk / 841 cruise + 81 hover pose draws) re-measured on the default boot under the 2100/1800/400 MB budgets.
-	await _scenario_takeoff()
-	await _scenario_flap_speed_envelope()
-	await _scenario_sustained_flap_ceiling()
-	await _scenario_lift()
-	await _scenario_energy_exchange()
-	await _scenario_banking()
-	await _scenario_flight_speed_quartet_locked() ## T-133 — the ×0.8 quartet, the satellite bands and the untouched rates, value-locked.
-	await _scenario_turn_circle_shrinks() ## T-133 — the same hand draws a ≈×0.8 smaller circle at the slower pace.
-	await _scenario_stall()
-	await _scenario_landing_slide()
-	await _scenario_chase_camera()
-	await _scenario_ground_waddle()
-	await _scenario_roof_landing()
-	await _scenario_bench_landing()
-	await _scenario_hard_landing()
-	await _scenario_trim_glide_lands_clean()
-	await _scenario_natural_glide_touch_dust() ## T-133 — the developed glide touch still dusts and settles under the (kept) land bar.
-	await _scenario_flare_sheds_speed_low() ## T-022 — pitch-up low brakes into a nose-high sink instead of ballooning.
-	await _scenario_pitch_attitude_bounded() ## T-083 — held pitch-up caps out near vertical instead of stacking past it.
-	await _scenario_hands_off_glide_trims() ## T-082 — a released pitch input trims the nose onto the velocity vector instead of freezing it.
-	await _scenario_hands_off_mush_exits() ## T-081 — a slow nose-high hands-off mush falls into a sink instead of hovering at the aligner's equilibrium.
-	await _scenario_stall_falls_develops() ## T-081/T-061 — a stalled climb develops a real fall within ~0.75 s of the stall flag.
-	await _scenario_loop_over_top_roll_recovers() ## T-106 — the owner's loop repro leaves no persistent roll cant, and the landing stands level with its heading kept.
-	await _scenario_off_world_fall_respawns() ## T-042 — flight-model guard: the void past the apron walks home.
-	await _scenario_edge_nudge_turns_home() ## T-023 — the prevention layer ahead of the guard: past the apron the course bends home.
-	await _scenario_hunger_drain()
-	await _scenario_hunger_game_over()
-	await _scenario_bread_eating()
-	await _scenario_bread_respawn()
-	await _scenario_poop_lob()
-	await _scenario_poop_grounded()
-	await _scenario_poop_cooldown()
-	await _scenario_poop_splat_ground()
-	await _scenario_poop_splat_wall()
-	await _scenario_poop_event_target()
-	await _scenario_poop_ball_visible() ## T-086 — the drop reads from the chase cam: bigger emissive ball; collider re-pinned to 0.30 by T-060.
-	await _scenario_reticle_frozen_pin_matches_damped_fall() ## T-105 — bare rig, direct instantiation, no Main alive.
-	await _scenario_reticle_main_lifecycle() ## T-105 — real-Main rig, the T-077 parked pattern.
-	await _scenario_reticle_live_refresh_lock() ## T-110 — the tuned live cadence, bare-rig value lock.
-	await _scenario_poop_ready_indicator_tracks_cooldown() ## T-077 — unpaused tree, no live Main, like the poop block.
-	await _scenario_car_blinkers_sit_on_the_body() ## T-162 — the lamps sit on the paint body.
-	await _scenario_car_wheels_seated() ## T-256 — the four wheel seats mirror about the centre plane, every tire seated in its arch.
-	await _scenario_civilian_palette_reserved() ## T-121 — the reservation law + the grown flag, bare value pins.
-	await _scenario_people_on_one_rig() ## T-138 — the one rigged people source, whitelist-pruned clips, adult scale, rate-matched walks.
-	await _scenario_locomotion_rate_ledger() ## T-165 — the sprint/shuffle/sit-pacing rate pins + the import-stamp ledger (the walk-rate leg stays in the row above).
-	await _scenario_citizen_parts_world_scale() ## T-139 — every citizen part stays human-sized (the ×100 arm regression tripwire).
-	await _scenario_elder_seats_on_the_bench() ## T-141 — the seated elder lands on the bench (the sink/hunch/hair composite).
-	await _scenario_cafe_sitters_on_the_rig() ## T-142 — the café crowd wears the baked one-people model.
-	await _scenario_hair_caps_round_the_skull() ## T-164 — one fitted dome cap on every head (elder, tourist, café sitter).
-	await _scenario_sitters_clear_their_seats() ## T-163 — the one seat-contact law: thighs, knees and shins clear both surfaces.
-	await _scenario_bread_steal_favor_deltas() ## T-114 — the steal surfaces over a real city, tailgates included.
-	await _scenario_favor_max_ends_run_victory() ## T-115 — the ceiling ends the run as a victory through the real main scene; starvation coexists in one Main.
-	await _scenario_favor_meter_names_the_ceiling() ## T-116 — the meter reads against the ceiling and the caption row states the win.
-	await _scenario_scoring_values()
-	await _scenario_high_score_persists()
-	await _scenario_highscore_save_throttled() ## T-073 — directly after the persists scenario: same unpaused tree, no live Main.
-	await _scenario_favor_max_book_clamps_and_flushes() ## T-115 — directly after the throttle: same bare-autoload window, the victory flush is its twin.
-	await _scenario_score_popup()
-	await _scenario_pause_freezes()
-	await _scenario_title_escape_does_not_quit() ## T-097 — Esc at the title must not hard-quit.
-	await _scenario_game_over_screen()
-	await _scenario_restart_resets()
-	await _scenario_restart_same_seed_skips_rebuild()
-	await _scenario_hud_bread_pointer_tracks_nearest_crumb() ## T-037, re-armed by T-111 — T-019 window: unpaused tree, no live Main.
-	await _scenario_hud_hunger_tiers() ## T-019 — must follow the restart scenarios: unpaused tree, no live Main.
-	await _scenario_combo_strip_reports_last_hit() ## T-040 — same T-019 window: unpaused tree, no live Main.
-	await _scenario_combo_note_on_landing() ## T-079 — same T-019 window: unpaused tree, no live Main.
-	await _scenario_pause_menu_shows_controls() ## T-099 — same T-019 window: unpaused tree, no live Main.
-	await _scenario_menu_panels_are_modal() ## T-230 — same window; builds and frees its own title + Main rigs.
-	await _scenario_touch_layer_desktop_inert() ## T-119 — the desktop/headless path is byte-unchanged: hidden layer, zero safe-area offsets, no new actions.
-	await _scenario_touch_stick_drives_action_axes() ## T-119 — a synthetic screen-drag steers the pigeon through the polled axes, analog included.
-	await _scenario_touch_stick_rest_reads_exactly_zero() ## T-119 — touch end zeroes all four steering actions; the T-082 trim arm survives.
-	await _scenario_touch_buttons_fire_real_actions() ## T-119 — the Flap/Poop TouchScreenButtons fire the real actions (a drop actually falls).
-	await _scenario_touch_pause_button_toggles_real_pause() ## T-119 — the Pause button pauses through the REAL PauseMenu; the panel's Resume tap unpauses.
-	await _scenario_touch_multitouch_steer_and_flap() ## T-119 — overlapping contacts: the held stick stays live while a second finger flaps.
-	await _scenario_touch_button_layout_pins_tuned_values() ## T-130 — the owner's thumb ergonomics pinned: Flap r 68 / Poop r 52 read live off the shapes, gap 30, and the Poop offset exactly the layout math — a silent revert of either constant fails.
-	await _scenario_gamepad_actions_bound() ## T-127 — the pad rides the existing actions: mapping pinned in the InputMap, deadzone 0.25 on the stick four, a synthetic JoypadMotion drives the real pitch axis, and the menus take the pad.
-	await _scenario_title_screen_teaches_controls() ## T-039 — same T-019 window: unpaused tree, no live Main.
-	await _scenario_pigeon_air_poses()
-	await _scenario_pigeon_ground_poses()
-	await _scenario_pigeon_peck()
-	await _scenario_pigeon_muteassets_visual()
-	await _scenario_pigeon_world_scale() ## T-254 — the bird's world size and ground seat, pinned.
-	await _scenario_juice_splat_burst()
-	await _scenario_juice_feather_poof()
-	await _scenario_juice_dust_puff()
-	await _scenario_juice_landing_shake()
-	await _scenario_juice_hit_shake_pulse()
-	await _scenario_audio_buses()
-	await _scenario_audio_boots_muted() ## T-101 — after the bus mix, same audio block.
-	await _scenario_audio_flap_effort()
-	await _scenario_audio_peck()
-	await _scenario_ambience_bed()
-	await _scenario_settings_persist_and_invert() ## T-122 — after the audio block: it touches the buses and restores them.
-	await _scenario_sfx_coos_and_stingers() ## T-123 — the new voice: coos, the smug parity, and both stingers.
-	await _scenario_boot_splash_pinned() ## T-125 — no Godot logo, splash = the title navy.
-	await _scenario_web_quit_gated() ## T-126 — both branches of the quit seam through the real scenes.
-	await _scenario_stepped_boot_pins() ## T-129 — the stepped city boot: ordered slices, ms trace, the sync rig defaults, the web diet.
-	await _scenario_web_handoff_single_screen() ## T-131 — the web handoff shows ONE warming screen: the shell covers it, the note stands down.
-	await _scenario_web_bird_bytes() ## T-229 — the bird's whole download law: the MuteAssets pigeon ≤ 1.5 MiB, the old sculpt gone.
-	await _scenario_pilot_time_scale() ## T-132 — the pilot's --time-scale slows the world, not the frames; flagless boots stay 1.0.
-	await _scenario_pilot_frame_step() ## T-140 — pause/step/resume + deferred presses, driven through a real recorder in session mode.
-	await _scenario_dev_hunger_lock() ## T-167 — the dev-verb family on the same pilot channel: lock/refill/unlock through _execute_dev, the gate seam, live-channel flow while frozen.
-	await _scenario_dev_verb_pack() ## T-168 — the starter verb pack: spawn_car/car_blinker/teleport/freeze_traffic through _execute_dev, the gate seam, ack payloads machine-checkable.
-	await _scenario_dev_call_verb() ## T-169 — the call verb: one-hop invocation through _execute_dev — resolution arms, THE coercion rule, error/denylist events, the gate seam.
-	await _scenario_pilot_window_hide_math() ## T-170 — the hidden-launch math: the pure hide position across three monitor layouts, the size input, and the headless guard leg.
-	await _scenario_density_cpu_budget()
-	await _scenario_traffic_placement_budget() ## T-215 — the storm fix: indexed placement queries stay brute-force-identical and box-budget cheap.
-	await _scenario_audio_players_hear_the_game() ## T-219 — the sound rule: an export boots audible, a run from source boots silent, the opt-ins ordered on both branches.
-	await _scenario_audio_mute_setting_key() ## T-219 — the stored mute is the player's own choice under `audio/mute`; the T-101-era default is ignored.
-	await _scenario_off_world_fall_returns_home() ## T-036 — last: bends _player.respawn_point for its own window.
-	await _scenario_off_world_return_beat() ## T-087 — after its bare-harness sibling: owns one instanced Main in its own space.
+	await _run_scenario(_scenario_stop_sign_legend) ## T-245 — every stop sign's legend: one instanced textured quad per assembly, on its octagon's face, facing the driver.
+	await _run_scenario(_scenario_ames_ped_zones) ## T-181 — the pedestrian zones: pinned caps, the crossing fence, the live crowd at its caps, the T-165 gait pins, the bench sitters, 0 mid-block road walkers.
+	await _run_scenario(_scenario_ames_parking_census) ## T-182 — the parking census: the lot stock matches the data, the curb re-target, the dressing at its caps, the fleet's lot staging, the blinker reach, the T-147 probe.
+	await _run_scenario(_scenario_cyride_depot_yard) ## T-241 — the CyRide depot stands on its true outline and its yard parks the buses.
+	await _run_scenario(_scenario_parking_lot_asphalt) ## T-249 — every dressed lot is painted; no car stands on grass, none past the core box.
+	await _run_scenario(_scenario_ames_economy_pins) ## T-183 — the economy scale: the M2 favor pins diff-proven across the build, the favor benches live at their pack-derived positions with the share loop closing, the reach gate at the spend targets.
+	await _run_scenario(_scenario_laverne_swans) ## T-185 — the LaVerne shore read + the two ambient swans: exactly 2, always in the water, the yield law, the shore polish, the dims re-pin.
+	await _run_scenario(_scenario_campanile_hero_dims) ## T-186 — the campanile hero: the 1:1 slot swap, the 33.5 m stack, the live collision class + open arcades, the pinned crumb.
+	await _run_scenario(_scenario_campanile_palette) ## T-186 — the photo-corrected buff/tan palette: every band at its pinned hex, the F-01 not-red law, the live cap/dial reads.
+	await _run_scenario(_scenario_central_campus_layout) ## T-187 — the lawn slab + the crossing axes + the fountain at its data position + the campus sit benches, all re-derived from the committed lawn layer.
+	await _run_scenario(_scenario_campus_row_heroes) ## T-188 — the campus row west heroes: the 1:1 slot swaps (Beardshear's dome, Morrill's turret, Farm House, the Marston hint), the AABB/palette pins, the live seams.
+	await _run_scenario(_scenario_mu_parks_heroes) ## T-189 — the MU + Parks heroes: the 1:1 slot swaps at the CORRECT corner (the tower at Lincoln Way & Morrill/Lynn), the zodiac decal at the Gold Star Hall threshold, the tower-estimate pin, the live seams.
+	await _run_scenario(_scenario_marston_hero_dims) ## T-190 — the Marston Water Tower hero: the 1:1 slot swap, the 51.2 m survey pin + photo-11 proportions, the white-steel palette pin, the east-facing seal medallion, the live seams.
+	await _run_scenario(_scenario_stadium_complex_dims) ## T-191 — the Jack Trice Stadium complex hero: the 1:1 slot swaps, the 183×208 N–S bowl re-pin + the N–S field assertion, the hillside/press/Sukup/statue pins, the Hilton drum re-pin with the arc roof + portico, the tailgate lot dress, the live seams.
+	await _run_scenario(_scenario_tailgate_dressing_pins) ## T-208 — the gameday lot dress: the tiered stadium-ward density (near fill > mid, far car-only), the aisle-band site lattice off the T-182 module, the pinned fill/kind/color rolls, the gentle cardinal-gold mix, the stall-gap clearance, visual-only + the additive law.
+	await _run_scenario(_scenario_downtown_heroes) ## T-192 — the downtown heroes: the bandshell at its true OSM position (the copper arch over the mint shells), the City Hall + Municipal civic pair's 1:1 slot swaps with the photo-02 cartouche stone, the Main Street fabric (cornices, the maroon furniture run, the blue banners, the neon blade seeds), the live seams.
+	await _run_scenario(_scenario_civic_tanks_dims) ## T-193 — the civic water tanks: the bulb-on-stem pair's 1:1 slot swaps at the data positions, the photo-02 mushroom shoulder + banding pairs + roof dome, the diamond logo as painted geometry on the town-facing walls (the hue-law palette), the solid-but-not-landable crown, the live seams.
+	await _run_scenario(_scenario_rail_dressing_pins) ## T-194 — the rail corridor: the depot's 1:1 slot swap (the corrected track-face canopy), the crossbuck set at the 9 at-grade crossings, the right-of-way fence lines, the coal drag's chained route + loop schedule + livery, and the no-traffic-gating probe (a real car crosses the straddled consist).
+	await _run_scenario(_scenario_elevator_cluster_dims) ## T-195 — the SE grain-elevator cluster: the 1:1 slot swap (the styled silo bank + headhouse + bins + leg tower), the 30–40 m band assertion (the honesty pin), the composition + closed palette vs the Iowa refs, the walk-parity ground record, the live seams.
+	await _run_scenario(_scenario_reiman_gardens_dims) ## T-204 — the south-gate set piece: the QA-split conservatory at its whole 59 × 88 dims with the Hughes glasshouse a NAMED 465 m² volume inside, the wing-roof massing, the canopy at the recorded estimate, 8 ambient butterflies (≤ 12), the placed plaque slot, the playable roof/ridge/walk reads.
+	await _run_scenario(_scenario_r3_cutover_swap_set) ## T-196 — the R3 cutover: the ring's swap set complete (every hero ticket's slot swapped, zero orphan placeholders at hero positions), the supersede identity against the ring table, the honest LOD0 remainder intact.
+	await _run_scenario(_scenario_sign_text_legibility) ## T-197 — the sign capability: typology scenes at their pinned dims and letter heights, faces on the bundled OFL font at cap-true pixel sizes, the legibility budget locked per typology.
+	await _run_scenario(_scenario_credits_screen_content) ## T-197 — the credits screen: the three attribution classes (OSM, photos, font) live on the title screen.
+	await _run_scenario(_scenario_venue_signs_tier1) ## T-198 — the fourteen Tier-1 venue names at their verified mounts, re-derived from the bake + pack.
+	await _run_scenario(_scenario_venue_signs_tiers) ## T-199 — the tiers 2–3 names + the mourned ghost plaques at their verified mounts, re-derived from the bake + pack.
+	await _run_scenario(_scenario_street_blades_pins) ## T-200 — the spine street-name blades at the pinned corners: the corner list + text pins, re-derived from the graph + pack.
+	await _run_scenario(_scenario_campus_plaques_pins) ## T-201 — the campus + civic name plaques: the building list + text pins, re-derived from the hero records.
+	await _run_scenario(_scenario_r4_cutover_text_ledger) ## T-202 — the R4 cutover: the four text tickets joined into ONE ledger — every family live at its pinned count on the default boot, the legibility law re-run over all 162 texts (T-204's re-pin: the blades 99 ring + the placed Reiman plaque), the visual-only guard over the joined roots, the one staged spec + both honest ledgers still closed.
+	await _run_scenario(_scenario_r5_cutover_ledger) ## T-210 — the R5 cutover: the WHOLE TOWN joined into ONE ledger on the resident default boot — the five rings' report keys live at their pinned counts, the bake identity (v6/553/sha), the v4 bbox consts + the three strip stamps, the canopy at its pinned archetype mix over its 172 chunk MultiMeshes, the tailgate dress at its pinned tiers + canopy mix, and the T-209 audit numbers (mm_nodes 2001 / instances 60186 / buffer 10303472 / max 8 per chunk / 841 cruise + 81 hover pose draws) re-measured on the default boot under the 2100/1800/400 MB budgets.
+	await _run_scenario(_scenario_takeoff)
+	await _run_scenario(_scenario_flap_speed_envelope)
+	await _run_scenario(_scenario_sustained_flap_ceiling)
+	await _run_scenario(_scenario_lift)
+	await _run_scenario(_scenario_energy_exchange)
+	await _run_scenario(_scenario_banking)
+	await _run_scenario(_scenario_flight_speed_quartet_locked) ## T-133 — the ×0.8 quartet, the satellite bands and the untouched rates, value-locked.
+	await _run_scenario(_scenario_turn_circle_shrinks) ## T-133 — the same hand draws a ≈×0.8 smaller circle at the slower pace.
+	await _run_scenario(_scenario_stall)
+	await _run_scenario(_scenario_landing_slide)
+	await _run_scenario(_scenario_chase_camera)
+	await _run_scenario(_scenario_ground_waddle)
+	await _run_scenario(_scenario_roof_landing)
+	await _run_scenario(_scenario_bench_landing)
+	await _run_scenario(_scenario_hard_landing)
+	await _run_scenario(_scenario_trim_glide_lands_clean)
+	await _run_scenario(_scenario_natural_glide_touch_dust) ## T-133 — the developed glide touch still dusts and settles under the (kept) land bar.
+	await _run_scenario(_scenario_flare_sheds_speed_low) ## T-022 — pitch-up low brakes into a nose-high sink instead of ballooning.
+	await _run_scenario(_scenario_pitch_attitude_bounded) ## T-083 — held pitch-up caps out near vertical instead of stacking past it.
+	await _run_scenario(_scenario_hands_off_glide_trims) ## T-082 — a released pitch input trims the nose onto the velocity vector instead of freezing it.
+	await _run_scenario(_scenario_hands_off_mush_exits) ## T-081 — a slow nose-high hands-off mush falls into a sink instead of hovering at the aligner's equilibrium.
+	await _run_scenario(_scenario_stall_falls_develops) ## T-081/T-061 — a stalled climb develops a real fall within ~0.75 s of the stall flag.
+	await _run_scenario(_scenario_loop_over_top_roll_recovers) ## T-106 — the owner's loop repro leaves no persistent roll cant, and the landing stands level with its heading kept.
+	await _run_scenario(_scenario_off_world_fall_respawns) ## T-042 — flight-model guard: the void past the apron walks home.
+	await _run_scenario(_scenario_edge_nudge_turns_home) ## T-023 — the prevention layer ahead of the guard: past the apron the course bends home.
+	await _run_scenario(_scenario_hunger_drain)
+	await _run_scenario(_scenario_hunger_game_over)
+	await _run_scenario(_scenario_bread_eating)
+	await _run_scenario(_scenario_bread_respawn)
+	await _run_scenario(_scenario_poop_lob)
+	await _run_scenario(_scenario_poop_grounded)
+	await _run_scenario(_scenario_poop_cooldown)
+	await _run_scenario(_scenario_poop_splat_ground)
+	await _run_scenario(_scenario_poop_splat_wall)
+	await _run_scenario(_scenario_poop_event_target)
+	await _run_scenario(_scenario_poop_ball_visible) ## T-086 — the drop reads from the chase cam: bigger emissive ball; collider re-pinned to 0.30 by T-060.
+	await _run_scenario(_scenario_reticle_frozen_pin_matches_damped_fall) ## T-105 — bare rig, direct instantiation, no Main alive.
+	await _run_scenario(_scenario_reticle_main_lifecycle) ## T-105 — real-Main rig, the T-077 parked pattern.
+	await _run_scenario(_scenario_reticle_live_refresh_lock) ## T-110 — the tuned live cadence, bare-rig value lock.
+	await _run_scenario(_scenario_poop_ready_indicator_tracks_cooldown) ## T-077 — unpaused tree, no live Main, like the poop block.
+	await _run_scenario(_scenario_car_blinkers_sit_on_the_body) ## T-162 — the lamps sit on the paint body.
+	await _run_scenario(_scenario_car_wheels_seated) ## T-256 — the four wheel seats mirror about the centre plane, every tire seated in its arch.
+	await _run_scenario(_scenario_civilian_palette_reserved) ## T-121 — the reservation law + the grown flag, bare value pins.
+	await _run_scenario(_scenario_people_on_one_rig) ## T-138 — the one rigged people source, whitelist-pruned clips, adult scale, rate-matched walks.
+	await _run_scenario(_scenario_locomotion_rate_ledger) ## T-165 — the sprint/shuffle/sit-pacing rate pins + the import-stamp ledger (the walk-rate leg stays in the row above).
+	await _run_scenario(_scenario_citizen_parts_world_scale) ## T-139 — every citizen part stays human-sized (the ×100 arm regression tripwire).
+	await _run_scenario(_scenario_elder_seats_on_the_bench) ## T-141 — the seated elder lands on the bench (the sink/hunch/hair composite).
+	await _run_scenario(_scenario_cafe_sitters_on_the_rig) ## T-142 — the café crowd wears the baked one-people model.
+	await _run_scenario(_scenario_hair_caps_round_the_skull) ## T-164 — one fitted dome cap on every head (elder, tourist, café sitter).
+	await _run_scenario(_scenario_sitters_clear_their_seats) ## T-163 — the one seat-contact law: thighs, knees and shins clear both surfaces.
+	await _run_scenario(_scenario_bread_steal_favor_deltas) ## T-114 — the steal surfaces over a real city, tailgates included.
+	await _run_scenario(_scenario_favor_max_ends_run_victory) ## T-115 — the ceiling ends the run as a victory through the real main scene; starvation coexists in one Main.
+	await _run_scenario(_scenario_favor_meter_names_the_ceiling) ## T-116 — the meter reads against the ceiling and the caption row states the win.
+	await _run_scenario(_scenario_scoring_values)
+	await _run_scenario(_scenario_high_score_persists)
+	await _run_scenario(_scenario_highscore_save_throttled) ## T-073 — directly after the persists scenario: same unpaused tree, no live Main.
+	await _run_scenario(_scenario_favor_max_book_clamps_and_flushes) ## T-115 — directly after the throttle: same bare-autoload window, the victory flush is its twin.
+	await _run_scenario(_scenario_score_popup)
+	await _run_scenario(_scenario_pause_freezes)
+	await _run_scenario(_scenario_title_escape_does_not_quit) ## T-097 — Esc at the title must not hard-quit.
+	await _run_scenario(_scenario_game_over_screen)
+	await _run_scenario(_scenario_restart_resets)
+	await _run_scenario(_scenario_restart_same_seed_skips_rebuild)
+	await _run_scenario(_scenario_hud_bread_pointer_tracks_nearest_crumb) ## T-037, re-armed by T-111 — T-019 window: unpaused tree, no live Main.
+	await _run_scenario(_scenario_hud_hunger_tiers) ## T-019 — must follow the restart scenarios: unpaused tree, no live Main.
+	await _run_scenario(_scenario_combo_strip_reports_last_hit) ## T-040 — same T-019 window: unpaused tree, no live Main.
+	await _run_scenario(_scenario_combo_note_on_landing) ## T-079 — same T-019 window: unpaused tree, no live Main.
+	await _run_scenario(_scenario_pause_menu_shows_controls) ## T-099 — same T-019 window: unpaused tree, no live Main.
+	await _run_scenario(_scenario_menu_panels_are_modal) ## T-230 — same window; builds and frees its own title + Main rigs.
+	await _run_scenario(_scenario_touch_layer_desktop_inert) ## T-119 — the desktop/headless path is byte-unchanged: hidden layer, zero safe-area offsets, no new actions.
+	await _run_scenario(_scenario_touch_stick_drives_action_axes) ## T-119 — a synthetic screen-drag steers the pigeon through the polled axes, analog included.
+	await _run_scenario(_scenario_touch_stick_rest_reads_exactly_zero) ## T-119 — touch end zeroes all four steering actions; the T-082 trim arm survives.
+	await _run_scenario(_scenario_touch_buttons_fire_real_actions) ## T-119 — the Flap/Poop TouchScreenButtons fire the real actions (a drop actually falls).
+	await _run_scenario(_scenario_touch_pause_button_toggles_real_pause) ## T-119 — the Pause button pauses through the REAL PauseMenu; the panel's Resume tap unpauses.
+	await _run_scenario(_scenario_touch_multitouch_steer_and_flap) ## T-119 — overlapping contacts: the held stick stays live while a second finger flaps.
+	await _run_scenario(_scenario_touch_button_layout_pins_tuned_values) ## T-130 — the owner's thumb ergonomics pinned: Flap r 68 / Poop r 52 read live off the shapes, gap 30, and the Poop offset exactly the layout math — a silent revert of either constant fails.
+	await _run_scenario(_scenario_gamepad_actions_bound) ## T-127 — the pad rides the existing actions: mapping pinned in the InputMap, deadzone 0.25 on the stick four, a synthetic JoypadMotion drives the real pitch axis, and the menus take the pad.
+	await _run_scenario(_scenario_title_screen_teaches_controls) ## T-039 — same T-019 window: unpaused tree, no live Main.
+	await _run_scenario(_scenario_pigeon_air_poses)
+	await _run_scenario(_scenario_pigeon_ground_poses)
+	await _run_scenario(_scenario_pigeon_peck)
+	await _run_scenario(_scenario_pigeon_muteassets_visual)
+	await _run_scenario(_scenario_pigeon_world_scale) ## T-254 — the bird's world size and ground seat, pinned.
+	await _run_scenario(_scenario_juice_splat_burst)
+	await _run_scenario(_scenario_juice_feather_poof)
+	await _run_scenario(_scenario_juice_dust_puff)
+	await _run_scenario(_scenario_juice_landing_shake)
+	await _run_scenario(_scenario_juice_hit_shake_pulse)
+	await _run_scenario(_scenario_audio_buses)
+	await _run_scenario(_scenario_audio_boots_muted) ## T-101 — after the bus mix, same audio block.
+	await _run_scenario(_scenario_audio_flap_effort)
+	await _run_scenario(_scenario_audio_peck)
+	await _run_scenario(_scenario_ambience_bed)
+	await _run_scenario(_scenario_settings_persist_and_invert) ## T-122 — after the audio block: it touches the buses and restores them.
+	await _run_scenario(_scenario_sfx_coos_and_stingers) ## T-123 — the new voice: coos, the smug parity, and both stingers.
+	await _run_scenario(_scenario_boot_splash_pinned) ## T-125 — no Godot logo, splash = the title navy.
+	await _run_scenario(_scenario_web_quit_gated) ## T-126 — both branches of the quit seam through the real scenes.
+	await _run_scenario(_scenario_stepped_boot_pins) ## T-129 — the stepped city boot: ordered slices, ms trace, the sync rig defaults, the web diet.
+	await _run_scenario(_scenario_web_handoff_single_screen) ## T-131 — the web handoff shows ONE warming screen: the shell covers it, the note stands down.
+	await _run_scenario(_scenario_web_bird_bytes) ## T-229 — the bird's whole download law: the MuteAssets pigeon ≤ 1.5 MiB, the old sculpt gone.
+	await _run_scenario(_scenario_pilot_time_scale) ## T-132 — the pilot's --time-scale slows the world, not the frames; flagless boots stay 1.0.
+	await _run_scenario(_scenario_pilot_frame_step) ## T-140 — pause/step/resume + deferred presses, driven through a real recorder in session mode.
+	await _run_scenario(_scenario_dev_hunger_lock) ## T-167 — the dev-verb family on the same pilot channel: lock/refill/unlock through _execute_dev, the gate seam, live-channel flow while frozen.
+	await _run_scenario(_scenario_dev_verb_pack) ## T-168 — the starter verb pack: spawn_car/car_blinker/teleport/freeze_traffic through _execute_dev, the gate seam, ack payloads machine-checkable.
+	await _run_scenario(_scenario_dev_call_verb) ## T-169 — the call verb: one-hop invocation through _execute_dev — resolution arms, THE coercion rule, error/denylist events, the gate seam.
+	await _run_scenario(_scenario_pilot_window_hide_math) ## T-170 — the hidden-launch math: the pure hide position across three monitor layouts, the size input, and the headless guard leg.
+	await _run_scenario(_scenario_density_cpu_budget)
+	await _run_scenario(_scenario_traffic_placement_budget) ## T-215 — the storm fix: indexed placement queries stay brute-force-identical and box-budget cheap.
+	await _run_scenario(_scenario_audio_players_hear_the_game) ## T-219 — the sound rule: an export boots audible, a run from source boots silent, the opt-ins ordered on both branches.
+	await _run_scenario(_scenario_audio_mute_setting_key) ## T-219 — the stored mute is the player's own choice under `audio/mute`; the T-101-era default is ignored.
+	await _run_scenario(_scenario_off_world_fall_returns_home) ## T-036 — last: bends _player.respawn_point for its own window.
+	await _run_scenario(_scenario_off_world_return_beat) ## T-087 — after its bare-harness sibling: owns one instanced Main in its own space.
+	await _run_scenario(_scenario_dead_scenario_gate) ## T-257 — the dead-scenario selftest; LAST because it blocks the tree on the nested leaf run.
 	print("SIM SUMMARY: %d failure(s)" % _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -353,11 +358,29 @@ func _run_scenarios() -> void:
 
 
 func _check(scenario: String, ok: bool, detail: String) -> void:
+	_scenario_checks += 1 ## (T-257) Counted where it is produced, for the wrapper's report law.
 	if ok:
 		print("SIM PASS %s" % scenario)
 	else:
 		_failures += 1
 		print("SIM FAIL %s: %s" % [scenario, detail])
+
+
+## (T-257) Runs ONE top-level scenario under the report law: a scenario that
+## produces no result fails the run with a line naming it. Scenario functions
+## are coroutines — a runtime error mid-flight (the T-250 shape: a property
+## that does not exist on the red path's object) aborts the coroutine, the
+## `await` resumes, and the death's only trace was a SCRIPT ERROR line while
+## every pin the scenario carried went unchecked for the rest of the campaign.
+## The counter makes that death a counted failure; the `dead_scenario_gate`
+## scenario at the end of the run self-tests the law through a leaf instance
+## of this very harness.
+func _run_scenario(scenario: Callable) -> void:
+	_scenario_checks = 0
+	await scenario.call()
+	if _scenario_checks == 0:
+		_failures += 1
+		print("SIM FAIL %s: reported no result — the scenario died mid-flight (T-257)" % scenario.get_method())
 
 
 ## --- T-257 selftest: a scenario that dies mid-flight must not be a silent pass
@@ -372,7 +395,7 @@ func _check(scenario: String, ok: bool, detail: String) -> void:
 ## the red proof recorded in the ticket.
 func _run_selftest_dead() -> void:
 	print("SIM SELFTEST dead-scenario: a scenario that dies mid-flight must fail the run (T-257)")
-	await _selftest_dies_mid_flight()
+	await _run_scenario(_selftest_dies_mid_flight)
 	print("SIM SUMMARY: %d failure(s)" % _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -387,6 +410,40 @@ func _selftest_dies_mid_flight() -> void:
 	var trap: Variant = CylinderMesh.new()
 	var _never: Variant = trap.pigeon_sim_trap_property ## SCRIPT ERROR — the coroutine aborts here.
 	_check("selftest_trap_survived", false, "the trap did not fire — the dying scenario survived")
+
+
+## (T-257) The dead-scenario selftest, run in EVERY Gate 1b pass: this scenario
+## boots a second, LEAF instance of this very harness (`--sim-selftest=dead` —
+## no rig, one scratch scenario that deliberately dies mid-flight in the T-250
+## shape) and requires that run to FAIL: exit 1, the SCRIPT ERROR the death
+## prints (the trap property named — the death really happened), the report
+## law's line naming the scenario that never reported, the 1-failure summary —
+## and NO line from the trap's unreachable fallback check (its presence would
+## mean the trap did not fire and the law was never exercised). The child's
+## output is captured in-process (OS.execute's read_stderr pipes both streams
+## into the array) and never reaches this run's own log, so the log stays
+## SCRIPT-ERROR-clean. Runs LAST: OS.execute blocks the main thread for the
+## child's whole boot, and no scenario should inherit that one long frame.
+func _scenario_dead_scenario_gate() -> void:
+	const S := "dead_scenario_gate"
+	var args: PackedStringArray = PackedStringArray([
+		"--headless", "--fixed-fps", "60",
+		"--path", ProjectSettings.globalize_path("res://"),
+		"res://tests/sim_test.tscn", "--", "--sim-selftest=dead",
+	])
+	var out: Array = []
+	var rc: int = OS.execute(OS.get_executable_path(), args, out, true, false)
+	var text := ""
+	for chunk: Variant in out:
+		text += str(chunk) + "\n"
+	var named: bool = text.contains("SIM FAIL _selftest_dies_mid_flight: reported no result")
+	var died: bool = text.contains("SCRIPT ERROR") and text.contains("pigeon_sim_trap_property")
+	var counted: bool = text.contains("SIM SUMMARY: 1 failure(s)")
+	var trap_survived: bool = text.contains("selftest_trap_survived")
+	var ok: bool = rc == 1 and named and died and counted and not trap_survived
+	var detail: String = "rc=%d named=%s died=%s counted=%s trap_survived=%s" % [
+		rc, named, died, counted, trap_survived]
+	_check(S, ok, detail)
 
 
 func _wait_frames(count: int) -> void:
