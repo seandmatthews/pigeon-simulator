@@ -504,15 +504,29 @@ func _spawn_traffic(block_local: Vector3, index: int) -> void:
 	## mirrors the graph arm's shape: an in-massing rejoin walks the off-screen
 	## scan for an on-world stand-in, else the least-bad placement stands (the
 	## fleet COUNT contract fills; the net behind the guard is `Car.fell_out`).
+	## The shapes stay separate (the round-1 review's crash): the drawn
+	## placement is UNBUILT (`{"pos", "nodes"}` — it still needs
+	## `_build_route`), the scan's is BUILT (`{"pos", "points", "entries",
+	## "end"}` from `_route_rejoin`) and carries its own block — the stage
+	## fields are picked per source, never overwritten across shapes.
+	var built := _build_route(placement.nodes)
+	var stage_pos: Vector3 = placement.pos
+	var stage_points: PackedVector3Array = built.points
+	var stage_entries: Array[Dictionary] = built.entries
+	var stage_end: Vector2i = built.end
+	var stage_block := block_local
 	if not _stage_ok(placement.pos):
 		var scan := _offscreen_route_rejoin(_fallback_blocks(_anchor_flat()),
 				car)
 		if not scan.is_empty() and _stage_ok(scan.placement.pos):
-			placement = scan.placement
-	var built := _build_route(placement.nodes)
-	car.start_route(placement.pos, built.points, built.entries,
-			city.to_global(block_local), _block_centers_cache,
-			_encode_grid_node(built.end))
+			stage_block = scan.block
+			stage_pos = scan.placement.pos
+			stage_points = scan.placement.points
+			stage_entries = scan.placement.entries
+			stage_end = scan.placement.end
+	car.start_route(stage_pos, stage_points, stage_entries,
+			city.to_global(stage_block), _block_centers_cache,
+			_encode_grid_node(stage_end))
 	car.route_exhausted.connect(_on_route_exhausted)
 	car.splatted.connect(_on_car_splatted)
 	car.fell_out.connect(_on_car_fell_out)
@@ -816,14 +830,17 @@ func _route_rejoin(block_local: Vector3, mover: Car, gate: bool) -> Dictionary:
 
 ## A recycled traffic car's gate-passing rejoin: scans the band — light blocks
 ## first (T-089's preference, T-128's scan), natural order inside each group —
-## for the first block whose leg walk lands an off-screen placement. Returns
+## for the first block whose leg walk lands an off-screen placement ON THE
+## WORLD (the T-252 ground guard in the walk's own acceptance — a scan that
+## stops on an in-massing first hit hands every caller a stage the guards
+## then reject wholesale, the same defect the graph scan had). Returns
 ## {"block": city-local center, "placement": rejoin} — empty when no band
 ## block offers one (the caller keeps the drawn placement — the documented
 ## least-bad fallback).
 func _offscreen_route_rejoin(blocks: Array[Vector3], mover: Car) -> Dictionary:
 	for block in _band_blocks_light_first(blocks):
 		var placement := _route_rejoin(block, mover, true)
-		if _sightline_ok(placement.pos):
+		if _sightline_ok(placement.pos) and _stage_ok(placement.pos):
 			return {"block": block, "placement": placement}
 	return {}
 
@@ -1364,10 +1381,13 @@ func _route_rejoin_edge(first_edge: int, mover: Car, gate: bool,
 ## A recycled traffic car's gate-passing rejoin over the graph: the band
 ## edges in density order (weight descending, id ascending — the T-089
 ## light-first preference's weighted analogue) for the first whose rejoin
-## lands off-screen AND on the world (the T-252 ground guard in the walk's
-## own acceptance — at the campus-block roost the first sightline-ok hits
-## sat inside massings and every caller rejected the scan wholesale; walking
-## past them is what makes the scan actually find an on-world rejoin there).
+## lands off-screen, on the world AND IN THE RECYCLE RADIUS (the T-252
+## ground guard and radius re-band in the walk's own acceptance: a hit that
+## fails either law is SKIPPED, not returned — at the campus-block roost the
+## first sightline-ok hits sat inside massings, and a highest-weight edge
+## whose placement walk fell through to its unguarded pass staged points
+## past `recycle_radius` that the far arm would only reject wholesale —
+## walking past both is what makes the scan actually find a rejoin there).
 ## Empty when none does (the caller keeps the drawn rejoin — the documented
 ## least-bad fallback).
 func _offscreen_rejoin_graph(anchor: Vector2, mover: Car) -> Dictionary:
@@ -1382,7 +1402,8 @@ func _offscreen_rejoin_graph(anchor: Vector2, mover: Car) -> Dictionary:
 	band = PackedInt32Array(ordered)
 	for edge: int in band:
 		var placement := _route_rejoin_edge(edge, mover, true, 0.0)
-		if _sightline_ok(placement["pos"]) and _stage_ok(placement["pos"]):
+		if _sightline_ok(placement["pos"]) and _stage_ok(placement["pos"]) \
+				and _flat_dist(placement["pos"], anchor) <= recycle_radius:
 			return placement
 	return {}
 
