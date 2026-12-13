@@ -1,6 +1,6 @@
 # T-257 — A Gate 1b scenario that dies mid-flight is a silent pass
 
-- **Status:** proposed · **Category:** tooling · **Ring:** found while landing
+- **Status:** doing · **Category:** tooling · **Ring:** found while landing
   the QA pass 2026-12-04 · **Value (1-5):** 3 · **Risk (1-5):** 1
 - **Depends on:** — (the harness, `tests/sim_test.gd`; the gate script,
   `tools/gate-box.sh`; `VERIFICATION.md` Gate 1b)
