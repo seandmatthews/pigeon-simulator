@@ -26168,16 +26168,68 @@ func _scenario_pigeon_flap_beat() -> void:
 	var no_swallow := beats >= impulses - 1 or flap_ticks >= BURST_FLAPS * BURST_SPACING_TICKS
 	var pose_ok: bool = bird.pose == PigeonVisual.Pose.GLIDE
 
-	print("SIM DATA %s: beat ticks %d..%d glide_ref %.1f edge %.1f deg (bar %.1f) handoff %.1f stroke %.1f deg/tick body %.3f m (bar %.3f) burst %d beats / %d impulses tail_clear=%s" % [
+	## Leg C — the mid-hand-back burst cadences (0.233-0.283 s, the rapid
+	## climb/takeoff rhythms): a second flap landing while the previous beat's
+	## hand-back is still settling must not whip the wings — nothing in the leg
+	## rises past the glide pose by more than the edges bar, and nothing swings
+	## down faster than the first beat's own stroke. (The r1 stretched
+	## hand-back blend popped +11.6..+17.1°/tick above the glide pose at these
+	## cadences, then slammed down to −25.9°/tick.)
+	const HANDBACK_POP_BAR := 6.0 ## deg above the live glide pose (edge bar + margin).
+	const HANDBACK_SPACINGS := [14, 15, 16, 17] ## Ticks between two flaps.
+	var handback_pop := 0.0
+	var handback_slam := 0.0
+	var handback_stroke := 0.0
+	for spacing: int in HANDBACK_SPACINGS:
+		await _set_up(true, Vector3(0.0, 24.0, 0.0), Vector3(0.0, 0.0, -13.6))
+		await _wait_frames(45)
+		var leg: Array[Dictionary] = []
+		for _i in 6: ## Pre-flap glide samples: the pose the pops must answer to.
+			await get_tree().physics_frame
+			leg.append(_flap_beat_tick_sample(skel, anim))
+		await _tap("flap")
+		for _i in spacing - 1:
+			await get_tree().physics_frame
+		await _tap("flap") ## Lands in or near the first beat's hand-back.
+		for _i in 42:
+			await get_tree().physics_frame
+			leg.append(_flap_beat_tick_sample(skel, anim))
+		var elev_c := _flap_beat_elevations(leg)
+		var ref_c: float = elev_c[5] ## The last pre-flap tick.
+		for e in elev_c:
+			handback_pop = maxf(handback_pop, e - ref_c)
+		var swings_c: Array[float] = []
+		for i in elev_c.size() - 1:
+			swings_c.append(absf(elev_c[i + 1] - elev_c[i]))
+		## The first beat's own stroke is the clean speed reference: the clip
+		## ticks before the second flap can have touched anything else.
+		var first_last := 0
+		for i in leg.size():
+			if leg[i]["anim"] == "pigeon_flap":
+				first_last = i
+			elif first_last > 0:
+				break
+		var stroke_c := 0.0
+		for i in range(maxi(first_last - spacing - 2, 0), maxi(first_last - 2, 0)):
+			stroke_c = maxf(stroke_c, swings_c[i])
+		handback_stroke = maxf(handback_stroke, stroke_c)
+		for sw in swings_c:
+			handback_slam = maxf(handback_slam, sw)
+	var handback_ok := handback_pop <= HANDBACK_POP_BAR \
+			and handback_slam <= handback_stroke + 0.5 and handback_stroke > 0.0
+
+	print("SIM DATA %s: beat ticks %d..%d glide_ref %.1f edge %.1f deg (bar %.1f) handoff %.1f stroke %.1f deg/tick body %.3f m (bar %.3f) burst %d beats / %d impulses tail_clear=%s handback pops +%.1f slams %.1f vs stroke %.1f deg/tick (pop bar +%.1f)" % [
 			S, beat_first, beat_last, glide_ref, edge_deg, BEAT_DEG_BAR,
 			handoff, stroke, body_travel, BODY_TRAVEL_BAR, beats, impulses,
-			tail_clear])
+			tail_clear, handback_pop, handback_slam, handback_stroke,
+			HANDBACK_POP_BAR])
 	_check(S, edge_ok and edge_deg <= BEAT_DEG_BAR and stroke > 0.0 \
 			and handoff <= stroke + 0.5 and body_travel <= BODY_TRAVEL_BAR \
-			and no_swallow and tail_clear and pose_ok,
-			"edge %.1f deg (bar %.1f), handoff %.1f vs stroke %.1f deg/tick, body %.3f m (bar %.3f), burst %d beats / %d impulses, tail_clear=%s, pose_ok=%s" % [
+			and no_swallow and tail_clear and pose_ok and handback_ok,
+			"edge %.1f deg (bar %.1f), handoff %.1f vs stroke %.1f deg/tick, body %.3f m (bar %.3f), burst %d beats / %d impulses, tail_clear=%s, pose_ok=%s, handback pops +%.1f (bar +%.1f) slams %.1f vs stroke %.1f" % [
 					edge_deg, BEAT_DEG_BAR, handoff, stroke, body_travel,
-					BODY_TRAVEL_BAR, beats, impulses, tail_clear, pose_ok])
+					BODY_TRAVEL_BAR, beats, impulses, tail_clear, pose_ok,
+					handback_pop, HANDBACK_POP_BAR, handback_slam, handback_stroke])
 
 
 ## (T-255) One tick's wing/body read for the flap-beat row: per wing, the span

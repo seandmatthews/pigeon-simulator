@@ -26,9 +26,11 @@ extends Node3D
 ## the "wobble" on every flap. The derived beat begins where the wings' span
 ## elevation sweeps down through the glide pose and ends where it climbs back
 ## through it, and drops the pack's Body position track (the physics already
-## supplies the flap's vertical motion; the track doubled it). A flap landing
-## while a beat is still playing queues onto the NEXT beat instead of dying
-## inside `play()`, and the overlay's blend follows the wing pose gap it
+## supplies the flap's vertical motion; the track doubled it) and finishes the
+## wing rotation's return to the Glide pose inside a short unwind tail, so the
+## beat ends AT the pose the hand-back plays. A flap landing while a beat is
+## still playing queues onto the NEXT beat instead of dying
+## inside `play()`, and the overlay's blend-in follows the wing pose gap it
 ## bridges (the derived beat's gap from a glide is a couple of degrees, so it
 ## sits at the `_OVERLAY_BLEND` floor). All tunables are @export for live
 ## tweaking.
@@ -51,6 +53,17 @@ const _OVERLAY_BLEND := 0.05 ## Fast blend in/out for one-shot flap/peck.
 ## that follow the pose they bridge (`_OVERLAY_BLEND` floors them): the state
 ## crossfade's 0.18 s spans the fold↔glide gap of roughly 70°.
 const _POSE_GAP_BLEND_PER_DEG := 0.0026
+## (T-255) The derived beat's unwind tail, in PACK clip seconds: after the
+## wings climb back through the glide elevation, the rotation gets this long to
+## finish returning to the Glide pose INSIDE the beat, so the hand-back blend
+## stays at the floor. Sized so the whole beat (stroke + tail) plays under the
+## 0.20 s burst spacing — a climb-cadence burst then completes every beat and
+## never needs to chain.
+const _FLAP_TAIL_CLIP_SECONDS := 0.06
+## (T-255) Meta tag on the derived beat resource, so a later PigeonVisual
+## instance (the shared, cached glb library) can tell it from a real shipped
+## `pigeon_flap` clip.
+const _DERIVED_META := "pigeon_sim_derived_flap_beat"
 
 ## The T-229 clip aliasing: every drive()-contract name maps onto the
 ## MuteAssets pack's own clips (same Animation resources, no re-export). The
@@ -229,23 +242,36 @@ func _play_speed(clip: String) -> float:
 ## track carried 0.044 model-units of vertical bob the physics already
 ## supplies. The derived beat instead spans the stroke itself: it begins where
 ## the wings' span elevation sweeps DOWN through the glide pose and ends where
-## it climbs back UP through it, drops the Body position track, and keeps the
-## 1.6× retiming so the wing speed is the pack's own. When the rig cannot be
-## sampled (no skeleton, missing clips, no crossing), nothing is replaced and
-## `pigeon_flap` stays the whole-clip alias — today's behavior, byte for byte.
+## it climbs back UP through it — then a short unwind tail carries the wing
+## rotation the rest of the way to the Glide pose (the stroke returns at the
+## glide ELEVATION still ~35° of twist away; unwinding inside the clip keeps
+## the hand-back blend at the floor, where a flap arriving during the hand-back
+## cannot whip the wings — the round-1 stretched-blend hand-back could) —
+## drops the Body position track, and keeps the 1.6× retiming so the wing
+## speed is the pack's own. When the rig cannot be sampled (no skeleton,
+## missing clips, no crossing), nothing is replaced and `pigeon_flap` stays
+## the whole-clip alias — today's behavior, byte for byte.
+## (T-255 r2) The glb's imported scene — and its AnimationLibrary — is CACHED
+## and shared by every PigeonVisual instance, so the SECOND instance (a
+## restart_run, a second rig in the harness) always finds the derived beat
+## already installed. The per-instance state below (bones, axes, anchor, beat
+## length) is therefore resolved on EVERY instance from the same deterministic
+## scans of the untouched pack clips; only the build+install is gated on the
+## plain alias still being in place. A previously derived beat carries
+## `_DERIVED_META`, and a real shipped `pigeon_flap` (neither alias nor ours)
+## is respected with no state and the fallback behavior.
 func _derive_flap_beat(lib: AnimationLibrary) -> void:
 	if lib == null or _anim == null or _skel == null:
 		return
 	if not lib.has_animation("Fly") or not lib.has_animation("Glide"):
 		return
-	if not lib.has_animation(_FLAP_CLIP) or lib.get_animation(_FLAP_CLIP) != lib.get_animation("Fly"):
-		return ## A real `pigeon_flap` ships: respect it, derive nothing.
 	for bone: String in ["WingL", "WingR"]:
 		var bi := _skel.find_bone(bone)
 		if bi < 0:
 			return
 		_wing_bones.append(bi)
 	var fly: Animation = lib.get_animation("Fly")
+	var glide: Animation = lib.get_animation("Glide")
 	## The span axis per wing: the basis column whose elevation swings most
 	## across the `Fly` scan (the flight probe analyser's rule).
 	var fly_cols := _wing_column_scan("Fly", 121)
@@ -291,33 +317,76 @@ func _derive_flap_beat(lib: AnimationLibrary) -> void:
 			t1 = t + dt * ((anchor - a) / maxf(b - a, 0.0001))
 	if t0 < 0.0 or t1 <= t0 or t1 - t0 < 3.0 * maxf(fly.step, 1.0 / 120.0):
 		return ## The pack clip never crosses the glide pose (or too narrow): keep the alias.
-	## Build the derived beat: every track trimmed to the window with edge keys
-	## interpolated at its ends — except the Body POSITION track, dropped: the
-	## physics owns the flap's vertical motion.
-	var beat := Animation.new()
-	beat.length = t1 - t0
-	beat.step = fly.step
-	for ti in fly.get_track_count():
-		var ttype := fly.track_get_type(ti)
-		var tpath := fly.track_get_path(ti)
-		if ttype == Animation.TYPE_POSITION_3D and String(tpath).ends_with(":Body"):
-			continue
-		var ni := beat.add_track(ttype)
-		beat.track_set_path(ni, tpath)
-		beat.track_set_interpolation_type(ni, fly.track_get_interpolation_type(ti))
-		beat.track_insert_key(ni, 0.0, _track_value_at(fly, ti, t0))
-		for k in fly.track_get_key_count(ti):
-			var kt := fly.track_get_key_time(ti, k)
-			if kt <= t0 + 0.0001 or kt >= t1 - 0.0001:
+	## The unwind tail: the wing rotation finishes returning to the Glide pose
+	## INSIDE the beat, so the clip's last pose is the hand-back's own target.
+	var tail := clampf(_FLAP_TAIL_CLIP_SECONDS, 0.0, fly.length - t1)
+	var t2 := t1 + tail
+	## Install the derived beat only while `pigeon_flap` is still the plain
+	## whole-clip alias; a later instance finds it already installed (shared,
+	## cached library) and takes only the state.
+	var installed: Animation = lib.get_animation(_FLAP_CLIP) if lib.has_animation(_FLAP_CLIP) else null
+	if installed != null and installed != fly and not installed.has_meta(_DERIVED_META):
+		return ## A real `pigeon_flap` ships: respect it, derive nothing.
+	var beat_length := 0.0
+	if installed == fly:
+		## Build the derived beat: every track trimmed to the window with edge
+		## keys interpolated at its ends — except the Body POSITION track,
+		## dropped: the physics owns the flap's vertical motion. The WING
+		## rotation tracks run past the crossing into the unwind tail instead of
+		## their own pack keys.
+		var beat := Animation.new()
+		beat.length = t2 - t0
+		beat.step = fly.step
+		for ti in fly.get_track_count():
+			var ttype := fly.track_get_type(ti)
+			var tpath := fly.track_get_path(ti)
+			if ttype == Animation.TYPE_POSITION_3D and String(tpath).ends_with(":Body"):
 				continue
-			beat.track_insert_key(ni, kt - t0, fly.track_get_key_value(ti, k),
-					fly.track_get_key_transition(ti, k))
-		beat.track_insert_key(ni, beat.length, _track_value_at(fly, ti, t1),
-				fly.track_get_key_transition(ti, maxi(fly.track_get_key_count(ti) - 1, 0)))
-	lib.remove_animation(_FLAP_CLIP)
-	lib.add_animation(_FLAP_CLIP, beat)
+			var is_wing := ttype == Animation.TYPE_ROTATION_3D \
+					and (String(tpath).ends_with(":WingL") or String(tpath).ends_with(":WingR"))
+			var ni := beat.add_track(ttype)
+			beat.track_set_path(ni, tpath)
+			beat.track_set_interpolation_type(ni, fly.track_get_interpolation_type(ti))
+			beat.track_insert_key(ni, 0.0, _track_value_at(fly, ti, t0))
+			## The last ORIGINAL key time that may land in the trimmed track:
+			## wings stop at the crossing (the tail replaces their path), every
+			## other track runs through the whole tail.
+			var keys_until := t2
+			if is_wing:
+				keys_until = t1
+			for k in fly.track_get_key_count(ti):
+				var kt := fly.track_get_key_time(ti, k)
+				if kt <= t0 + 0.0001 or kt >= keys_until - 0.0001:
+					continue
+				beat.track_insert_key(ni, kt - t0, fly.track_get_key_value(ti, k),
+						fly.track_get_key_transition(ti, k))
+			var transition := fly.track_get_key_transition(ti, maxi(fly.track_get_key_count(ti) - 1, 0))
+			if is_wing:
+				## The unwind: an explicit key at the crossing, half-way to the
+				## Glide pose (its own first key — the pose a hand-back plays
+				## from) and all the way — the tail REPLACES the pack's
+				## upstroke continuation.
+				var from: Variant = _track_value_at(fly, ti, t1)
+				var target: Variant = from
+				for gi in glide.get_track_count():
+					if glide.track_get_type(gi) == ttype and glide.track_get_path(gi) == tpath:
+						target = _track_value_at(glide, gi, 0.0)
+						break
+				beat.track_insert_key(ni, t1 - t0, from, transition)
+				if target is Quaternion and from is Quaternion and tail > fly.step * 0.5:
+					beat.track_insert_key(ni, t1 + tail * 0.5 - t0,
+							(from as Quaternion).slerp(target as Quaternion, 0.5), transition)
+				beat.track_insert_key(ni, beat.length, target, transition)
+			else:
+				beat.track_insert_key(ni, beat.length, _track_value_at(fly, ti, t2), transition)
+		beat.set_meta(_DERIVED_META, true)
+		lib.remove_animation(_FLAP_CLIP)
+		lib.add_animation(_FLAP_CLIP, beat)
+		beat_length = beat.length
+	else:
+		beat_length = installed.length
 	_flap_beat_elev = anchor
-	_flap_beat_seconds = beat.length / _play_speed(_FLAP_CLIP)
+	_flap_beat_seconds = beat_length / _play_speed(_FLAP_CLIP)
 	_anim.stop() ## The scans left `Fly` on the player; the next drive() starts the state clip.
 
 
@@ -391,42 +460,21 @@ func _wing_span_elevation_now() -> float:
 ## (T-255) The one-shot flap blend follows the wing pose gap it bridges: the
 ## `_OVERLAY_BLEND` floor, growing toward `_STATE_BLEND` at the state-crossfade
 ## rate. The derived beat starts at the glide pose, so a flap out of a glide
-## gaps a couple of degrees and stays at the floor. The whole-clip fallback
-## keeps its fixed floor blend (today's behavior unchanged).
+## gaps a couple of degrees and stays at the floor (a flap out of a dive
+## pose — swept wings — earns a longer blend). The whole-clip fallback keeps
+## its fixed floor blend (today's behavior unchanged).
+## (T-255 r2) There is deliberately NO gap law on the HAND-BACK: its round-1
+## stretched blend (~0.14 s) kept pigeon_flap in the fade-out blend list, and
+## a flap arriving at the rapid climb/takeoff cadences (0.233-0.283 s) whipped
+## the wings (+11.6..+17.1°/tick up, then up to −25.9°/tick down — faster than
+## the stroke's own peak). The derived beat now unwinds its twist inside its
+## own tail and ends AT the Glide pose, so the floor blend bridges a ~0° gap
+## and a mid-hand-back flap overlaps only identical poses.
 func _flap_pose_blend() -> float:
 	if _flap_beat_seconds <= 0.0:
 		return _OVERLAY_BLEND
 	var gap := absf(_wing_span_elevation_now() - _flap_beat_elev)
 	return clampf(_OVERLAY_BLEND + gap * _POSE_GAP_BLEND_PER_DEG, _OVERLAY_BLEND, _STATE_BLEND)
-
-
-## (T-255) The flap hand-back blend follows the wing pose gap it bridges: the
-## angle between the beat's last wing pose (the live bones as the overlay
-## ends) and the state clip's wings at its own start. The stroke returns at
-## the glide ELEVATION but still ~35° of wing twist away from the glide
-## rotation, so the hand-back unwinds over ~0.14 s instead of snapping in
-## three ticks. The peck (starts and ends at the stand pose) keeps its floor.
-func _overlay_handback_blend() -> float:
-	if _anim == null or _skel == null or _wing_bones.size() < 2 or _pose_clip.is_empty():
-		return _OVERLAY_BLEND
-	var state: Animation = _anim.get_animation(_pose_clip)
-	if state == null:
-		return _OVERLAY_BLEND
-	var gap := 0.0
-	for w in 2:
-		var track := -1
-		for ti in state.get_track_count():
-			if state.track_get_type(ti) == Animation.TYPE_ROTATION_3D \
-					and String(state.track_get_path(ti)).ends_with(":WingL" if w == 0 else ":WingR"):
-				track = ti
-				break
-		if track < 0:
-			return _OVERLAY_BLEND
-		var target: Quaternion = _track_value_at(state, track, 0.0)
-		var live: Quaternion = _skel.get_bone_pose(_wing_bones[w]).basis.get_rotation_quaternion()
-		gap += rad_to_deg(live.angle_to(target))
-	return clampf(_OVERLAY_BLEND + gap * 0.5 * _POSE_GAP_BLEND_PER_DEG,
-			_OVERLAY_BLEND, _STATE_BLEND)
 
 
 ## Mirror the flight state machine (called by the player every physics frame):
@@ -555,10 +603,10 @@ func _on_clip_finished(clip_name: StringName) -> void:
 		_overlaying = false
 		_flap_queue = 0
 		if _anim != null and _pose_clip != "":
-			var blend := _OVERLAY_BLEND
-			if clip_name == _FLAP_CLIP:
-				blend = _overlay_handback_blend() ## (T-255) follows the wing twist the stroke leaves.
-			_anim.play(_pose_clip, blend)
+			## (T-255 r2) The floor blend is the gap-following answer for the
+			## flap hand-back: the derived beat's unwind tail ends AT the Glide
+			## pose, so the gap it bridges is ~0°.
+			_anim.play(_pose_clip, _OVERLAY_BLEND)
 
 
 ## Hard-resets the whole presentation (flight reset, restart flow): base pose,

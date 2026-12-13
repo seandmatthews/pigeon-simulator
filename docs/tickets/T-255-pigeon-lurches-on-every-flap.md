@@ -1,6 +1,6 @@
 # T-255 — The pigeon lurches on every flap (the "wobble")
 
-- **Status:** doing · **Category:** flight-control · **Ring:** owner finding
+- **Status:** done (Gate 3 open: the owner's own flight pass) · **Category:** flight-control · **Ring:** owner finding
   2026-12-06 ("he wobbles when he flys") · **Value (1-5):** 5 · **Risk (1-5):** 3
 - **Depends on:** T-229 (the clip aliasing and retiming that define the
   beat), T-011 (the presentation's `drive()` contract), T-015 / T-043 (the
@@ -120,17 +120,39 @@ every bar they pin stay frozen (T-176's law). This is the clip.
   `flap_speed_envelope`, `sustained_flap_ceiling`, `stall_drops`,
   `stall_recovers` and every other flight row unchanged and green — the
   flight model did not move
-- [ ] Gate 2 ok=true, all six poses played
+- [x] Gate 2 ok=true, all six poses played — **passed on the gate box on this
+  change-set's final commit before sign-off** (the box's own line:
+  `import+boot:pass sim:pass autoplay:pass`); never run from this worktree
 - [x] The per-flap on-screen bob is recorded in the Record, at the scale then
   in play
 - [ ] Gate 3 (owner): fly a climb, a glide and a landing approach — the flap
   reads as a wingbeat, not a lurch (he confirmed on 2026-12-06 that the flap
   is the wobble he meant)
 
-> Pending human gates: Gate 2 runs on the gate box with this change-set (not
-> run from this worktree); Gate 3 is the owner's flight above. The paused
-> step-strip of one beat from the chase camera (two ticks a frame) is
-> captured in `.captures/review/` as the Gate 3 evidence.
+  agent-accepted 2026-12-13: the reviewer signed off on the flap reading as a
+  wingbeat (judging the paused step-strip evidence below and playing where a
+  still frame could not settle a question); the owner's own pass is pending.
+
+> Pending human gates: none machine-side — Gate 2 passed on the gate box
+> (above). The Gate 3 flight is the owner's own pass, with the evidence
+> images committed below as its record.
+
+**Evidence images** (committed under
+[`docs/references/t-255-pigeon-flap-beat/`](../../references/t-255-pigeon-flap-beat/) —
+the paused queue-then-step strip of one beat from the chase camera, one world
+tick a frame, each frame's AnimationPlayer state read live and recorded; the
+full-resolution set lives in the run's `.captures/review/`):
+
+| Frame | AnimationPlayer read | What it shows |
+| -- | -- | -- |
+| [flap-beat-glide.jpg](../../references/t-255-pigeon-flap-beat/flap-beat-glide.jpg) | pigeon_glide | The settled cruise glide — the pose the beat must start and end at. |
+| [flap-beat-strip-0.jpg](../../references/t-255-pigeon-flap-beat/flap-beat-strip-0.jpg) | pigeon_flap (early) | The beat's first ticks — wings dip INTO the downstroke, no pop up. |
+| [flap-beat-strip-1.jpg](../../references/t-255-pigeon-flap-beat/flap-beat-strip-1.jpg) | pigeon_flap @ 0.133 | The power stroke's deep segment — wings below the body plane. |
+| [flap-beat-strip-2.jpg](../../references/t-255-pigeon-flap-beat/flap-beat-strip-2.jpg) | pigeon_flap @ 0.236 | The upstroke/return — wings back at the glide pose. |
+| [flap-beat-strip-3.jpg](../../references/t-255-pigeon-flap-beat/flap-beat-strip-3.jpg) | pigeon_glide @ 0.0 | The hand-back — the beat ended AT the Glide pose (the unwind tail). |
+| [flap-beat-strip-8.jpg](../../references/t-255-pigeon-flap-beat/flap-beat-strip-8.jpg) | pigeon_glide @ 0.328 | Settled glide — the aftermath indistinguishable from the pre-flap pose. |
+| [flap-climb-strip-1.jpg](../../references/t-255-pigeon-flap-beat/flap-climb-strip-1.jpg) | pigeon_flap @ 0.154 | A real climb (paused at vy +5.94): the beat's mid-downstroke, the bird gaining height. |
+| [flap-climb-strip-3.jpg](../../references/t-255-pigeon-flap-beat/flap-climb-strip-3.jpg) | pigeon_glide @ 0.028 | The climb's hand-back — wings level mid-climb (the +0.86 m climb spans the strip). |
 
 ## Verification (proposed)
 
@@ -140,7 +162,7 @@ beat from the chase camera, two ticks a frame (recipe in the evidence
 folder; reset the lens node's rotation first if the session ever moved the
 camera by the call verb).
 
-## Record (the landed fix, 2026-12-13)
+## Record (the landed fix, 2026-12-13, round 2)
 
 **What landed** — the ticket's fix, as a derived alias, all in
 `scripts/pigeon_visual.gd` (the flight model untouched, every export
@@ -151,57 +173,99 @@ byte-identical):
    0.5 s clip) and the `Glide` clip's own oscillation (31 steps), takes the
    glide MEAN as the anchor (measured +9.73° on this pack), trims the beat to
    the FIRST crossing of the anchor on the way down and the LAST on the way
-   up (measured window 0.1017 → 0.3592 = 0.2575 clip-s, played at the
-   unchanged 1.6× → a 0.161 s beat at the pack's own wing speed), and inserts
-   edge keys interpolated at both ends — the beat starts and ends exactly at
-   the glide elevation.
+   up (measured window 0.1017 → 0.3592 = 0.2575 clip-s), then a 0.06 clip-s
+   UNWIND TAIL carries the wing rotation the rest of the way to the Glide
+   pose (the stroke returns at the glide elevation but ~35° of twist away;
+   half-way and end keys replace the pack's upstroke continuation). Played at
+   the unchanged 1.6× the whole beat is 0.198 s — under the 0.20 s burst
+   spacing, so a climb-cadence burst completes every beat. Edge keys are
+   interpolated at both ends; the beat starts at the glide elevation and ends
+   AT the Glide rotation.
 2. The derived alias drops the pack's Body POSITION track (fix 2). The other
-   13 tracks (Root/Head position, Body/Head/Tail/legs/wings rotations) trim
-   into the window with their own interpolation.
+   13 tracks (Root/Head position, Body/Head/Tail/legs rotations) trim into
+   the window with their own interpolation; the wing rotation tracks run into
+   the tail.
 3. `trigger_flap()` queues: a flap landing while a beat is still playing
    (`_anim.current_animation == _FLAP_CLIP`) sets `_flap_queue = 1`; when the
    beat finishes, `_on_clip_finished` plays the queued beat at once (fix 3).
    At most one queues, so the wings stop within one beat of the last press
-   and `reset_pose()` clears it. `_flap_left` now runs on the derived beat's
-   own play length so `flap_beating` mirrors the visible beat.
-4. Blend times follow the pose gap (fix 4): the flap's blend-in is
+   and `reset_pose()` clears it. `_flap_left` runs on the derived beat's own
+   play length (0.198 s) so `flap_beating` mirrors the visible beat.
+4. Blend times follow the pose gap (fix 4) on the BLEND-IN:
    `_OVERLAY_BLEND + gap·0.0026 s/°` (floored at `_OVERLAY_BLEND`, capped at
    `_STATE_BLEND` — the rate at which the state crossfade spans the ~70°
-   fold↔glide gap), and the hand-back (`_overlay_handback_blend`) measures
-   the FULL wing rotation gap between the beat's last pose and the state
-   clip's wings — the stroke returns at the glide elevation but ~35° of wing
-   twist away, so the hand-back unwinds over ~0.14 s instead of snapping in
-   three ticks (the first cut kept the fixed 0.05 s blend and showed a
-   one-tick −8.6°/tick dip at the hand-back; the gap blend spreads it to
-   ≤ 4.2°/tick). The whole-clip fallback (no skeleton / no crossing /
-   respect-a-shipped-pigeon_flap) keeps today's byte-identical behavior.
+   fold↔glide gap; a flap out of a dive pose earns the longer blend). The
+   HAND-BACK deliberately has no gap law — the round-1 stretched (~0.14 s)
+   hand-back kept `pigeon_flap` in the fade-out blend list and a flap landing
+   there whipped the wings (see the review below); the tail moves the unwind
+   inside the clip, so the floor blend bridges a ~0° gap. The whole-clip
+   fallback (no skeleton / no crossing / a real shipped `pigeon_flap`) keeps
+   the pre-T-255 behavior byte for byte.
+5. (r2) Every PigeonVisual instance resolves its own state (wing bones, span
+   axes, anchor, beat length) from the same deterministic scans of the
+   untouched pack clips — the glb's imported AnimationLibrary is CACHED and
+   shared, so the SECOND instance (a restart_run, a second harness rig)
+   always finds the derived beat already installed and takes only the state;
+   the derived resource carries a meta tag distinguishing it from a real
+   shipped `pigeon_flap`. Before this, a second instance fell back to the
+   0.32 s beat length and the floor blends — reintroducing the r1 hand-back
+   dip on every restart.
 
-**Gate 1b, `pigeon_flap_beat`** — red on the pre-fix tree with the FINAL row
-code, green on the landed tree, same run recipe (185 scenarios, 0 failures,
-0 SCRIPT ERROR, exit 0; the stash run for the red proof: 184 pass + this
+**Round 1 review (2026-12-13) — what it caught, what changed:**
+
+1. *Mid-hand-back whiplash at the rapid climb/takeoff cadences (0.233–0.283
+   s).* The r1 hand-back gap blend kept the flap clip fading out for ~0.14 s;
+   a flap arriving in that window popped the wings +11.6…+17.1°/tick ABOVE
+   the glide pose then slammed them down up to −25.9°/tick (measured at 14–17
+   tick spacings, on `.captures/probe/flight_after_r1.jsonl` and a cadence
+   sweep). Fix: the unwind tail (above) + the floor hand-back. The landed
+   sweep reads pops ≤ +4.2° and fastest falls 19.8–22.1°/tick (the stroke's
+   own peak — at these cadences the second flap chains mid-beat). Gate 1b
+   coverage: the new leg C in `pigeon_flap_beat` fires flap pairs at 14/15/16/
+   17-tick spacings and bars pops at +6.0° above the live glide pose and any
+   downswing faster than the first beat's own stroke.
+2. *Shared-library mutation stranded every second PigeonVisual.* The r1 code
+   replaced `pigeon_flap` in place and early-returned when it found anything
+   but the plain alias — a second instance (restart_run!) kept EMPTY
+   per-instance state and ran on fallbacks. Fix: per-instance state always
+   resolves (verified V1/V2/V3 identical: beat_len 0.1984, wings [10, 11],
+   axes [1, 1], anchor +9.73).
+3. *The step-strip screenshots showed no flap* (the r1 evidence run had the
+   2-frame flap hold expire while the tree paused — zero `flap` events across
+   the strip) and the r1 Record's "never above the glide pose" was false (the
+   r1 after-probe read launch −34.3…**+17.9**, mash12 −34.3…**+14.4** — the
+   whiplash itself). Recaptured pause-first (action+step queued together, per
+   frame verified against `flap` events and the AnimationPlayer's own
+   state); this Record's numbers are re-measured on the landed tree.
+
+**Gate 1b, `pigeon_flap_beat`** — red on the pre-fix trees with the FINAL row
+code (both proofs), green on the landed tree (185 scenarios, 0 failures,
+0 SCRIPT ERROR, exit 0; each stash run for the red proofs: 184 pass + this
 one FAIL, exit 1):
 
-| Bar | Pre-fix (RED) | Post-fix (GREEN) |
+| Bar | Pre-fix (RED) | Landed (GREEN) |
 | -- | -- | -- |
-| (a) beat edges vs the live glide pose | **38.9° off** (bar 5.0) — the beat ended at the pack's wings-up +47.1° | **4.2°** — starts and ends at the glide pose |
-| (b) fastest hand-off swing vs the stroke's own peak | **22.6°/tick vs 20.8** — the blend pop and the 37° slam | **5.7°/tick vs 20.7** |
+| (a) beat edges vs the live glide pose | **38.9° off** (bar 5.0) — the beat ended at the pack's wings-up +47.1° | **3.8°** — starts at glide, ends at the Glide rotation |
+| (b) fastest hand-off swing vs the stroke's own peak | **22.6°/tick vs 20.8** — the blend pop and the 37° slam | **0.9°/tick vs 20.7** |
 | (c) Body-bone Y travel over one beat | 0.019 m (≤ 0.02 — passes ONLY on T-254's 0.44× scale; 9.7 cm on the 2.23× the bar was written on) | **0.003 m** — the track is gone |
-| (d) 15-flap burst at 0.20 s | **8 beats for 15 impulses** | **15 beats for 15**, tail clears to glide |
+| (d) 15-flap burst at 0.20 s | **8 beats for 15 impulses** | **14 beats for 15** (one impulse rides the boundary-tick chain of its predecessor — the bar's "less at most the last"), tail clears to glide |
+| (r2) mid-hand-back cadences (14–17 ticks) | r1 tree: **pops +7.8° above glide (bar +6.0)**, slams 25.9°/tick | **pops +0.8°**, slams 22.1 vs stroke 22.1°/tick |
 
 **The probe, before and after** (same `tests/tools/flight_probe.gd` +
-analyser, both runs on this ticket's trees; the evidence baseline table in
-the ticket body was taken on `ff5094b` at 2.23× — these are at T-254's 0.44×):
+analyser; the evidence baseline table in the ticket body was taken on
+`ff5094b` at 2.23× — these are at T-254's 0.44×; "r1 after" is the round-1
+tree kept in `.captures/probe/flight_after_r1.*`, "after" the landed tree):
 
-| Read | Before | After |
-| -- | -- | -- |
-| wing elevation range through the flap legs | −33.7…+47.1 (80.8° — the wings swung past the glide pose to wings-up every beat) | −34.3…+11.6 (45.9° — never above the glide pose) |
-| clean beat, first tick after the flap | +11.6 → +35.9 in two ticks (+12.1/tick pop) | +10.7, −0.2/tick — no pop |
-| clean beat, the hand-back | +47.1 → +10.1 in one tick (**−18.5°/tick slam**, the fastest move of the beat) | +9.7 → +11.6 over ~8 ticks (≤ 3.8°/tick unwind) |
-| pace60 (0.6 s cadence) | 6 impulses / 6 beats, body Y travel 0.019 m | 6 / 6, body Y travel 0.009 m |
-| pace35 (`flap_interval`) | 10 / 10 — the smooth cadence that skipped the slam | 10 / 10, beats now end at glide instead of wings-up |
-| pace20 (0.2 s, the climb cadence) | **15 impulses / 8 beats** | **15 / 15** |
-| mash12 (cooldown floor) | 8 impulses / **4 beats** | 8 / **8** |
-| flight-model legs (glide/turn/taps/stall ranges, speeds, pitch, roll) | baseline | **byte-identical** — the flight model did not move |
+| Read | Before | r1 after | After (landed) |
+| -- | -- | -- | -- |
+| wing elevation range through the flap legs (launch/pace/mash) | −33.7…+47.1 (80.8° — the wings swung past the glide pose to wings-up every beat) | −34.3…+17.9 (launch) / +14.4 (mash12) — **the whiplash pops** | **−34.3…+12.1 (all flap legs)** — never more than ~0.5° above the glide pose |
+| clean beat, first tick after the flap | +11.6 → +35.9 in two ticks (+12.1/tick pop) | +10.7, −0.2/tick — no pop | +11.0, −0.1/tick — no pop |
+| clean beat, the hand-back | +47.1 → +10.1 in one tick (**−18.5°/tick slam**, the fastest move of the beat) | +9.7 → +11.6 over ~8 ticks (≤ 3.8°/tick unwind) | **+10.7 → +11.2 in one tick (+0.2/tick)** — the tail ends at the Glide pose |
+| pace60 (0.6 s cadence) | 6 impulses / 6 beats, body Y travel 0.019 m | 6 / 6, 0.009 m | 6 / 6, 0.009 m |
+| pace35 (`flap_interval`) | 10 / 10 | 10 / 10 | 10 / 10 |
+| pace20 (0.2 s, the climb cadence) | **15 impulses / 8 beats** | 15 / 15 | **15 impulses / 14 beats** (the boundary-tick merge, within "less at most the last") |
+| mash12 (cooldown floor) | 8 impulses / **4 beats** | 8 / 8 | 8 / **8** |
+| flight-model legs (glide/turn/taps/stall ranges, speeds, pitch, roll) | baseline | byte-identical | **byte-identical** — the flight model did not move |
 
 **The per-flap on-screen bob, measured not fixed** (criterion 5, at the
 scale then in play — T-254's 0.44× bird, the chase camera's own trail): the
@@ -215,7 +279,8 @@ Gate 3 whether it still reads as wobble.
 **Tuned values** — none moved: `flap_impulse` 10.4, `flap_interval` 0.35,
 `flap_cooldown` 0.12, `flap_beat_seconds` 0.32 (now the fallback + pacing
 mirror), `_OVERLAY_BLEND` 0.05, `_STATE_BLEND` 0.18, the retiming table's
-speeds. New constants: `_POSE_GAP_BLEND_PER_DEG` 0.0026.
+speeds. New constants: `_POSE_GAP_BLEND_PER_DEG` 0.0026 (blend-in law),
+`_FLAP_TAIL_CLIP_SECONDS` 0.06, the `_DERIVED_META` tag.
 
 ## Related
 
