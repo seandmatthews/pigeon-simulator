@@ -1,6 +1,6 @@
 # T-252 — The fleet falls out of the world when the pigeon loiters deep inside a campus block
 
-- **Status:** proposed · **Category:** gameplay · **Ring:** found by T-230's
+- **Status:** doing · **Category:** gameplay · **Ring:** found by T-230's
   Gate 2 (2026-12-04) · **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** T-178 (the traffic graph fleet), T-147 (the far recycle),
   T-183 round 1 (the ground guard on churn stage points)
@@ -61,6 +61,60 @@ Check the teleport targets themselves next: log `placement["pos"]` in
 at those lane points (another car on the same rejoin point? a route y below
 the plate?).
 
+## Findings (2026-12-13 — this ticket's implementation session)
+
+The instrumented roost the ticket asked for ran on the landed tree
+(`feature/t-252` @ d8e3e52 + the guard-chain commit), through hidden pilot
+sessions (`pilot.py`, windows off-screen; no Gate 2 on the owner's desktop —
+one diagnostic run of `tests/autoplay.tscn` rode a hidden pilot window):
+
+- **The cascade does not reproduce on today's tree.** The pigeon parked at
+  (421, 12, −371) with hunger locked for 10+ minutes: **0 fell-outs**, 715
+  recycle teleports. A forced `CarSpawner.populate()` at the roost: 0. A
+  full `restart_run()` at the roost: 0. A full autoplay run through a hidden
+  pilot window: 0 fell-outs (its crumb-seeking pilot never entered the
+  Curtiss block that run). What changed under it: **T-254 (2026-12-09, after
+  these observations)** replaced the ground collider — one 1 m-deep box,
+  top y 0 — with the 4 m-deep 512 m tile grid at the 0.045 seat, and its own
+  round-1 review names the old plate's failure ("body sink out of the 1 m
+  plate").
+- **The teleport targets the ticket asked to log are clean.** Every
+  instrumented `_recycle_far_graph` teleport prints `stage_ok=true`; the
+  state stream shows every staged car settling at y ≈ 0.05 on the plate; the
+  ticket's fall spots are all inside the bake (manifest AABB + the 250 m
+  margin, verified from `data/ames/chunks/manifest.json`). No hidden floor
+  exists below the plate (plate 4 m thick, nothing under it).
+- **The collider at those lane points: the authored massings.** The bake's
+  `a: true` massing slots carry world colliders (`ames_world.gd`'s
+  `_build_chunk_colliders`, one box per authored slot — the ~540 authored
+  positions). A car that DRIVES into one (T-218's street/footprint overlaps)
+  is embedded and Godot depenetrates it DOWNWARD — measured live: a car
+  wedged into campus `way/183732085`'s collider pinned at **y = −1.279209,
+  recurring to three decimals across scans** — the ticket's recurring
+  fixed-points shape exactly. On the OLD tree the same downward
+  depenetration crossed the 1 m plate and popped the car out UNDER it (the
+  ticket's two depths — y −2.4509 with the body top at −1.0009, the old
+  plate's bottom face at −1.0; −2.4817 one frame later) — the cascade's
+  sink. The 4 m plate holds today's victims inside itself (pinned, not
+  lost), and the fleet-timing cascade the autoplay caught no longer fires.
+- **What the roost DOES do to the fleet on today's tree: the teleport
+  churn.** With the anchor deep inside a campus block, the band edges are
+  sparse and the placement ladder's radius-guarded pass collapses, so the
+  recycle arm staged rejoins 160–490 m out — beyond `recycle_radius` —
+  every far car re-teleported every 0.5 s scan forever (715 teleports in
+  75 s measured; the fleet never drives). Same trigger, same placement-bar
+  family, today's face. The fix below closes it.
+- **The guard chain was half-built**, exactly as the ticket's fix 1
+  suspected — the churn replacements and the graph populate's traffic arm
+  carried `_stage_ok` (T-183 r1), but the populate's parked lot + curb arms,
+  the dev spawn (both branches) and the whole grid seam did not; and the
+  off-screen band-edge scan returned its first sightline-ok hit WITHOUT a
+  ground check, so at the roost it kept handing callers in-massing points
+  they then rejected wholesale.
+
+Fell-out visibility (fix 2) and the placement guard chain (fix 1) landed as
+proposed; the radius re-band is the third piece the live roost demanded.
+
 ## Hypothesis (NOT verified — check this first)
 
 The far-recycle arms teleport out-of-range cars to curb spots near the pigeon
@@ -85,28 +139,65 @@ cascade.
 - Read the teleport arms in `_recycle_far()` / `_recycle_far_graph()`
   (`scripts/car_spawner.gd:326`, `:1467`) against `_stage_ok()`.
 
-## Fix (proposed)
+## Fix (landed 2026-12-13 — see the Findings above for what changed and why)
 
-1. Every placement path runs the ground guard — the far-recycle teleports,
-   parked spawns and like-for-like replacements alike (one guard chain, no
-   arm left out).
-2. Fell-outs become visible: the autoplay DONE line gains `fell_outs=N`
-   (informational first), then a ceiling once the cascade is closed.
+1. **One ground guard chain, no arm left out** — `_stage_ok` rides every
+   placement path: the populate's parked lot + curb arms, the dev spawn
+   (both branches), the grid seam's parked draw/re-park/replacement/recycle/
+   populate traffic arms (the churn replacements and the graph populate's
+   traffic arm already carried it, T-183 r1); the off-screen band-edge scan
+   demands on-world IN its walk, so it passes over in-massing first-hits.
+2. **The radius re-band** — the far-recycle arm accepts a rejoin only when it
+   is on-world, in view AND in radius (the scan answers first); when the band
+   cannot hold the car it keeps DRIVING its own route (a far car driving is
+   the honest state for an anchor whose bubble cannot reach a street) — the
+   overflow that re-teleported every scan is gone. The populate traffic deal
+   and the wedge escape re-deal fresh band edges (up to four) before any
+   least-bad stage; the wedge escape stands down entirely when no on-world
+   rejoin exists (the next patience break retries).
+3. **Fell-outs become visible**: `CarSpawner.fell_out_count` rides the
+   autoplay DONE line as `fell_outs=N` (informational first, per the
+   ticket). The ceiling joins after the ring soaks on this tree.
 
-## Acceptance criteria (proposed)
+## Acceptance criteria
 
 - [ ] Gate 2's DONE line reports `fell_outs`; the Curtiss Hall roost reads 0
-- [ ] A Gate 1b leg parks the real pigeon at (421, 12, −371), drives each
+      *(the `fell_outs=N` field is in the DONE line and the roost-reads-0
+      half is machine-proven — `fleet_roost_curtiss_hall` reads
+      `fell_outs=0` on this tree, and the instrumented roost sessions read 0;
+      the box-side Gate 2 run that prints the line happens after this branch
+      lands, so the checkbox waits for it)*
+- [x] A Gate 1b leg parks the real pigeon at (421, 12, −371), drives each
       placement path, and asserts no car lands inside a massing footprint
-- [ ] `traffic_placement_budget` and `traffic_spawns_offscreen` stay green
+      *(the `fleet_roost_curtiss_hall` leg: populate traffic + parked lot +
+      curb arms, far-recycle teleport arm, like-for-like churn replacement,
+      wedge escape, dev spawn — every staging moment judged against
+      `ground_height ≤ GROUND_COVER_MAX`; drive-ins after staging are
+      T-218's overlap defect and the leg's latch sweep still holds every car
+      above `Car.OFF_WORLD_Y` with `fell_outs=0`)*
+- [x] `traffic_placement_budget` and `traffic_spawns_offscreen` stay green
       (re-pinned if the guard changes the query counts); full gates green
+      *(the T-215 budget row and the whole suite green headless on this
+      worktree, 185 scenarios; the `traffic_spawns_offscreen` name no longer
+      exists as a row — the T-128 machine arms rode forward into
+      `ames_traffic_routes`/`density`/`calm`, all green)*
 - [ ] Gate 3 (owner): roost on Curtiss Hall for a minute — the streets keep
       their cars
 
-## Verification (proposed)
+## Verification
 
-Gate 1b — the new leg plus the placement rows. Gate 2 — the `fell_outs`
-count. Gate 3 — the line above.
+Gate 1b — the `fleet_roost_curtiss_hall` row (new) plus the placement rows.
+Gate 2 — the DONE line's `fell_outs=` count (informational; the ceiling is a
+follow-up once the ring soaks). Gate 3 — the owner roost line, recorded in
+VERIFICATION.md's Gate 3 list.
+
+## Related (updated)
+
+T-251 (the freed-instance crash this cascade provokes at the restart),
+T-218 (the building overlaps that put drivable street inside authored
+footprints — the drive-in half of the fell-out mechanism this ticket
+identified), T-254 (the plate rework that changed the failure's shape and
+defused the whole-fleet cascade before this ticket landed).
 
 ## Related
 

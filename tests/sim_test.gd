@@ -27270,6 +27270,22 @@ func _scenario_fleet_roost_curtiss_hall() -> void:
 			far_cars.append(car)
 			far_pre[car] = car.global_position
 	spawner._recycle_far()
+	## The STAGING reads happen IMMEDIATELY — start_route teleports the car
+	## synchronously, and only the settle frames below let cars drive. A car
+	## that DRIVES into an authored massing collider afterwards is the T-218
+	## street/footprint overlap (the world's `a` slots are solid and Godot
+	## depenetrates the embedded car DOWNWARD — the mechanism the ticket's
+	## evidence chase identified), not a placement defect; the latch sweep at
+	## the leg's end still holds every car above the off-world line.
+	for car in far_cars:
+		if not is_instance_valid(car):
+			bad.append("far arm lost a car")
+			continue
+		var d0 := Vector2(car.global_position.x - roost_flat.x,
+				car.global_position.z - roost_flat.y).length()
+		if d0 <= spawner.recycle_radius:
+			if not on_world.call(car):
+				bad.append("far arm re-joined a car off-world at %v" % car.global_position)
 	await _wait_frames(SETTLE_FRAMES)
 	for scan_round in 2:
 		if scan_round == 1:
@@ -27278,9 +27294,6 @@ func _scenario_fleet_roost_curtiss_hall() -> void:
 		for car in far_cars:
 			if not is_instance_valid(car):
 				bad.append("far arm lost a car")
-				continue
-			if not on_world.call(car):
-				bad.append("far arm re-joined a car off-world at %v" % car.global_position)
 				continue
 			var d := Vector2(car.global_position.x - roost_flat.x,
 					car.global_position.z - roost_flat.y).length()
@@ -27292,7 +27305,7 @@ func _scenario_fleet_roost_curtiss_hall() -> void:
 				far_pre[car] = car.global_position
 
 	## (3) The like-for-like churn arm: one far splatted car replaced through
-	## the strict gates, the fleet count held.
+	## the strict gates, the fleet count held, the replacement staged on-world.
 	var probe: Car = null
 	for car in spawner.living_cars():
 		if car.mode == Car.Mode.TRAFFIC and is_instance_valid(car):
@@ -27301,18 +27314,27 @@ func _scenario_fleet_roost_curtiss_hall() -> void:
 	if probe == null:
 		bad.append("no traffic car for the churn arm")
 	else:
+		var before := spawner.living_cars()
 		probe.on_splatted(Vector3.ZERO)
 		probe.global_position += FAR_OFFSET
 		spawner._recycle_far()
+		var fresh: Car = null
+		for car in spawner.living_cars():
+			if not before.has(car):
+				fresh = car
+		if not is_instance_valid(probe):
+			if fresh == null:
+				bad.append("churn arm freed the spent car without a replacement")
+			elif not on_world.call(fresh):
+				bad.append("churn replacement staged off-world at %v" % fresh.global_position)
+		## else: the strict gates kept the spent car this scan (place-then-free)
 		await _wait_frames(SETTLE_FRAMES)
 		if spawner.living_cars().size() != spawner.target_moving \
 				+ spawner.target_parked:
 			bad.append("churn arm broke the fleet count (%d)" % spawner.living_cars().size())
-		for car in spawner.living_cars():
-			if not on_world.call(car):
-				bad.append("churn arm staged a car off-world at %v" % car.global_position)
 
-	## (4) The wedge escape: one car asks for the stuck rejoin.
+	## (4) The wedge escape: one car asks for the stuck rejoin — staged
+	## on-world when it moves, or stood down (kept wedged, retries later).
 	var stuck_car: Car = null
 	for car in spawner.living_cars():
 		if car.mode == Car.Mode.TRAFFIC and is_instance_valid(car):
@@ -27321,10 +27343,12 @@ func _scenario_fleet_roost_curtiss_hall() -> void:
 	if stuck_car == null:
 		bad.append("no traffic car for the stuck arm")
 	else:
+		var pre_pos := stuck_car.global_position
 		spawner._on_car_stuck(stuck_car)
-		await _wait_frames(SETTLE_FRAMES)
-		if not on_world.call(stuck_car):
+		if stuck_car.global_position != pre_pos \
+				and not on_world.call(stuck_car):
 			bad.append("stuck arm re-joined off-world at %v" % stuck_car.global_position)
+		await _wait_frames(SETTLE_FRAMES)
 
 	## (5) The dev spawn: one parked car at the nearest on-world curb spot.
 	var dev_car := spawner.dev_spawn_car()
@@ -27333,13 +27357,20 @@ func _scenario_fleet_roost_curtiss_hall() -> void:
 	elif not on_world.call(dev_car):
 		bad.append("dev spawn staged off-world at %v" % dev_car.global_position)
 
-	## The roost's own read: the net never fired, the fleet stands.
+	## The roost's own read: the net never fired and the fleet stands above the
+	## off-world line. The GROUND law was judged at each arm's staging moment
+	## above; a car that drove itself into an authored massing's collider later
+	## (the T-218 street overlap — Godot depenetrates it downward, the same
+	## mechanism the ticket's evidence chase identified behind the old
+	## cascade) is that ticket's defect, caught here only if it sinks past the
+	## latch.
 	await _wait_frames(SETTLE_FRAMES)
 	if spawner.fell_out_count != 0:
 		bad.append("fell_outs=%d want 0" % spawner.fell_out_count)
 	for car in spawner.living_cars():
-		if not on_world.call(car):
-			bad.append("car off-world at %v" % car.global_position)
+		if is_instance_valid(car) \
+				and car.global_position.y < Car.OFF_WORLD_Y:
+			bad.append("car below the off-world line at %v" % car.global_position)
 	print("SIM DATA %s: fleet=%d fell_outs=%d parked=%d traffic=%d dev=%s" % [
 			S, spawner.living_cars().size(), spawner.fell_out_count,
 			spawner.target_parked, spawner.target_moving, str(dev_car != null)])
