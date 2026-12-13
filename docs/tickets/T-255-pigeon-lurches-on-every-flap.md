@@ -1,6 +1,6 @@
 # T-255 — The pigeon lurches on every flap (the "wobble")
 
-- **Status:** proposed · **Category:** flight-control · **Ring:** owner finding
+- **Status:** doing · **Category:** flight-control · **Ring:** owner finding
   2026-12-06 ("he wobbles when he flys") · **Value (1-5):** 5 · **Risk (1-5):** 3
 - **Depends on:** T-229 (the clip aliasing and retiming that define the
   beat), T-011 (the presentation's `drive()` contract), T-015 / T-043 (the
