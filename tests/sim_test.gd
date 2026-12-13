@@ -27318,11 +27318,17 @@ func _scenario_fleet_roost_curtiss_hall() -> void:
 		probe.on_splatted(Vector3.ZERO)
 		probe.global_position += FAR_OFFSET
 		spawner._recycle_far()
+		## The swap read: the spent car leaves through queue_free, which keeps
+		## is_instance_valid true until end-of-frame — the ROUND-1 REVIEW's dead
+		## assertion — so the swap is detected by the teardown marks instead
+		## (the deletion flag now, the fleet list past the frame).
+		var swapped := probe.is_queued_for_deletion() \
+				or not spawner.living_cars().has(probe)
 		var fresh: Car = null
 		for car in spawner.living_cars():
 			if not before.has(car):
 				fresh = car
-		if not is_instance_valid(probe):
+		if swapped:
 			if fresh == null:
 				bad.append("churn arm freed the spent car without a replacement")
 			elif not on_world.call(fresh):
