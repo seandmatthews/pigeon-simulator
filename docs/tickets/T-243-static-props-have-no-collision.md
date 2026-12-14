@@ -1,6 +1,6 @@
 # T-243 — Static props have no collision: the pigeon walks through parked cars, RVs, the food truck and the Superdog cart
 
-- **Status:** doing · **Category:** gameplay · **Ring:** QA pass 2026-12-04 ·
+- **Status:** doing (the flip to done waits on the reviewer's sign-off) · **Category:** gameplay · **Ring:** QA pass 2026-12-04 ·
   **Value (1-5):** 3 · **Risk (1-5):** 2
 - **Depends on:** T-182 (the parking stock), T-208 (the tailgate dressing),
   T-198 / T-199 (the cart and truck sign props), T-217 (the collision pattern
@@ -105,17 +105,24 @@ full height for cars, RVs and the truck; the cart and tables full height too
 
 ## Acceptance criteria (proposed)
 
-- [ ] Waddling into a lot car, an RV, a tent, a table cluster, the food truck
+- [x] Waddling into a lot car, an RV, a tent, a table cluster, the food truck
       or the Superdog cart stops the pigeon ~0.5 m short — none is passable
-- [ ] Sign boards and posts remain visual-only (the gates' arms still hold)
-- [ ] Colliders sit on layer 7 with mask 0; no traffic car or citizen mask
+- [x] Sign boards and posts remain visual-only (the gates' arms still hold)
+- [x] Colliders sit on layer 7 with mask 0; no traffic car or citizen mask
       carries layer 7 (asserted)
-- [ ] The landing law is unchanged: roofs, placeholders, trees and the ground
+- [x] The landing law is unchanged: roofs, placeholders, trees and the ground
       plate land exactly as before
 - [ ] New Gate 1b scenario (`static_prop_collision`) with count + layer + a
       driven walk-in; full Gate 1b green; the T-215 floor still passes
+      *(the Gate 1b half is proven — the scenario plus the whole suite ran
+      green three times on this tree; the `traffic_placement_budget` row
+      (the T-215 budget, its Gate 1b half) is green in the same runs. The
+      T-215 **gate-box floor** is Gate 2's leg on the Linux gate box and
+      was NOT run from this desktop — the workflow's gate-box pass decides
+      it.)*
 - [ ] Gate 3 (owner): land in a tailgate lot and waddle into an RV and a car;
-      try the truck
+      try the truck *(the agent-side walk evidence is captured — see the
+      record; the owner's own hands-on pass stays open)*
 
 ## Verification (proposed)
 
@@ -126,3 +133,73 @@ walk-in recipe at the top for before/after frames.
 
 T-217 (the model), T-233 (the truck's position), T-234 (water — the other
 "what is solid" question).
+
+## Record (2026-12-13, the landing)
+
+**What landed.** The T-217 class law spread over the dressing: one
+flora-layer StaticBody3D per world region, one box per instance read from the
+same transform tables the render queues ride —
+
+- `Parking/LotCars_<lot>` per stall-bearing lot (99 bodies, 8,739 boxes =
+  `dressed_car_count()`), each box `AmesParking.DRESS_BODY_SIZE` at the stall
+  transform lifted to the body box's own center (the cabin rides inside);
+- `StadiumLots/PropSolids_<lot>` per dressed tailgate lot (11 bodies, 345
+  boxes = the site record's RVs + tables + tents; **flags and their poles
+  stay pass-through** per the owner's 2026-12-04 decision, and the depot
+  buses were never in the "in" list — both stay visual-only);
+- one `PropBody` under the Superdog cart (ground → counter top) and the
+  Carlos Quesadilla truck (ground → box roof plus the cab's z-extent).
+
+Every body rides `FLORA_LAYER` 64 with `collision_mask = 0`; the scene-mask
+law is unchanged (player 69 = the only flora-masked body; tourist/elder 1,
+car 9, poop 13). The height default (the ticket's "not ruled on") applied in
+full: every solid reaches the ground — **the first cut rode the RV render box
+verbatim (bottom at the coach's 0.15 m ride height) and the live walk probe
+walked the bird straight through that under-gap into the box volume** (caught
+on a pilot frame, z 1053.19 inside 1052.42..1055.02); the RV solid now spans
+ground → roof like everything else (6180b27).
+
+**Re-pins.** `tailgate_dressing_pins` arm G (the eight families stay
+MultiMesh-only; the prop solids are the only bodies under StadiumLots),
+`cyride_depot_yard`'s scenery arm (the lot-car solids are the allowed bodies
+under `Parking/`), `venue_signs_tier1`/`venue_signs_tiers` (board has no
+collision, cart/truck body does — one flora `PropBody` per prop root), the
+`r4_cutover_text_ledger` scope walk (the props' `PropBody` exempted by name +
+layer under the two venue roots), `sign_text.gd`'s scope-guard comment (the
+component stays collision-free; the props add their own, exactly as the
+guard's carve-out anticipated). Ticket docs: T-182 and T-208 amendment
+blocks; VERIFICATION.md rows for `static_prop_collision`, `tailgate_dressing_pins`,
+`cyride_depot_yard`, `venue_signs_tier1/tiers`, `r4_cutover_text_ledger`.
+
+**Machine verification (all run here, headless).** Gate 1 green (`--import`,
+`--quit-after 120`, exit 0, no ERROR lines beyond the documented addon
+teardown notice). Gate 1b green on three full-suite runs (the third on the
+final tree): `SIM SUMMARY: 0 failure(s)`, exit 0, zero `SCRIPT ERROR` lines,
+187 scenario results. The new `static_prop_collision` row: lot bodies 99 /
+boxes 8,739, tailgate bodies 11 / boxes 345, ray truth at every kind's face,
+bird-class walk-ins held at all six kinds
+(`held=["lot_car","rv","tent","table","cart","truck"]`), a REAL player
+waddle stopped by a lot car (travel 2.95 m, face clearance 0.13 m = the
+collider radius exactly), and the citizen class walking through. The T-215
+`traffic_placement_budget` row (Gate 1b half) green in the same runs; the
+gate-box floor is Gate 2's Linux leg and was not run from this desktop.
+
+**Live walk evidence** (pilot session `t243clean`, hidden window, muted,
+traffic frozen, hunger locked; each stop read back through the call verb on
+the running player): RV north flank stop at z 989.101 (face 989.00 + r 0.13
+= 989.13), RV south face at 986.239 (= 986.37 − 0.13), the bird standing ON
+the RV roof at y 3.3508 (= the solid's top 3.35), lot car at z 1033.751
+(= 1033.62 + 0.13), tent at 989.302 (= 989.17 + 0.13), the truck at
+1046.739, the Superdog cart at 169.379. Frames in
+`.captures/review/`: `rv_stop_south_face.png`, `rv_roof_stand.png`,
+`lotcar_stop.png`, `tent_stop.png`, `truck_stop.png`, `cart_stop.png`.
+(The QA walk recipe's "~0.5 m short" is the waddling bird's own read of
+bumper distance; the machine truth is face + collider radius ≈ 0.13 m.)
+
+**The one investigation note worth keeping.** An early live session showed a
+walk-through at the truck lot and apparent freezes elsewhere; the freezes
+were real fleet cars staged on the lot (the state's car list: one at
+1340.92, 1061.38 — the bird stopped at its bumper, the QA pass's own
+observation) plus stale reads fired seconds early; the pass-through was the
+floating RV bottom, fixed above. A clean session on a fresh lot reproduces
+every stop to within 3 cm of face + radius.
