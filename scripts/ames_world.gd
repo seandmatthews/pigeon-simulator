@@ -2040,6 +2040,13 @@ func _build_water() -> void:
 			"edges": PackedVector2Array(),
 			"segs": [],
 		}
+		## The boundary edges build in a LOCAL packed array and store back:
+		## a packed array read out of a Dictionary Variant copies on write,
+		## so an append through the cast mutates a throwaway (the round-1
+		## probe caught every body at edges=0 and nearest_shore answering the
+		## query point itself). The segs/rings stay plain Arrays — reference
+		## types, appends land.
+		var edges := PackedVector2Array()
 		var faces := PackedVector3Array()
 		if kind in ["lake", "river"] and entry.has("polygon"):
 			var poly := AmesBaker._pack_points(entry.get("polygon", []))
@@ -2056,9 +2063,8 @@ func _build_water() -> void:
 				var bi := _water_bodies.size()
 				_register_ring(bi, ri, ring)
 				for i in ring.size():
-					(body["edges"] as PackedVector2Array).append(ring[i])
-					(body["edges"] as PackedVector2Array).append(
-							ring[(i + 1) % ring.size()])
+					edges.append(ring[i])
+					edges.append(ring[(i + 1) % ring.size()])
 		elif kind == "creek":
 			var width := float(entry.get("width_m", 6.0))
 			body["half_width"] = width * 0.5
@@ -2072,9 +2078,9 @@ func _build_water() -> void:
 				(body["segs"] as Array).append([a.x, a.y, b.x, b.y])
 				var n := Vector2(-(b.y - a.y), b.x - a.x) \
 						/ maxf(a.distance_to(b), 0.001) * (width * 0.5)
-				var edges := body["edges"] as PackedVector2Array
 				edges.append_array(PackedVector2Array(
 						[a + n, b + n, a - n, b - n]))
+		body["edges"] = edges
 		if faces.is_empty():
 			continue
 		var area := Area3D.new()

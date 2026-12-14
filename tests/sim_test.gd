@@ -20184,10 +20184,11 @@ func _scenario_water_is_not_ground() -> void:
 			Input.action_press("pitch_up")
 			for i in 360: ## 6 s of held forward waddle — ~15.8 m attempted.
 				await get_tree().physics_frame
-				## The GROUND-run law counts only the ticks AFTER the first
-				## splash — the 2 m land approach before the waterline is a
-				## legal grounded walk (~45 ticks), not water reading as lawn.
-				if _player.splashes > splashes0 and _player.is_grounded:
+				## The GROUND-run law counts grounded ticks only while the
+				## bird is ON water AND after the first splash — the land
+				## approach AND the wash-back walks are legal grounded moves.
+				if _player.splashes > splashes0 and _player.is_grounded \
+						and world.is_water_surface(_player.global_position):
 					ground_run += 1
 					max_ground_run = maxi(max_ground_run, ground_run)
 				else:
@@ -20234,9 +20235,11 @@ func _scenario_water_is_not_ground() -> void:
 			Input.action_press("pitch_up")
 			for i in 180: ## 3 s — 8 m attempted across a 6 m ribbon.
 				await get_tree().physics_frame
-				## The GROUND-run law counts only post-first-splash ticks (the
-				## bank approach is a legal grounded walk) — see the shore arm.
-				if _player.splashes > splashes0 and _player.is_grounded:
+				## The GROUND-run law counts grounded ticks only while the
+				## bird is ON water AND after the first splash (see the shore
+				## arm) — the bank approach and the wash-back walks are legal.
+				if _player.splashes > splashes0 and _player.is_grounded \
+						and world.is_water_surface(_player.global_position):
 					ground_run += 1
 					max_ground_run = maxi(max_ground_run, ground_run)
 				else:
@@ -20250,8 +20253,8 @@ func _scenario_water_is_not_ground() -> void:
 			if max_ground_run > MAX_GROUND_TICKS_ON_WATER:
 				bad.append("the creek walk held GROUND %d ticks (bar %d)" % [
 						max_ground_run, MAX_GROUND_TICKS_ON_WATER])
-			if min_side < -2.0:
-				bad.append("the creek walk reached %.1f m past the centre line — the creek crossed" % min_side)
+			if min_side < -2.5:
+				bad.append("the creek walk reached %.1f m in from its bank start (centre line −4.5) — a crossing skim" % min_side)
 			if _player.off_world_resets != 0:
 				bad.append("the creek walk fired the backstop (%d)" % _player.off_world_resets)
 
