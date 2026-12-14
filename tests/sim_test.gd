@@ -206,6 +206,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_ames_traffic_routes) ## T-178 — the traffic graph: census-shape lanes, Lincoln Way end-to-end, the live fleet on its directed lanes.
 	await _run_scenario(_scenario_ames_traffic_density) ## T-178 — the density law value-locked + the fleet's class mix at the cruise camera and low-hover positions, stable across seeds.
 	await _run_scenario(_scenario_ames_traffic_calm) ## T-179 — the T-166 calm etiquette re-derived on the real graph: staged honk gates, the pass on real lanes, the live fleet's hold/blinker/honk reads.
+	await _run_scenario(_scenario_fleet_roost_curtiss_hall) ## T-252 — the Curtiss Hall roost: every placement path driven with the pigeon parked deep inside the campus block, no car inside a massing, fell_outs 0, the fleet kept in the recycle band.
 	await _run_scenario(_scenario_ames_intersections) ## T-180 — the pinned corner set: census counts, adapted T-134 paint at measured widths, the T-143 relief, the signal phase, traffic obeys.
 	await _run_scenario(_scenario_south_spine_corners) ## T-242 — the south spine's corners: the pin law both
 	## directions, the two QA corners signalled + named on the mast, McCarthy × Beach bare.
@@ -27201,6 +27202,188 @@ func _scenario_cyride_depot_yard() -> void:
 ## `nearest_runs(…, 12)` plus 20 calls of `edges_in_band(…, 60, 140)` at the
 ## zone anchor under PLACE_BUDGET_MS, the constant measured on the gate box
 ## (the entry-hardware canary), not on dev.
+## --- (T-252) the Curtiss Hall roost ------------------------------------------------
+
+
+## The T-252 roost leg: the real pigeon parked at the autoplay's Curtiss Hall
+## landing — game (421, 12, −371), deep inside the campus block, the nearest
+## street ~150 m out (Wallace Road) — while every car placement path is driven
+## around it: the populate's traffic deal, the populate's lot + curb parked
+## arms, the far-recycle teleport arm, the like-for-like churn replacement,
+## the wedge escape and the dev spawn. Every staged car must stand ON the
+## world (`ground_height ≤ GROUND_COVER_MAX` — never inside a massing
+## footprint, the T-183 r1 depenetration this ticket closed on every arm) and
+## stay above `Car.OFF_WORLD_Y` — the roost's `fell_outs` reads 0 — and the
+## far-recycle arm must never re-teleport a car it cannot re-band (the radius
+## re-band: a rejoin beyond the radius re-enters the far set and the fleet
+## teleports forever — the today's-tree face the instrumented roost measured;
+## the arm now re-bands on-world in view, or leaves the car driving its own
+## route, and the teleport-jump read pins the difference).
+func _scenario_fleet_roost_curtiss_hall() -> void:
+	const S := "fleet_roost_curtiss_hall"
+	const ROOST := Vector3(421.0, 12.0, -371.0) ## The autoplay's landing pose (game frame).
+	const SETTLE_FRAMES := 30 ## ~0.5 s of live physics per arm — a bad stage latches.
+	const FAR_OFFSET := Vector3(400.0, 0.0, 0.0) ## Well past the recycle radius.
+	const REBAND_SLACK := 10.0 ## Driving bleeds a staged car's in-radius margin.
+	const CHURN_JUMP_M := 20.0 ## A far car moves by driving, never by a fresh rejoin.
+	var bad: PackedStringArray = PackedStringArray()
+	var world := _city as AmesWorld
+	await _set_up(true, _city.to_global(ROOST), Vector3.ZERO, 180.0)
+	var spawner := CarSpawner.new()
+	spawner.city = _city
+	spawner.player = _player
+	spawner.name = "CarSpawner_roost"
+	add_child(spawner)
+	await _wait_frames(2)
+
+	## The arm-law reads: every staged car on-world, above the off-world latch.
+	var on_world := func(car: Car) -> bool:
+		return is_instance_valid(car) \
+				and car.global_position.y >= Car.OFF_WORLD_Y \
+				and world.ground_height(car.global_position) \
+						<= AmesWorld.GROUND_COVER_MAX
+
+	## (1) The populate arms: the traffic deal (band-edge draw + placement
+	## ladder + ground guard) and the parked fleet's lot + curb arms.
+	var fleet := spawner.living_cars()
+	if fleet.size() != spawner.target_moving + spawner.target_parked:
+		bad.append("populate staged %d want %d" % [fleet.size(),
+				spawner.target_moving + spawner.target_parked])
+	for car: Car in fleet:
+		if not on_world.call(car):
+			bad.append("populate staged a car off-world at %v" % car.global_position)
+	await _wait_frames(SETTLE_FRAMES)
+
+	## (2) The far-recycle teleport arm: every traffic car shoved well past the
+	## recycle radius, two scans — each car ends either re-banded IN the radius
+	## (the re-band found an on-world in-view rejoin) or LEFT ON ITS OWN ROUTE
+	## (the band held nothing — the T-252 rule that replaced the overflow, which
+	## re-teleported the same far car every scan: the measured 715-teleport
+	## churn). The teleport-jump read: between scans a far car's position moves
+	## by DRIVING distances only (≤ 20 m per 0.5 s) — never a fresh far rejoin.
+	var roost_flat := Vector2(_player.global_position.x, _player.global_position.z)
+	var far_pre := {}
+	var far_cars: Array[Car] = []
+	for car in spawner.living_cars():
+		if car.mode == Car.Mode.TRAFFIC and is_instance_valid(car):
+			car.global_position += FAR_OFFSET
+			far_cars.append(car)
+			far_pre[car] = car.global_position
+	spawner._recycle_far()
+	## The STAGING reads happen IMMEDIATELY — start_route teleports the car
+	## synchronously, and only the settle frames below let cars drive. A car
+	## that DRIVES into an authored massing collider afterwards is the T-218
+	## street/footprint overlap (the world's `a` slots are solid and Godot
+	## depenetrates the embedded car DOWNWARD — the mechanism the ticket's
+	## evidence chase identified), not a placement defect; the latch sweep at
+	## the leg's end still holds every car above the off-world line.
+	for car in far_cars:
+		if not is_instance_valid(car):
+			bad.append("far arm lost a car")
+			continue
+		var d0 := Vector2(car.global_position.x - roost_flat.x,
+				car.global_position.z - roost_flat.y).length()
+		if d0 <= spawner.recycle_radius:
+			if not on_world.call(car):
+				bad.append("far arm re-joined a car off-world at %v" % car.global_position)
+	await _wait_frames(SETTLE_FRAMES)
+	for scan_round in 2:
+		if scan_round == 1:
+			spawner._recycle_far()
+			await _wait_frames(SETTLE_FRAMES)
+		for car in far_cars:
+			if not is_instance_valid(car):
+				bad.append("far arm lost a car")
+				continue
+			var d := Vector2(car.global_position.x - roost_flat.x,
+					car.global_position.z - roost_flat.y).length()
+			if d > spawner.recycle_radius + REBAND_SLACK:
+				var drift: float = (car.global_position
+						- far_pre[car]).length()
+				if drift > CHURN_JUMP_M:
+					bad.append("far car re-teleported while far (drift %.0f m at %.0f m out — the churn)" % [drift, d])
+				far_pre[car] = car.global_position
+
+	## (3) The like-for-like churn arm: one far splatted car replaced through
+	## the strict gates, the fleet count held, the replacement staged on-world.
+	var probe: Car = null
+	for car in spawner.living_cars():
+		if car.mode == Car.Mode.TRAFFIC and is_instance_valid(car):
+			probe = car
+			break
+	if probe == null:
+		bad.append("no traffic car for the churn arm")
+	else:
+		var before := spawner.living_cars()
+		probe.on_splatted(Vector3.ZERO)
+		probe.global_position += FAR_OFFSET
+		spawner._recycle_far()
+		## The swap read: the spent car leaves through queue_free, which keeps
+		## is_instance_valid true until end-of-frame — the ROUND-1 REVIEW's dead
+		## assertion — so the swap is detected by the teardown marks instead
+		## (the deletion flag now, the fleet list past the frame).
+		var swapped := probe.is_queued_for_deletion() \
+				or not spawner.living_cars().has(probe)
+		var fresh: Car = null
+		for car in spawner.living_cars():
+			if not before.has(car):
+				fresh = car
+		if swapped:
+			if fresh == null:
+				bad.append("churn arm freed the spent car without a replacement")
+			elif not on_world.call(fresh):
+				bad.append("churn replacement staged off-world at %v" % fresh.global_position)
+		## else: the strict gates kept the spent car this scan (place-then-free)
+		await _wait_frames(SETTLE_FRAMES)
+		if spawner.living_cars().size() != spawner.target_moving \
+				+ spawner.target_parked:
+			bad.append("churn arm broke the fleet count (%d)" % spawner.living_cars().size())
+
+	## (4) The wedge escape: one car asks for the stuck rejoin — staged
+	## on-world when it moves, or stood down (kept wedged, retries later).
+	var stuck_car: Car = null
+	for car in spawner.living_cars():
+		if car.mode == Car.Mode.TRAFFIC and is_instance_valid(car):
+			stuck_car = car
+			break
+	if stuck_car == null:
+		bad.append("no traffic car for the stuck arm")
+	else:
+		var pre_pos := stuck_car.global_position
+		spawner._on_car_stuck(stuck_car)
+		if stuck_car.global_position != pre_pos \
+				and not on_world.call(stuck_car):
+			bad.append("stuck arm re-joined off-world at %v" % stuck_car.global_position)
+		await _wait_frames(SETTLE_FRAMES)
+
+	## (5) The dev spawn: one parked car at the nearest on-world curb spot.
+	var dev_car := spawner.dev_spawn_car()
+	if dev_car == null:
+		bad.append("dev spawn refused at the roost")
+	elif not on_world.call(dev_car):
+		bad.append("dev spawn staged off-world at %v" % dev_car.global_position)
+
+	## The roost's own read: the net never fired and the fleet stands above the
+	## off-world line. The GROUND law was judged at each arm's staging moment
+	## above; a car that drove itself into an authored massing's collider later
+	## (the T-218 street overlap — Godot depenetrates it downward, the same
+	## mechanism the ticket's evidence chase identified behind the old
+	## cascade) is that ticket's defect, caught here only if it sinks past the
+	## latch.
+	await _wait_frames(SETTLE_FRAMES)
+	if spawner.fell_out_count != 0:
+		bad.append("fell_outs=%d want 0" % spawner.fell_out_count)
+	for car in spawner.living_cars():
+		if is_instance_valid(car) \
+				and car.global_position.y < Car.OFF_WORLD_Y:
+			bad.append("car below the off-world line at %v" % car.global_position)
+	print("SIM DATA %s: fleet=%d fell_outs=%d parked=%d traffic=%d dev=%s" % [
+			S, spawner.living_cars().size(), spawner.fell_out_count,
+			spawner.target_parked, spawner.target_moving, str(dev_car != null)])
+	_check(S, bad.is_empty(), "; ".join(bad))
+	spawner.free()
+
+
 func _scenario_traffic_placement_budget() -> void:
 	const S := "traffic_placement_budget"
 	const EQUIV_ANCHOR_COUNT := 6
