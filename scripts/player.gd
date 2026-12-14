@@ -295,8 +295,10 @@ func _splash_bounce() -> void:
 	var ring: SplashRing = splash_ring_scene.instantiate()
 	add_child(ring)
 	ring.top_level = true
+	## The ripple sits ON the water (the world's own surface read), never
+	## riding the bouncing bird.
 	ring.global_position = Vector3(global_position.x,
-			global_position.y - 0.1, global_position.z) ## The water top, just under the feet.
+			water_world.water_surface_y(global_position), global_position.z)
 	velocity = Vector3(velocity.x * water_bounce_damp, water_bounce_up,
 			velocity.z * water_bounce_damp)
 	_touchdown_velocity = Vector3.ZERO

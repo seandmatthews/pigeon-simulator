@@ -2287,6 +2287,15 @@ func overlaps_water(body: PhysicsBody3D) -> bool:
 	return false
 
 
+## The visible water surface's world height at a position — the bake's flat
+## stack tops (lakes 0.02 … river 0.065 local) plus one hair, so a splash
+## ripple sits ON the water at any body's shore, never floating with the
+## bouncing bird.
+func water_surface_y(at: Vector3) -> float:
+	var local := to_local(at)
+	return to_global(Vector3(local.x, 0.08, local.z)).y
+
+
 ## The nearest shore point (world coordinates, at the lawn seat) to a world
 ## position — the water-hold backstop's reset beat fires from here. Walks
 ## every body's boundary edges (lake/river rings, creek bank strips).
