@@ -20072,6 +20072,10 @@ func _scenario_water_is_not_ground() -> void:
 	var crossing := Vector2.INF
 	var mid_field := Vector2.INF
 	var mid_dir := Vector2(1.0, 0.0)
+	## The walk-in pick: a centre-line vertex OFF every dry corridor, out of
+	## the dense downtown core (a band from the origin), with OPEN GROUND at
+	## the vertex AND at its 4.5 m bank start — the walk must reach the water
+	## unhindered (a roof or a prop solid would starve the arm).
 	var mid_dist := INF
 	for centerline: Variant in creek_entry.get("centerlines", []):
 		var pts: Array = (centerline as Dictionary).get("points", []) \
@@ -20082,12 +20086,21 @@ func _scenario_water_is_not_ground() -> void:
 			if world.is_dry_corridor(p):
 				crossing = p
 				continue
-			if p.length() < mid_dist and p.length() < 2000.0:
-				mid_dist = p.length()
-				mid_field = p
-				var other: Array = pts[i + 1] if i + 1 < pts.size() else pts[i - 1]
-				var n := Vector2(float(other[0]), float(other[1])) - p
-				mid_dir = n.normalized() if n.length() > 0.001 else Vector2(1.0, 0.0)
+			if not mid_field == Vector2.INF:
+				continue
+			if p.length() < 400.0 or p.length() > 2500.0:
+				continue
+			var other: Array = pts[i + 1] if i + 1 < pts.size() else pts[i - 1]
+			var n := Vector2(float(other[0]), float(other[1])) - p
+			var dir := n.normalized() if n.length() > 0.001 else Vector2(1.0, 0.0)
+			var side := Vector2(-dir.y, dir.x)
+			var start := p + side * 4.5
+			if world.ground_height(world.to_global(Vector3(p.x, 0.0, p.y))) != 0.0 \
+					or world.ground_height(world.to_global(Vector3(start.x, 0.0, start.y))) != 0.0:
+				continue
+			mid_dist = p.length()
+			mid_field = p
+			mid_dir = dir
 	if crossing == Vector2.INF:
 		bad.append("no dry-corridor point found on the creek — the bridge law is vacuous")
 	else:
@@ -20102,7 +20115,8 @@ func _scenario_water_is_not_ground() -> void:
 	for c: Vector2 in centres:
 		await _set_up(true, world.to_global(Vector3(c.x, 1.0, c.y)), Vector3.ZERO)
 		var grounded_ticks := 0
-		var on_floor_ticks := 0
+		var on_floor_run := 0
+		var on_floor_worst := 0
 		var splashes0 := _player.splashes
 		var airborne_again := -1
 		var was_floor := false
@@ -20113,10 +20127,14 @@ func _scenario_water_is_not_ground() -> void:
 			if _player.is_on_floor():
 				if not was_floor and airborne_again < 0 and i > 2:
 					airborne_again = -2 ## floor contact seen after the drop
-				on_floor_ticks += 1
+				on_floor_run += 1
+				on_floor_worst = maxi(on_floor_worst, on_floor_run)
 				was_floor = true
-			elif was_floor and airborne_again == -2:
-				airborne_again = i ## left the floor again — the bounce
+			else:
+				on_floor_run = 0
+				if was_floor and airborne_again == -2:
+					airborne_again = i ## left the floor again — the bounce
+				was_floor = false
 		splashes += _player.splashes - splashes0
 		resets += _player.off_world_resets
 		if grounded_ticks > 0:
@@ -20126,9 +20144,12 @@ func _scenario_water_is_not_ground() -> void:
 		if airborne_again < 0 or airborne_again > AIRBORNE_TICKS_BAR:
 			bad.append("drop at (%.0f, %.0f): airborne again at tick %s (bar %d)"
 					% [c.x, c.y, airborne_again, AIRBORNE_TICKS_BAR])
-		if on_floor_ticks > 2:
-			bad.append("drop at (%.0f, %.0f): %d on-floor ticks (the touch frame plus lag, max 2)"
-					% [c.x, c.y, on_floor_ticks])
+		## Each touch may hold the floor for the contact frame (plus one flush
+		## tick); the skim's REPEATED touches each count their own frame — the
+		## law is per contact, never a held floor.
+		if on_floor_worst > 2:
+			bad.append("drop at (%.0f, %.0f): floor held %d consecutive ticks (bar 2)"
+					% [c.x, c.y, on_floor_worst])
 	if resets != 0:
 		bad.append("off_world_resets %d != 0 — a single touch must never fire the backstop" % resets)
 
@@ -20163,7 +20184,10 @@ func _scenario_water_is_not_ground() -> void:
 			Input.action_press("pitch_up")
 			for i in 360: ## 6 s of held forward waddle — ~15.8 m attempted.
 				await get_tree().physics_frame
-				if _player.is_grounded:
+				## The GROUND-run law counts only the ticks AFTER the first
+				## splash — the 2 m land approach before the waterline is a
+				## legal grounded walk (~45 ticks), not water reading as lawn.
+				if _player.splashes > splashes0 and _player.is_grounded:
 					ground_run += 1
 					max_ground_run = maxi(max_ground_run, ground_run)
 				else:
@@ -20210,7 +20234,9 @@ func _scenario_water_is_not_ground() -> void:
 			Input.action_press("pitch_up")
 			for i in 180: ## 3 s — 8 m attempted across a 6 m ribbon.
 				await get_tree().physics_frame
-				if _player.is_grounded:
+				## The GROUND-run law counts only post-first-splash ticks (the
+				## bank approach is a legal grounded walk) — see the shore arm.
+				if _player.splashes > splashes0 and _player.is_grounded:
 					ground_run += 1
 					max_ground_run = maxi(max_ground_run, ground_run)
 				else:
@@ -20219,7 +20245,8 @@ func _scenario_water_is_not_ground() -> void:
 						(_player.global_position - start_global).dot(side_global))
 			Input.action_release("pitch_up")
 			if _player.splashes == splashes0:
-				bad.append("the creek walk fired no splash")
+				bad.append("the creek walk fired no splash (walked %.1f m of the 4.5 m bank)"
+						% (_player.global_position - start_global).length())
 			if max_ground_run > MAX_GROUND_TICKS_ON_WATER:
 				bad.append("the creek walk held GROUND %d ticks (bar %d)" % [
 						max_ground_run, MAX_GROUND_TICKS_ON_WATER])
@@ -20229,11 +20256,17 @@ func _scenario_water_is_not_ground() -> void:
 				bad.append("the creek walk fired the backstop (%d)" % _player.off_world_resets)
 
 	# --- (f) no bread spot in the whole supply reads water ------------------------
+	## The sweep reads the SAME LOCAL frame the placement guard ran in — a
+	## global roundtrip at the harness offset (z + 8000) costs a millimetre of
+	## float32 noise, and the creek ring's wet-side points sit EXACTLY on the
+	## 3.0 m ribbon edge, where a millimetre flips the answer.
 	var on_water := 0
 	for i in world.bread_spots.size():
 		if world.bread_spot_kinds[i] != City.BreadKind.GROUND:
 			continue
-		if world.is_water_surface(world.to_global(world.bread_spots[i])):
+		var s := world.bread_spots[i]
+		var local := Vector2(s.x, s.z)
+		if not world.water_body_at(local).is_empty() and not world.is_dry_corridor(local):
 			on_water += 1
 	if on_water > 0:
 		bad.append("%d GROUND bread spots read water" % on_water)
@@ -20243,8 +20276,8 @@ func _scenario_water_is_not_ground() -> void:
 		var c := centres[0]
 		_dropped.clear()
 		await _set_up(true, world.to_global(Vector3(c.x, 4.0, c.y)), Vector3.ZERO)
-		await _wait_frames(2)
 		await _tap("poop")
+		await _wait_frames(3)
 		var poop: Node = _dropped[_dropped.size() - 1] if not _dropped.is_empty() else null
 		if poop == null:
 			bad.append("no poop released over the lake — the splat arm is vacuous")

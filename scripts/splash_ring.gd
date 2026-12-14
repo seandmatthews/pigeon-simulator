@@ -10,25 +10,25 @@ extends MeshInstance3D
 ## no GPU to fire them. No collider, no physics, no group — a transient the
 ## world forgets.
 
-@export var ring_life: float = 0.9 ## Seconds from spawn to freed.
-@export var ring_grow: float = 2.6 ## Final scale factor of the expanding ring.
-@export var ring_fade: float = 0.85 ## Alpha the ring starts at (fades to 0 across the life).
-@export var ring_flat: float = 0.22 ## The torus tube's flattening (y scale) — a ripple, not a donut.
+@export var ring_life: float = 0.8 ## Seconds from spawn to freed.
+@export var ring_grow: float = 1.3 ## Final scale factor of the expanding ring.
+@export var ring_fade: float = 0.42 ## Alpha the ring starts at (fades to 0 across the life).
+@export var ring_flat: float = 0.16 ## The torus tube's flattening (y scale) — a ripple, not a donut.
 
 
 func _ready() -> void:
 	var torus := TorusMesh.new()
-	torus.inner_radius = 0.3
-	torus.outer_radius = 0.38
+	torus.inner_radius = 0.29
+	torus.outer_radius = 0.33
 	torus.rings = 24
-	torus.radial_segments = 12
+	torus.ring_segments = 12
 	var mat := StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.85, 0.93, 1.0, ring_fade)
-	mat.roughness = 0.35
+	mat.albedo_color = Color(0.82, 0.9, 1.0, ring_fade)
+	mat.roughness = 0.5
 	mat.emission_enabled = true
 	mat.emission = Color(0.45, 0.6, 0.75)
-	mat.emission_energy_multiplier = 0.3
+	mat.emission_energy_multiplier = 0.06
 	torus.material = mat
 	mesh = torus
 	scale = Vector3(0.35, ring_flat, 0.35)
