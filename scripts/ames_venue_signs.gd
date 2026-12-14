@@ -1528,13 +1528,14 @@ static func _build_cart(root: Node3D, entry: Dictionary) -> Dictionary:
 	sign.position = Vector3(0.0, CART_PLAQUE_Y, 0.0)
 	cart.add_child(sign)
 	## (T-243) The cart body's solid: ground to counter top, over the widest
-	## part — the wheels fill below the body's own 0.295 sill. Derived from
-	## the part constants, never retyped.
+	## part — the wheels fill below the body's own 0.295 sill, and the drawn
+	## body and counter top out at the same counter top, so one box covers
+	## both parts. Derived from the part constants, never retyped.
 	var counter_top: float = CART_COUNTER_Y + CART_COUNTER.y * 0.5
-	_prop_solid(cart, Vector3(
+	_prop_solid(cart, [{"size": Vector3(
 			maxf(CART_BODY.x, CART_COUNTER.x), counter_top,
 			maxf(CART_BODY.z, CART_COUNTER.z)),
-			Vector3(0.0, counter_top * 0.5, 0.0))
+			"center": Vector3(0.0, counter_top * 0.5, 0.0)}])
 	return {"sign": sign, "pos": cart.position, "yaw": yaw, "parts": parts}
 
 
@@ -1599,33 +1600,40 @@ static func _build_truck(root: Node3D, entry: Dictionary) -> Dictionary:
 	sign.name = "Sign_%s" % entry["id"]
 	sign.position = Vector3(0.0, TRUCK_SIGN_Y, TRUCK_SIGN_Z)
 	truck.add_child(sign)
-	## (T-243) The truck body's solid: the box van from ground to roof, plus
-	## the cab's z-extent past the box's rear face. Derived from the part
+	## (T-243, round 1) The truck body's solids — TWO boxes, one per drawn
+	## part: the box van from ground to its own roof (2.5) over the van's
+	## z-extent, and a CAB-HEIGHT box (ground to the drawn cab's roof, 1.15 +
+	## 0.55 = 1.7) over the cab's z-extent. (The first cut stretched one
+	## box-roof-height box over both parts; a bird dropped on the cab then
+	## grounded 0.8 m above the drawn cab roof.) Derived from the part
 	## constants, never retyped.
 	var roof_y: float = TRUCK_BOX_Y + TRUCK_BOX.y * 0.5
-	var cab_front_z: float = TRUCK_CAB_Z + TRUCK_CAB.z * 0.5
-	var box_back_z: float = -TRUCK_BOX.z * 0.5
-	_prop_solid(truck, Vector3(TRUCK_BOX.x, roof_y,
-			cab_front_z - box_back_z),
-			Vector3(0.0, roof_y * 0.5, (cab_front_z + box_back_z) * 0.5))
+	var cab_roof_y: float = TRUCK_CAB_Y + TRUCK_CAB.y * 0.5
+	_prop_solid(truck, [
+			{"size": Vector3(TRUCK_BOX.x, roof_y, TRUCK_BOX.z),
+			"center": Vector3(0.0, roof_y * 0.5, 0.0)},
+			{"size": Vector3(TRUCK_CAB.x, cab_roof_y, TRUCK_CAB.z),
+			"center": Vector3(0.0, cab_roof_y * 0.5, TRUCK_CAB_Z)}])
 	return {"sign": sign, "pos": truck.position, "yaw": yaw, "parts": parts}
 
 
-## (T-243) One prop's solid: a single-box StaticBody3D under the prop root,
-## on the flora layer with mask 0 (the T-217 class law — only the player's
-## mask rides layer 7, so the citizens, the fleet and the splat read keep
-## passing). The prop's own sign boards, plaques and thin masts stay OUTSIDE
-## it — the T-197 scope law keeps the letter-carrying surfaces pass-through.
-static func _prop_solid(parent: Node3D, size: Vector3,
-		center: Vector3 = Vector3.ZERO) -> void:
+## (T-243) One prop's solid: a StaticBody3D under the prop root carrying one
+## box per drawn part (the round-1 review — a two-part prop needs two boxes,
+## each at its own part's height and extent), on the flora layer with mask 0
+## (the T-217 class law — only the player's mask rides layer 7, so the
+## citizens, the fleet and the splat read keep passing). The prop's own sign
+## boards, plaques and thin masts stay OUTSIDE it — the T-197 scope law keeps
+## the letter-carrying surfaces pass-through.
+static func _prop_solid(parent: Node3D, boxes: Array) -> void:
 	var body := StaticBody3D.new()
 	body.name = "PropBody"
 	body.collision_layer = AmesWorld.FLORA_LAYER ## flora
 	body.collision_mask = 0
 	parent.add_child(body)
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = size
-	shape.shape = box
-	shape.position = center
-	body.add_child(shape)
+	for part: Dictionary in boxes:
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = part["size"]
+		shape.shape = box
+		shape.position = part["center"]
+		body.add_child(shape)

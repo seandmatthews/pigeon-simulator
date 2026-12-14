@@ -1313,13 +1313,14 @@ func _add_favor_bench_spots() -> void:
 ## spawns the big-lot dressing rows: one body + one cabin box per kept
 ## stall, palette-cycled like the real fleet's civilians, under `Parking/`.
 ## The RENDER stayed visual-only through T-249; since T-243 the lot CARS are
-## solid to the bird — one flora-layer StaticBody per lot, one box per kept
-## stall read from the SAME transforms the render queues (the cabin rides
-## inside the body box; the depot buses stay dressing — not in the ticket's
-## "in" list). Zero RNG of any stream — a rebuild reproduces every transform
-## byte-identically. The splat/favor stock stays the CarSpawner's T-147
-## fleet; the dressing is the "tailgate stock reads full-ish year-round"
-## scenery (events are R5/T-208's business).
+## solid to the bird — one flora-layer StaticBody per lot, TWO boxes per kept
+## stall (body + cabin) read from the SAME transforms the render queues ride
+## (the cabin sits ABOVE the body box, y 1.45..2.00 — it gets its own box;
+## the depot buses stay dressing — not in the ticket's "in" list). Zero RNG
+## of any stream — a rebuild reproduces every transform byte-identically.
+## The splat/favor stock stays the CarSpawner's T-147 fleet; the dressing is
+## the "tailgate stock reads full-ish year-round" scenery (events are
+## R5/T-208's business).
 func _build_parking() -> void:
 	if traffic_graph == null:
 		return
@@ -1349,15 +1350,18 @@ func _build_parking() -> void:
 	_spawn_depot_buses(root) ## (T-241) the depot lots' bus row.
 
 
-## (T-243) The lot cars' collision — one flora-layer StaticBody3D per lot
-## (the T-217 class law on the T-182 stock): `collision_layer = FLORA_LAYER`,
-## `collision_mask = 0`, one BoxShape3D per kept stall at the stall transform
-## lifted to the body box's own center — the exact transform the render
-## queue's body instance rides, so the solid IS the drawn car. Only the
+## (T-243, round 1) The lot cars' collision — one flora-layer StaticBody3D per
+## lot (the T-217 class law on the T-182 stock): `collision_layer =
+## FLORA_LAYER`, `collision_mask = 0`, TWO BoxShape3D per kept stall riding the
+## SAME transforms the render queues ride — the body box (y 0..1.45) and the
+## CABIN box (y 1.45..2.00, DRESS_CABIN_CY 1.725 ± 0.275) — so the solid IS
+## the drawn two-box car. (The first cut built the body box alone and claimed
+## "the cabin rides inside it": false — the cabin sits entirely ABOVE the
+## body box, and the bird flew through 41% of every car's roof.) Only the
 ## player's mask carries the flora bit (player.tscn 69 = world + npc + flora;
 ## cars 9, citizens 1, poop 13), so the staged fleet in a lot's gap slots and
-## every splat/favor read keep passing through — on layer 1 the 4.4 m
-## dressing boxes would fuse with the real fleet's neighbors.
+## every splat/favor read keep passing through — on layer 1 the dressing
+## boxes would fuse with the real fleet's neighbors.
 func _build_lot_car_colliders(root: Node3D) -> void:
 	for lot: AmesParking.Lot in parking.lots:
 		if lot.stalls.is_empty():
@@ -1368,14 +1372,18 @@ func _build_lot_car_colliders(root: Node3D) -> void:
 		body.collision_mask = 0
 		root.add_child(body)
 		for xf: Transform3D in lot.stalls:
-			var shape := CollisionShape3D.new()
-			var box := BoxShape3D.new()
-			box.size = AmesParking.DRESS_BODY_SIZE
-			shape.shape = box
-			shape.transform = xf * Transform3D(
-					Basis.IDENTITY,
-					Vector3(0.0, AmesParking.DRESS_BODY_CY, 0.0))
-			body.add_child(shape)
+			for part: Dictionary in [
+					{"size": AmesParking.DRESS_BODY_SIZE,
+					"cy": AmesParking.DRESS_BODY_CY},
+					{"size": AmesParking.DRESS_CABIN_SIZE,
+					"cy": AmesParking.DRESS_CABIN_CY}]:
+				var shape := CollisionShape3D.new()
+				var box := BoxShape3D.new()
+				box.size = part["size"]
+				shape.shape = box
+				shape.transform = xf * Transform3D(
+						Basis.IDENTITY, Vector3(0.0, part["cy"], 0.0))
+				body.add_child(shape)
 
 
 ## One colored dressing family: a MultiMeshInstance3D of the given

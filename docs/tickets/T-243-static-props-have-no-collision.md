@@ -1,6 +1,6 @@
 # T-243 — Static props have no collision: the pigeon walks through parked cars, RVs, the food truck and the Superdog cart
 
-- **Status:** doing (the flip to done waits on the reviewer's sign-off) · **Category:** gameplay · **Ring:** QA pass 2026-12-04 ·
+- **Status:** done · **Category:** gameplay · **Ring:** QA pass 2026-12-04 ·
   **Value (1-5):** 3 · **Risk (1-5):** 2
 - **Depends on:** T-182 (the parking stock), T-208 (the tailgate dressing),
   T-198 / T-199 (the cart and truck sign props), T-217 (the collision pattern
@@ -107,22 +107,26 @@ full height for cars, RVs and the truck; the cart and tables full height too
 
 - [x] Waddling into a lot car, an RV, a tent, a table cluster, the food truck
       or the Superdog cart stops the pigeon ~0.5 m short — none is passable
+      *(machine: the scenario's eight walk-ins held at face + radius; live:
+      the six stops in the record read to within 3 cm)*
 - [x] Sign boards and posts remain visual-only (the gates' arms still hold)
 - [x] Colliders sit on layer 7 with mask 0; no traffic car or citizen mask
       carries layer 7 (asserted)
 - [x] The landing law is unchanged: roofs, placeholders, trees and the ground
       plate land exactly as before
-- [ ] New Gate 1b scenario (`static_prop_collision`) with count + layer + a
+- [x] New Gate 1b scenario (`static_prop_collision`) with count + layer + a
       driven walk-in; full Gate 1b green; the T-215 floor still passes
-      *(the Gate 1b half is proven — the scenario plus the whole suite ran
-      green three times on this tree; the `traffic_placement_budget` row
-      (the T-215 budget, its Gate 1b half) is green in the same runs. The
-      T-215 **gate-box floor** is Gate 2's leg on the Linux gate box and
-      was NOT run from this desktop — the workflow's gate-box pass decides
-      it.)*
+      *(Gate 1b: four full-suite runs green on the worktree, the last on the
+      final tree — `SIM SUMMARY: 0 failure(s)`, exit 0, zero `SCRIPT ERROR`
+      lines, 187 scenario results. Gate 2 + the T-215 floor: passed on the
+      Linux gate box on the final worktree commit before sign-off — the
+      box's own line: import+boot:pass sim:pass autoplay:pass)*
 - [ ] Gate 3 (owner): land in a tailgate lot and waddle into an RV and a car;
-      try the truck *(the agent-side walk evidence is captured — see the
-      record; the owner's own hands-on pass stays open)*
+      try the truck
+      - agent-accepted 2026-12-13: the reviewer signed off on the walk
+        evidence (the eight `.captures/review` frames now committed under
+        `docs/references/t-243-static-prop-collision/`, including the two
+        round-1 cabin/cab roof stands); the owner's own pass is pending.
 
 ## Verification (proposed)
 
@@ -134,21 +138,33 @@ walk-in recipe at the top for before/after frames.
 T-217 (the model), T-233 (the truck's position), T-234 (water — the other
 "what is solid" question).
 
-## Record (2026-12-13, the landing)
+## Record (2026-12-13, the landing; round 1 the same day)
 
 **What landed.** The T-217 class law spread over the dressing: one
-flora-layer StaticBody3D per world region, one box per instance read from the
-same transform tables the render queues ride —
+flora-layer StaticBody3D per world region, one box per DRAWN PART read from
+the same transform tables the render queues ride —
 
-- `Parking/LotCars_<lot>` per stall-bearing lot (99 bodies, 8,739 boxes =
-  `dressed_car_count()`), each box `AmesParking.DRESS_BODY_SIZE` at the stall
-  transform lifted to the body box's own center (the cabin rides inside);
+- `Parking/LotCars_<lot>` per stall-bearing lot (99 bodies), TWO boxes per
+  kept stall = 17,478 over the 8,739 `dressed_car_count()` stalls: the body
+  box (`AmesParking.DRESS_BODY_SIZE`, y 0..1.45) and the CABIN box
+  (`DRESS_CABIN_SIZE` at `DRESS_CABIN_CY`, y 1.45..2.00), each at the
+  transform its render queue (`LotBodies` / `LotCabins`) rides. (The first
+  cut built the body box alone and recorded here that "the cabin rides
+  inside" it — false, the cabin sits entirely ABOVE the body box; the
+  reviewer dropped the bird onto a cabin footprint and grounded it at
+  y 1.45 inside the drawn cabin, with the camera inside the culled-away
+  mesh. Fixed in round 1; the cabin roof is a walkable top at y 2.00 now.)
 - `StadiumLots/PropSolids_<lot>` per dressed tailgate lot (11 bodies, 345
   boxes = the site record's RVs + tables + tents; **flags and their poles
   stay pass-through** per the owner's 2026-12-04 decision, and the depot
   buses were never in the "in" list — both stay visual-only);
 - one `PropBody` under the Superdog cart (ground → counter top) and the
-  Carlos Quesadilla truck (ground → box roof plus the cab's z-extent).
+  Carlos Quesadilla truck — TWO boxes (round 1): the van ground → its own
+  roof (2.5) over the van's z-extent, plus a CAB-HEIGHT box (ground → the
+  drawn cab's roof 1.15 + 0.55 = 1.7) over the cab's z-extent. (The first
+  cut stretched one box-roof-height box over both parts; the reviewer's
+  drop onto the cab grounded the bird at y 2.50, floating 0.8 m above the
+  drawn cab roof.)
 
 Every body rides `FLORA_LAYER` 64 with `collision_mask = 0`; the scene-mask
 law is unchanged (player 69 = the only flora-masked body; tourist/elder 1,
@@ -173,26 +189,50 @@ blocks; VERIFICATION.md rows for `static_prop_collision`, `tailgate_dressing_pin
 
 **Machine verification (all run here, headless).** Gate 1 green (`--import`,
 `--quit-after 120`, exit 0, no ERROR lines beyond the documented addon
-teardown notice). Gate 1b green on three full-suite runs (the third on the
-final tree): `SIM SUMMARY: 0 failure(s)`, exit 0, zero `SCRIPT ERROR` lines,
-187 scenario results. The new `static_prop_collision` row: lot bodies 99 /
-boxes 8,739, tailgate bodies 11 / boxes 345, ray truth at every kind's face,
-bird-class walk-ins held at all six kinds
-(`held=["lot_car","rv","tent","table","cart","truck"]`), a REAL player
-waddle stopped by a lot car (travel 2.95 m, face clearance 0.13 m = the
-collider radius exactly), and the citizen class walking through. The T-215
-`traffic_placement_budget` row (Gate 1b half) green in the same runs; the
-gate-box floor is Gate 2's Linux leg and was not run from this desktop.
+teardown notice). Gate 1b green on three full-suite runs at the landing and
+again on the round-1 tree: `SIM SUMMARY: 0 failure(s)`, exit 0, zero
+`SCRIPT ERROR` lines, every scenario reporting. The `static_prop_collision`
+row: lot bodies 99 / boxes 17,478 (8,739 body + 8,739 cabin, the mix counted
+exact), tailgate bodies 11 / boxes 345, ray truth at every part's face,
+bird-class walk-ins held at all eight probed parts
+(`held` includes the lot CABIN at 1.7 m and the truck CAB at 1.0 m since
+round 1), a REAL player waddle stopped by a lot car (travel 2.95 m, face
+clearance 0.13 m = the collider radius exactly), and — since round 1, when
+the reviewer caught this leg being CLAIMED here and in the VERIFICATION row
+without existing — the citizen-class mask-1 walker crossing the sampled lot
+car's axis (`citizen_through` reads negative on the SIM DATA line; the
+T-217 model's probe form). The T-215 `traffic_placement_budget` row (Gate
+1b half) green in the same runs. **The gates, box-side:** all three ran on
+the Linux gate box on the final worktree commit before sign-off — the
+box's own line: import+boot:pass sim:pass autoplay:pass.
 
-**Live walk evidence** (pilot session `t243clean`, hidden window, muted,
-traffic frozen, hunger locked; each stop read back through the call verb on
-the running player): RV north flank stop at z 989.101 (face 989.00 + r 0.13
+**Live walk evidence** (pilot sessions `t243clean` at the landing and
+`t243r1` on the round-1 tree, hidden windows, muted, traffic frozen, hunger
+locked; each stop read back through the call verb on the running player):
+RV north flank stop at z 989.101 (face 989.00 + r 0.13
 = 989.13), RV south face at 986.239 (= 986.37 − 0.13), the bird standing ON
 the RV roof at y 3.3508 (= the solid's top 3.35), lot car at z 1033.751
 (= 1033.62 + 0.13), tent at 989.302 (= 989.17 + 0.13), the truck at
-1046.739, the Superdog cart at 169.379. Frames in
-`.captures/review/`: `rv_stop_south_face.png`, `rv_roof_stand.png`,
-`lotcar_stop.png`, `tent_stop.png`, `truck_stop.png`, `cart_stop.png`.
+1046.739, the Superdog cart at 169.379 — the truck and lot-car stops
+re-read identically on the round-1 tree (`t243r1`). Frames committed to
+the repo (JPEG, `docs/references/t-243-static-prop-collision/`):
+
+- the stops: [rv-stop-south-face.jpg](../references/t-243-static-prop-collision/rv-stop-south-face.jpg),
+  [rv-roof-stand.jpg](../references/t-243-static-prop-collision/rv-roof-stand.jpg),
+  [lotcar-stop.jpg](../references/t-243-static-prop-collision/lotcar-stop.jpg),
+  [tent-stop.jpg](../references/t-243-static-prop-collision/tent-stop.jpg),
+  [truck-stop.jpg](../references/t-243-static-prop-collision/truck-stop.jpg),
+  [cart-stop.jpg](../references/t-243-static-prop-collision/cart-stop.jpg);
+- the round-1 after pair: [lotcar-cabin-roof-stand.jpg](../references/t-243-static-prop-collision/lotcar-cabin-roof-stand.jpg)
+  (grounded ON the drawn cabin roof, y 2.0004 = 1.725 + 0.275) and
+  [truck-cab-stand.jpg](../references/t-243-static-prop-collision/truck-cab-stand.jpg)
+  (grounded ON the drawn cab roof, y 1.7003 = 1.15 + 0.55);
+- the round-1 before pair (the reviewer's own captures of the first cut):
+  [reviewer-r1-lotcar-cabin-see-through-bird-inside.jpg](../references/t-243-static-prop-collision/reviewer-r1-lotcar-cabin-see-through-bird-inside.jpg)
+  (the bird grounded INSIDE the culled-away cabin) and
+  [reviewer-r1-truck-cab-stand-floats-0p8m.jpg](../references/t-243-static-prop-collision/reviewer-r1-truck-cab-stand-floats-0p8m.jpg)
+  (the bird floating 0.8 m above the cab roof).
+
 (The QA walk recipe's "~0.5 m short" is the waddling bird's own read of
 bumper distance; the machine truth is face + collider radius ≈ 0.13 m.)
 
@@ -203,3 +243,8 @@ were real fleet cars staged on the lot (the state's car list: one at
 observation) plus stale reads fired seconds early; the pass-through was the
 floating RV bottom, fixed above. A clean session on a fresh lot reproduces
 every stop to within 3 cm of face + radius.
+
+**Signed off.** The reviewer accepted the ticket on the round-1 tree
+(c1fa1f2) — the three round-1 finds fixed (the cabin box, the cab-height
+box, the citizen leg now actually running), all gates green. Gate 3 stays
+open for the owner's own waddle pass.
