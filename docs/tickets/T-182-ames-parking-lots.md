@@ -63,6 +63,14 @@ Gate 1 · Gate 1b + one row · Gate 2 · Gate 3 folded into T-184.
 > lots past the east edge lost the 123 stalls and 21 gap slots that stood beyond it (106 kept
 > lots / 8,739 stalls; the yard's 12 buses unchanged). Visual-only still: collision remains
 > T-243's.
+
+> **(T-243, 2026-12-13)** The lot CARS are solid to the bird now — one flora-layer StaticBody
+> per dressed lot (`Parking/LotCars_<lot>`, layer 7 / mask 0, the T-217 class law), TWO boxes
+> per kept stall (17,478 over the 8,739 stalls) read from the same transforms the `LotBodies`
+> AND `LotCabins` render queues ride — the body box y 0..1.45 plus the cabin box y 1.45..2.00
+> (round 1: the cabin sits above the body box and needed its own). The markings, the asphalt
+> and the depot buses stay visual-only (the buses were never in T-243's "in" list); the fleet
+> and the citizens keep passing through — only the player's mask carries the flora bit.
 **Data layer** (`tools/ames_distill.py`, the census rule verbatim — hard-fail
 guards): the pack gains the `parking` layer — 480 areas / 73.6 ha
 (amenity=parking, bbox center in core, areas by shoelace, plus the one
