@@ -1454,12 +1454,23 @@ func _offscreen_rejoin_graph(anchor: Vector2, mover: Car) -> Dictionary:
 				or _flat_dist(probe_pos, anchor) > recycle_radius:
 			continue
 		## The probe IS `_route_rejoin_edge`'s pass 1 on the same edge (same
-		## candidate order, same spread) — its pos is the placement. The only
-		## thing it lacks is the built route, so build THAT directly: the
-		## single rejoin leg, and the standard route-exhaustion extension
-		## machinery deals the continuation when the car drives off its end.
-		var start_node: int = graph.edge_from(edge)
-		var built := _build_route_graph(start_node, PackedInt32Array([edge]),
+		## candidate order, same spread) — its pos is the placement. The route
+		## the re-banded car drives is the FULL multi-leg deal, though — a 1-leg
+		## build broke it two ways live (the round-3 review): a 2-point straight
+		## run's build collapses to one point and `_build_route_graph`'s pad
+		## puts lane0[0] BEHIND the staged car (spawned facing backwards, driven
+		## wrong-way to it, then a U-turn), and a splice-node edge end leaves
+		## entries empty so `_on_route_exhausted` refuses the extension and the
+		## car stalls dead until `stuck` rescues it. So the winning edge — at
+		## most once per accepted car — deals its continuation legs exactly like
+		## `_route_rejoin_edge`, and the build rides the dealt route from leg 0
+		## (the probe's leg), carrying the same entries the other arms stage.
+		var legs := _rng.randi_range(mover.route_legs_min, mover.route_legs_max)
+		var route := PackedInt32Array([edge])
+		if legs > 1:
+			route.append_array(graph.deal_route(graph.edge_to(edge), edge,
+					legs - 1, _rng, _graph_weights(mover)))
+		var built := _build_route_graph(graph.edge_from(edge), route,
 				int(probe["next"]), -1)
 		return {"pos": probe_pos, "points": built["points"],
 				"entries": built["entries"], "end": built["end"],
