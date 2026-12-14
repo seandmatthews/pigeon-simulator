@@ -1460,8 +1460,10 @@ static func _poi(id: String) -> Dictionary:
 
 ## The Superdog cart prop (VENUES 1.11): steel body on four wheels, counter
 ## top, the red umbrella on its mast, and the cream topper sign carrying the
-## name. Visual-only (the T-197 scope guard — the signs carry no colliders and
-## the cart that hosts one doesn't either). Returns {sign, pos, yaw, parts}.
+## name. The BOARD stays visual-only (the T-197 scope guard — SignText itself
+## carries no collision); since T-243 the cart BODY is solid to the bird: one
+## flora-layer StaticBody3D box over body + counter (the mast and the sign
+## stay pass-through). Returns {sign, pos, yaw, parts}.
 static func _build_cart(root: Node3D, entry: Dictionary) -> Dictionary:
 	var poi := _poi(entry["id"])
 	var n := _facing_normal(float(poi["facing_deg"]))
@@ -1525,6 +1527,14 @@ static func _build_cart(root: Node3D, entry: Dictionary) -> Dictionary:
 	sign.name = "Sign_%s" % entry["id"]
 	sign.position = Vector3(0.0, CART_PLAQUE_Y, 0.0)
 	cart.add_child(sign)
+	## (T-243) The cart body's solid: ground to counter top, over the widest
+	## part — the wheels fill below the body's own 0.295 sill. Derived from
+	## the part constants, never retyped.
+	var counter_top: float = CART_COUNTER_Y + CART_COUNTER.y * 0.5
+	_prop_solid(cart, Vector3(
+			maxf(CART_BODY.x, CART_COUNTER.x), counter_top,
+			maxf(CART_BODY.z, CART_COUNTER.z)),
+			Vector3(0.0, counter_top * 0.5, 0.0))
 	return {"sign": sign, "pos": cart.position, "yaw": yaw, "parts": parts}
 
 
@@ -1548,7 +1558,10 @@ static func _cart_box(parent: Node3D, part_name: String, size: Vector3,
 ## The Carlos Quesadilla truck prop (VENUES 3.12): a box-van food truck —
 ## body, cab, four wheels — with the name topper over the box roof, standing
 ## at the pack POI's gameday position yawed onto its verified facing.
-## Visual-only like every sign (no colliders). Returns {sign, pos, yaw, parts}.
+## The BOARD stays visual-only like every sign; since T-243 the truck BODY is
+## solid to the bird: one flora-layer StaticBody3D box over body + cab, from
+## the ground to the box roof (full height — the ticket's default).
+## Returns {sign, pos, yaw, parts}.
 static func _build_truck(root: Node3D, entry: Dictionary) -> Dictionary:
 	var poi := _poi(entry["id"])
 	var n := _facing_normal(float(poi["facing_deg"]))
@@ -1586,4 +1599,33 @@ static func _build_truck(root: Node3D, entry: Dictionary) -> Dictionary:
 	sign.name = "Sign_%s" % entry["id"]
 	sign.position = Vector3(0.0, TRUCK_SIGN_Y, TRUCK_SIGN_Z)
 	truck.add_child(sign)
+	## (T-243) The truck body's solid: the box van from ground to roof, plus
+	## the cab's z-extent past the box's rear face. Derived from the part
+	## constants, never retyped.
+	var roof_y: float = TRUCK_BOX_Y + TRUCK_BOX.y * 0.5
+	var cab_front_z: float = TRUCK_CAB_Z + TRUCK_CAB.z * 0.5
+	var box_back_z: float = -TRUCK_BOX.z * 0.5
+	_prop_solid(truck, Vector3(TRUCK_BOX.x, roof_y,
+			cab_front_z - box_back_z),
+			Vector3(0.0, roof_y * 0.5, (cab_front_z + box_back_z) * 0.5))
 	return {"sign": sign, "pos": truck.position, "yaw": yaw, "parts": parts}
+
+
+## (T-243) One prop's solid: a single-box StaticBody3D under the prop root,
+## on the flora layer with mask 0 (the T-217 class law — only the player's
+## mask rides layer 7, so the citizens, the fleet and the splat read keep
+## passing). The prop's own sign boards, plaques and thin masts stay OUTSIDE
+## it — the T-197 scope law keeps the letter-carrying surfaces pass-through.
+static func _prop_solid(parent: Node3D, size: Vector3,
+		center: Vector3 = Vector3.ZERO) -> void:
+	var body := StaticBody3D.new()
+	body.name = "PropBody"
+	body.collision_layer = AmesWorld.FLORA_LAYER ## flora
+	body.collision_mask = 0
+	parent.add_child(body)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	shape.position = center
+	body.add_child(shape)
