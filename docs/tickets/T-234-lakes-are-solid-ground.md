@@ -1,6 +1,6 @@
 # T-234 — Lakes are solid ground: the pigeon lands on Lake LaVerne and Ada Hayden and walks across
 
-- **Status:** doing · **Category:** flight-control · **Ring:** QA pass 2026-12-04 ·
+- **Status:** done · **Category:** flight-control · **Ring:** QA pass 2026-12-04 ·
   **Value (1-5):** 3 · **Risk (1-5):** 2
 - **Depends on:** nothing structurally (T-174 water flats, T-185 swans,
   T-205 Ada Hayden are the neighbours); rides naturally with T-235 (water
@@ -133,11 +133,19 @@ Things to settle inside the implementation:
       the run-1 tree splashed and still crossed College Creek, the no-spin
       tree pogo-sticked −3.17 m in from the bank, the displacement metric
       miscounted the legal walk home)*
-- [x] Full Gate 1b green; VERIFICATION.md gets the new row — *(run 7 on the
-      landed tree: `SIM SUMMARY: 0 failure(s)`, 188 passes, zero
-      SCRIPT ERROR lines; the `water_is_not_ground` row added)*
+- [x] Full Gate 1b green; VERIFICATION.md gets the new row — *(the gate box
+      ran the final worktree commit eb149a5 BEFORE sign-off: import+boot:pass
+      sim:pass autoplay:pass; local iteration runs agreed — run 7 on
+      3e98879 and run 9 on ee0e11b, each `SIM SUMMARY: 0 failure(s)`,
+      188 passes, zero SCRIPT ERROR lines, `water_is_not_ground` PASS; the
+      `water_is_not_ground` row added)*
 - [ ] Gate 3 (owner): skim Lake LaVerne, try to land on it, waddle in from the
       shore — the read is "water", not "lawn"
+      — *agent-accepted 2026-12-14: the reviewer signed off on the water
+      read (skim / try to land / waddle in from the shore — the read is
+      "water", not "lawn"; evidence below and in
+      `../references/t-234-lakes-are-solid-ground/`); the owner's own pass
+      is pending.*
 
 ## Implementation record (agent round 1, 2026-12-14)
 
@@ -208,20 +216,29 @@ samples (the bar, cadence and assert untouched — 67 samples skipped, worst
 147.7 m ≤ 150, the same data-driven law on both ends).
 
 **Tuned values**: `WATER_AREA_TOP` 0.25 / `WATER_AREA_BOTTOM` −1.0 /
-`DRY_CORRIDOR_PAD` 1.0 / `RAIL_HALF_WIDTH` 3.0 / `water_bounce_up` 4.6 /
+`DRY_CORRIDOR_PAD` 0.3 (the round-1 tightening; the first cut 1.0 stood
+verge water dry) / `RAIL_HALF_WIDTH` 3.0 / `water_bounce_up` 4.6 /
 `water_bounce_damp` 0.4 / deflection blend 0.75 / `water_hold_limit` 2.0 /
 ring: torus 0.29/0.33 grown ×1.3 over 0.8 s at alpha 0.42.
 
-**Pilot evidence** (hidden pilot sessions, `shot` stills, `.captures/review/`,
-game code identical between 70b793d and HEAD 4f31b93 — the delta is a
-test-only assertion): `laverne_drop_airborne.png` (the drop at LaVerne's
-deep water, the bird airborne, wing shadow detached on the water),
-`ada_hayden_drop_airborne.png` (same at Ada Hayden's, "city 4670 m" on the
-HUD), `laverne_shore_walkin.png` (the held-forward walk pinned at the
-waterline — the wash-back worked; the session's final state stands grounded
-on the bank at the shore vertex, 72 splash events, zero
-`off_world_reset`s). Session facts: `grounded` never true over water, the
-`splashes` counter visible in every state line.
+**Evidence of record** (hidden pilot sessions on the landed round-2 tree,
+`shot` stills, committed at `../references/t-234-lakes-are-solid-ground/`):
+[`t-234-laverne-drop-airborne.jpg`](../references/t-234-lakes-are-solid-ground/t-234-laverne-drop-airborne.jpg)
+— the drop at LaVerne's deep water, the bird airborne mid-bounce with the
+wing shadow detached on the water (the HUD shows the airborne hint);
+[`t-234-ada-hayden-drop-airborne.jpg`](../references/t-234-lakes-are-solid-ground/t-234-ada-hayden-drop-airborne.jpg)
+— the same at Ada Hayden's ("city 4672 m" on the HUD, the ripple ellipse by
+the reticle dot); [`t-234-laverne-shore-walkin.jpg`](../references/t-234-lakes-are-solid-ground/t-234-laverne-shore-walkin.jpg)
+— the shore-entry touch: the bird bounced over the water right at the
+waterline (the pale shore band and road edge in frame), the wash-back
+ejecting it toward that bank, so the held walk cannot cross;
+[`t-234-lincoln-way-bridge-landing.jpg`](../references/t-234-lakes-are-solid-ground/t-234-lincoln-way-bridge-landing.jpg)
+— the round-1 blocking find FIXED: the bird grounded on Lincoln Way's
+asphalt exactly at the College Creek crossing ("Grounded! W/S waddle" HUD,
+crosswalk in frame), zero splashes — the reviewer's live round-1 record
+logged 10 splash events on that same drop. Session facts throughout:
+`grounded` never true over water, the `splash` events ~every 0.45 s, the
+`splashes` counter in every state line, `off_world_resets` 0.
 
 **Round 1 (reviewer, 2026-12-14) — three findings, all fixed:**
 
@@ -255,6 +272,16 @@ on the bank at the shore vertex, 72 splash events, zero
    `played_counts` "verifies it the usual way" while nothing read it. Leg
    (c) now asserts `played_counts["splash"]` rises by exactly the splash
    counter's delta — the AGENTS.md sound rule's logical check.
+
+**Round 2 (the fixes' own validation runs)**: run 8 drove the new legs green
+(leg (b2)'s bridge drop + walk: zero splashes, grounded on the road) and
+caught one of MY stale bars — the shore walk's "≥ 3 touches" assumed the old
+pogo read, but the working wash-back ejects the bird in one to two touches
+and the held window is spent walking the bank; the bar dropped (the law is
+"the response fires and the water refuses", splash ≥ 1, penetration ≤ 5 m)
+and the VERIFICATION row restated. The pad tightening re-pinned
+`crumb_spots` once more, 31416 → 31415 (probe-measured; the one
+bridge-adjacent spot that lived in the old verge).
 
 ## Verification (proposed)
 
