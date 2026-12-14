@@ -269,7 +269,12 @@ func _check_water(delta: float) -> void:
 		_water_time = 0.0
 		return
 	_water_time += delta
-	if state == State.GROUND or (is_on_floor() and _air_grace <= 0):
+	## The `velocity.y < 1.0` gate is the one-contact-one-splash law: the
+	## touch frame's settle gate has already fired the bounce (up velocity on
+	## the bird), and the same-frame area poll — whose overlap state lags the
+	## move by a flush — must not double it. A real repeated skim clears the
+	## gate on every arc's descent.
+	if state == State.GROUND or (is_on_floor() and _air_grace <= 0 and velocity.y < 1.0):
 		_splash_bounce()
 	elif _water_time > water_hold_limit:
 		off_world_resets += 1
