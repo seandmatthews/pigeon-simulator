@@ -160,9 +160,17 @@ const WATER_AREA_BOTTOM := -1.0
 ## water (Lincoln Way's College Creek culvert, the UP's Ioway bridges) rides
 ## its own ribbon ABOVE the water, so the bird standing there is on pavement
 ## — the splash holds off within the corridor's half width (streets carry
-## `width_m`; rail rides a nominal half width) plus this pad. The same test
-## is what keeps bridge bread spots legal at the placement guard.
-const DRY_CORRIDOR_PAD := 1.0
+## `width_m`; rail rides a nominal half width) plus this pad. The pad is a
+## sphere-radius read, not a verge: the round-1 review's live passes caught
+## the 1.0 m first cut splashing NOTHING on the asphalt but also standing
+## ~1 m of real ribbon-beside-the-road dry (College Creek rides inside
+## Lincoln Way's corridor for ~452 m of its centreline), so the pad is
+## tightened to 0.3 m — the bird's own collider margin — and the recorded
+## compromise is that up to ~0.3 m of ribbon edge beside the asphalt edge
+## stands dry at a crossing, where the road deck covers the water anyway.
+## The same test is what keeps bridge bread spots legal at the placement
+## guard.
+const DRY_CORRIDOR_PAD := 0.3
 const RAIL_HALF_WIDTH := 3.0
 ## Spatial-hash cell for the dry-corridor and water queries (the water build
 ## registers every polygon ring / ribbon segment into every cell its span

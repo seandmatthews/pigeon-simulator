@@ -258,16 +258,24 @@ func _physics_process(delta: float) -> void:
 ## floor frames) fires the splash-and-bounce — the landing is cancelled and
 ## the bird is pushed back into the air, its damped horizontal speed washed
 ## toward the nearest shore; a waddle into water from the shore reads the
-## same way and cannot carry the bird across. A bird that somehow STAYS in
-## contact accumulates `_water_time`; past `water_hold_limit` the existing
-## off-world beat fires from the nearest shore point (the reset walks home —
-## a hold, never a graze: a single touch leaves contact within a tick and
-## the clock resets on the first dry frame).
+## same way and cannot carry the bird across. The poll honours the SAME
+## predicate as the touch frame (`is_water_surface`, the one place the dry
+## corridor lives — the round-1 review caught the raw overlap splashing the
+## bird on the dry asphalt of every bridge): a street or rail line crossing
+## water rides its own ribbon above it, so a landing or a hold there is
+## pavement — never a splash, never the walk home. A bird that somehow STAYS
+## in actual water accumulates `_water_time`; past `water_hold_limit` the
+## existing off-world beat fires from the nearest shore point (the reset
+## walks home — a hold, never a graze: a single touch leaves contact within
+## a tick and the clock resets on the first dry frame).
 func _check_water(delta: float) -> void:
 	if water_world == null:
 		return
 	if not water_world.overlaps_water(self):
 		_water_time = 0.0
+		return
+	if not water_world.is_water_surface(global_position):
+		_water_time = 0.0 ## Dry corridor over water — the bridge is pavement.
 		return
 	_water_time += delta
 	## The `velocity.y < 1.0` gate is the one-contact-one-splash law: the

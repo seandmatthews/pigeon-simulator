@@ -201,7 +201,9 @@ Pilot-verified on this tree: teleporting there leaves `grounded: false` with
 **Re-pins**: `r5_cutover_ledger.crumb_spots` 31582 → 31416 (−166 net: the
 in-water placements dropped — the field lattice on Ada Hayden's open water,
 the creek ribbons' wet-side ring points, the river-bank interior — the shore
-rings re-serve every waterline); `ames_bread_reach`'s grid skips water
+rings re-serve every waterline), → 31415 at the round-1 pad tightening (the
+one bridge-adjacent spot that lived in the old 1.0 m verge); 
+`ames_bread_reach`'s grid skips water
 samples (the bar, cadence and assert untouched — 67 samples skipped, worst
 147.7 m ≤ 150, the same data-driven law on both ends).
 
@@ -220,6 +222,39 @@ waterline — the wash-back worked; the session's final state stands grounded
 on the bank at the shore vertex, 72 splash events, zero
 `off_world_reset`s). Session facts: `grounded` never true over water, the
 `splashes` counter visible in every state line.
+
+**Round 1 (reviewer, 2026-12-14) — three findings, all fixed:**
+
+1. **The bridge regression** (the round's blocking find): the per-tick poll
+   (`_check_water`) read the RAW area overlap and never `is_water_surface` —
+   the one place the dry corridor lives — so every street-over-water
+   crossing splashed the bird on dry asphalt. The reviewer's live record:
+   10 splash events on a hands-off drop at Lincoln Way × College Creek
+   (−128.8, 6.5), a point the world's own queries answer dry; 5 more on a
+   walk east along Lincoln Way; 7 on Hayward Avenue; 9 on West Riverside
+   Road over the Skunk. A regression against the pre-T-234 plate (those
+   roads were landable), contradicting this ticket's own dry-corridor line —
+   and invisible to the scenario, which only ever QUERIED a dry vertex.
+   Fix: the poll and the hold clock both honour the touch frame's predicate
+   (a landing or a hold on the corridor is pavement — no splash, no walk
+   home), the corridor pad tightened 1.0 → 0.3 m (the bird's own collider
+   margin — College Creek rides inside Lincoln Way's corridor for ~452 m of
+   centreline, and the old verge pad stood up to ~1 m of real ribbon beside
+   the road; the deliberate compromise is ~0.3 m of ribbon edge beside an
+   asphalt edge, where the deck covers the water anyway), and the scenario
+   gained leg (b2): a hands-off drop ON the crossing settles grounded with
+   zero splashes, and a held walk along the road's own segment direction
+   stays dry — the regression class can never come back silently.
+2. **The stale ledger**: VERIFICATION.md's row (d) still described the
+   8 m displacement metric that 4f31b93 replaced with the 5 m penetration
+   bar, and (e) presented the −2.5 assertion bar as a measurement (measured:
+   −1.57 in the round-1 probe, −1.84 in the reviewer's live 25 s hold — both
+   inside the bar). The row now states the actual bars and measurements and
+   documents leg (b2).
+3. **The unverified sound**: `sfx.gd`'s splash entry claimed
+   `played_counts` "verifies it the usual way" while nothing read it. Leg
+   (c) now asserts `played_counts["splash"]` rises by exactly the splash
+   counter's delta — the AGENTS.md sound rule's logical check.
 
 ## Verification (proposed)
 

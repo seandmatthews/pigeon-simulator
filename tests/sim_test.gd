@@ -18701,13 +18701,16 @@ func _scenario_r5_cutover_ledger() -> void:
 	const RING_REPORT := {
 		## R1 — the base bake + the survival re-base (T-171/T-172/T-173/T-176).
 		"buildings": 10783,
-		"crumb_spots": 31416, ## (T-234) −166: the water placement guard drops
+		"crumb_spots": 31415, ## (T-234 r2) −167: the water placement guard drops
 		## the spots that used to sit ON water (the field lattice on Ada
 		## Hayden's open water, the creek ribbons' wet-side ring points, the
 		## river bank's interior lattice) and the generalized shore rings
-		## re-serve every waterline on land; (T-241) +10: the depot's false
-		## bbox no longer swallows Cyride Drive's 9 curb-line spots +
-		## University Boulevard's 1.
+		## re-serve every waterline on land; the dry corridor's pad tightened
+		## 1.0 → 0.3 m at the round-1 review (the corridor covers asphalt, not
+		## the verge beside it) and took the one bridge-adjacent spot that
+		## lived in the old verge; (T-241) +10: the depot's false bbox no
+		## longer swallows Cyride Drive's 9 curb-line spots + University
+		## Boulevard's 1.
 		"cafe_tables": 7,
 		## R2 — the living town (T-178..T-183 + the rail corridor).
 		"traffic_nodes": 9726,
@@ -20109,9 +20112,67 @@ func _scenario_water_is_not_ground() -> void:
 	if mid_field == Vector2.INF:
 		bad.append("no mid-field creek point found — the creek arm is vacuous")
 
+	# --- (b2) THE DRY CROSSING IS PAVEMENT: drop AND walk on the bridge --------
+	# The round-1 review's live regression: the per-tick poll read the raw
+	# area overlap, so a hands-off landing on Lincoln Way over College Creek
+	# logged 10 splashes on dry asphalt and a walk east threw the bird off the
+	# road. The poll now honours the touch frame's own `is_water_surface`
+	# predicate, and THIS leg drives the bird on the crossing so the law can
+	# never regress silently again: the drop settles grounded with zero
+	# splashes, and a held walk along the road's own direction stays dry and
+	# stays a landing.
+	if crossing != Vector2.INF:
+		var splashes0 := _player.splashes
+		await _set_up(true, world.to_global(Vector3(crossing.x, 2.0, crossing.y)),
+				Vector3.ZERO)
+		var bridge_grounded := false
+		for i in 120:
+			await get_tree().physics_frame
+			if _player.is_grounded:
+				bridge_grounded = true
+				break
+		if _player.splashes != splashes0:
+			bad.append("the dry-crossing drop splashed (%d) — the bridge is water"
+					% (_player.splashes - splashes0))
+		if not bridge_grounded:
+			bad.append("the dry-crossing drop never settled on the road")
+		## The walk direction is the nearest street segment's own direction —
+		## the walk stays on the asphalt (the reviewer's live walk was east
+		## along Lincoln Way from (−136, 4.8)).
+		var road_dir := Vector2(1.0, 0.0)
+		var road_best := INF
+		for street: Dictionary in AmesDataPack.streets():
+			var pts: Array = street.get("points", [])
+			for i in range(pts.size() - 1):
+				var a := Vector2(float(pts[i][0]), float(pts[i][1]))
+				var b2 := Vector2(float(pts[i + 1][0]), float(pts[i + 1][1]))
+				var d := world._seg_distance(crossing.x, crossing.y,
+						a.x, a.y, b2.x, b2.y)
+				if d < road_best:
+					road_best = d
+					road_dir = (b2 - a).normalized() \
+							if (b2 - a).length() > 0.001 else road_dir
+		var yaw := rad_to_deg(atan2(-road_dir.x, -road_dir.y))
+		_player.reset_flight(world.to_global(Vector3(crossing.x, 0.35, crossing.y)), yaw)
+		await _await_grounded(120)
+		splashes0 = _player.splashes
+		Input.action_press("pitch_up")
+		for i in 90: ## 1.5 s along the asphalt — ~4 m, inside the corridor.
+			await get_tree().physics_frame
+		Input.action_release("pitch_up")
+		if _player.splashes != splashes0:
+			bad.append("the dry-crossing walk splashed (%d) — the bridge is water"
+					% (_player.splashes - splashes0))
+		if world.is_water_surface(_player.global_position):
+			bad.append("the dry-crossing walk ended on water")
+
 	# --- (c) the drop onto each lake's centre -----------------------------------
 	var splashes := 0
 	var resets := 0
+	## The sound rule (AGENTS.md): the new sound is verified LOGICALLY — the
+	## `played_counts` delta is asserted against the splash counter below,
+	## never by listening.
+	var splash_sfx0 := int(Sfx.played_counts.get("splash", 0))
 	for c: Vector2 in centres:
 		await _set_up(true, world.to_global(Vector3(c.x, 1.0, c.y)), Vector3.ZERO)
 		var grounded_ticks := 0
@@ -20152,6 +20213,13 @@ func _scenario_water_is_not_ground() -> void:
 					% [c.x, c.y, on_floor_worst])
 	if resets != 0:
 		bad.append("off_world_resets %d != 0 — a single touch must never fire the backstop" % resets)
+	## (T-234 round 1, the sound rule) Every splash played the wet slap —
+	## `played_counts` records the REQUESTED name for exactly this check
+	## (scripts/sfx.gd's own claim; nothing read it before this assert).
+	var splash_sfx := int(Sfx.played_counts.get("splash", 0)) - splash_sfx0
+	if splash_sfx != splashes:
+		bad.append("played_counts[splash] +%d != %d splashes — the wet slap did not track the response"
+				% [splash_sfx, splashes])
 
 	# --- (d) the waddle in from LaVerne's shore ---------------------------------
 	if centres.size() > 0:
