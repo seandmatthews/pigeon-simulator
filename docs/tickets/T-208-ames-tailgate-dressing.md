@@ -122,8 +122,15 @@ Gate 1 · Gate 1b + one row · Gate 2 · Gate 3: screenshot pass.
   `StadiumLots/` beside the T-191 flats + markings (canopies / legs /
   RV bodies / RV window bands / tables / coolers / flag poles / flags),
   outside the bake-derived render metric (the T-187 corner-dress law —
-  `ames_world_render_budget`'s bake-derived count is untouched), zero
-  colliders, records retained for the gate.
+  `ames_world_render_budget`'s bake-derived count is untouched),
+  records retained for the gate. Zero colliders at the landing
+  (2026-12-04); **T-243 (2026-12-13)** made the RVs, tents and table
+  clusters solid to the bird — one flora-layer StaticBody per dressed lot
+  (`StadiumLots/PropSolids_<lot>`, layer 7 / mask 0, the T-217 class law),
+  one box per site read from the same base transforms the render queues
+  rode; the flag sites and their poles stay pass-through (the owner's
+  thin-mast decision), and the citizens, the fleet and the splat read keep
+  the soft-world behavior.
 
 ### The two drift finds the first probe run paid for
 

@@ -224,7 +224,8 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_mu_parks_heroes) ## T-189 — the MU + Parks heroes: the 1:1 slot swaps at the CORRECT corner (the tower at Lincoln Way & Morrill/Lynn), the zodiac decal at the Gold Star Hall threshold, the tower-estimate pin, the live seams.
 	await _run_scenario(_scenario_marston_hero_dims) ## T-190 — the Marston Water Tower hero: the 1:1 slot swap, the 51.2 m survey pin + photo-11 proportions, the white-steel palette pin, the east-facing seal medallion, the live seams.
 	await _run_scenario(_scenario_stadium_complex_dims) ## T-191 — the Jack Trice Stadium complex hero: the 1:1 slot swaps, the 183×208 N–S bowl re-pin + the N–S field assertion, the hillside/press/Sukup/statue pins, the Hilton drum re-pin with the arc roof + portico, the tailgate lot dress, the live seams.
-	await _run_scenario(_scenario_tailgate_dressing_pins) ## T-208 — the gameday lot dress: the tiered stadium-ward density (near fill > mid, far car-only), the aisle-band site lattice off the T-182 module, the pinned fill/kind/color rolls, the gentle cardinal-gold mix, the stall-gap clearance, visual-only + the additive law.
+	await _run_scenario(_scenario_tailgate_dressing_pins) ## T-208 — the gameday lot dress: the tiered stadium-ward density (near fill > mid, far car-only), the aisle-band site lattice off the T-182 module, the pinned fill/kind/color rolls, the gentle cardinal-gold mix, the stall-gap clearance, the physics law (families visual-only, the T-243 prop solids the only bodies) + the additive law.
+	await _run_scenario(_scenario_static_prop_collision) ## T-243 — the static props are SOLID to the bird: the lot cars (body + cabin, two boxes per stall), the tailgate RVs/tents/tables and the cart/truck bodies (van + cab) at their counts on the flora layer (mask 0), every sign board still clean, ray truth at each part's face, bird-class walk-ins held short, a REAL player waddle stopped by a lot car, and the citizen class walking through.
 	await _run_scenario(_scenario_downtown_heroes) ## T-192 — the downtown heroes: the bandshell at its true OSM position (the copper arch over the mint shells), the City Hall + Municipal civic pair's 1:1 slot swaps with the photo-02 cartouche stone, the Main Street fabric (cornices, the maroon furniture run, the blue banners, the neon blade seeds), the live seams.
 	await _run_scenario(_scenario_civic_tanks_dims) ## T-193 — the civic water tanks: the bulb-on-stem pair's 1:1 slot swaps at the data positions, the photo-02 mushroom shoulder + banding pairs + roof dome, the diamond logo as painted geometry on the town-facing walls (the hue-law palette), the solid-but-not-landable crown, the live seams.
 	await _run_scenario(_scenario_rail_dressing_pins) ## T-194 — the rail corridor: the depot's 1:1 slot swap (the corrected track-face canopy), the crossbuck set at the 9 at-grade crossings, the right-of-way fence lines, the coal drag's chained route + loop schedule + livery, and the no-traffic-gating probe (a real car crosses the straddled consist).
@@ -2903,6 +2904,395 @@ func _scenario_ames_tree_collision() -> void:
 			trunk_worst, str(probe_offs)])
 	_check(S, bad.is_empty(), "; ".join(bad))
 	world.queue_free()
+
+
+## (T-243, round 1) The static props are SOLID to the bird — the T-217 class
+## law spread over the T-182 lot cars, the T-208 tailgate RVs / tents / table
+## clusters and the two sign props (the Superdog cart, the Carlos Quesadilla
+## truck). One merged flora-layer StaticBody per world region, one box per
+## DRAWN PART read from the SAME transform tables the render queues ride —
+## the lot cars are two boxes each (body + cabin, 17,478 over the 8,739
+## stalls; the round-1 review caught the first cut's single box leaving the
+## cabin pass-through), the truck a van box plus a cab-height box; layer 64 /
+## mask 0, the player's mask 69 the only colliding class. The arms: counts
+## (lot boxes == 2x the kept stalls, the body/cabin mix exact; tailgate boxes
+## == the site record's rvs+tables+tents — flags and poles stay pass-through),
+## the merged bodies' layer/mask law, one PropBody per cart/truck with every
+## sign BOARD clean (the T-197 scope law holds), the scene-mask law (no
+## citizen or fleet mask carries the flora bit), ray truth at each prop
+## part's face (the lot cabin and the truck cab at their own heights), a
+## DRIVEN bird-class walk-in held short of every part's face, a REAL player
+## waddle stopped by a lot car, and the citizen class (mask 1) walking
+## straight through a lot car.
+func _scenario_static_prop_collision() -> void:
+	const S := "static_prop_collision"
+	## The flora bit (project.godot `layer_7="flora"` — bit 7) and the class
+	## masks, pinned exact off the scene files (the T-217 law).
+	const FLORA_BIT := 64
+	const SCENE_MASKS := {
+		"res://scenes/player.tscn": 69, ## world + npc + flora (T-217).
+		"res://scenes/tourist.tscn": 1, ## world.
+		"res://scenes/elder.tscn": 1, ## world.
+		"res://scenes/car.tscn": 9, ## world + vehicle.
+		"res://scenes/poop.tscn": 13, ## world + npc + vehicle.
+	}
+	var bad: PackedStringArray = PackedStringArray()
+	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	world.position = AMES_WORLD_OFFSET
+	add_child(world)
+	await get_tree().physics_frame
+
+	# --- 1. the merged bodies: counts + the layer/mask law -------------------
+	var lot_bodies := 0
+	var lot_shapes := 0
+	var lot_body_boxes := 0
+	var lot_cabin_boxes := 0
+	var parking_root := world.get_node_or_null("Parking") as Node3D
+	if parking_root == null:
+		bad.append("no Parking root — the world did not build")
+	else:
+		for node: Node in parking_root.find_children("LotCars_*",
+				"StaticBody3D", true, false):
+			lot_bodies += 1
+			var sb := node as StaticBody3D
+			if sb.collision_layer != FLORA_BIT or sb.collision_mask != 0:
+				bad.append("%s layer/mask %d/%d want %d/0" % [sb.name,
+						sb.collision_layer, sb.collision_mask, FLORA_BIT])
+			for c: Node in sb.get_children():
+				if c is CollisionShape3D \
+						and (c as CollisionShape3D).shape != null:
+					lot_shapes += 1
+					var box := (c as CollisionShape3D).shape as BoxShape3D
+					if box == null:
+						bad.append("%s carries a non-box shape" % sb.name)
+					elif box.size == AmesParking.DRESS_BODY_SIZE:
+						lot_body_boxes += 1
+					elif box.size == AmesParking.DRESS_CABIN_SIZE:
+						lot_cabin_boxes += 1
+					else:
+						bad.append("%s box %s is neither the render body %s nor the render cabin %s"
+								% [sb.name, box.size,
+								AmesParking.DRESS_BODY_SIZE,
+								AmesParking.DRESS_CABIN_SIZE])
+	## One solid per STALL-BEARING lot (a kept-stall-less lot builds no body).
+	var want_lot_bodies := 0
+	for lot_x: AmesParking.Lot in world.parking.lots:
+		if not lot_x.stalls.is_empty():
+			want_lot_bodies += 1
+	if lot_bodies != want_lot_bodies:
+		bad.append("lot-car bodies %d != the %d stall-bearing lots"
+				% [lot_bodies, want_lot_bodies])
+	## (T-243 round 1) TWO boxes per kept stall — the body box AND the cabin
+	## box (the cabin sits ABOVE the body, y 1.45..2.00; the first cut's
+	## single box left it pass-through).
+	if lot_shapes != world.parking.dressed_car_count() * 2:
+		bad.append("lot-car boxes %d != 2 x the %d kept stalls (body + cabin)"
+				% [lot_shapes, world.parking.dressed_car_count()])
+	if lot_body_boxes != world.parking.dressed_car_count() \
+			or lot_cabin_boxes != world.parking.dressed_car_count():
+		bad.append("lot-car box mix %d body / %d cabin != %d / %d"
+				% [lot_body_boxes, lot_cabin_boxes,
+				world.parking.dressed_car_count(),
+				world.parking.dressed_car_count()])
+	var tg_bodies := 0
+	var tg_shapes := 0
+	var tg_want_shapes := 0
+	for id: String in world.tailgate_prop_sites:
+		tg_want_shapes += (world.tailgate_prop_sites[id] as Array).size()
+	var lots_root := world.get_node_or_null("StadiumLots") as Node3D
+	if lots_root == null:
+		bad.append("no StadiumLots root")
+	else:
+		for node: Node in lots_root.find_children("PropSolids_*",
+				"StaticBody3D", true, false):
+			tg_bodies += 1
+			var sb2 := node as StaticBody3D
+			if sb2.collision_layer != FLORA_BIT or sb2.collision_mask != 0:
+				bad.append("%s layer/mask %d/%d want %d/0" % [sb2.name,
+						sb2.collision_layer, sb2.collision_mask, FLORA_BIT])
+			for c: Node in sb2.get_children():
+				if c is CollisionShape3D \
+						and (c as CollisionShape3D).shape != null:
+					tg_shapes += 1
+	if tg_bodies != world.tailgate_prop_sites.size():
+		bad.append("prop solid bodies %d != the site record's %d lots"
+				% [tg_bodies, world.tailgate_prop_sites.size()])
+	if tg_shapes != tg_want_shapes:
+		bad.append("prop solid boxes %d != the site record's %d (flags and poles stay out)"
+				% [tg_shapes, tg_want_shapes])
+	if tg_want_shapes != 47 + 107 + 191:
+		bad.append("the tailgate site record carries %d solids, want the pinned 345 (47 RV + 107 tables + 191 tents)"
+				% tg_want_shapes)
+
+	# --- 2. the cart and the truck: one PropBody each, boards clean ----------
+	var cart_rec := {}
+	for rec: Dictionary in world.venue_signs:
+		if str(rec["form"]) == "cart":
+			cart_rec = rec
+	var truck_rec := truck_rec_of(world.venue_signs_t23)
+	for pair: Array in [[cart_rec, "cart"], [truck_rec, "truck"]]:
+		var rec2: Dictionary = pair[0]
+		if rec2.is_empty():
+			bad.append("no %s record on the world" % str(pair[1]))
+			continue
+		var prop_root: Node = (rec2["node"] as Node).get_parent()
+		var solids: Array = prop_root.find_children("PropBody",
+				"StaticBody3D", true, false)
+		if solids.size() != 1:
+			bad.append("the %s carries %d PropBody(s), want 1"
+					% [str(pair[1]), solids.size()])
+			continue
+		var psb := solids[0] as StaticBody3D
+		if psb.collision_layer != FLORA_BIT or psb.collision_mask != 0:
+			bad.append("the %s body layer/mask %d/%d want %d/0"
+					% [str(pair[1]), psb.collision_layer,
+					psb.collision_mask, FLORA_BIT])
+		if _has_collision(rec2["node"]):
+			bad.append("the %s's board carries collision (the T-197 scope law)"
+					% str(pair[1]))
+	## Every sign node itself stays clean (boards, posts and masts pass
+	## through — the T-197 scope law unchanged by the props' bodies).
+	for rec3: Dictionary in world.venue_signs + world.venue_signs_t23 \
+			+ world.ghost_plaques:
+		if _has_collision(rec3["node"]):
+			bad.append("%s carries collision on its board" % str(rec3["id"]))
+
+	# --- 3. the scene-mask law ------------------------------------------------
+	for scene_path: String in SCENE_MASKS:
+		var packed: PackedScene = load(scene_path) as PackedScene
+		if packed == null:
+			bad.append("scene missing: %s" % scene_path)
+			continue
+		var inst := packed.instantiate() as CollisionObject3D
+		if inst == null:
+			bad.append("scene root is not a physics body: %s" % scene_path)
+			continue
+		var want_mask := int(SCENE_MASKS[scene_path])
+		if inst.collision_mask != want_mask:
+			bad.append("%s mask %d (want %d — the flora law moved?)"
+					% [scene_path.get_file(), inst.collision_mask, want_mask])
+		if not scene_path.contains("player") \
+				and inst.collision_mask & FLORA_BIT != 0:
+			bad.append("%s rides the flora bit (citizens must pass through)"
+					% scene_path.get_file())
+		inst.free()
+
+	# --- 4. ray truth + the driven walk-ins -----------------------------------
+	var space := world.get_world_3d().direct_space_state
+	var bird_r := _player_collider_radius()
+	## One wish per prop kind: the sample transform (or the whole queue to
+	## walk), the approach axis, the box face's distance from the origin and
+	## the probe's height. The RV rows' real overlap means a neighbouring
+	## prop can stand in a sampled corridor — the pre-ray below simply moves
+	## to the next candidate instead of failing the law.
+	var wishes: Array[Dictionary] = []
+	var lot: AmesParking.Lot = null
+	for l: AmesParking.Lot in world.parking.lots:
+		if l.in_tailgate or l.stalls.size() < 32:
+			continue
+		if lot == null or l.stalls.size() > lot.stalls.size():
+			lot = l
+	if lot == null:
+		bad.append("no plain lot with >= 32 stalls for the lot-car sample")
+	else:
+		var stall: Transform3D = lot.stalls[int(lot.stalls.size() / 2.0)]
+		wishes.append({"name": "lot_car", "xfs": [stall],
+				"face": AmesParking.DRESS_BODY_SIZE.z * 0.5,
+				"lift": 0.5, "axis": "z"})
+		## (T-243 round 1) The cabin's own box: probed at cabin height (1.7,
+		## inside its 1.45..2.00 span) the first answer is the cabin face at
+		## 1.0 — the body box sits below the probe there.
+		wishes.append({"name": "lot_cabin", "xfs": [stall],
+				"face": AmesParking.DRESS_CABIN_SIZE.z * 0.5,
+				"lift": 1.7, "axis": "z"})
+	## The tailgate samples ride the SITE BASES (the solid record's own
+	## transforms — the render queues carry canopy/table-top origins well
+	## above the ground, and the corridor math needs the base).
+	var site_rvs: Array[Transform3D] = []
+	var site_tents: Array[Transform3D] = []
+	var site_tables: Array[Transform3D] = []
+	for id2: String in world.tailgate_prop_sites:
+		for site: Dictionary in world.tailgate_prop_sites[id2]:
+			match int(site["kind"]):
+				0:
+					site_rvs.append(site["base"])
+				1:
+					site_tables.append(site["base"])
+				3:
+					site_tents.append(site["base"])
+	wishes.append({"name": "rv", "xfs": site_rvs,
+			"face": AmesWorld.TG_RV_SIZE.x * 0.5, "lift": 1.0, "axis": "x"})
+	wishes.append({"name": "tent", "xfs": site_tents,
+			"face": AmesWorld.TG_TENT_SIZE.x * 0.5, "lift": 0.5,
+			"axis": "x"})
+	wishes.append({"name": "table", "xfs": site_tables,
+			"face": (AmesWorld.TG_COOLER_LOCAL.x
+			+ AmesWorld.TG_COOLER_SIZE.x * 0.5), ## The cooler end's face.
+			"lift": 0.5, "axis": "x"})
+	if not cart_rec.is_empty():
+		wishes.append({"name": "cart",
+				"xfs": [Transform3D(Basis(Vector3.UP,
+				float(cart_rec["yaw"])), cart_rec["pos"])],
+				"face": maxf(AmesVenueSigns.CART_BODY.x,
+				AmesVenueSigns.CART_COUNTER.x) * 0.5, "lift": 0.5,
+				"axis": "x"})
+	var truck_rec2 := truck_rec
+	if not truck_rec2.is_empty():
+		var truck_xf := Transform3D(Basis(Vector3.UP,
+				float(truck_rec2["yaw"])), truck_rec2["pos"])
+		wishes.append({"name": "truck", "xfs": [truck_xf],
+				"face": AmesVenueSigns.TRUCK_BOX.x * 0.5, "lift": 1.0,
+				"axis": "x"})
+		## (T-243 round 1) The cab's own box: at cab height (1.0, inside its
+		## ground..1.7 span) the first answer along the length is the cab's
+		## front face at 3.2 — the van's rear face (2.2) sits behind it.
+		wishes.append({"name": "truck_cab", "xfs": [truck_xf],
+				"face": AmesVenueSigns.TRUCK_CAB_Z
+				+ AmesVenueSigns.TRUCK_CAB.z * 0.5, "lift": 1.0,
+				"axis": "z"})
+	var player_leg := {}
+	var holds: Array[String] = []
+	for wish: Dictionary in wishes:
+		var wname: String = wish["name"]
+		var wface: float = wish["face"]
+		var wlift: float = wish["lift"]
+		var waxis: String = wish["axis"]
+		var wdone := false
+		for xf: Transform3D in wish["xfs"]:
+			var wdir: Vector3 = (xf.basis.x if waxis == "x"
+					else xf.basis.z).normalized()
+			var start_d := wface + bird_r + 3.0
+			var from_local := xf.origin + wdir * start_d \
+					+ Vector3(0.0, wlift, 0.0)
+			## The pre-ray: the flora class's FIRST answer along the corridor
+			## must be this prop's own face (±5 cm) — anything else answering
+			## first invalidates the sample, not the law. The ray rides LEVEL
+			## at the probe's height so a high probe (the lot cabin at 1.7)
+			## cannot slope down into the box below it.
+			var ray := PhysicsRayQueryParameters3D.create(
+					world.to_global(from_local), world.to_global(
+					xf.origin + Vector3(0.0, wlift, 0.0)))
+			ray.collision_mask = FLORA_BIT
+			var hit := space.intersect_ray(ray)
+			if hit.is_empty():
+				continue ## No collider at all on this candidate's column.
+			var hit_along := (world.to_local(hit["position"])
+					- xf.origin).dot(wdir)
+			if absf(hit_along - wface) > 0.05:
+				continue ## A neighbour answered first — next candidate.
+			var hit_layer := int((hit["collider"]
+					as CollisionObject3D).collision_layer)
+			if hit_layer & FLORA_BIT == 0:
+				bad.append("%s: the face ray answered a non-flora body (layer %d)"
+						% [wname, hit_layer])
+			wdone = true
+			holds.append(wname)
+			## The driven walk-in: a bird-class sphere at the player's own
+			## radius and mask, flown straight at the face at 8 m/s — HELD
+			## short of it.
+			var bird := CharacterBody3D.new()
+			var bird_shape := CollisionShape3D.new()
+			var sphere := SphereShape3D.new()
+			sphere.radius = bird_r
+			bird_shape.shape = sphere
+			bird.add_child(bird_shape)
+			bird.collision_layer = 2
+			bird.collision_mask = 69 ## world + npc + flora — the player class.
+			add_child(bird)
+			bird.global_position = world.to_global(from_local)
+			for _i in 120: ## 2 s at 60 Hz — the 3 m lead closes 4x over.
+				bird.velocity = -wdir * 8.0
+				bird.move_and_slide()
+			var stop_along := (world.to_local(bird.global_position)
+					- xf.origin).dot(wdir)
+			bird.queue_free()
+			if stop_along < wface + bird_r - 0.2:
+				bad.append("%s: the bird reached %.2f m from the origin (face %.2f + r %.2f − 0.2 — it flew through)"
+						% [wname, stop_along, wface, bird_r])
+			if stop_along > start_d:
+				bad.append("%s: the bird never approached (%.2f m out)"
+						% [wname, stop_along])
+			if wname == "lot_car":
+				player_leg = {"origin": xf.origin, "dir": wdir,
+						"face": wface}
+			break
+		if not wdone:
+			bad.append("%s: no sample whose corridor the pre-ray validated"
+					% wname)
+
+	# --- 5. the citizen class walks straight THROUGH a lot car ----------------
+	## (The T-217 model's probe, on the round-1 review's demand: the flora
+	## layer is not in the citizens' mask, so a mask-1 sphere must cross the
+	## sampled lot car's axis unhindered — the soft-world behavior the
+	## citizens keep.)
+	var citizen_along := INF ## Read for the SIM DATA line (INF = not run).
+	if player_leg.is_empty():
+		bad.append("no lot-car sample for the citizen probe")
+	else:
+		var c_origin: Vector3 = player_leg["origin"]
+		var c_dir: Vector3 = player_leg["dir"]
+		var c_face: float = player_leg["face"]
+		var walker := CharacterBody3D.new()
+		var walker_shape := CollisionShape3D.new()
+		var wsphere := SphereShape3D.new()
+		wsphere.radius = 0.3
+		walker_shape.shape = wsphere
+		walker.add_child(walker_shape)
+		walker.collision_layer = 4 ## npc
+		walker.collision_mask = 1 ## world — the citizen class.
+		add_child(walker)
+		walker.global_position = world.to_global(
+				c_origin + c_dir * (c_face + 6.0)
+				+ Vector3(0.0, 0.5, 0.0))
+		for _j in 120: ## 2 s at 60 Hz — 8 m/s covers the start distance 4x.
+			walker.velocity = -c_dir * 8.0
+			walker.move_and_slide()
+		citizen_along = (world.to_local(walker.global_position)
+				- c_origin).dot(c_dir)
+		walker.queue_free()
+		## "Walks straight through" = the walker CROSSED the axis (the T-217
+		## tree probe's form — a stopped walker never goes negative).
+		if citizen_along > 0.5:
+			bad.append("citizen probe stopped %.2f m short of the lot-car axis (mask 1 must walk straight through)"
+					% citizen_along)
+
+	# --- 6. the REAL bird: reset, waddle forward, stop short ------------------
+	if player_leg.is_empty():
+		bad.append("no lot-car sample for the real-player leg")
+	else:
+		var p_origin: Vector3 = player_leg["origin"]
+		var p_dir: Vector3 = player_leg["dir"]
+		var p_face: float = player_leg["face"]
+		var p_start_d := p_face + bird_r + 3.0
+		var p_start := p_origin + p_dir * p_start_d \
+				+ Vector3(0.0, 0.5, 0.0)
+		var p_yaw := rad_to_deg(atan2(p_dir.x, p_dir.z))
+		await _set_up(false, world.to_global(p_start), Vector3.ZERO, p_yaw)
+		await _await_grounded(120)
+		var walked0 := world.to_local(_player.global_position)
+		await _hold("pitch_up", 150)
+		var stop_local := world.to_local(_player.global_position)
+		var travel := (walked0 - stop_local).dot(p_dir)
+		var stop_face := (stop_local - p_origin).dot(p_dir) - p_face
+		if travel < 1.0:
+			bad.append("the real bird walked only %.2f m toward the car" % travel)
+		if stop_face < bird_r - 0.2:
+			bad.append("the real bird stands INSIDE the lot car (face clear %.2f m, want >= r %.2f − 0.2)"
+					% [stop_face, bird_r])
+		print("SIM DATA %s: lot bodies=%d boxes=%d (body %d / cabin %d) tailgate bodies=%d boxes=%d held=%s citizen_through=%.2f real walk: travel %.2f m face_clear %.2f m bird_r %.2f"
+				% [S, lot_bodies, lot_shapes, lot_body_boxes,
+				lot_cabin_boxes, tg_bodies, tg_shapes,
+				str(holds), citizen_along, travel, stop_face, bird_r])
+	_check(S, bad.is_empty(), "; ".join(bad))
+	world.queue_free()
+
+
+## (T-243 helper) The tiers table's truck record (empty when none).
+func truck_rec_of(records: Array[Dictionary]) -> Dictionary:
+	for rec: Dictionary in records:
+		if str(rec["form"]) == "truck":
+			return rec
+	return {}
 
 
 ## A ring's bounding box (the membership walks' pre-filter).
@@ -12638,29 +13028,58 @@ func _scenario_tailgate_dressing_pins() -> void:
 				break
 			cleared += 1
 
-	## --- G. VISUAL-ONLY — the family carries no physics -------------------------
+	## --- G. THE PHYSICS LAW — the eight families stay visual-only; since
+	## T-243 the prop solids are the ONLY bodies (one per dressed lot,
+	## flora layer, mask 0; the flags and their poles stay out) ------------
 	var lots_root := world.get_node_or_null("StadiumLots") as Node3D
 	if lots_root == null:
 		bad.append("no StadiumLots root")
 	else:
-		for node: Node in lots_root.find_children("*", "Node3D", true, false):
-			if node is StaticBody3D or node is CollisionShape3D \
-					or node is CollisionObject3D:
-				bad.append("the tailgate family carries physics at %s" % node.name)
-				break
 		for family: String in ["LotMarkings", "TentCanopies", "TentLegs",
 				"RvBodies", "RvBands", "Tables", "Coolers", "FlagPoles", "Flags"]:
 			var fam: Node = lots_root.get_node_or_null(NodePath(family))
 			if fam == null:
 				bad.append("StadiumLots lost %s" % family)
 				continue
-			if fam is MultiMeshInstance3D:
-				var want_count := tailgate_family_count(world, family)
-				if (fam as MultiMeshInstance3D).multimesh.instance_count \
-						!= want_count:
-					bad.append("%s MM %d != the retained queue %d" % [family,
-							(fam as MultiMeshInstance3D).multimesh.instance_count,
-							want_count])
+			if fam is not MultiMeshInstance3D:
+				bad.append("%s is not a MultiMesh family" % family)
+				continue
+			var want_count := tailgate_family_count(world, family)
+			if (fam as MultiMeshInstance3D).multimesh.instance_count \
+					!= want_count:
+				bad.append("%s MM %d != the retained queue %d" % [family,
+						(fam as MultiMeshInstance3D).multimesh.instance_count,
+						want_count])
+		## (T-243) The prop solids: one flora-layer StaticBody3D per dressed
+		## lot, one box per RV / table-cluster / tent site — the site record's
+		## own count, no flag or pole box anywhere.
+		var solid_bodies := 0
+		var solid_shapes := 0
+		for node: Node in lots_root.find_children("PropSolids_*",
+				"StaticBody3D", true, false):
+			solid_bodies += 1
+			var sb := node as StaticBody3D
+			if sb.collision_layer != AmesWorld.FLORA_LAYER \
+					or sb.collision_mask != 0:
+				bad.append("%s layer/mask %d/%d want %d/0" % [sb.name,
+						sb.collision_layer, sb.collision_mask,
+						AmesWorld.FLORA_LAYER])
+			for c: Node in sb.get_children():
+				if c is CollisionShape3D \
+						and (c as CollisionShape3D).shape != null:
+					solid_shapes += 1
+		if solid_bodies != world.tailgate_prop_sites.size():
+			bad.append("prop solid bodies %d != the site record's %d lots" % [
+					solid_bodies, world.tailgate_prop_sites.size()])
+		if solid_shapes != total_rvs + total_tables + total_tents:
+			bad.append("prop solid shapes %d != the site total %d (rvs+tables+tents)"
+					% [solid_shapes, total_rvs + total_tables + total_tents])
+		for node: Node in lots_root.find_children("*", "Node3D", true, false):
+			if node is CollisionObject3D \
+					and not str(node.name).begins_with("PropSolids_"):
+				bad.append("physics outside the T-243 prop solids at %s"
+						% node.name)
+				break
 
 	## --- H. the ADDITIVE LAW — the T-182 stock unchanged by the dress -----------
 	var body_mm := world.get_node_or_null("Parking/LotBodies") as MultiMeshInstance3D
@@ -16334,9 +16753,27 @@ func _scenario_venue_signs_tier1() -> void:
 		if (sign.body_scale - (rec["band"] as Vector3)).length() > 0.0001:
 			bad.append("%s body_scale %s want %s" % [id, sign.body_scale,
 					rec["band"]])
-		## Visual-only law: no collision anywhere under the sign (or its cart).
-		if _has_collision(sign) or _has_collision(sign.get_parent()):
-			bad.append("%s carries collision (visual-only law)" % id)
+		## The T-243 law: the board stays visual-only; the cart prop is the
+		## ONE solid under its root — "board has no collision, cart body
+		## does" (flora layer, mask 0, the T-217 class law).
+		if _has_collision(sign):
+			bad.append("%s carries collision on its board (visual-only law)" % id)
+		var prop_form := str(rec["form"])
+		var prop_root: Node = sign.get_parent()
+		var prop_solids := 0
+		for pc: Node in prop_root.get_children():
+			if pc is StaticBody3D:
+				prop_solids += 1
+				var psb := pc as StaticBody3D
+				if psb.collision_layer != AmesWorld.FLORA_LAYER \
+						or psb.collision_mask != 0:
+					bad.append("%s prop body layer/mask %d/%d want %d/0"
+							% [id, psb.collision_layer, psb.collision_mask,
+							AmesWorld.FLORA_LAYER])
+		var want_solids := 1 if prop_form == "cart" else 0
+		if prop_solids != want_solids:
+			bad.append("%s carries %d prop body(s), want %d (the T-243 law)"
+					% [id, prop_solids, want_solids])
 		## The overflow fit law — what the component warns past, pre-computed:
 		## string width at the cap ≤ face width − 0.2 (blades: widest glyph).
 		var px := letter / (float(SignText.FONT_SIZE_PX) * SignText.CAP_HEIGHT_EM)
@@ -16931,10 +17368,25 @@ func _scenario_venue_signs_tiers() -> void:
 			if (sign.body_scale - (rec["band"] as Vector3)).length() > 0.0001:
 				bad.append("%s body_scale %s want %s" % [id, sign.body_scale,
 						rec["band"]])
-			## Visual-only law: no collision anywhere under the sign (or its
-			## truck).
-			if _has_collision(sign) or _has_collision(sign.get_parent()):
-				bad.append("%s carries collision (visual-only law)" % id)
+			## The T-243 law: the board stays visual-only; the truck prop is
+			## the ONE solid under its root — "board has no collision, truck
+			## body does" (flora layer, mask 0, the T-217 class law).
+			if _has_collision(sign):
+				bad.append("%s carries collision on its board (visual-only law)" % id)
+			var prop_solids := 0
+			for pc: Node in sign.get_parent().get_children():
+				if pc is StaticBody3D:
+					prop_solids += 1
+					var psb := pc as StaticBody3D
+					if psb.collision_layer != AmesWorld.FLORA_LAYER \
+							or psb.collision_mask != 0:
+						bad.append("%s prop body layer/mask %d/%d want %d/0"
+								% [id, psb.collision_layer, psb.collision_mask,
+								AmesWorld.FLORA_LAYER])
+			var want_solids := 1 if form == "truck" else 0
+			if prop_solids != want_solids:
+				bad.append("%s carries %d prop body(s), want %d (the T-243 law)"
+						% [id, prop_solids, want_solids])
 			## The overflow fit law, pre-computed: string width at the cap
 			## ≤ face width − 0.2.
 			var px := letter / (float(SignText.FONT_SIZE_PX) * SignText.CAP_HEIGHT_EM)
@@ -18010,10 +18462,29 @@ func _scenario_r4_cutover_text_ledger() -> void:
 			"CampusPlaques":
 				typos = TYPOS_CAMPUS
 		if root != null:
-			for kind in ["CollisionObject3D", "CollisionShape3D",
-					"CollisionPolygon3D"]:
-				if not root.find_children("*", kind, true, false).is_empty():
-					collision_offenders.append("%s/%s" % [row["root"], kind])
+			## (T-243 re-pin) The scope law keeps the LETTER-CARRYING surfaces
+			## pass-through; the cart/truck PROPS carry exactly one flora-layer
+			## `PropBody` each (mask 0) under the two venue-sign roots — any
+			## other body or shape under a text root offends by name.
+			for co: Node in root.find_children("*", "CollisionObject3D",
+					true, false):
+				var legal := co is StaticBody3D \
+						and str(co.name) == "PropBody" \
+						and (str(row["root"]) == "VenueSigns"
+						or str(row["root"]) == "VenueSignsTiers") \
+						and (co as StaticBody3D).collision_layer \
+						== AmesWorld.FLORA_LAYER \
+						and (co as StaticBody3D).collision_mask == 0
+				if not legal:
+					collision_offenders.append("%s/%s/%s" % [row["root"],
+							co.get_class(), co.name])
+			for kind in ["CollisionShape3D", "CollisionPolygon3D"]:
+				for cs: Node in root.find_children("*", kind, true, false):
+					if cs.get_parent() is StaticBody3D \
+							and str(cs.get_parent().name) == "PropBody":
+						continue ## A legal prop solid's own volume.
+					collision_offenders.append("%s/%s/%s" % [row["root"],
+							cs.get_class(), cs.name])
 		var text_field := str(row["text"])
 		for rec: Dictionary in records:
 			live_total += 1
@@ -26908,8 +27379,10 @@ func _depot_rule_lots() -> Dictionary:
 ## the lot and off the building at its centre and both ends, at pitch, no
 ## car stall under a bus, on open ground, 12 buses / 64 cars pinned); THE
 ## RENDER (one MultiMesh equal to the row, 60 triangles none inside-out, a
-## bound that holds every bus, nothing under `Parking/` ticking, no collider
-## there). RED-BEFORE on the pre-T-241 tree: the yard lot is not dressed and
+## bound that holds every bus, nothing under `Parking/` ticking; since T-243
+## the ONLY bodies there are the lot-car solids — one flora-layer body per
+## dressed lot, mask 0, the dressing itself still scenery).
+## RED-BEFORE on the pre-T-241 tree: the yard lot is not dressed and
 ## its centre reads 7.0.
 func _scenario_cyride_depot_yard() -> void:
 	const S := "cyride_depot_yard"
@@ -27155,8 +27628,12 @@ func _scenario_cyride_depot_yard() -> void:
 								outside += 1
 			if outside > 0:
 				bad.append("%d bus corners fall outside the MultiMesh's bound" % outside)
+	## --- 7. the render: one MultiMesh, nothing ticking; since (T-243) the
+	## only bodies under `Parking/` are the lot-car solids (flora layer,
+	## mask 0, one per dressed lot) — the dressing itself stays scenery ------
 	var ticking := 0
-	var colliders := 0
+	var strays := 0
+	var lot_car_bodies := 0
 	var parking_root := world.get_node_or_null("Parking")
 	if parking_root == null:
 		bad.append("no Parking root under the world")
@@ -27164,15 +27641,34 @@ func _scenario_cyride_depot_yard() -> void:
 		for n: Node in parking_root.find_children("*", "", true, false):
 			if n.is_processing() or n.is_physics_processing():
 				ticking += 1
-			if n is CollisionObject3D:
-				colliders += 1
-		if ticking + colliders > 0:
-			bad.append("under Parking/: %d node(s) tick, %d collider(s) — the dressing is scenery" % [ticking, colliders])
-	print("SIM DATA %s: ring %d pts %.0f m2 (%.0f%% of bbox), hero verts %d, chunk %s massing %d dress %d, ground worst %.3f, crumb on bar %d over yard %d, rule lots %s dressed %s, buses %d cars %d, bus mesh inside-out %d, ticking %d colliders %d" % [
+			if n is StaticBody3D and str(n.name).begins_with("LotCars_"):
+				lot_car_bodies += 1
+				var sb := n as StaticBody3D
+				if sb.collision_layer != AmesWorld.FLORA_LAYER \
+						or sb.collision_mask != 0:
+					bad.append("%s layer/mask %d/%d want %d/0" % [sb.name,
+							sb.collision_layer, sb.collision_mask,
+							AmesWorld.FLORA_LAYER])
+			elif n is CollisionObject3D:
+				strays += 1
+		if ticking > 0:
+			bad.append("under Parking/: %d node(s) tick — the dressing is scenery" % ticking)
+		if strays > 0:
+			bad.append("under Parking/: %d stray body(s) outside the T-243 lot-car solids" % strays)
+		## (T-243) One solid per STALL-BEARING lot (a kept-stall-less lot
+		## builds no body — `_build_lot_car_colliders` skips it).
+		var want_lot_bodies := 0
+		for lot_x: AmesParking.Lot in world.parking.lots:
+			if not lot_x.stalls.is_empty():
+				want_lot_bodies += 1
+		if lot_car_bodies != want_lot_bodies:
+			bad.append("lot-car solid bodies %d != the %d stall-bearing lots" % [
+					lot_car_bodies, want_lot_bodies])
+	print("SIM DATA %s: ring %d pts %.0f m2 (%.0f%% of bbox), hero verts %d, chunk %s massing %d dress %d, ground worst %.3f, crumb on bar %d over yard %d, rule lots %s dressed %s, buses %d cars %d, bus mesh inside-out %d, ticking %d lot_car_bodies %d" % [
 			S, ring.size(), ring_area, 100.0 * ring_area / bbox_area, hero_verts, slot_tile, want_massing, want_dress,
 			ground_worst, on_bar, over_yard, str(want_lots.keys()), str(flagged.keys()),
 			bus_total, yard.stalls.size() if yard != null else -1,
-			bus_inside_out, ticking, colliders])
+			bus_inside_out, ticking, lot_car_bodies])
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 
