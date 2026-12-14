@@ -2036,18 +2036,25 @@ func _build_water() -> void:
 		var body: Dictionary = {
 			"name": str(entry.get("name", "")),
 			"kind": kind,
-			"poly": PackedVector2Array(),
+			"rings": [],
 			"edges": PackedVector2Array(),
 			"segs": [],
 		}
 		var faces := PackedVector3Array()
 		if kind in ["lake", "river"] and entry.has("polygon"):
 			var poly := AmesBaker._pack_points(entry.get("polygon", []))
-			body["poly"] = poly
-			for ring: PackedVector2Array in AmesBaker._split_rings(poly):
+			var rings: Array[PackedVector2Array] = AmesBaker._split_rings(poly)
+			## (T-234) PER-RING fill — the same law the bake's water triangles
+			## ride (every split ring ear-clips into its own water flat), so a
+			## query can never disagree with the painted water: LaVerne's tiny
+			## Swan Island islet is water exactly where the bake paints it, and
+			## the areas above overlap exactly the same footprint.
+			(body["rings"] as Array).append_array(rings)
+			for ri in rings.size():
+				var ring := rings[ri]
 				_queue_prism_faces(faces, ring)
 				var bi := _water_bodies.size()
-				_register_ring(bi, ring)
+				_register_ring(bi, ri, ring)
 				for i in ring.size():
 					(body["edges"] as PackedVector2Array).append(ring[i])
 					(body["edges"] as PackedVector2Array).append(
@@ -2151,10 +2158,9 @@ func _queue_ribbon_faces(faces: PackedVector3Array, a: Vector2, b: Vector2,
 
 
 ## Registers one polygon ring's bbox into every hash cell its span covers —
-## the candidate list `water_body_at` walks (the in-test itself is the
-## even-odd over the body's WHOLE packed polygon, so Swan Island stays land
-## exactly like the bake's lake read).
-func _register_ring(body_idx: int, ring: PackedVector2Array) -> void:
+## the candidate list `water_body_at` walks (each candidate tests its OWN
+## ring, the per-ring fill law).
+func _register_ring(body_idx: int, ring_idx: int, ring: PackedVector2Array) -> void:
 	if ring.size() < 3:
 		return
 	var lo := ring[0]
@@ -2162,7 +2168,7 @@ func _register_ring(body_idx: int, ring: PackedVector2Array) -> void:
 	for q: Vector2 in ring:
 		lo = lo.min(q)
 		hi = hi.max(q)
-	_hash_rect(_water_ring_cells, lo, hi, {"body": body_idx})
+	_hash_rect(_water_ring_cells, lo, hi, {"body": body_idx, "ring": ring_idx})
 
 
 ## Registers one creek segment (inflated by its half width) into the cells
@@ -2184,19 +2190,22 @@ func _hash_rect(cells: Dictionary, lo: Vector2, hi: Vector2, record: Dictionary)
 
 
 ## The water body (record) whose footprint covers a pack-local point — a
-## polygon entry by the even-odd test over its packed rings (identical to
-## the bake's own lake membership, holes included), a creek by distance to
-## its ribbon segments. Candidates come from the point's hash cell only.
+## polygon entry when ANY of its split rings contains the point (the
+## per-ring fill law, identical to the bake's painted water), a creek when
+## the point sits within its ribbon. Candidates come from the point's hash
+## cell only.
 func water_body_at(p: Vector2) -> Dictionary:
 	var key := Vector2i(floori(p.x / WATER_HASH_CELL), floori(p.y / WATER_HASH_CELL))
 	var done: Dictionary = {}
 	for rec: Dictionary in _water_ring_cells.get(key, []):
-		var bi: int = rec["body"]
-		if done.has(bi):
+		var rk := "%d:%d" % [int(rec["body"]), int(rec["ring"])]
+		if done.has(rk):
 			continue
-		done[bi] = true
-		var body: Dictionary = _water_bodies[bi]
-		if _in_polygon(p.x, p.y, body["poly"]):
+		done[rk] = true
+		var body: Dictionary = _water_bodies[int(rec["body"])]
+		var rings: Array = body["rings"]
+		var ring: PackedVector2Array = rings[int(rec["ring"])]
+		if _in_polygon(p.x, p.y, ring):
 			return body
 	for rec: Dictionary in _water_seg_cells.get(key, []):
 		var seg: Array = rec["seg"]
@@ -2217,8 +2226,12 @@ func _build_dry_corridors() -> void:
 		_hash_polyline(street.get("points", []),
 				float(street.get("width_m", 11.0)) * 0.5 + DRY_CORRIDOR_PAD)
 	var rail: Dictionary = AmesDataPack.rail()
-	_hash_polyline(rail.get("centerlines", []), RAIL_HALF_WIDTH + DRY_CORRIDOR_PAD)
-	_hash_polyline(rail.get("branch_centerlines", []), RAIL_HALF_WIDTH + DRY_CORRIDOR_PAD)
+	## The rail's centerlines are arrays of RUNS (each run its own polyline),
+	## unlike a street's flat point list — hash run by run.
+	for run: Variant in rail.get("centerlines", []):
+		_hash_polyline(run, RAIL_HALF_WIDTH + DRY_CORRIDOR_PAD)
+	for run: Variant in rail.get("branch_centerlines", []):
+		_hash_polyline(run, RAIL_HALF_WIDTH + DRY_CORRIDOR_PAD)
 
 
 ## One polyline's segments into the dry-corridor hash, registered into every
