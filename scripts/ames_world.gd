@@ -5685,8 +5685,13 @@ func _build_tailgate_prop_colliders(root: Node3D) -> void:
 ## leg foot to canopy top (full height — the ticket's default).
 func _tg_solid_box(kind: int) -> Dictionary:
 	match kind:
-		0: ## RV — the coach body.
-			return {"size": TG_RV_SIZE, "off": Vector3(0.0, TG_RV_CY, 0.0)}
+		0: ## RV — the coach body at FULL HEIGHT (ground to roof: the render
+				## body rides 0.15 m of wheel clearance, and a box that floats
+				## lets the bird walk under the coach — the live probe caught
+				## exactly that; the ticket's default is full height).
+			var rv_h: float = TG_RV_CY + TG_RV_SIZE.y * 0.5
+			return {"size": Vector3(TG_RV_SIZE.x, rv_h, TG_RV_SIZE.z),
+					"off": Vector3(0.0, rv_h * 0.5, 0.0)}
 		1: ## Table cluster — table + cooler union.
 			var cool_x: float = TG_COOLER_LOCAL.x + TG_COOLER_SIZE.x * 0.5
 			var table_half: float = TG_TABLE_SIZE.x * 0.5
