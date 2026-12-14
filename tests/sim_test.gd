@@ -20271,9 +20271,11 @@ func _scenario_water_is_not_ground() -> void:
 			Input.action_release("pitch_up")
 			if _player.splashes == splashes0:
 				bad.append("the shore walk fired no splash")
-			if _player.splashes - splashes0 < 3:
-				bad.append("the shore walk splashed %d (<3) — no repeated skim reads"
-						% (_player.splashes - splashes0))
+			## (T-234 r2) No repeated-skim count: the wash-back EJECTS the bird
+			## in one to two touches now (the whole point), so the held walk
+			## spends its window walking the bank, not skimming. The law is
+			## "the response fires and the water refuses" — splash ≥ 1, the
+			## GROUND and penetration bars below.
 			if max_ground_run > MAX_GROUND_TICKS_ON_WATER:
 				bad.append("the shore walk held GROUND %d ticks (bar %d) — water became lawn"
 						% [max_ground_run, MAX_GROUND_TICKS_ON_WATER])
