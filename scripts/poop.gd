@@ -29,6 +29,11 @@ signal splatted(target: Node, impact_velocity: Vector3)
 ## so the sim harness can assert where it landed and how it fades.
 @onready var splat_mesh: MeshInstance3D = $SplatMesh
 
+## (T-234) The world whose water this drop reads — set by the player at
+## spawn (the same wiring the player itself gets from Main). null keeps the
+## old stick-everywhere law: the bare rigs never set it.
+var water_world: AmesWorld = null
+
 var _spent: bool = false
 var _age: float = 0.0
 var _last_velocity: Vector3 = Vector3.ZERO ## Velocity entering the current physics step.
@@ -76,7 +81,25 @@ func _on_body_entered(body: Node) -> void:
 		body.on_splatted(_last_velocity)
 	Sfx.play_at("splat", global_position) ## The wet landing, wherever it hit (T-012).
 	_spawn_burst(body) ## Droplets kick off the hit face (T-013).
+	## (T-234) A drop that lands ON water (the plate under the lake caught it)
+	## never leaves a splat standing on the surface — the droplet burst is the
+	## read, and the drop dissolves into the lake.
+	if water_world != null \
+			and water_world.is_water_surface(_hit_point if _has_contact else global_position):
+		_dissolve_into_water()
+		return
 	_stick_splat(body)
+
+
+## (T-234) The water hit's teardown: the ball freezes out of the world and
+## frees with no decal — nothing settles on the lake.
+func _dissolve_into_water() -> void:
+	freeze = true
+	collision_layer = 0
+	collision_mask = 0
+	_shape.set_deferred("disabled", true)
+	_ball_mesh.visible = false
+	queue_free()
 
 
 ## The juice burst (T-013): droplets spray out along the hit normal from the

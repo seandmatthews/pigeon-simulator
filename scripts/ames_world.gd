@@ -139,6 +139,35 @@ const GROUND_TILE_OVERLAP := 0.0
 ## no citizen body (cars mask world+vehicle, elders/tourists mask world, poop
 ## masks world+npc+vehicle) or ground record touches it.
 const FLORA_LAYER := 64
+## (T-234) The water-trigger physics layer — project.godot's `layer_8="water"`
+## (bit 8 = 128) — and the player layer (bit 2) the areas alone watch. One
+## Area3D per pack `water` entry rides these: no body collides with the water
+## layer (nothing's mask carries bit 8) and only the bird's layer 2 is on the
+## areas' mask, so the pigeon is the sole class they can ever see — the same
+## one-class pattern T-217 set with the flora layer.
+const WATER_LAYER := 128
+const PLAYER_LAYER := 2
+## (T-234) The water volumes' vertical span. The TOP face sits just under the
+## grounded bird's collider crown — the seated sphere spans y 0.045..0.305 at
+## the GROUND_SEAT rest (radius 0.13 seated 0.13 up), so a top at 0.25 keeps
+## the overlap alive for EVERY grounded tick over water and catches every
+## descent through it — while a bird flying a whisker above the surface (its
+## sphere bottom over 0.25) stays dry. The BOTTOM closes the prism under the
+## plate so a body inside the volume always intersects some face.
+const WATER_AREA_TOP := 0.25
+const WATER_AREA_BOTTOM := -1.0
+## (T-234) The DRY CORRIDOR exception: a street or rail line that crosses
+## water (Lincoln Way's College Creek culvert, the UP's Ioway bridges) rides
+## its own ribbon ABOVE the water, so the bird standing there is on pavement
+## — the splash holds off within the corridor's half width (streets carry
+## `width_m`; rail rides a nominal half width) plus this pad. The same test
+## is what keeps bridge bread spots legal at the placement guard.
+const DRY_CORRIDOR_PAD := 1.0
+const RAIL_HALF_WIDTH := 3.0
+## Spatial-hash cell for the dry-corridor and water queries (the water build
+## registers every polygon ring / ribbon segment into every cell its span
+## covers, so a query reads exactly the point's own cell).
+const WATER_HASH_CELL := 48.0
 ## (T-173 first values, tuned on measurement) Massing fades out between
 ## MASSING_RANGE_END − MASSING_RANGE_FADE and MASSING_RANGE_END from the
 ## camera, dithered. Ribbons/tri patches never fade — the ground read is the
@@ -250,6 +279,20 @@ var _hero_ids: Dictionary = {}
 ## masses every building as its bounding box). `ground_height` walks them
 ## after the boxes; the ground record's box law is untouched.
 var _ground_polys: Array[Dictionary] = []
+## (T-234) The water trigger state, rebuilt with the world. `_water_bodies`
+## holds one record per pack `water` entry — `{name, kind, poly, rings, segs,
+## half_width, edges}` in pack-local metres, the queries' data half
+## (`water_body_at` / `nearest_shore`); `_water_areas` the one Area3D per
+## entry (`overlaps_water`'s physics half); `_water_ring_cells` /
+## `_water_seg_cells` / `_dry_cells` the spatial hashes that keep those
+## queries O(neighbours), not O(water). The player's splash response polls
+## `overlaps_water`; the placement guards and the poop settle read
+## `is_water_surface`.
+var _water_bodies: Array[Dictionary] = []
+var _water_areas: Array[Area3D] = []
+var _water_ring_cells: Dictionary = {}
+var _water_seg_cells: Dictionary = {}
+var _dry_cells: Dictionary = {}
 ## (T-175) the campanile cap's world-local position — the landable pad; the
 ## finish step hangs the cap crumb at `ANCHOR_CRUMB_LIFT` above it (the
 ## anchor-cap rule, re-targeted).
@@ -610,6 +653,11 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	_bounds_max = Vector3.ZERO
 	_hero_ids = {}
 	_ground_polys = [] ## (T-241) The footprint heroes' polygon ground records rebuild with the world.
+	_water_bodies = [] ## (T-234) The water trigger state rebuilds with the world.
+	_water_areas = []
+	_water_ring_cells = {}
+	_water_seg_cells = {}
+	_dry_cells = {}
 	_campanile_cap = Vector3.ZERO
 	_roof_spots = []
 	_hero_roof_tops = {}
@@ -733,6 +781,7 @@ func generate_step_blocks() -> void:
 ## the `regenerated` emission close the build exactly as the parent's slice
 ## does.
 func generate_step_finish() -> void:
+	_build_water() ## (T-234) First — the survival build's ground-spot guard reads the water queries.
 	_build_survival()
 	_build_traffic_graph()
 	_build_intersection_furniture() ## (T-180) The pinned corners' paint/signs/signals.
@@ -787,6 +836,8 @@ func generate_step_finish() -> void:
 		"parking_dressed": parking.dressed_car_count() if parking != null else 0,
 		"lake_pale_quads": _pale_edge_xfs.size(),
 		"lake_reeds": _reed_xfs.size(),
+		"water_areas": _water_areas.size(), ## (T-234) The water triggers are live.
+		"water_bodies": _water_bodies.size(),
 		"swans": swans.size(),
 		"campanile_parts": campanile_hero_parts.size(), ## (T-186) The hero swap is live.
 		"campus_row_parts": campus_row_hero_parts.size(), ## (T-188) The row heroes are live.
@@ -1301,6 +1352,10 @@ func _add_favor_bench_spots() -> void:
 			if top > GROUND_COVER_MAX:
 				continue ## A guarded-over bench front stays spot-less (never
 					## with the shipped derivation — the toss lands there).
+			if not water_body_at(Vector2(xz.x, xz.y)).is_empty() \
+					and not is_dry_corridor(Vector2(xz.x, xz.y)):
+				continue ## (T-234) a toss line that reads water is no bench
+					## bread — the elder tosses onto land.
 			bread_spots.append(Vector3(xz.x, top + SPOT_LIFT, xz.y))
 			bread_spot_kinds.append(BreadKind.TABLE)
 
@@ -1702,7 +1757,16 @@ func _add_ground_rings() -> void:
 		if not PINNED_PARKS.has(str(park.get("name", ""))):
 			continue
 		_add_polygon_grid(park.get("polygon", []), PARK_GRID_STEP)
-	_add_shore_ring(lake)
+	## (T-234) The shore ring generalized: one GROUND ring per polygon water
+	## body (LaVerne's own treatment — every lake, the river's banks too), so
+	## the waterline keeps its bread spots on land while the in-water ring
+	## points the spot guard now drops stop serving the reach.
+	for water: Dictionary in AmesDataPack.water():
+		if str(water.get("kind", "")) not in ["lake", "river"] \
+				or not water.has("polygon"):
+			continue
+		_add_water_shore_rings(AmesBaker._split_rings(
+				AmesBaker._pack_points(water.get("polygon", []))))
 
 
 ## One polyline's ring: points every `step` metres along each segment,
@@ -1757,31 +1821,27 @@ func _add_polygon_grid(poly: Array, step: float) -> void:
 		x += step
 
 
-## The lake shore ring: one spot per polygon edge midpoint, SHORE_OFFSET out
-## on the outward (centroid-facing) normal, never inside the water.
-func _add_shore_ring(lake: PackedVector2Array) -> void:
-	if lake.size() < 3:
-		return
-	var center := Vector2.ZERO
-	for p: Vector2 in lake:
-		center += p
-	center /= float(lake.size())
-	for i in lake.size():
-		var a := lake[i]
-		var b := lake[(i + 1) % lake.size()]
-		var edge := b - a
-		var length := edge.length()
-		if length < 0.001:
+## (T-234) One water body's shore ring: a GROUND spot per split-ring edge
+## midpoint, SHORE_OFFSET out on the ring's outward normal — the baker's
+## winding rule (`_signed_area`, the same rule the T-185 reeds ride), so the
+## crescent's concave shores face the right way. The spot guard drops any
+## point that still reads water (a bay the outward normal re-enters).
+func _add_water_shore_rings(rings: Array[PackedVector2Array]) -> void:
+	for ring: PackedVector2Array in rings:
+		if ring.size() < 3:
 			continue
-		var mid := (a + b) * 0.5
-		var normal := Vector2(-edge.y, edge.x) / length
-		if (mid - center).dot(normal) < 0.0:
-			normal = -normal
-		var ox := mid.x + normal.x * SHORE_OFFSET
-		var oz := mid.y + normal.y * SHORE_OFFSET
-		if _in_polygon(ox, oz, lake):
-			continue
-		_add_ground_spot(ox, oz)
+		var ccw := AmesBaker._signed_area(ring) >= 0.0
+		for i in ring.size():
+			var a := ring[i]
+			var b := ring[(i + 1) % ring.size()]
+			var edge := b - a
+			if edge.length_squared() < 1e-10:
+				continue
+			var normal := (Vector2(edge.y, -edge.x) if ccw
+					else Vector2(-edge.y, edge.x)) / edge.length()
+			var mid := (a + b) * 0.5
+			_add_ground_spot(mid.x + normal.x * SHORE_OFFSET,
+					mid.y + normal.y * SHORE_OFFSET)
 
 
 ## Consumes the per-chunk roof staging: authored + large-filler massing tops,
@@ -1829,10 +1889,15 @@ func _add_field_lattice() -> void:
 
 
 ## Ground-guarded GROUND append: a point the ground query answers taller than
-## GROUND_COVER_MAX sits inside a building footprint — dropped.
+## GROUND_COVER_MAX sits inside a building footprint — dropped; (T-234) a
+## point that reads water (inside a lake, the river's banks or a creek
+## ribbon, and off every dry corridor crossing them) is dropped too — bread
+## never settles on open water, the shore rings re-serve the waterline.
 func _add_ground_spot(x: float, z: float) -> void:
 	var top := ground_height(to_global(Vector3(x, 0.0, z)))
 	if top > GROUND_COVER_MAX:
+		return
+	if not water_body_at(Vector2(x, z)).is_empty() and not is_dry_corridor(Vector2(x, z)):
 		return
 	bread_spots.append(Vector3(x, top + SPOT_LIFT, z))
 	bread_spot_kinds.append(BreadKind.GROUND)
@@ -1875,6 +1940,9 @@ func _add_cafe_tables() -> void:
 			var top := ground_height(to_global(Vector3(px, 0.0, pz)))
 			if top > GROUND_COVER_MAX:
 				continue
+			if not water_body_at(Vector2(px, pz)).is_empty() \
+					and not is_dry_corridor(Vector2(px, pz)):
+				continue ## (T-234) no tabletop settles on water.
 			var spot := Transform3D(
 					Basis(Vector3.UP, AmesDataPack.facing_to_yaw(facing)),
 					Vector3(px, top, pz))
@@ -1929,6 +1997,328 @@ func _in_polygon(x: float, z: float, poly: Variant) -> bool:
 			inside = not inside
 		j = i
 	return inside
+
+
+## --- T-234 water is not ground ---------------------------------------------
+## The QA pass finding (2026-12-04): the one flat ground plate turns Lake
+## LaVerne and Ada Hayden into lawns — the bird lands on open water, waddles
+## across it, and splats stand on the surface. The owner's fix (option A,
+## splash-and-bounce): water stops being a LANDING surface. One Area3D per
+## pack `water` entry — a prism whose top face sits just under the grounded
+## bird's collider crown (WATER_AREA_TOP) and whose bottom closes under the
+## plate (WATER_AREA_BOTTOM) — on the water layer with only the player on
+## its mask: zero draw cost, nothing blocks, no citizen class ever sees it.
+## The PLAYER reacts to the overlap (the skim response in player.gd); this
+## file's half is the data. Every query below is recomputed from the same
+## pack polygons the bake paints — no lake hand-listed, the South Skunk
+## River joined for free, any future pack entry joins the same way:
+##   `overlaps_water`   — the player's per-tick "am I at the surface" poll;
+##   `is_water_surface` — the placement/poop guard: inside a water body AND
+##      off every dry corridor (a street or rail line crossing water rides
+##      its own ribbon above it — the Lincoln Way College Creek culvert, the
+##      UP's creek bridges — so standing there is pavement, not water);
+##   `nearest_shore`    — where the water-hold backstop's reset beat fires
+##      from.
+## The ground placements (`_add_ground_spot`, the favor toss lines, the café
+## ladders) drop points that read water, so no crumb, splat or table settles
+## on a lake — the generalized shore rings re-serve every waterline on land
+## instead.
+func _build_water() -> void:
+	_water_bodies = []
+	_water_areas = []
+	_water_ring_cells = {}
+	_water_seg_cells = {}
+	var root := Node3D.new()
+	root.name = "WaterAreas"
+	add_child(root)
+	for entry: Dictionary in AmesDataPack.water():
+		var kind := str(entry.get("kind", ""))
+		var body: Dictionary = {
+			"name": str(entry.get("name", "")),
+			"kind": kind,
+			"poly": PackedVector2Array(),
+			"edges": PackedVector2Array(),
+			"segs": [],
+		}
+		var faces := PackedVector3Array()
+		if kind in ["lake", "river"] and entry.has("polygon"):
+			var poly := AmesBaker._pack_points(entry.get("polygon", []))
+			body["poly"] = poly
+			for ring: PackedVector2Array in AmesBaker._split_rings(poly):
+				_queue_prism_faces(faces, ring)
+				var bi := _water_bodies.size()
+				_register_ring(bi, ring)
+				for i in ring.size():
+					(body["edges"] as PackedVector2Array).append(ring[i])
+					(body["edges"] as PackedVector2Array).append(
+							ring[(i + 1) % ring.size()])
+		elif kind == "creek":
+			var width := float(entry.get("width_m", 6.0))
+			body["half_width"] = width * 0.5
+			for seg: Array in AmesBaker._mitered_segments(
+					entry.get("centerlines", []), width):
+				var a: Vector2 = seg[2]
+				var b: Vector2 = seg[3]
+				_queue_ribbon_faces(faces, a, b, width)
+				var bi := _water_bodies.size()
+				_register_seg(bi, a, b, width * 0.5)
+				(body["segs"] as Array).append([a.x, a.y, b.x, b.y])
+				var n := Vector2(-(b.y - a.y), b.x - a.x) \
+						/ maxf(a.distance_to(b), 0.001) * (width * 0.5)
+				var edges := body["edges"] as PackedVector2Array
+				edges.append_array(PackedVector2Array(
+						[a + n, b + n, a - n, b - n]))
+		if faces.is_empty():
+			continue
+		var area := Area3D.new()
+		area.name = "Water_%s" % str(body["name"]).replace(" ", "_")
+		area.collision_layer = WATER_LAYER
+		area.collision_mask = PLAYER_LAYER ## Only the bird is ever watched.
+		area.monitorable = false
+		var shape := CollisionShape3D.new()
+		var concave := ConcavePolygonShape3D.new()
+		concave.backface_collision = true
+		concave.data = faces
+		shape.shape = concave
+		area.add_child(shape)
+		root.add_child(area)
+		_water_areas.append(area)
+		_water_bodies.append(body)
+	_build_dry_corridors()
+
+
+## One ring's water prism faces: the ear-clip triangles at WATER_AREA_TOP,
+## their reversed copies at WATER_AREA_BOTTOM and a wall quad per ring edge
+## — flat triangle corners for the ConcavePolygonShape3D (backface collision
+## is on, so windings are tidy-only).
+func _queue_prism_faces(faces: PackedVector3Array, ring: PackedVector2Array) -> void:
+	if ring.size() < 3:
+		return
+	for tri: Vector3i in AmesBaker._triangulate(ring):
+		var a3 := Vector3(ring[tri.x].x, WATER_AREA_TOP, ring[tri.x].y)
+		var b3 := Vector3(ring[tri.y].x, WATER_AREA_TOP, ring[tri.y].y)
+		var c3 := Vector3(ring[tri.z].x, WATER_AREA_TOP, ring[tri.z].y)
+		faces.append_array(PackedVector3Array([a3, b3, c3]))
+		var a0 := Vector3(ring[tri.x].x, WATER_AREA_BOTTOM, ring[tri.x].y)
+		var b0 := Vector3(ring[tri.y].x, WATER_AREA_BOTTOM, ring[tri.y].y)
+		var c0 := Vector3(ring[tri.z].x, WATER_AREA_BOTTOM, ring[tri.z].y)
+		faces.append_array(PackedVector3Array([a0, c0, b0]))
+	for i in ring.size():
+		var pa := ring[i]
+		var pb := ring[(i + 1) % ring.size()]
+		var wa := Vector3(pa.x, WATER_AREA_BOTTOM, pa.y)
+		var wb := Vector3(pb.x, WATER_AREA_BOTTOM, pb.y)
+		var ta := Vector3(pa.x, WATER_AREA_TOP, pa.y)
+		var tb := Vector3(pb.x, WATER_AREA_TOP, pb.y)
+		faces.append_array(PackedVector3Array([wa, wb, tb, wa, tb, ta]))
+
+
+## One mitered creek segment's ribbon prism: top, bottom and the four side
+## walls of the extruded quad (a+n, a-n, b-n, b+n — `_extrude_quad`'s corner
+## order), the same layout the bake paints the ribbon with.
+func _queue_ribbon_faces(faces: PackedVector3Array, a: Vector2, b: Vector2,
+		width: float) -> void:
+	var dir := b - a
+	var seg_len := dir.length()
+	if seg_len < 0.001:
+		return
+	var n := Vector2(-dir.y, dir.x) / seg_len * (width * 0.5)
+	var q0 := a + n
+	var q1 := a - n
+	var q2 := b - n
+	var q3 := b + n
+	faces.append_array(PackedVector3Array([
+		Vector3(q0.x, WATER_AREA_TOP, q0.y), Vector3(q3.x, WATER_AREA_TOP, q3.y),
+		Vector3(q2.x, WATER_AREA_TOP, q2.y),
+		Vector3(q0.x, WATER_AREA_TOP, q0.y), Vector3(q2.x, WATER_AREA_TOP, q2.y),
+		Vector3(q1.x, WATER_AREA_TOP, q1.y),
+	]))
+	faces.append_array(PackedVector3Array([
+		Vector3(q0.x, WATER_AREA_BOTTOM, q0.y), Vector3(q2.x, WATER_AREA_BOTTOM, q2.y),
+		Vector3(q3.x, WATER_AREA_BOTTOM, q3.y),
+		Vector3(q0.x, WATER_AREA_BOTTOM, q0.y), Vector3(q1.x, WATER_AREA_BOTTOM, q1.y),
+		Vector3(q2.x, WATER_AREA_BOTTOM, q2.y),
+	]))
+	for pair: Array in [[q0, q1], [q2, q3], [q0, q3], [q1, q2]]:
+		var p0: Vector2 = pair[0]
+		var p1: Vector2 = pair[1]
+		faces.append_array(PackedVector3Array([
+			Vector3(p0.x, WATER_AREA_BOTTOM, p0.y), Vector3(p1.x, WATER_AREA_BOTTOM, p1.y),
+			Vector3(p1.x, WATER_AREA_TOP, p1.y),
+			Vector3(p0.x, WATER_AREA_BOTTOM, p0.y), Vector3(p1.x, WATER_AREA_TOP, p1.y),
+			Vector3(p0.x, WATER_AREA_TOP, p0.y),
+		]))
+
+
+## Registers one polygon ring's bbox into every hash cell its span covers —
+## the candidate list `water_body_at` walks (the in-test itself is the
+## even-odd over the body's WHOLE packed polygon, so Swan Island stays land
+## exactly like the bake's lake read).
+func _register_ring(body_idx: int, ring: PackedVector2Array) -> void:
+	if ring.size() < 3:
+		return
+	var lo := ring[0]
+	var hi := ring[0]
+	for q: Vector2 in ring:
+		lo = lo.min(q)
+		hi = hi.max(q)
+	_hash_rect(_water_ring_cells, lo, hi, {"body": body_idx})
+
+
+## Registers one creek segment (inflated by its half width) into the cells
+## its span covers — the ribbon-side candidates of `water_body_at`.
+func _register_seg(body_idx: int, a: Vector2, b: Vector2, half: float) -> void:
+	var lo := a.min(b) - Vector2.ONE * half
+	var hi := a.max(b) + Vector2.ONE * half
+	_hash_rect(_water_seg_cells, lo, hi,
+			{"body": body_idx, "seg": [a.x, a.y, b.x, b.y]})
+
+
+func _hash_rect(cells: Dictionary, lo: Vector2, hi: Vector2, record: Dictionary) -> void:
+	for cx in range(floori(lo.x / WATER_HASH_CELL), floori(hi.x / WATER_HASH_CELL) + 1):
+		for cz in range(floori(lo.y / WATER_HASH_CELL), floori(hi.y / WATER_HASH_CELL) + 1):
+			var key := Vector2i(cx, cz)
+			if not cells.has(key):
+				cells[key] = []
+			(cells[key] as Array).append(record)
+
+
+## The water body (record) whose footprint covers a pack-local point — a
+## polygon entry by the even-odd test over its packed rings (identical to
+## the bake's own lake membership, holes included), a creek by distance to
+## its ribbon segments. Candidates come from the point's hash cell only.
+func water_body_at(p: Vector2) -> Dictionary:
+	var key := Vector2i(floori(p.x / WATER_HASH_CELL), floori(p.y / WATER_HASH_CELL))
+	var done: Dictionary = {}
+	for rec: Dictionary in _water_ring_cells.get(key, []):
+		var bi: int = rec["body"]
+		if done.has(bi):
+			continue
+		done[bi] = true
+		var body: Dictionary = _water_bodies[bi]
+		if _in_polygon(p.x, p.y, body["poly"]):
+			return body
+	for rec: Dictionary in _water_seg_cells.get(key, []):
+		var seg: Array = rec["seg"]
+		var body: Dictionary = _water_bodies[int(rec["body"])]
+		if _seg_distance(p.x, p.y, float(seg[0]), float(seg[1]),
+				float(seg[2]), float(seg[3])) <= float(body["half_width"]):
+			return body
+	return {}
+
+
+## The DRY corridor build: every street's asphalt (its own `width_m`) and
+## every rail line (the Clinton main + the T-232 branches) becomes a
+## "standing here is pavement" zone — water crossing underneath loses the
+## splash along the crossing, and bridge bread spots stay legal.
+func _build_dry_corridors() -> void:
+	_dry_cells = {}
+	for street: Dictionary in AmesDataPack.streets():
+		_hash_polyline(street.get("points", []),
+				float(street.get("width_m", 11.0)) * 0.5 + DRY_CORRIDOR_PAD)
+	var rail: Dictionary = AmesDataPack.rail()
+	_hash_polyline(rail.get("centerlines", []), RAIL_HALF_WIDTH + DRY_CORRIDOR_PAD)
+	_hash_polyline(rail.get("branch_centerlines", []), RAIL_HALF_WIDTH + DRY_CORRIDOR_PAD)
+
+
+## One polyline's segments into the dry-corridor hash, registered into every
+## cell the segment's half-width-inflated bbox covers (so a query reads just
+## the point's own cell).
+func _hash_polyline(pts: Array, half: float) -> void:
+	for i in range(pts.size() - 1):
+		var a: Array = pts[i]
+		var b: Array = pts[i + 1]
+		var ax := float(a[0])
+		var az := float(a[1])
+		var bx := float(b[0])
+		var bz := float(b[1])
+		if ax == bx and az == bz:
+			continue
+		var lo := Vector2(minf(ax, bx) - half, minf(az, bz) - half)
+		var hi := Vector2(maxf(ax, bx) + half, maxf(az, bz) + half)
+		for cx in range(floori(lo.x / WATER_HASH_CELL), floori(hi.x / WATER_HASH_CELL) + 1):
+			for cz in range(floori(lo.y / WATER_HASH_CELL), floori(hi.y / WATER_HASH_CELL) + 1):
+				var key := Vector2i(cx, cz)
+				if not _dry_cells.has(key):
+					_dry_cells[key] = []
+				(_dry_cells[key] as Array).append([ax, az, bx, bz, half])
+
+
+func is_dry_corridor(p: Vector2) -> bool:
+	var key := Vector2i(floori(p.x / WATER_HASH_CELL), floori(p.y / WATER_HASH_CELL))
+	var cell: Array = _dry_cells.get(key, [])
+	for seg: Array in cell:
+		if _seg_distance(p.x, p.y, float(seg[0]), float(seg[1]),
+				float(seg[2]), float(seg[3])) <= float(seg[4]):
+			return true
+	return false
+
+
+## The placement/poop guard's read: a world position is water when its XZ
+## falls inside a pack water body's footprint (lake ring, river bank, creek
+## ribbon) and it is NOT on a dry corridor crossing it.
+func is_water_surface(global_pos: Vector3) -> bool:
+	var local := to_local(global_pos)
+	var p := Vector2(local.x, local.z)
+	return not water_body_at(p).is_empty() and not is_dry_corridor(p)
+
+
+## The player's per-tick surface poll: true while the bird's collider
+## overlaps any water area — the faces sit just under the grounded crown
+## (WATER_AREA_TOP), so this reads "at the surface", never "over the lake
+## at altitude".
+func overlaps_water(body: PhysicsBody3D) -> bool:
+	for area: Area3D in _water_areas:
+		if area.overlaps_body(body):
+			return true
+	return false
+
+
+## The nearest shore point (world coordinates, at the lawn seat) to a world
+## position — the water-hold backstop's reset beat fires from here. Walks
+## every body's boundary edges (lake/river rings, creek bank strips).
+func nearest_shore(global_pos: Vector3) -> Vector3:
+	var local := to_local(global_pos)
+	var best := INF
+	var best_p := Vector2(local.x, local.z)
+	for body: Dictionary in _water_bodies:
+		var edges: PackedVector2Array = body["edges"]
+		var i := 0
+		while i + 1 < edges.size():
+			var cand := _closest_on_segment(local.x, local.z,
+					edges[i].x, edges[i].y, edges[i + 1].x, edges[i + 1].y)
+			var d := cand.distance_to(Vector2(local.x, local.z))
+			if d < best:
+				best = d
+				best_p = cand
+			i += 2
+	return to_global(Vector3(best_p.x, GROUND_SEAT, best_p.y))
+
+
+## Flat point-to-segment distance (XZ space).
+func _seg_distance(px: float, pz: float, ax: float, az: float,
+		bx: float, bz: float) -> float:
+	var vx := bx - ax
+	var vz := bz - az
+	var l2 := vx * vx + vz * vz
+	if l2 < 1e-10:
+		return sqrt((px - ax) * (px - ax) + (pz - az) * (pz - az))
+	var t := clampf(((px - ax) * vx + (pz - az) * vz) / l2, 0.0, 1.0)
+	var dx := px - (ax + t * vx)
+	var dz := pz - (az + t * vz)
+	return sqrt(dx * dx + dz * dz)
+
+
+## The closest point ON a segment to a point (XZ space).
+func _closest_on_segment(px: float, pz: float, ax: float, az: float,
+		bx: float, bz: float) -> Vector2:
+	var vx := bx - ax
+	var vz := bz - az
+	var l2 := vx * vx + vz * vz
+	if l2 < 1e-10:
+		return Vector2(ax, az)
+	var t := clampf(((px - ax) * vx + (pz - az) * vz) / l2, 0.0, 1.0)
+	return Vector2(ax + t * vx, az + t * vz)
 
 
 ## (T-176) Roof staging per chunk — the parsed doc is only in hand here, so
