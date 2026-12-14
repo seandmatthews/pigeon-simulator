@@ -372,6 +372,12 @@ var tailgate_flag_xfs: Array[Transform3D] = []
 var tailgate_tent_colors: Array[Color] = []
 var tailgate_flag_colors: Array[Color] = []
 var tailgate_dress_lots: Dictionary = {}
+## (T-243) The tailgate props' SOLID record: `lot id → Array[Dictionary]
+## {base: Transform3D, kind: int}` — one entry per dressed site (RV 0 /
+## table 1 / tent 3; the flag sites stay pass-through with their poles),
+## retained so the per-lot collider bodies can be built after the dress
+## walk and re-counted by the gate. Rebuilds with the world.
+var tailgate_prop_sites: Dictionary = {}
 ## (T-208) The bake's Jack Trice pitch anchor (pack-local), recorded by the
 ## stadium hero build and read by the tailgate dress's stadium-ward gradient
 ## — one data source (the hero's own slot), never a second pinned center.
@@ -653,6 +659,7 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	tailgate_tent_colors = []
 	tailgate_flag_colors = []
 	tailgate_dress_lots = {}
+	tailgate_prop_sites = {} ## (T-243) The prop solids rebuild with the world.
 	_stadium_pitch_center = Vector2.ZERO
 	bandshell_hero_parts = [] ## (T-192) The downtown records rebuild with the world.
 	civic_hero_parts = []
@@ -1305,8 +1312,11 @@ func _add_favor_bench_spots() -> void:
 ## marking walks its runs, the dressing guards use the ground query) and
 ## spawns the big-lot dressing rows: one body + one cabin box per kept
 ## stall, palette-cycled like the real fleet's civilians, under `Parking/`.
-## Visual-only dressing (the T-180 corner-dress pattern): zero colliders,
-## zero RNG of any stream — a rebuild reproduces every transform
+## The RENDER stayed visual-only through T-249; since T-243 the lot CARS are
+## solid to the bird — one flora-layer StaticBody per lot, one box per kept
+## stall read from the SAME transforms the render queues (the cabin rides
+## inside the body box; the depot buses stay dressing — not in the ticket's
+## "in" list). Zero RNG of any stream — a rebuild reproduces every transform
 ## byte-identically. The splat/favor stock stays the CarSpawner's T-147
 ## fleet; the dressing is the "tailgate stock reads full-ish year-round"
 ## scenery (events are R5/T-208's business).
@@ -1335,7 +1345,37 @@ func _build_parking() -> void:
 	var cabin_aabb := _queue_aabb(cabins)
 	_spawn_lot_family(root, "LotBodies", bodies, body_aabb)
 	_spawn_lot_family(root, "LotCabins", cabins, cabin_aabb)
+	_build_lot_car_colliders(root) ## (T-243) the lot cars stop the bird.
 	_spawn_depot_buses(root) ## (T-241) the depot lots' bus row.
+
+
+## (T-243) The lot cars' collision — one flora-layer StaticBody3D per lot
+## (the T-217 class law on the T-182 stock): `collision_layer = FLORA_LAYER`,
+## `collision_mask = 0`, one BoxShape3D per kept stall at the stall transform
+## lifted to the body box's own center — the exact transform the render
+## queue's body instance rides, so the solid IS the drawn car. Only the
+## player's mask carries the flora bit (player.tscn 69 = world + npc + flora;
+## cars 9, citizens 1, poop 13), so the staged fleet in a lot's gap slots and
+## every splat/favor read keep passing through — on layer 1 the 4.4 m
+## dressing boxes would fuse with the real fleet's neighbors.
+func _build_lot_car_colliders(root: Node3D) -> void:
+	for lot: AmesParking.Lot in parking.lots:
+		if lot.stalls.is_empty():
+			continue
+		var body := StaticBody3D.new()
+		body.name = "LotCars_%s" % lot.id
+		body.collision_layer = FLORA_LAYER ## flora
+		body.collision_mask = 0
+		root.add_child(body)
+		for xf: Transform3D in lot.stalls:
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = AmesParking.DRESS_BODY_SIZE
+			shape.shape = box
+			shape.transform = xf * Transform3D(
+					Basis.IDENTITY,
+					Vector3(0.0, AmesParking.DRESS_BODY_CY, 0.0))
+			body.add_child(shape)
 
 
 ## One colored dressing family: a MultiMeshInstance3D of the given
@@ -5522,9 +5562,12 @@ func _build_lot_markings(root: Node3D, lots: Array[PackedVector2Array],
 ## finalizer — the raw string-hash spread correlated its low bits across
 ## same-prefix keys, the drift the canopy bake already paid for). Zero RNG
 ## of any stream — a rebuild reproduces every transform and color
-## byte-identically. Visual-only dressing (the T-180 corner-dress law):
-## zero colliders; the families live OUTSIDE the bake-derived render
-## metric (the T-187 corner-dress law); records retained for the gate.
+## byte-identically. The RENDER was visual-only (the T-180 corner-dress
+## law) through T-238; since T-243 the RVs, tents and table clusters are
+## solid to the bird (one flora-layer body per lot over the same base
+## transforms — the flags and their poles stay pass-through), and the
+## families live OUTSIDE the bake-derived render metric (the T-187
+## corner-dress law); records retained for the gate.
 
 ## The density tiers (m, lot center to the pitch anchor — pinned on the
 ## measured census sea: 9 lots at 189–278 m against the bowl, 4 more at
@@ -5601,6 +5644,62 @@ func _build_tailgate_dressing(root: Node3D, lots: Array[AmesParking.Lot],
 			TG_COLOR_STEEL, union)
 	_spawn_tg_family(root, "Flags", tailgate_flag_xfs, tailgate_flag_colors,
 			Color(), union)
+	_build_tailgate_prop_colliders(root) ## (T-243) RVs/tents/tables stop the bird.
+
+
+## (T-243) The tailgate props' collision — one flora-layer StaticBody3D per
+## DRESSED lot under `StadiumLots/`, one box per RV / table-cluster / tent
+## site read from the SAME `base` transform the render queues rode (the
+## per-kind dims derived off the family consts in `_tg_solid_box`). The
+## class law is T-217's: layer 7 `flora`, mask 0 — only the player's mask
+## carries the bit, so the citizens, the fleet and the splat read keep the
+## soft-world behavior. The flag sites stay OUT (a flag pole is a thin mast
+## — the owner's 2026-12-04 pass-through decision), as do the poles/cooler
+## props whose volume the site box already covers.
+func _build_tailgate_prop_colliders(root: Node3D) -> void:
+	for lot_id: String in tailgate_prop_sites:
+		var sites: Array = tailgate_prop_sites[lot_id]
+		if sites.is_empty():
+			continue
+		var body := StaticBody3D.new()
+		body.name = "PropSolids_%s" % lot_id
+		body.collision_layer = FLORA_LAYER ## flora
+		body.collision_mask = 0
+		root.add_child(body)
+		for site: Dictionary in sites:
+			var dims: Dictionary = _tg_solid_box(int(site["kind"]))
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = dims["size"]
+			shape.shape = box
+			shape.transform = site["base"] * Transform3D(
+					Basis.IDENTITY, dims["off"])
+			body.add_child(shape)
+
+
+## (T-243) One site kind's solid box — size and the offset over the site's
+## `base` (its ground origin), each derived from the render constants the
+## meshes build from, never retyped: the RV coach verbatim; the table
+## cluster as ONE box over the table top plus its cooler (the cooler's
+## x-extent past the table's end folded into the length); the tent from
+## leg foot to canopy top (full height — the ticket's default).
+func _tg_solid_box(kind: int) -> Dictionary:
+	match kind:
+		0: ## RV — the coach body.
+			return {"size": TG_RV_SIZE, "off": Vector3(0.0, TG_RV_CY, 0.0)}
+		1: ## Table cluster — table + cooler union.
+			var cool_x: float = TG_COOLER_LOCAL.x + TG_COOLER_SIZE.x * 0.5
+			var table_half: float = TG_TABLE_SIZE.x * 0.5
+			var height: float = maxf(TG_TABLE_CY + TG_TABLE_SIZE.y * 0.5,
+					TG_COOLER_SIZE.y)
+			return {"size": Vector3(table_half + cool_x, height,
+					TG_TABLE_SIZE.z),
+					"off": Vector3((cool_x - table_half) * 0.5,
+					height * 0.5, 0.0)}
+		_: ## Tent (kind 3) — leg foot to canopy slab top.
+			var tent_h: float = TG_TENT_TOP_Y + TG_TENT_SIZE.y * 0.5
+			return {"size": Vector3(TG_TENT_SIZE.x, tent_h, TG_TENT_SIZE.z),
+					"off": Vector3(0.0, tent_h * 0.5, 0.0)}
 
 
 ## One lot's dressing walk: tier by the pinned distance bands, tier 2 exits
@@ -5689,6 +5788,13 @@ func _dress_tailgate_lot(lot: AmesParking.Lot) -> void:
 			var ground := ground_height(to_global(Vector3(x, 0.0, z)))
 			var base := Transform3D(Basis(Vector3.UP, atan2(-facing.x, -facing.y)),
 					Vector3(x, ground, z))
+			## (T-243) The site joins the solid record (kind 2 flags stay
+			## pass-through — a flag pole is a thin mast, the owner's call).
+			if kind != 2:
+				if not tailgate_prop_sites.has(lot.id):
+					tailgate_prop_sites[lot.id] = []
+				(tailgate_prop_sites[lot.id] as Array).append(
+						{"base": base, "kind": kind})
 			match kind:
 				0:
 					var xf := base * Transform3D(Basis.from_scale(TG_RV_SIZE),

@@ -1,6 +1,6 @@
 # T-243 — Static props have no collision: the pigeon walks through parked cars, RVs, the food truck and the Superdog cart
 
-- **Status:** proposed · **Category:** gameplay · **Ring:** QA pass 2026-12-04 ·
+- **Status:** doing · **Category:** gameplay · **Ring:** QA pass 2026-12-04 ·
   **Value (1-5):** 3 · **Risk (1-5):** 2
 - **Depends on:** T-182 (the parking stock), T-208 (the tailgate dressing),
   T-198 / T-199 (the cart and truck sign props), T-217 (the collision pattern

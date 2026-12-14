@@ -16,10 +16,15 @@ extends Node3D
 ## 810/1000 = 0.81), so the legibility budget applies to real letterforms.
 ##
 ## Scope guard (this ticket is deliberately hero-free): visual-only dressing —
-## NO collision body of any kind (the T-090 plaque decision; a placement that
-## needs a collider adds its own), no venue content (T-198+ places real
-## names), no HUD/menu text (untouched), and T-090's blank plaques on the
-## Windrow seam stay untouched — adoption is per-ticket.
+## NO collision body of any kind ON THE COMPONENT (the T-090 plaque decision;
+## a placement that needs a collider adds its own), no venue content (T-198+
+## places real names), no HUD/menu text (untouched), and T-090's blank plaques
+## on the Windrow seam stay untouched — adoption is per-ticket. (T-243) The
+## carve-out ran exactly as written: the Superdog cart and the Carlos
+## Quesadilla truck props carry their OWN flora-layer `PropBody` beside the
+## component (built in `ames_venue_signs.gd`), while every board, plaque and
+## thin mast this component mounts stays pass-through — the sign gates pin
+## "board has no collision, cart body does".
 ##
 ## Mount convention: PLAQUE/BOX/BLADE/STREET roots sit at their body CENTER
 ## (mount −z / −z-back / −z-brackets against the wall; STREET hangs under its
