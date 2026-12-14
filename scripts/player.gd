@@ -52,6 +52,12 @@ signal pooped(poop: Poop)
 ## sim/pilot evidence listen.
 signal off_world_reset(from: Vector3)
 
+## Emitted at every water touch (T-234): the splash-and-bounce fired — the
+## landing was cancelled and the bird is back in the air. `at` is the touch
+## position; the sim harness and the pilot recorder count these (a graze
+## counts exactly once; the backstop beat below is a separate `off_world_reset`).
+signal splashed(at: Vector3)
+
 ## AIR covers flying *and* the skid after a hard touchdown; GROUND is the waddle.
 enum State { AIR, GROUND }
 
@@ -126,7 +132,22 @@ const COLLISION_SUBSTEP_MOTION := 0.25
 @export var waddle_turn_rate: float = 3.12 ## Rad/s turn rate while waddling. (T-117: ×1.2)
 @export var ground_level_rate: float = 6.0 ## Rad/s the body rights its pitch/roll while on a floor.
 
-@export_group("Pose") ## The visual pose thresholds (T-011) — when the wings read as a dive.
+@export_group("Water") ## T-234: water is not a landing surface — the splash-and-bounce.
+@export var water_bounce_up: float = 4.6 ## Up impulse (m/s) of the splash-and-bounce — a skim off the surface, not a launch.
+@export var water_bounce_damp: float = 0.4 ## Horizontal speed kept at each splash — deflected 75% toward the nearest shore and the bird spun to face it, so the water refuses a crossing.
+@export var water_hold_limit: float = 2.0 ## Seconds of continuous water contact before the off-world beat fires from the nearest shore — the backstop for a hold, not a graze.
+@export var splash_ring_scene: PackedScene = preload("res://scenes/splash_ring.tscn") ## The one-off ripple the splash leaves on the water.
+
+## The world whose water the bird reads (T-234). Main wires the resident
+## Ames world in at the spawn corridor (`_place_pigeon_on_corridor`, the
+## same Main-only wiring as `respawn_point` — Player has no City reference
+## of its own); the sim harness sets it directly. null disables the whole
+## response: the flat rig worlds carry no water areas and never set it.
+var water_world: AmesWorld = null
+
+## Water touches this run (T-234) — the sim scenario's and the pilot's
+## machine evidence ("splash counter incremented").
+var splashes: int = 0
 @export var dive_pose_nose: float = -0.35 ## Nose-pitch sine below which the wings sweep into the dive pose (~20° down).
 @export var dive_pose_min_speed: float = 7.2 ## Forward speed (m/s) the dive pose demands — slow mushes stay glide. (T-133: ×0.8 of 9.0 — maneuvers that showed the dive pose keep showing it.)
 
@@ -176,6 +197,7 @@ var _poop_timer: float = 0.0
 var _time_since_poof: float = 10.0 ## Seconds since the last feather poof — throttles the flap juice (T-013).
 var _touchdown_velocity: Vector3 = Vector3.ZERO ## Velocity of the first floor contact in flight — the landing juice reads this, not the skid's leftovers (T-013).
 var _air_grace: int = 0 ## Frames after a teleport where is_on_floor() is stale and must not trigger a landing.
+var _water_time: float = 0.0 ## (T-234) Seconds of continuous water-area contact — the hold backstop's clock; resets on the first dry frame.
 
 
 func _ready() -> void:
@@ -228,6 +250,94 @@ func _physics_process(delta: float) -> void:
 	else:
 		_air_physics(delta)
 	_update_pose(delta)
+	_check_water(delta) ## (T-234) water is not ground — runs after the move, every tick.
+
+
+## (T-234) The water half of the state machine, polled after the move:
+## overlapping a water area while at the surface (grounded, or the skid's
+## floor frames) fires the splash-and-bounce — the landing is cancelled and
+## the bird is pushed back into the air, its damped horizontal speed washed
+## toward the nearest shore; a waddle into water from the shore reads the
+## same way and cannot carry the bird across. The poll honours the SAME
+## predicate as the touch frame (`is_water_surface`, the one place the dry
+## corridor lives — the round-1 review caught the raw overlap splashing the
+## bird on the dry asphalt of every bridge): a street or rail line crossing
+## water rides its own ribbon above it, so a landing or a hold there is
+## pavement — never a splash, never the walk home. A bird that somehow STAYS
+## in actual water accumulates `_water_time`; past `water_hold_limit` the
+## existing off-world beat fires from the nearest shore point (the reset
+## walks home — a hold, never a graze: a single touch leaves contact within
+## a tick and the clock resets on the first dry frame).
+func _check_water(delta: float) -> void:
+	if water_world == null:
+		return
+	if not water_world.overlaps_water(self):
+		_water_time = 0.0
+		return
+	if not water_world.is_water_surface(global_position):
+		_water_time = 0.0 ## Dry corridor over water — the bridge is pavement.
+		return
+	_water_time += delta
+	## The `velocity.y < 1.0` gate is the one-contact-one-splash law: the
+	## touch frame's settle gate has already fired the bounce (up velocity on
+	## the bird), and the same-frame area poll — whose overlap state lags the
+	## move by a flush — must not double it. A real repeated skim clears the
+	## gate on every arc's descent.
+	if state == State.GROUND or (is_on_floor() and _air_grace <= 0 and velocity.y < 1.0):
+		_splash_bounce()
+	elif _water_time > water_hold_limit:
+		off_world_resets += 1
+		off_world_reset.emit(water_world.nearest_shore(global_position))
+		reset_flight(respawn_point)
+
+
+## The splash-and-bounce (T-234): the touch evidence (counter + signal — the
+## sim and the pilot count these), the wet slap through `Sfx` (verified by
+## `Sfx.played_counts`, never by listening), a one-off ripple ring on the
+## water, then the bounce: vertical velocity replaced with the up impulse
+## and the damped horizontal speed DEFLECTED toward the nearest shore, the
+## bird SPUN TO FACE IT — the water refuses the crossing, so a held-forward
+## waddle cannot hop across even a 6 m creek ribbon (every touch washes the
+## bird back out toward its entry bank, nose leading) while a fast lake
+## arrival keeps most of its skim, washed shoreward. Never settles: the
+## state leaves GROUND here so the HUD's "Grounded!" hint cannot stick to a
+## lake.
+func _splash_bounce() -> void:
+	splashes += 1
+	splashed.emit(global_position)
+	Sfx.play_at("splash", global_position)
+	var ring: SplashRing = splash_ring_scene.instantiate()
+	add_child(ring)
+	ring.top_level = true
+	## The ripple sits ON the water (the world's own surface read), never
+	## riding the bouncing bird.
+	ring.global_position = Vector3(global_position.x,
+			water_world.water_surface_y(global_position), global_position.z)
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var speed := flat.length()
+	var out := Vector3.ZERO
+	if speed > 0.05:
+		var shore := water_world.nearest_shore(global_position) - global_position
+		shore.y = 0.0
+		var skim := flat / speed
+		if shore.length_squared() > 0.0001:
+			var home := shore.normalized()
+			out = (skim.lerp(home, 0.75).normalized() * speed
+					* water_bounce_damp).limit_length(max_speed)
+			## The splash spins the bird to face its bounce. The flight
+			## model's velocity-aligner chases the nose every airborne frame,
+			## so a nose still pointing across the water bends every shoreward
+			## deflection straight back into the crossing (measured in the
+			## round-1 probe: a held-forward waddle pogo-sticks the whole
+			## ribbon nose-first); facing the shore, the aligner washes the
+			## bird back onto its entry bank instead.
+			rotation.y = atan2(-home.x, -home.z)
+		else:
+			out = skim * speed * water_bounce_damp
+	velocity = Vector3(out.x, water_bounce_up, out.z)
+	_touchdown_velocity = Vector3.ZERO
+	if state == State.GROUND:
+		_set_state(State.AIR) ## The bounce, not a landing.
 
 
 ## The airborne half of the state machine: the full flight model, or the skid
@@ -307,6 +417,14 @@ func _move_substepped(delta: float) -> void:
 ## skidding (flight forces + friction) and only settles again once the skid has
 ## bled under `skid_settle_speed`.
 func _try_settle(impact_vy: float, impact_speed: float) -> void:
+	## (T-234) WATER IS NOT GROUND — the touch frame judges water first, on
+	## the geometry (the area overlap state flushes a tick behind the move,
+	## and the touch frame must never read "Grounded!"): the landing is
+	## cancelled and the splash-and-bounce fires instead of a settle, dust
+	## included.
+	if water_world != null and water_world.is_water_surface(global_position):
+		_splash_bounce()
+		return
 	if impact_vy > 1.0: ## Moving up — a takeoff touch, not a landing.
 		return
 	if impact_speed > max_land_speed:
@@ -487,6 +605,7 @@ func _try_poop() -> void:
 	if not Input.is_action_just_pressed("poop") or _poop_timer > 0.0:
 		return
 	var poop: Poop = poop_scene.instantiate()
+	poop.water_world = water_world ## (T-234) the drop reads water itself — no splat stands on a lake.
 	add_child(poop)
 	poop.top_level = true
 	poop.global_position = global_position - global_transform.basis.y * poop_drop_offset

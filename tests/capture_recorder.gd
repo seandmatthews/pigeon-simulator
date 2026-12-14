@@ -1027,6 +1027,7 @@ func _snapshot() -> Dictionary:
 		}
 		out["poops"] = _collect_poops(player)
 		out["off_world_resets"] = player.get("off_world_resets") ## (T-095) Guard-fire count in the state stream.
+		out["splashes"] = player.get("splashes") ## (T-234) Water touches in the state stream — the pilot repro's counter read.
 	if hunger_node != null:
 		out["hunger"] = snappedf(hunger_node.get("value"), 0.01)
 	if game != null:
@@ -1150,6 +1151,10 @@ func _ensure_connections(player: Node) -> void:
 		## logged nothing.
 		_connect_once(player, "off_world_reset",
 				func(from: Vector3): _log_event("off_world_reset", {"p": _v(from)}))
+		## (T-234) The water touch — the splash-and-bounce fired. The pilot
+		## repro reads these off `events` beside the state's `grounded` line.
+		_connect_once(player, "splashed",
+				func(at: Vector3): _log_event("splash", {"p": _v(at)}))
 	var hunger := get_tree().root.get_node_or_null("Game/Hunger")
 	if hunger != null:
 		_connect_once(hunger, "game_over", func(): _log_event("game_over", {}))

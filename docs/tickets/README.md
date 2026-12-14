@@ -457,7 +457,7 @@ to confirm at pickup).
 | T-231 | [Hill-sized house roofs on big buildings](T-231-hill-sized-house-roofs.md) | bake · roofs | A | T-172, T-206 | done (bound changed — see its Record) |
 | T-232 | [Crossbucks without a railroad: the Jewell Subdivision has crossings but no rails](T-232-crossbucks-without-a-railroad.md) | rail | A | T-174, T-194, T-205 | done (one crossbuck remainder — see its Record) |
 | T-233 | [The Carlos Quesadilla food truck stands on the Jack Trice playing field](T-233-truck-on-the-jack-trice-field.md) | stadium | A | T-199, T-208 | done |
-| T-234 | [Lakes are solid ground](T-234-lakes-are-solid-ground.md) | water · feel | B | — (pipeline) | proposed |
+| T-234 | [Lakes are solid ground](T-234-lakes-are-solid-ground.md) | water · feel | B | — (pipeline) | done (Gate 3 open: skim / land / waddle in — the read is water, not lawn) |
 | T-235 | [Lakes do not read as water](T-235-lakes-do-not-read-as-water.md) | water | B | T-174, T-205 | done (colours changed from the proposal — see its Record) |
 | T-236 | [The South Skunk River is missing](T-236-south-skunk-river-missing.md) | water | B | T-174, T-205 | done (a mapped bank polygon, not a ribbon — see its Record) |
 | T-237 | [Jack Trice does not read as a football stadium](T-237-jack-trice-reads-as-soccer-pitch.md) | stadium | B | T-191 | done |

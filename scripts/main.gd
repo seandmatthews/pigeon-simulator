@@ -395,6 +395,7 @@ func _place_pigeon_on_corridor() -> void:
 	## is enough for the run's lifetime.
 	player.home_center = city.home_center() ## (T-173) world-owned guard circle: the bake bounds center on ames.
 	player.home_radius = city.home_radius()
+	player.water_world = city as AmesWorld ## (T-234) the water the bird reads (null past the cast on a world that carries none).
 	player.reset_flight(player.respawn_point)
 
 

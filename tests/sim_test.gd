@@ -264,6 +264,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_stall_falls_develops) ## T-081/T-061 — a stalled climb develops a real fall within ~0.75 s of the stall flag.
 	await _run_scenario(_scenario_loop_over_top_roll_recovers) ## T-106 — the owner's loop repro leaves no persistent roll cant, and the landing stands level with its heading kept.
 	await _run_scenario(_scenario_off_world_fall_respawns) ## T-042 — flight-model guard: the void past the apron walks home.
+	await _run_scenario(_scenario_water_is_not_ground) ## T-234 — water is not a landing surface: the splash-and-bounce over both lakes, the creek walk-in, the data-driven areas, the dry bridges, no splat on a lake.
 	await _run_scenario(_scenario_edge_nudge_turns_home) ## T-023 — the prevention layer ahead of the guard: past the apron the course bends home.
 	await _run_scenario(_scenario_hunger_drain)
 	await _run_scenario(_scenario_hunger_game_over)
@@ -5635,10 +5636,23 @@ func _scenario_ames_bread_reach() -> void:
 		var worst_at := Vector2.ZERO
 		var over := 0
 		var samples := 0
+		var water_samples := 0
 		var x := west
 		while x <= east:
 			var z := north
 			while z <= south:
+				## (T-234) Samples on water are skipped: the grid measures
+				## "bread exists district-wide" — where the PIGEON CAN BE. Since
+				## T-234 water is not a landing surface (the splash-and-bounce
+				## cancels any touch), a mid-lake sample has no standable
+				## ground to serve; the bar's own placement guard drops spots
+				## on water the same way (the data-driven law on both ends —
+				## the world's `is_water_surface`, bridge corridors included).
+				## The bar, the cadence and the assert are untouched.
+				if world.is_water_surface(world.to_global(Vector3(x, 0.0, z))):
+					water_samples += 1
+					z += REACH_STEP
+					continue
 				samples += 1
 				var bx := floori(x / REACH_STEP)
 				var bz := floori(z / REACH_STEP)
@@ -5660,8 +5674,8 @@ func _scenario_ames_bread_reach() -> void:
 					over += 1
 				z += REACH_STEP
 			x += REACH_STEP
-		print("SIM DATA %s: reach grid %d samples, over-%.0f m: %d, worst %.1f m at (%.0f, %.0f)" % [
-				S, samples, REACH_BAR, over, worst, worst_at.x, worst_at.y])
+		print("SIM DATA %s: reach grid %d samples (%d water samples skipped, T-234), over-%.0f m: %d, worst %.1f m at (%.0f, %.0f)" % [
+				S, samples, water_samples, REACH_BAR, over, worst, worst_at.x, worst_at.y])
 		if over > 0:
 			bad.append("reach: %d/%d samples past %.0f m (worst %.1f at %s)" % [
 					over, samples, REACH_BAR, worst, worst_at])
@@ -18687,8 +18701,16 @@ func _scenario_r5_cutover_ledger() -> void:
 	const RING_REPORT := {
 		## R1 — the base bake + the survival re-base (T-171/T-172/T-173/T-176).
 		"buildings": 10783,
-		"crumb_spots": 31582, ## (T-241) +10: the depot's false bbox no longer
-		## swallows Cyride Drive's 9 curb-line spots + University Boulevard's 1.
+		"crumb_spots": 31415, ## (T-234 r2) −167: the water placement guard drops
+		## the spots that used to sit ON water (the field lattice on Ada
+		## Hayden's open water, the creek ribbons' wet-side ring points, the
+		## river bank's interior lattice) and the generalized shore rings
+		## re-serve every waterline on land; the dry corridor's pad tightened
+		## 1.0 → 0.3 m at the round-1 review (the corridor covers asphalt, not
+		## the verge beside it) and took the one bridge-adjacent spot that
+		## lived in the old verge; (T-241) +10: the depot's false bbox no
+		## longer swallows Cyride Drive's 9 curb-line spots + University
+		## Boulevard's 1.
 		"cafe_tables": 7,
 		## R2 — the living town (T-178..T-183 + the rail corridor).
 		"traffic_nodes": 9726,
@@ -19921,6 +19943,450 @@ func _scenario_off_world_fall_respawns() -> void:
 					hunger0 - hunger.value, all_finite])
 	hunger.free()
 	_player.respawn_point = Vector3.ZERO ## Housekeeping — later scenarios wire none.
+
+
+## (T-234) WATER IS NOT GROUND — the QA pass finding (the bird lands on Lake
+## LaVerne or Ada Hayden, the HUD prints "Grounded!", and it waddles across
+## open water like a lawn) against the owner's fix (option A, splash and
+## bounce). Legs, all on a resident Ames world at the harness offset:
+## (a) DATA-DRIVEN — one Area3D per pack `water` entry on the water layer
+##     (128) masking only the player (2), names covering the pack set
+##     exactly — no lake hand-listed, the Skunk River joins for free;
+## (b) THE QUERY SEAM — `ground_height()` keeps its 0.0-over-water contract
+##     while `is_water_surface()` reads true at both lake centres, false on
+##     the spawn lawn and false at a Lincoln Way × College Creek crossing
+##     (the DRY corridor: standing on the culvert is pavement, not water);
+## (c) THE DROP — teleport + hands-off onto each lake's centre never reads
+##     grounded (the settle judges water first, on the touch frame's own
+##     geometry): the splash counter increments, `off_world_resets` stays 0
+##     (a graze is not a hold — the 2 s backstop never fires), the bird is
+##     airborne again within ~0.5 s;
+## (d) THE WADDLE-IN — settled on LaVerne's shore and walked lake-ward, the
+##     same splash fires and the bird cannot cross open water: after the
+##     first splash it never holds the GROUND state more than a bounce's
+##     tick and never gets near the far shore;
+## (e) THE CREEK — the same walk into College Creek at a mid-field point
+##     (no street within the dry-corridor reach) splashes and stops the
+##     crossing dead of the centre line;
+## (f) THE PLACEMENT GUARD — no GROUND bread spot in the whole supply reads
+##     water (the lattice/creek-ring points that used to sit on Ada Hayden
+##     and the ribbons are dropped; the shore rings re-served the waterlines);
+## (g) THE POOP — a drop released over LaVerne's centre leaves NO standing
+##     splat: the ball resolves its plate hit and dissolves, no decal near
+##     the drop XZ.
+## The world is freed however the legs end; the player's water wiring is
+## unwound (later scenarios run on the bare rig world and must see none).
+func _scenario_water_is_not_ground() -> void:
+	const S := "water_is_not_ground"
+	const AIRBORNE_TICKS_BAR := 30 ## ~0.5 s at 60 Hz — the "airborne again" bar.
+	const MAX_GROUND_TICKS_ON_WATER := 5 ## One bounce's worth of GROUND state over water, ever.
+	var bad: PackedStringArray = PackedStringArray()
+	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	world.position = AMES_WORLD_OFFSET
+	add_child(world)
+	await get_tree().physics_frame
+	_player.water_world = world
+	_player.splashes = 0
+	_player.off_world_resets = 0
+
+	# --- (a) the areas are data-driven -----------------------------------------
+	var entries := AmesDataPack.water()
+	if world._water_bodies.size() != entries.size():
+		bad.append("water bodies %d != pack water entries %d"
+				% [world._water_bodies.size(), entries.size()])
+	if world._water_areas.size() != entries.size():
+		bad.append("water areas %d != pack water entries %d"
+				% [world._water_areas.size(), entries.size()])
+	var area_names := {}
+	for area: Area3D in world._water_areas:
+		area_names[area.name] = true
+		if area.collision_layer != AmesWorld.WATER_LAYER:
+			bad.append("%s layer %d != water 128" % [area.name, area.collision_layer])
+		if area.collision_mask != AmesWorld.PLAYER_LAYER:
+			bad.append("%s mask %d != player-only 2" % [area.name, area.collision_mask])
+	for entry: Dictionary in entries:
+		var want := "Water_%s" % str(entry.get("name", "")).replace(" ", "_")
+		if not area_names.has(want):
+			bad.append("no water area for pack entry %s" % entry.get("name", ""))
+
+	# --- (b) the query seam -----------------------------------------------------
+	## The DEEP point of each lake: the in-ring grid sample farthest from every
+	## ring edge. The pack's own `center` field is the bbox centre — which for
+	## LaVerne's crescent and Ada Hayden's twin lobes is NOT water (the QA
+	## repro coordinates were that field; its teleports land on shore lawn) —
+	## so the drop/walk legs read the deepest sampled water instead.
+	var centres: Array[Vector2] = []
+	for entry: Dictionary in entries:
+		if str(entry.get("kind", "")) != "lake":
+			continue
+		var rings: Array[PackedVector2Array] = AmesBaker._split_rings(
+				AmesBaker._pack_points(entry.get("polygon", [])))
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for ring: PackedVector2Array in rings:
+			for q: Vector2 in ring:
+				lo = lo.min(q)
+				hi = hi.max(q)
+		var best := Vector2.INF
+		var best_d := -INF
+		var gx := lo.x + 8.0
+		while gx <= hi.x - 8.0:
+			var gz := lo.y + 8.0
+			while gz <= hi.y - 8.0:
+				var p := Vector2(gx, gz)
+				var in_water := false
+				var edge_d := INF
+				for ring: PackedVector2Array in rings:
+					if _point_in_ring(p, ring):
+						in_water = true
+						edge_d = minf(edge_d, _poly_edge_dist(p, ring))
+				if in_water and edge_d > best_d:
+					best_d = edge_d
+					best = p
+				gz += 16.0
+			gx += 16.0
+		if best != Vector2.INF:
+			centres.append(best)
+	if centres.size() < 2:
+		bad.append("pack carries %d swimmable lakes — the two-centre drop arm is vacuous"
+				% centres.size())
+	for c: Vector2 in centres:
+		var probe := world.to_global(Vector3(c.x, 0.0, c.y))
+		if not world.is_water_surface(probe):
+			bad.append("lake centre (%.0f, %.0f) does not read water" % [c.x, c.y])
+		if world.ground_height(probe) != 0.0:
+			bad.append("lake centre ground %.2f != 0.0 — the plate contract moved"
+					% world.ground_height(probe))
+	if world.is_water_surface(world.spawn_point):
+		bad.append("the spawn lawn reads water")
+	## The dry corridor: a College Creek point ON a street crossing reads
+	## pavement (no splash), while a mid-field point of the same creek reads
+	## water — one law, both sides of the bridge. The mid-field pick doubles
+	## as the walk-in point of leg (e): the centre-line vertex nearest the
+	## world origin that sits OFF every dry corridor, with its segment
+	## direction.
+	var creek_entry: Dictionary = {}
+	for entry: Dictionary in entries:
+		if str(entry.get("kind", "")) == "creek" \
+				and str(entry.get("name", "")) == "College Creek":
+			creek_entry = entry
+	if creek_entry.is_empty():
+		bad.append("College Creek missing from the pack — the creek arms are vacuous")
+	var crossing := Vector2.INF
+	var mid_field := Vector2.INF
+	var mid_dir := Vector2(1.0, 0.0)
+	## The walk-in pick: a centre-line vertex OFF every dry corridor, out of
+	## the dense downtown core (a band from the origin), with OPEN GROUND at
+	## the vertex AND at its 4.5 m bank start — the walk must reach the water
+	## unhindered (a roof or a prop solid would starve the arm).
+	var mid_dist := INF
+	for centerline: Variant in creek_entry.get("centerlines", []):
+		var pts: Array = (centerline as Dictionary).get("points", []) \
+				if centerline is Dictionary else centerline
+		for i in pts.size():
+			var q: Array = pts[i]
+			var p := Vector2(float(q[0]), float(q[1]))
+			if world.is_dry_corridor(p):
+				crossing = p
+				continue
+			if not mid_field == Vector2.INF:
+				continue
+			if p.length() < 400.0 or p.length() > 2500.0:
+				continue
+			var other: Array = pts[i + 1] if i + 1 < pts.size() else pts[i - 1]
+			var n := Vector2(float(other[0]), float(other[1])) - p
+			var dir := n.normalized() if n.length() > 0.001 else Vector2(1.0, 0.0)
+			var side := Vector2(-dir.y, dir.x)
+			var start := p + side * 4.5
+			if world.ground_height(world.to_global(Vector3(p.x, 0.0, p.y))) != 0.0 \
+					or world.ground_height(world.to_global(Vector3(start.x, 0.0, start.y))) != 0.0:
+				continue
+			mid_dist = p.length()
+			mid_field = p
+			mid_dir = dir
+	if crossing == Vector2.INF:
+		bad.append("no dry-corridor point found on the creek — the bridge law is vacuous")
+	else:
+		if world.is_water_surface(world.to_global(Vector3(crossing.x, 0.0, crossing.y))):
+			bad.append("the creek's street crossing reads water — the bridge splashes")
+	if mid_field == Vector2.INF:
+		bad.append("no mid-field creek point found — the creek arm is vacuous")
+
+	# --- (b2) THE DRY CROSSING IS PAVEMENT: drop AND walk on the bridge --------
+	# The round-1 review's live regression: the per-tick poll read the raw
+	# area overlap, so a hands-off landing on Lincoln Way over College Creek
+	# logged 10 splashes on dry asphalt and a walk east threw the bird off the
+	# road. The poll now honours the touch frame's own `is_water_surface`
+	# predicate, and THIS leg drives the bird on the crossing so the law can
+	# never regress silently again: the drop settles grounded with zero
+	# splashes, and a held walk along the road's own direction stays dry and
+	# stays a landing.
+	if crossing != Vector2.INF:
+		var splashes0 := _player.splashes
+		await _set_up(true, world.to_global(Vector3(crossing.x, 2.0, crossing.y)),
+				Vector3.ZERO)
+		var bridge_grounded := false
+		for i in 120:
+			await get_tree().physics_frame
+			if _player.is_grounded:
+				bridge_grounded = true
+				break
+		if _player.splashes != splashes0:
+			bad.append("the dry-crossing drop splashed (%d) — the bridge is water"
+					% (_player.splashes - splashes0))
+		if not bridge_grounded:
+			bad.append("the dry-crossing drop never settled on the road")
+		## The walk direction is the nearest street segment's own direction —
+		## the walk stays on the asphalt (the reviewer's live walk was east
+		## along Lincoln Way from (−136, 4.8)).
+		var road_dir := Vector2(1.0, 0.0)
+		var road_best := INF
+		for street: Dictionary in AmesDataPack.streets():
+			var pts: Array = street.get("points", [])
+			for i in range(pts.size() - 1):
+				var a := Vector2(float(pts[i][0]), float(pts[i][1]))
+				var b2 := Vector2(float(pts[i + 1][0]), float(pts[i + 1][1]))
+				var d := world._seg_distance(crossing.x, crossing.y,
+						a.x, a.y, b2.x, b2.y)
+				if d < road_best:
+					road_best = d
+					road_dir = (b2 - a).normalized() \
+							if (b2 - a).length() > 0.001 else road_dir
+		var yaw := rad_to_deg(atan2(-road_dir.x, -road_dir.y))
+		_player.reset_flight(world.to_global(Vector3(crossing.x, 0.35, crossing.y)), yaw)
+		await _await_grounded(120)
+		splashes0 = _player.splashes
+		Input.action_press("pitch_up")
+		for i in 90: ## 1.5 s along the asphalt — ~4 m, inside the corridor.
+			await get_tree().physics_frame
+		Input.action_release("pitch_up")
+		if _player.splashes != splashes0:
+			bad.append("the dry-crossing walk splashed (%d) — the bridge is water"
+					% (_player.splashes - splashes0))
+		if world.is_water_surface(_player.global_position):
+			bad.append("the dry-crossing walk ended on water")
+
+	# --- (c) the drop onto each lake's centre -----------------------------------
+	var splashes := 0
+	var resets := 0
+	## The sound rule (AGENTS.md): the new sound is verified LOGICALLY — the
+	## `played_counts` delta is asserted against the splash counter below,
+	## never by listening.
+	var splash_sfx0 := int(Sfx.played_counts.get("splash", 0))
+	for c: Vector2 in centres:
+		await _set_up(true, world.to_global(Vector3(c.x, 1.0, c.y)), Vector3.ZERO)
+		var grounded_ticks := 0
+		var on_floor_run := 0
+		var on_floor_worst := 0
+		var splashes0 := _player.splashes
+		var airborne_again := -1
+		var was_floor := false
+		for i in 90:
+			await get_tree().physics_frame
+			if _player.is_grounded:
+				grounded_ticks += 1
+			if _player.is_on_floor():
+				if not was_floor and airborne_again < 0 and i > 2:
+					airborne_again = -2 ## floor contact seen after the drop
+				on_floor_run += 1
+				on_floor_worst = maxi(on_floor_worst, on_floor_run)
+				was_floor = true
+			else:
+				on_floor_run = 0
+				if was_floor and airborne_again == -2:
+					airborne_again = i ## left the floor again — the bounce
+				was_floor = false
+		splashes += _player.splashes - splashes0
+		resets += _player.off_world_resets
+		if grounded_ticks > 0:
+			bad.append("drop at (%.0f, %.0f): %d grounded ticks on water" % [c.x, c.y, grounded_ticks])
+		if _player.splashes == splashes0:
+			bad.append("drop at (%.0f, %.0f): no splash fired" % [c.x, c.y])
+		if airborne_again < 0 or airborne_again > AIRBORNE_TICKS_BAR:
+			bad.append("drop at (%.0f, %.0f): airborne again at tick %s (bar %d)"
+					% [c.x, c.y, airborne_again, AIRBORNE_TICKS_BAR])
+		## Each touch may hold the floor for the contact frame (plus one flush
+		## tick); the skim's REPEATED touches each count their own frame — the
+		## law is per contact, never a held floor.
+		if on_floor_worst > 2:
+			bad.append("drop at (%.0f, %.0f): floor held %d consecutive ticks (bar 2)"
+					% [c.x, c.y, on_floor_worst])
+	if resets != 0:
+		bad.append("off_world_resets %d != 0 — a single touch must never fire the backstop" % resets)
+	## (T-234 round 1, the sound rule) Every splash played the wet slap —
+	## `played_counts` records the REQUESTED name for exactly this check
+	## (scripts/sfx.gd's own claim; nothing read it before this assert).
+	var splash_sfx := int(Sfx.played_counts.get("splash", 0)) - splash_sfx0
+	if splash_sfx != splashes:
+		bad.append("played_counts[splash] +%d != %d splashes — the wet slap did not track the response"
+				% [splash_sfx, splashes])
+
+	# --- (d) the waddle in from LaVerne's shore ---------------------------------
+	if centres.size() > 0:
+		var c := centres[0] ## Lake LaVerne's deep water.
+		## A shore start: the basin's long-axis east end, 2 m OUT on land,
+		## facing the water. The polygon's own edge walk gives the waterline:
+		## the extreme +X vertex, pushed 2.0 m farther from the water.
+		var edge := Vector2(-INF, 0.0)
+		for entry: Dictionary in entries:
+			if str(entry.get("name", "")) != "Lake LaVerne":
+				continue
+			for q: Array in entry.get("polygon", []):
+				var p := Vector2(float(q[0]), float(q[1]))
+				if p.x > edge.x:
+					edge = p
+		var to_water := (c - edge).normalized()
+		var start := edge - to_water * 2.0 ## 2 m OUT of the water.
+		var yaw := rad_to_deg(atan2(-to_water.x, -to_water.y))
+		await _set_up(true, world.to_global(Vector3(start.x, 0.35, start.y)),
+				Vector3.ZERO, yaw)
+		await _await_grounded(120)
+		if not _player.is_grounded:
+			bad.append("the shore start never settled — the waddle arm is vacuous")
+		else:
+			var splashes0 := _player.splashes
+			var max_ground_run := 0
+			var ground_run := 0
+			var start_global := world.to_global(Vector3(start.x, 0.0, start.y))
+			var to_water_global := Vector3(to_water.x, 0.0, to_water.y)
+			## The crossing measure is PENETRATION along the into-lake axis —
+			## the wash-back bird legitimately walks back over its start and
+			## beyond on LAND, which a raw displacement read inflates (the
+			## round-2 run measured 8.2 m of reach, all of it the walk home).
+			var worst_penetration := 0.0
+			Input.action_press("pitch_up")
+			for i in 360: ## 6 s of held forward waddle — ~15.8 m attempted.
+				await get_tree().physics_frame
+				## The GROUND-run law counts grounded ticks only while the
+				## bird is ON water AND after the first splash — the land
+				## approach AND the wash-back walks are legal grounded moves.
+				if _player.splashes > splashes0 and _player.is_grounded \
+						and world.is_water_surface(_player.global_position):
+					ground_run += 1
+					max_ground_run = maxi(max_ground_run, ground_run)
+				else:
+					ground_run = 0
+				worst_penetration = maxf(worst_penetration,
+						(_player.global_position - start_global).dot(to_water_global))
+			Input.action_release("pitch_up")
+			if _player.splashes == splashes0:
+				bad.append("the shore walk fired no splash")
+			## (T-234 r2) No repeated-skim count: the wash-back EJECTS the bird
+			## in one to two touches now (the whole point), so the held walk
+			## spends its window walking the bank, not skimming. The law is
+			## "the response fires and the water refuses" — splash ≥ 1, the
+			## GROUND and penetration bars below.
+			if max_ground_run > MAX_GROUND_TICKS_ON_WATER:
+				bad.append("the shore walk held GROUND %d ticks (bar %d) — water became lawn"
+						% [max_ground_run, MAX_GROUND_TICKS_ON_WATER])
+			## The crossed-water bar: the bounces wash the bird back out, so
+			## the held walk penetrates ~3-4 m past the waterline at worst;
+			## the pre-fix tree waddles the whole 15.8 m straight in (and would
+			## keep going across the 236 m lake). The bounce-only tree (no
+			## shoreward spin) measured deeper still before it was fixed.
+			if worst_penetration > 5.0:
+				bad.append("the walk penetrated %.1f m into the lake — open water crossed"
+						% worst_penetration)
+			if _player.off_world_resets != 0:
+				bad.append("the shore walk fired the backstop (%d) — a graze is not a hold"
+						% _player.off_world_resets)
+
+	# --- (e) the creek walk-in, mid-field ----------------------------------------
+	if mid_field != Vector2.INF:
+		var side := Vector2(-mid_dir.y, mid_dir.x) ## The walk-in side of the centre line.
+		var start := mid_field + side * 4.5 ## On the bank, 1.5 m off the ribbon edge.
+		var yaw := rad_to_deg(atan2(-(mid_field - start).normalized().x,
+				-(mid_field - start).normalized().y))
+		await _set_up(true, world.to_global(Vector3(start.x, 0.35, start.y)),
+				Vector3.ZERO, yaw)
+		await _await_grounded(120)
+		if not _player.is_grounded:
+			bad.append("the creek-bank start never settled — the creek arm is vacuous")
+		else:
+			var splashes0 := _player.splashes
+			var max_ground_run := 0
+			var ground_run := 0
+			var min_side := INF ## Deepest penetration past the bank start (along `side`).
+			var start_global := world.to_global(Vector3(start.x, 0.0, start.y))
+			var side_global := Vector3(side.x, 0.0, side.y)
+			Input.action_press("pitch_up")
+			for i in 180: ## 3 s — 8 m attempted across a 6 m ribbon.
+				await get_tree().physics_frame
+				## The GROUND-run law counts grounded ticks only while the
+				## bird is ON water AND after the first splash (see the shore
+				## arm) — the bank approach and the wash-back walks are legal.
+				if _player.splashes > splashes0 and _player.is_grounded \
+						and world.is_water_surface(_player.global_position):
+					ground_run += 1
+					max_ground_run = maxi(max_ground_run, ground_run)
+				else:
+					ground_run = 0
+				min_side = minf(min_side,
+						(_player.global_position - start_global).dot(side_global))
+			Input.action_release("pitch_up")
+			if _player.splashes == splashes0:
+				bad.append("the creek walk fired no splash (walked %.1f m of the 4.5 m bank)"
+						% (_player.global_position - start_global).length())
+			if max_ground_run > MAX_GROUND_TICKS_ON_WATER:
+				bad.append("the creek walk held GROUND %d ticks (bar %d)" % [
+						max_ground_run, MAX_GROUND_TICKS_ON_WATER])
+			if min_side < -2.5:
+				bad.append("the creek walk reached %.1f m in from its bank start (centre line −4.5) — a crossing skim" % min_side)
+			if _player.off_world_resets != 0:
+				bad.append("the creek walk fired the backstop (%d)" % _player.off_world_resets)
+
+	# --- (f) no bread spot in the whole supply reads water ------------------------
+	## The sweep reads the SAME LOCAL frame the placement guard ran in — a
+	## global roundtrip at the harness offset (z + 8000) costs a millimetre of
+	## float32 noise, and the creek ring's wet-side points sit EXACTLY on the
+	## 3.0 m ribbon edge, where a millimetre flips the answer.
+	var on_water := 0
+	for i in world.bread_spots.size():
+		if world.bread_spot_kinds[i] != City.BreadKind.GROUND:
+			continue
+		var s := world.bread_spots[i]
+		var local := Vector2(s.x, s.z)
+		if not world.water_body_at(local).is_empty() and not world.is_dry_corridor(local):
+			on_water += 1
+	if on_water > 0:
+		bad.append("%d GROUND bread spots read water" % on_water)
+
+	# --- (g) a drop over the lake leaves no standing splat -------------------------
+	if centres.size() > 0:
+		var c := centres[0]
+		_dropped.clear()
+		await _set_up(true, world.to_global(Vector3(c.x, 4.0, c.y)), Vector3.ZERO)
+		await _tap("poop")
+		await _wait_frames(3)
+		var poop: Node = _dropped[_dropped.size() - 1] if not _dropped.is_empty() else null
+		if poop == null:
+			bad.append("no poop released over the lake — the splat arm is vacuous")
+		else:
+			var freed := false
+			for i in 600: ## 10 s — the 4 m fall resolves in under a second.
+				await get_tree().physics_frame
+				if not is_instance_valid(poop):
+					freed = true
+					break
+			if not freed:
+				bad.append("the water drop never resolved")
+			var splat_near := 0
+			var stack: Array[Node] = [world]
+			var drop_global := world.to_global(Vector3(c.x, 0.0, c.y))
+			while not stack.is_empty():
+				var child: Node = stack.pop_back()
+				if child is MeshInstance3D and child.name == "SplatMesh" \
+						and (child as Node3D).global_position.distance_to(drop_global) < 6.0:
+					splat_near += 1
+				stack.append_array(child.get_children())
+			if splat_near > 0:
+				bad.append("%d standing splat(s) on the lake" % splat_near)
+
+	_player.water_world = null
+	_player.splashes = 0
+	_player.off_world_resets = 0
+	world.queue_free()
+	_check(S, bad.is_empty(), "; ".join(bad))
 
 
 ## (T-023) The edge nudge, the prevention layer ahead of the T-042 guard:
