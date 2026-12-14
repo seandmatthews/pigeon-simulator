@@ -196,6 +196,12 @@ func _finish() -> void:
 	var tourists: int = _tourists.living_tourists().size() if _tourists != null and is_instance_valid(_tourists) else -1
 	var panics: int = _tourists.splat_count if _tourists != null and is_instance_valid(_tourists) else -1
 	var honks: int = _cars.honk_count if _cars != null and is_instance_valid(_cars) else -1
+	## (T-252) The fell-out count rides the DONE line — informational first per
+	## the ticket: the whole-fleet cascade it was cut for (the pigeon roosting
+	## deep inside a campus block) must be visible to the gate again. A ceiling
+	## waits for the ring to soak on the ground-guarded tree.
+	var fell_outs: int = _cars.fell_out_count if _cars != null \
+			and is_instance_valid(_cars) else -1
 	var shares: int = _elders.share_count if _elders != null and is_instance_valid(_elders) else -1
 	var relocations: int = _elders.relocation_count if _elders != null and is_instance_valid(_elders) else -1
 	## T-012: every event the pilot drove should have fired its sound. The bed
@@ -213,12 +219,12 @@ func _finish() -> void:
 	var loop_ok: bool = not _ames or eaten >= 1
 	var poses := _poses_seen.keys()
 	poses.sort()
-	print("AUTOPLAY DONE ok=%s world=%s crumb_target=%d loop_ok=%s t=%.1f fps=%.0f player=(%.1f, %.1f, %.1f) speed=%.2f hunger=%.0f eaten=%d splats=%d tourists=%d panics=%d honks=%d shares=%d relocations=%d score=%d high=%d restart=%s run_score=%d run_tourists=%d run_cars=%d poses=%s effects=%d shake_peak=%.2f sfx=%s ambience=%s" % [
+	print("AUTOPLAY DONE ok=%s world=%s crumb_target=%d loop_ok=%s t=%.1f fps=%.0f player=(%.1f, %.1f, %.1f) speed=%.2f hunger=%.0f eaten=%d splats=%d tourists=%d panics=%d honks=%d fell_outs=%d shares=%d relocations=%d score=%d high=%d restart=%s run_score=%d run_tourists=%d run_cars=%d poses=%s effects=%d shake_peak=%.2f sfx=%s ambience=%s" % [
 			ok, "ames" if _ames else "windrow",
 			_spawner.target_count if _spawner != null and is_instance_valid(_spawner) else -1, loop_ok,
 			_elapsed, fps, where.x, where.y, where.z,
 			_player.velocity.length() if alive else 0.0, _hunger.value, eaten, _splats,
-			tourists, panics, honks, shares, relocations, Game.score, Game.high_score,
+			tourists, panics, honks, fell_outs, shares, relocations, Game.score, Game.high_score,
 			_restart_ok, _pre_score, _pre_tourists, _pre_cars, ",".join(poses),
 			_max_live_effects, _peak_trauma,
 			",".join(sfx_bits), Sfx.ambience_playing])
