@@ -79,6 +79,15 @@ const SOUNDS: Dictionary = {
 		"volume_db": -4.0,
 		"pitch_jitter": 0.08,
 	},
+	## (T-234) The splash-and-bounce's wet slap: the generated wet splat at a
+	## deeper base pitch — water, not pavement. No new file; `played_counts`
+	## records the request so the gates verify it the usual way (never ears).
+	"splash": {
+		"stream": preload("res://assets/generated/splat_2.wav"),
+		"volume_db": -4.0,
+		"pitch_jitter": 0.1,
+		"pitch": 0.8,
+	},
 	## The yelp/honk variants ride the SAME CC0 recordings at a shifted base
 	## pitch — the group cycler (VARIANT_GROUPS) is what kills the
 	## same-sample read, not new files.
