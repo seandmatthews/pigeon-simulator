@@ -20180,7 +20180,12 @@ func _scenario_water_is_not_ground() -> void:
 			var max_ground_run := 0
 			var ground_run := 0
 			var start_global := world.to_global(Vector3(start.x, 0.0, start.y))
-			var worst_reach := 0.0 ## Farthest flat displacement from the shore start.
+			var to_water_global := Vector3(to_water.x, 0.0, to_water.y)
+			## The crossing measure is PENETRATION along the into-lake axis —
+			## the wash-back bird legitimately walks back over its start and
+			## beyond on LAND, which a raw displacement read inflates (the
+			## round-2 run measured 8.2 m of reach, all of it the walk home).
+			var worst_penetration := 0.0
 			Input.action_press("pitch_up")
 			for i in 360: ## 6 s of held forward waddle — ~15.8 m attempted.
 				await get_tree().physics_frame
@@ -20193,9 +20198,8 @@ func _scenario_water_is_not_ground() -> void:
 					max_ground_run = maxi(max_ground_run, ground_run)
 				else:
 					ground_run = 0
-				worst_reach = maxf(worst_reach,
-						Vector2(_player.global_position.x - start_global.x,
-						_player.global_position.z - start_global.z).length())
+				worst_penetration = maxf(worst_penetration,
+						(_player.global_position - start_global).dot(to_water_global))
 			Input.action_release("pitch_up")
 			if _player.splashes == splashes0:
 				bad.append("the shore walk fired no splash")
@@ -20205,11 +20209,14 @@ func _scenario_water_is_not_ground() -> void:
 			if max_ground_run > MAX_GROUND_TICKS_ON_WATER:
 				bad.append("the shore walk held GROUND %d ticks (bar %d) — water became lawn"
 						% [max_ground_run, MAX_GROUND_TICKS_ON_WATER])
-			## The crossed-water bar: the bounces decay the skim, so the held
-			## walk reaches ~3-4 m past the waterline; the pre-fix tree waddles
-			## the whole 15.8 m (and would keep going across the 236 m lake).
-			if worst_reach > 8.0:
-				bad.append("the walk reached %.1f m from the shore — open water crossed" % worst_reach)
+			## The crossed-water bar: the bounces wash the bird back out, so
+			## the held walk penetrates ~3-4 m past the waterline at worst;
+			## the pre-fix tree waddles the whole 15.8 m straight in (and would
+			## keep going across the 236 m lake). The bounce-only tree (no
+			## shoreward spin) measured deeper still before it was fixed.
+			if worst_penetration > 5.0:
+				bad.append("the walk penetrated %.1f m into the lake — open water crossed"
+						% worst_penetration)
 			if _player.off_world_resets != 0:
 				bad.append("the shore walk fired the backstop (%d) — a graze is not a hold"
 						% _player.off_world_resets)
