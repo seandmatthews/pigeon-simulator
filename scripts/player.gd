@@ -134,7 +134,7 @@ const COLLISION_SUBSTEP_MOTION := 0.25
 
 @export_group("Water") ## T-234: water is not a landing surface — the splash-and-bounce.
 @export var water_bounce_up: float = 4.6 ## Up impulse (m/s) of the splash-and-bounce — a skim off the surface, not a launch.
-@export var water_bounce_damp: float = 0.4 ## Horizontal speed kept at each splash — deflected 75% toward the nearest shore, so the water refuses a crossing.
+@export var water_bounce_damp: float = 0.4 ## Horizontal speed kept at each splash — deflected 75% toward the nearest shore and the bird spun to face it, so the water refuses a crossing.
 @export var water_hold_limit: float = 2.0 ## Seconds of continuous water contact before the off-world beat fires from the nearest shore — the backstop for a hold, not a graze.
 @export var splash_ring_scene: PackedScene = preload("res://scenes/splash_ring.tscn") ## The one-off ripple the splash leaves on the water.
 
@@ -287,12 +287,13 @@ func _check_water(delta: float) -> void:
 ## sim and the pilot count these), the wet slap through `Sfx` (verified by
 ## `Sfx.played_counts`, never by listening), a one-off ripple ring on the
 ## water, then the bounce: vertical velocity replaced with the up impulse
-## and the damped horizontal speed DEFLECTED toward the nearest shore — the
-## water refuses the crossing, so a held-forward waddle cannot hop across
-## even a 6 m creek ribbon (every touch washes the bird back out toward its
-## entry bank) while a fast lake arrival keeps most of its skim, washed
-## shoreward. Never settles: the state leaves GROUND here so the HUD's
-## "Grounded!" hint cannot stick to a lake.
+## and the damped horizontal speed DEFLECTED toward the nearest shore, the
+## bird SPUN TO FACE IT — the water refuses the crossing, so a held-forward
+## waddle cannot hop across even a 6 m creek ribbon (every touch washes the
+## bird back out toward its entry bank, nose leading) while a fast lake
+## arrival keeps most of its skim, washed shoreward. Never settles: the
+## state leaves GROUND here so the HUD's "Grounded!" hint cannot stick to a
+## lake.
 func _splash_bounce() -> void:
 	splashes += 1
 	splashed.emit(global_position)
@@ -315,6 +316,14 @@ func _splash_bounce() -> void:
 			var home := shore.normalized()
 			out = (skim.lerp(home, 0.75).normalized() * speed
 					* water_bounce_damp).limit_length(max_speed)
+			## The splash spins the bird to face its bounce. The flight
+			## model's velocity-aligner chases the nose every airborne frame,
+			## so a nose still pointing across the water bends every shoreward
+			## deflection straight back into the crossing (measured in the
+			## round-1 probe: a held-forward waddle pogo-sticks the whole
+			## ribbon nose-first); facing the shore, the aligner washes the
+			## bird back onto its entry bank instead.
+			rotation.y = atan2(-home.x, -home.z)
 		else:
 			out = skim * speed * water_bounce_damp
 	velocity = Vector3(out.x, water_bounce_up, out.z)
