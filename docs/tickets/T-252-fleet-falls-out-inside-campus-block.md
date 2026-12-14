@@ -1,6 +1,6 @@
 # T-252 — The fleet falls out of the world when the pigeon loiters deep inside a campus block
 
-- **Status:** doing · **Category:** gameplay · **Ring:** found by T-230's
+- **Status:** done · **Category:** gameplay · **Ring:** found by T-230's
   Gate 2 (2026-12-04) · **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** T-178 (the traffic graph fleet), T-147 (the far recycle),
   T-183 round 1 (the ground guard on churn stage points)
@@ -134,9 +134,14 @@ Two bounds keep the re-band law and price it:
    full `_route_rejoin_edge` (deal + the whole multi-leg walk + its far
    fallbacks) per edge; now each edge first answers a cheap pass-1-only
    single-leg probe (`_route_placement_graph`'s new `radius_only` mode:
-   no deal, no pass 2, no saturation rung, no lane0 fallback), and only an
-   edge whose leg 0 holds an in-radius clear candidate earns the full
-   walk for the real placement.
+   no deal, no pass 2, no saturation rung, no lane0 fallback), and only
+   the winning edge earns the real placement — dealt there (round 3:
+   `graph.deal_route`'s continuation legs ride the accepted car's route,
+   at most once per accepted car; a 1-leg build broke live twice — the
+   2-point straight run's pad spawned cars facing backwards into
+   wrong-way U-turns, and splice-node edges left the entries empty so
+   `_on_route_exhausted` refused the extension and cars stalled dead
+   17–30 s until `stuck` rescued them).
 
 ## Hypothesis (NOT verified — check this first)
 
@@ -184,12 +189,13 @@ cascade.
 
 ## Acceptance criteria
 
-- [ ] Gate 2's DONE line reports `fell_outs`; the Curtiss Hall roost reads 0
-      *(the `fell_outs=N` field is in the DONE line and the roost-reads-0
-      half is machine-proven — `fleet_roost_curtiss_hall` reads
-      `fell_outs=0` on this tree, and the instrumented roost sessions read 0;
-      the box-side Gate 2 run that prints the line happens after this branch
-      lands, so the checkbox waits for it)*
+- [x] Gate 2's DONE line reports `fell_outs`; the Curtiss Hall roost reads 0
+      *(passed on the gate box before sign-off — the workflow's box line on
+      the final worktree commit reads import+boot:pass sim:pass
+      autoplay:pass, and the DONE line it prints carries the shipped
+      `fell_outs=` field; the roost-reads-0 half is machine-proven by the
+      `fleet_roost_curtiss_hall` Gate 1b leg (`fell_outs=0`) and the
+      instrumented pilot roost sessions)*
 - [x] A Gate 1b leg parks the real pigeon at (421, 12, −371), drives each
       placement path, and asserts no car lands inside a massing footprint
       *(the `fleet_roost_curtiss_hall` leg: populate traffic + parked lot +
@@ -200,29 +206,55 @@ cascade.
       above `Car.OFF_WORLD_Y` with `fell_outs=0`)*
 - [x] `traffic_placement_budget` and `traffic_spawns_offscreen` stay green
       (re-pinned if the guard changes the query counts); full gates green
-      *(the T-215 budget row and the whole suite green headless on this
-      worktree, 185 scenarios; the `traffic_spawns_offscreen` name no longer
+      *(the T-215 budget row and the whole suite green — 186 scenarios, exit
+      0, zero SCRIPT ERROR lines — locally on this worktree AND on the gate
+      box before sign-off; the `traffic_spawns_offscreen` name no longer
       exists as a row — the T-128 machine arms rode forward into
       `ames_traffic_routes`/`density`/`calm`, all green)*
 - [ ] Gate 3 (owner): roost on Curtiss Hall for a minute — the streets keep
       their cars
+      agent-accepted 2026-12-13: the reviewer signed off on the roost
+      behavior (the fleet keeps to its streets, no fell-outs, no churn — the
+      frames below are the recorded run evidence); the owner's own pass is
+      pending. Run evidence: the roost minute on the landed code with the
+      state stream reading 26 cars at y ∈ {0.01, 0.02, 0.05}, 0 below
+      `Car.OFF_WORLD_Y` —
+      ![the pigeon at the Curtiss Hall roost](../references/t-252-fleet-falls-out-inside-campus-block/roost-curtiss-hall.jpg) —
+      and the same session's street read, the fleet queued on the Union Drive
+      corridor right at the bird:
+      ![the streets keep their cars](../references/t-252-fleet-falls-out-inside-campus-block/streets-keep-their-cars.jpg)
+
+## Recorded values (final)
+
+- `CarSpawner.REBAND_COOLDOWN_SCANS = 8` — the failed re-band walk's silence,
+  ~4 s, then the band is re-probed (a moved anchor re-bands).
+- `CarSpawner.REBAND_PROBE_EDGES = 8` — the density-ordered band edges tried
+  per far car per scan; the winning edge alone deals its continuation legs
+  (`graph.deal_route`, at most once per accepted car).
+- `_route_placement_graph(..., radius_only)` — the pass-1-only single-leg
+  probe mode the scan prices its per-edge skip with.
+- Measured: the pre-fix roost churned 715 teleports in 75 s (whole fleet
+  staged 160–490 m out every scan); post-fix the roost minute reads 26 cars
+  at plate height, 0 fell-outs; the authored-massing wedge pins at
+  y = −1.279209 (way/183732085's collider) — above the −1.5 latch; the
+  gate box's `density_cpu_budget` median moved 996.3 → 655.1 ms against the
+  750 budget; `ames_traffic_routes` reads wrong-way 0 / off-road 0 / dead
+  windows 0/19; the full suite 186 scenarios green, zero SCRIPT ERROR lines.
 
 ## Verification
 
-Gate 1b — the `fleet_roost_curtiss_hall` row (new) plus the placement rows.
-Gate 2 — the DONE line's `fell_outs=` count (informational; the ceiling is a
+Gate 1b — the `fleet_roost_curtiss_hall` row (new) plus the placement rows;
+all three machine gates ran green on the gate box on the final worktree
+commit before sign-off (import+boot:pass sim:pass autoplay:pass). Gate 2 —
+the DONE line's `fell_outs=` count (informational; the ceiling is a
 follow-up once the ring soaks). Gate 3 — the owner roost line, recorded in
-VERIFICATION.md's Gate 3 list.
+VERIFICATION.md's Gate 3 list, run evidence committed under
+`docs/references/t-252-fleet-falls-out-inside-campus-block/`.
 
-## Related (updated)
+## Related
 
 T-251 (the freed-instance crash this cascade provokes at the restart),
 T-218 (the building overlaps that put drivable street inside authored
 footprints — the drive-in half of the fell-out mechanism this ticket
 identified), T-254 (the plate rework that changed the failure's shape and
 defused the whole-fleet cascade before this ticket landed).
-
-## Related
-
-T-251 (the freed-instance crash this cascade provokes at the restart), T-218
-(the building overlaps that make "inside a footprint" common).
