@@ -1,6 +1,6 @@
 # T-234 — Lakes are solid ground: the pigeon lands on Lake LaVerne and Ada Hayden and walks across
 
-- **Status:** proposed · **Category:** flight-control · **Ring:** QA pass 2026-12-04 ·
+- **Status:** doing · **Category:** flight-control · **Ring:** QA pass 2026-12-04 ·
   **Value (1-5):** 3 · **Risk (1-5):** 2
 - **Depends on:** nothing structurally (T-174 water flats, T-185 swans,
   T-205 Ada Hayden are the neighbours); rides naturally with T-235 (water
@@ -97,29 +97,138 @@ Things to settle inside the implementation:
 
 ## Acceptance criteria (proposed)
 
-- [ ] Teleporting onto Lake LaVerne's centre and Ada Hayden's centre never
+- [x] Teleporting onto Lake LaVerne's centre and Ada Hayden's centre never
       leaves the bird `is_on_floor()` on water: the splash response fires and
-      the bird is airborne again within ~0.5 s
-- [ ] Waddling from the shore into either lake or into College Creek triggers
-      the same response; the bird cannot cross open water by walking
-- [ ] The response is data-driven: every pack `water` entry gets an area; no
-      lake is hand-listed in code
-- [ ] `ground_height()` no longer reports 0.0 as walkable ground over water
-      (or the consumers that place things on the ground skip water)
-- [ ] Roofs, placeholders, trees and the ground plate still land exactly as
-      before (the landing-law scenarios green)
-- [ ] New Gate 1b scenario `water_is_not_ground` driving the real player over
+      the bird is airborne again within ~0.5 s — *(scenario legs (c): both
+      lakes' deep-water drops read 0 grounded ticks, splash ≥ 1, no floor
+      contact held > 2 ticks, airborne again ≤ 30 ticks, `off_world_resets`
+      0; pilot: `splash` events every ~0.45 s, `grounded: false` in the
+      state line)*
+- [x] Waddling from the shore into either lake or into College Creek triggers
+      the same response; the bird cannot cross open water by walking —
+      *(legs (d)/(e): the shore walk fires ≥ 3 splashes, never holds GROUND
+      on water > 5 ticks, penetrates ≤ 5 m into the lake; the creek walk's
+      deepest excursion −1.57 m in from its bank start with the wash-back
+      walk home on camera)*
+- [x] The response is data-driven: every pack `water` entry gets an area; no
+      lake is hand-listed in code — *(leg (a): 5 areas named for and counted
+      against the pack's 5 water entries, water layer 128 masking only the
+      player layer 2)*
+- [x] `ground_height()` no longer reports 0.0 as walkable ground over water
+      (or the consumers that place things on the ground skip water) —
+      *(the second arm: `ground_height()` keeps its 0.0-over-water contract
+      unchanged — `ames_world_api_seam` green — and every ground placement
+      skips water: the sweep proves 0 of 31,416 GROUND spots read water;
+      the poop dissolve leaves no splat on a lake; the reach grid skips
+      water samples)*
+- [x] Roofs, placeholders, trees and the ground plate still land exactly as
+      before (the landing-law scenarios green) — *(the full suite green on
+      the landed tree: `ames_roof`, `ames_placeholder_landable`,
+      `ground_plate_holds_fast_diver`, `ames_tree_collision`,
+      `arboretum_planted`, `laverne_swans_present`, … all pass unchanged)*
+- [x] New Gate 1b scenario `water_is_not_ground` driving the real player over
       both lakes (airborne after N ticks, splash counter incremented, no
-      `off_world_reset` from a single touch)
-- [ ] Full Gate 1b green; VERIFICATION.md gets the new row
+      `off_world_reset` from a single touch) — *(7 legs, see
+      VERIFICATION.md; red-before evidence through the ticket's rounds:
+      the run-1 tree splashed and still crossed College Creek, the no-spin
+      tree pogo-sticked −3.17 m in from the bank, the displacement metric
+      miscounted the legal walk home)*
+- [x] Full Gate 1b green; VERIFICATION.md gets the new row — *(run 7 on the
+      landed tree: `SIM SUMMARY: 0 failure(s)`, 188 passes, zero
+      SCRIPT ERROR lines; the `water_is_not_ground` row added)*
 - [ ] Gate 3 (owner): skim Lake LaVerne, try to land on it, waddle in from the
       shore — the read is "water", not "lawn"
+
+## Implementation record (agent round 1, 2026-12-14)
+
+**What landed** — option A, data-driven end to end (`AmesWorld._build_water()`,
+the finish slice's first call, before the survival build whose guards read
+it): one `Area3D` per pack `water()` entry under `WaterAreas/` — lakes/river
+as per-ring prisms (faces top `WATER_AREA_TOP := 0.25`, just under the
+grounded sphere's crown; bottom `WATER_AREA_BOTTOM := -1.0`, under the plate)
+matching the bake's own per-ring water fill exactly, creeks as mitered ribbon
+prisms off `AmesBaker._mitered_segments` — on the new layer 8 `water` (128)
+masking only the player (2). Zero draw cost, five areas, nothing blocks.
+
+The queries, all recomputed from the pack (nothing hand-listed — the Skunk
+River and both creeks joined for free): `overlaps_water` (the player's
+per-tick poll), `is_water_surface` (water footprint AND off every dry
+corridor), `nearest_shore` (the backstop's beat and the bounce's target),
+`water_surface_y` (the ripple's read), all routed through spatial hashes.
+The **dry corridor** exception: every street's own `width_m` plus every rail
+line (Clinton main + T-232 branches) becomes "standing here is pavement" —
+Lincoln Way's College Creek culvert, the UP's creek bridges and West
+Riverside Road's Skunk crossing stay landings, and bridge bread spots stay
+legal.
+
+The player's splash-and-bounce: `_try_settle` judges water on the touch
+frame's own geometry (the HUD never prints "Grounded!" over a lake);
+`_check_water` polls the overlap per tick (the waddle-in, the skid's floor
+frames); `_splash_bounce` = `splashes` counter + `splashed` signal +
+`Sfx.play_at("splash")` (the generated wet splat at pitch 0.8 — no new file)
++ a one-off `SplashRing` ripple at `water_surface_y` + up impulse
+`water_bounce_up := 4.6` with the damped horizontal speed
+(`water_bounce_damp := 0.4`) **deflected 75% toward `nearest_shore()` and the
+bird spun to face it** — the flight model's velocity-aligner chases the nose,
+so without the spin a held-forward waddle pogo-sticks a whole creek ribbon
+nose-first (measured −3.17 m in from the bank start); turned, the aligner
+washes the bird back onto its entry bank (probe: deepest −1.57, back on land
+walking by f120). The 2 s hold backstop (`water_hold_limit := 2.0`) fires the
+existing off-world beat from the nearest shore — never from a graze (a single
+touch leaves the overlap within a tick and the clock resets on the first dry
+frame). One contact, one splash: the touch frame's settle gate fires the
+bounce and the poll's `velocity.y < 1.0` gate refuses the same-frame double.
+
+The placement guards skip water (`_add_ground_spot` — the single choke point
+of every ground ring/lattice/park grid — plus the favor toss lines and the
+café ladders), and the LaVerne shore ring GENERALIZES to every polygon water
+body (the baker's winding rule), so the waterline keeps its bread on land.
+Poop drops over water resolve and dissolve — no splat stands on a lake
+(`poop.water_world` rides the same wiring: Main sets `player.water_world` at
+the spawn corridor, the player hands it to each drop). The swans are
+untouched — they read `water()[0]`, carry no collision, and
+`laverne_swans_present` passed unchanged.
+
+**The repro coordinates in this ticket are NOT on water.** They are the pack
+`water[].center` field — each lake's bbox centre — and LaVerne's crescent
+plus Ada Hayden's twin lobes leave both centres on dry shore lawn, which is
+why the QA repro read `grounded: true` (the walking-on-water photos happened
+nearby). The in-water repros are the deepest sampled points: LaVerne ≈
+(234, −116) — the pinned swan-basin centre — and Ada Hayden ≈ (1939, −4700).
+Pilot-verified on this tree: teleporting there leaves `grounded: false` with
+`splash` events firing ~every 0.45 s and `off_world_resets` 0.
+
+**Re-pins**: `r5_cutover_ledger.crumb_spots` 31582 → 31416 (−166 net: the
+in-water placements dropped — the field lattice on Ada Hayden's open water,
+the creek ribbons' wet-side ring points, the river-bank interior — the shore
+rings re-serve every waterline); `ames_bread_reach`'s grid skips water
+samples (the bar, cadence and assert untouched — 67 samples skipped, worst
+147.7 m ≤ 150, the same data-driven law on both ends).
+
+**Tuned values**: `WATER_AREA_TOP` 0.25 / `WATER_AREA_BOTTOM` −1.0 /
+`DRY_CORRIDOR_PAD` 1.0 / `RAIL_HALF_WIDTH` 3.0 / `water_bounce_up` 4.6 /
+`water_bounce_damp` 0.4 / deflection blend 0.75 / `water_hold_limit` 2.0 /
+ring: torus 0.29/0.33 grown ×1.3 over 0.8 s at alpha 0.42.
+
+**Pilot evidence** (hidden pilot sessions, `shot` stills, `.captures/review/`,
+game code identical between 70b793d and HEAD 4f31b93 — the delta is a
+test-only assertion): `laverne_drop_airborne.png` (the drop at LaVerne's
+deep water, the bird airborne, wing shadow detached on the water),
+`ada_hayden_drop_airborne.png` (same at Ada Hayden's, "city 4670 m" on the
+HUD), `laverne_shore_walkin.png` (the held-forward walk pinned at the
+waterline — the wash-back worked; the session's final state stands grounded
+on the bank at the shore vertex, 72 splash events, zero
+`off_world_reset`s). Session facts: `grounded` never true over water, the
+`splashes` counter visible in every state line.
 
 ## Verification (proposed)
 
 Gate 1b — the new scenario plus the re-pins above. Gate 3 — the line above.
-Pilot repro: the two teleports at the top, then `state` (`grounded`) and
-`events` (look for the splash event the implementation adds).
+Pilot repro: teleport onto the DEEP water — `{"dev":"teleport","x":234,"y":1,
+"z":-116,"yaw_deg":180}` (LaVerne) or `{"dev":"teleport","x":1939,"y":1,
+"z":-4954,"yaw_deg":180}` (Ada Hayden) — then `state` (`grounded` false,
+`splashes` climbing) and `events` (the `splash` events; a teleport onto the
+ticket's original coordinates lands on the shore lawn by design).
 
 ## Related
 
