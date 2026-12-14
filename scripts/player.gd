@@ -134,7 +134,7 @@ const COLLISION_SUBSTEP_MOTION := 0.25
 
 @export_group("Water") ## T-234: water is not a landing surface — the splash-and-bounce.
 @export var water_bounce_up: float = 4.6 ## Up impulse (m/s) of the splash-and-bounce — a skim off the surface, not a launch.
-@export var water_bounce_damp: float = 0.4 ## Horizontal velocity kept at each splash, so a waddle-in skim decays instead of skating across the lake.
+@export var water_bounce_damp: float = 0.4 ## Horizontal speed kept at each splash — deflected 75% toward the nearest shore, so the water refuses a crossing.
 @export var water_hold_limit: float = 2.0 ## Seconds of continuous water contact before the off-world beat fires from the nearest shore — the backstop for a hold, not a graze.
 @export var splash_ring_scene: PackedScene = preload("res://scenes/splash_ring.tscn") ## The one-off ripple the splash leaves on the water.
 
@@ -256,12 +256,13 @@ func _physics_process(delta: float) -> void:
 ## (T-234) The water half of the state machine, polled after the move:
 ## overlapping a water area while at the surface (grounded, or the skid's
 ## floor frames) fires the splash-and-bounce — the landing is cancelled and
-## the bird is pushed back into the air with damped horizontal speed, as if
-## it had skimmed the surface; a waddle into water from the shore reads the
-## same way. A bird that somehow STAYS in contact accumulates `_water_time`;
-## past `water_hold_limit` the existing off-world beat fires from the nearest
-## shore point (the reset walks home — a hold, never a graze: a single touch
-## leaves contact within a tick and the clock resets on the first dry frame).
+## the bird is pushed back into the air, its damped horizontal speed washed
+## toward the nearest shore; a waddle into water from the shore reads the
+## same way and cannot carry the bird across. A bird that somehow STAYS in
+## contact accumulates `_water_time`; past `water_hold_limit` the existing
+## off-world beat fires from the nearest shore point (the reset walks home —
+## a hold, never a graze: a single touch leaves contact within a tick and
+## the clock resets on the first dry frame).
 func _check_water(delta: float) -> void:
 	if water_world == null:
 		return
@@ -285,9 +286,13 @@ func _check_water(delta: float) -> void:
 ## The splash-and-bounce (T-234): the touch evidence (counter + signal — the
 ## sim and the pilot count these), the wet slap through `Sfx` (verified by
 ## `Sfx.played_counts`, never by listening), a one-off ripple ring on the
-## water, then the skim: vertical velocity replaced with the up impulse,
-## horizontal kept at `water_bounce_damp`. Never settles: the state leaves
-## GROUND here so the HUD's "Grounded!" hint cannot stick to a lake.
+## water, then the bounce: vertical velocity replaced with the up impulse
+## and the damped horizontal speed DEFLECTED toward the nearest shore — the
+## water refuses the crossing, so a held-forward waddle cannot hop across
+## even a 6 m creek ribbon (every touch washes the bird back out toward its
+## entry bank) while a fast lake arrival keeps most of its skim, washed
+## shoreward. Never settles: the state leaves GROUND here so the HUD's
+## "Grounded!" hint cannot stick to a lake.
 func _splash_bounce() -> void:
 	splashes += 1
 	splashed.emit(global_position)
@@ -299,11 +304,23 @@ func _splash_bounce() -> void:
 	## riding the bouncing bird.
 	ring.global_position = Vector3(global_position.x,
 			water_world.water_surface_y(global_position), global_position.z)
-	velocity = Vector3(velocity.x * water_bounce_damp, water_bounce_up,
-			velocity.z * water_bounce_damp)
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var speed := flat.length()
+	var out := Vector3.ZERO
+	if speed > 0.05:
+		var shore := water_world.nearest_shore(global_position) - global_position
+		shore.y = 0.0
+		var skim := flat / speed
+		if shore.length_squared() > 0.0001:
+			var home := shore.normalized()
+			out = (skim.lerp(home, 0.75).normalized() * speed
+					* water_bounce_damp).limit_length(max_speed)
+		else:
+			out = skim * speed * water_bounce_damp
+	velocity = Vector3(out.x, water_bounce_up, out.z)
 	_touchdown_velocity = Vector3.ZERO
 	if state == State.GROUND:
-		_set_state(State.AIR) ## The skim, not a landing.
+		_set_state(State.AIR) ## The bounce, not a landing.
 
 
 ## The airborne half of the state machine: the full flight model, or the skid
