@@ -387,14 +387,14 @@ func _populate_staged_spawners() -> void:
 ## same corridor, zeroed velocity).
 func _place_pigeon_on_corridor() -> void:
 	player.respawn_point = city.to_local(city.spawn_point)
-	## (T-023) The edge nudge's home: the span is symmetric about the City
-	## origin and the apron (the ground collider is exactly `city_span +
-	## ground_extra * 2` wide) ends half that width out — 367 m at defaults,
-	## ~250 m beyond the 234 m city edge. The same never-stale argument applies:
-	## restart_run() regenerates the same-seed city in place, so one wiring here
-	## is enough for the run's lifetime.
-	player.home_center = city.home_center() ## (T-173) world-owned guard circle: the bake bounds center on ames.
-	player.home_radius = city.home_radius()
+	## (T-023, the T-244 rectangle re-pin) The edge nudge's home: the span is
+	## symmetric about the City origin and the apron (the ground collider is
+	## exactly `city_span + ground_extra * 2` wide) ends half that width out —
+	## 367 m at defaults, ~250 m beyond the 234 m city edge. The same
+	## never-stale argument applies: restart_run() regenerates the same-seed
+	## city in place, so one wiring here is enough for the run's lifetime.
+	player.home_center = city.home_center() ## (T-173) world-owned guard center: the bake bounds center on ames.
+	player.home_rect_half = city.home_rect_half() ## (T-244) world-owned rectangle law: each engage edge sits EDGE_CUE_LEAD inside the plate seam, so the cue fires before the straight edge on every axis.
 	player.water_world = city as AmesWorld ## (T-234) the water the bird reads (null past the cast on a world that carries none).
 	player.reset_flight(player.respawn_point)
 
@@ -590,20 +590,20 @@ func _update_poop_ready() -> void:
 		poop_ready_label.modulate.a = want_alpha
 
 
-## The edge-of-world hint (T-023): while the nudge is wired (`home_radius > 0`)
-## and the pigeon is airborne past the apron radius — the flat horizontal
-## distance the nudge itself reads — the hint line names WHY the course keeps
-## bending home instead of letting the pigeon discover the void by falling.
-## Back inside (or grounded — which includes the T-042 guard's teleport, whose
-## drop lands on the corridor well inside the radius) the normal air/ground
-## hint returns. The `_edge_hinting` flag coordinates the two writers: the
-## grounding handler leaves the line alone while the edge hint owns it, and
-## every write here is edge-triggered, so idle frames touch nothing. The
-## T-087 beat's `%ReturnFade`/`%HomeNote` are separate UI — untouched here.
+## The edge-of-world hint (T-023, the T-244 rectangle re-pin): while the cue
+## is wired (a non-zero `home_rect_half`) and the pigeon is airborne past the
+## engage rectangle — the same shared edge test (`past_home_edge()`) the nudge
+## itself reads, so the hint names WHY the course keeps bending home exactly
+## where it starts bending, on every axis, before the plate's straight seam —
+## instead of letting the pigeon discover the void by falling. Back inside (or
+## grounded — which includes the T-042 guard's teleport, whose drop lands on
+## the corridor well inside the rectangle) the normal air/ground hint returns.
+## The `_edge_hinting` flag coordinates the two writers: the grounding handler
+## leaves the line alone while the edge hint owns it, and every write here is
+## edge-triggered, so idle frames touch nothing. The T-087 beat's
+## `%ReturnFade`/`%HomeNote` are separate UI — untouched here.
 func _update_edge_hint() -> void:
-	var past_edge := player.home_radius > 0.0 and not player.is_grounded \
-			and Vector2(player.global_position.x - player.home_center.x,
-					player.global_position.z - player.home_center.z).length() > player.home_radius
+	var past_edge := not player.is_grounded and player.past_home_edge()
 	if past_edge == _edge_hinting:
 		return ## Idle frame — no write.
 	_edge_hinting = past_edge
