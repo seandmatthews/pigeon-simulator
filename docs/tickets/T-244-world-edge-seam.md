@@ -1,6 +1,6 @@
 # T-244 — The world edge is a hard seam into void, and the turn-back cue fires kilometres too late
 
-- **Status:** proposed · **Category:** visual-design · **Ring:** QA pass 2026-12-04 ·
+- **Status:** doing · **Category:** visual-design · **Ring:** QA pass 2026-12-04 ·
   **Value (1-5):** 3 · **Risk (1-5):** 2
 - **Depends on:** T-023 (the off-world nudge and hint), T-172 (the chunk bake
   and its bounds), T-205 (the v4 box)
@@ -95,15 +95,30 @@ the depth fog cannot hold the T-215 floor on the gate box or the web build.
 
 ## Acceptance criteria (proposed)
 
-- [ ] Flying east along z = 0, the "Nothing out there — turn back" hint and
+- [x] Flying east along z = 0, the "Nothing out there — turn back" hint and
       the nudge engage before the plate seam at x ≈ 4313 (same for the other
-      three axes)
+      three axes) — machine-proven by `edge_cue_engages_before_seam` (the law
+      pins every engage edge exactly 300 m inside its seam; all four fly-out
+      legs read the hint up, never crossed the plate, guard quiet) and the
+      agent frames in `.captures/review/` (`cue_east_hint.png`,
+      `cue_east_turned.png`)
 - [ ] From 650 m the edge reads as haze, not as a straight cut into another
-      colour; the town stays readable to 2 km
-- [ ] The off-world fall guard and the respawn are unchanged
+      colour; the town stays readable to 2 km — the agent frames
+      (`overview_650_east.png` / `overview_650_south.png`, session t244ev on
+      this tree) show exactly that read; the judgement itself is the owner's
+      Gate 3 below
+- [x] The off-world fall guard and the respawn are unchanged — no diff in the
+      guard/respawn path (`player.gd` `off_world_y`/`reset_flight` untouched),
+      `off_world_fall_respawns` green on the final tree
 - [ ] The nudge/hint scenarios re-pinned to the rectangle; a new fog row in
-      VERIFICATION.md; the T-215 floor passes on the gate box
-- [ ] Full Gate 1b green
+      VERIFICATION.md; the T-215 floor passes on the gate box — the re-pins
+      and the new `world_edge_fog_pins` row are landed and green, but the
+      T-215 gate-box leg is this workflow's Linux Gate 2 run (not measurable
+      from this Windows desktop); it decides when the branch gates
+- [x] Full Gate 1b green — final run on the committed tree: 190 passes,
+      `SIM SUMMARY: 0 failure(s)`, exit 0, zero `SCRIPT ERROR` (Gate 1
+      import + boot also re-run green on the final tree; the only import
+      ERROR line is the documented accepted `33 resources still in use`)
 - [ ] Gate 3 (owner): fly east from the stadium at 200 m until turned; then
       the 650 m overview — the horizon reads as distance
 
@@ -111,6 +126,69 @@ the depth fog cannot hold the T-215 floor on the gate box or the web build.
 
 Gate 1b — the rows above. Gate 3 — the line above. Pilot repro: the two
 teleports at the top (never `--sound`).
+
+## Record (the implementer, 2026-12-15 — both halves landed, Status stays doing for the owner's Gate 3)
+
+**The rectangle (fix 1).** `home_radius()` retired on both worlds for
+`home_rect_half()` (`scripts/city.gd` — the square the old Windrow arithmetic
+implied, per axis; `scripts/ames_world.gd` — the bake bounds half +
+(`GROUND_MARGIN` − the new `AmesWorld.EDGE_CUE_LEAD` 300 m) per axis), so
+each engage edge sits exactly 300 m inside the plate seam (the lead exceeds
+the margin by 50 m — the cue rectangle sits just inside the bake bounds
+themselves). The player's edge model became `home_rect_half: Vector2` plus
+ONE shared `past_home_edge()` test that BOTH the nudge bank
+(`player.gd` `_home_nudge_bank`) and Main's HUD hint (`main.gd`
+`_update_edge_hint`) read — cue and course bend cannot disagree — and the
+ramp now measures the Chebyshev overshoot past the nearest rectangle edge
+(the per-axis read of the old radial ramp). Landing values on the v4 bake
+(the `ames_world_api_seam` SIM DATA line): seams x[−1071.8, 4313.4]
+z[−6386.3, 2649.4], engage x[−771.8, 4013.5] z[−6086.3, 2349.4].
+
+**The fog (fix 2).** `scenes/main.tscn`'s Environment: DEPTH-mode fog (the
+ticket sketched exponential, but exponential haze grows from the camera out
+and cannot hold "clear to 2 km, swallowed at the seam" — the deviation
+recorded here), `fog_depth_begin` 2000 (≥ the massing fade band's
+`MASSING_RANGE_END` 1800 — the town stays clear to 2 km and the band never
+competes with fog), `fog_depth_end` 3400 (fully hazed inside the
+engine-default 4 km far plane), `fog_light_color` (0.85, 0.8, 0.7) — the
+sky's own horizon tint — with `fog_aerial_perspective` 0,
+`fog_height_density` 0 (holds from any altitude, the ticket's line), and
+`fog_sky_affect` 0.6 — the tuned wash: 1.0 flattened the whole sky into the
+fog colour, 0.0 left the void's dark cut; 0.6 keeps the sky's vertical read
+while the void past the seam reads as the same horizon haze. Tuned live
+through the pilot harness (hidden windows, the ticket's repro teleports,
+`fog_sky_affect` 1.0 → 0.6 on the frames).
+
+**Evidence (agent frames, `.captures/review/`, session t244ev, this
+commit's tree):** `overview_650_east.png` / `overview_650_south.png` — 650 m
+over the town centre, the horizon reads as distance, no straight cut, the
+town readable to ~2 km; `cue_east_hint.png` — the east cue line (x 4100,
+213 m before the seam) with the "Nothing out there — turn back" hint up
+while the ground is still apron; `cue_east_turned.png` — six seconds of
+hands-off later, airborne and mid-turn back toward town, hint still up. The
+pre-fix read lives in the QA refs (`world-edge-east.jpg`).
+
+**Re-pins the blast radius named:** `edge_nudge_turns_home` (a 367 m square
+now — byte-identical engagement to the tuned-at circle: 417 − 367 = 50 m
+past the +x edge, mid-ramp), `ames_world_api_seam` (the round-1
+guard-circle containment arm replaced by the rectangle law: seam/engage
+recomputed from the committed bake, all four axes exactly 300 inside — the
+containment invariant no longer applies BY DESIGN, the rectangle
+deliberately sits 50 m inside the bounds), the Gate 2 prose, and
+`docs/DESIGN.md` gained the stated edge rule. NEW rows:
+`edge_cue_engages_before_seam` and `world_edge_fog_pins`.
+
+**Open on this ticket:** the Gate 3 owner line — the agent frames above are
+the substitute pose, the judgement is the owner's; the T-215 gate-box leg
+(the fog's full-screen pass rides Gate 2's 30 fps floor on the 2015 box —
+not measurable on this desktop, the workflow's gate-box run decides); the
+hosted-web GL Compatibility visual pass (depth fog is supported there per
+the ticket, but not exercised from here).
+
+**Honest remainder (by design, not a defect):** the last 300 m before the
+seam still shows the bare edge up close — nothing fogs below 2 km — but the
+cue engages exactly there and turns the bird around, so the close seam view
+is transient; the owner's Gate 3 judges whether that read holds.
 
 ## Related
 
