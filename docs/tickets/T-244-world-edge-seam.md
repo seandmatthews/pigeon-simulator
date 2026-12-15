@@ -103,18 +103,24 @@ the depth fog cannot hold the T-215 floor on the gate box or the web build.
       agent frames in `.captures/review/` (`cue_east_hint.png`,
       `cue_east_turned.png`)
 - [x] From 650 m the edge reads as haze, not as a straight cut into another
-      colour; the town stays readable to 2 km — the ROUND-1 close was WRONG
-      (its scan measured the flat plate band below the seam and took the hard
-      line at the band's top edge for a "horizon ring"; the reviewer's r2
-      altitude A/B proved that line moves with the plate edge — it WAS the
-      seam). The ROUND-2 close, to the same pixel-scan bar: the ground
-      gradient is compressed (curve 0.01) so the void reaches the apron
-      family within ~7 degrees of the true horizon and stays flat through
-      every seam angle, and the fog terminal equals that flat void — scans
-      across the true seams: the centre 650 m frames read flat (126,147,89)
-      through the seam region on all four axes, the near-edge 650 m pose
-      steps (6,3,0)/(4,2,0) levels (was an 87-level cut), the cue-line 60 m
-      pose 2 levels. The owner's Gate 3 judgement below stays open
+      colour; the town stays readable to 2 km — CLOSED IN ROUND 3. The round-1
+      close miscalled its scan (a row-mean scan cannot see a diagonal seam;
+      its "flat band" was the plate alone and the line at its top edge WAS the
+      seam), and the round-2 close fixed the centre+near-edge angles but left
+      the low-altitude line standing (the r2 "cue-line 2 levels" was the same
+      scan artifact). The r3 cause, reviewer-diagnosed: the LIT plate
+      fresnels to white at grazing angles regardless of `metallic_specular`,
+      so the apron rendered (154-167,170-184,105-116) at 12-16 degrees
+      against a flat (126,147,89) void — a flat void can match only one
+      angle. The close: the plate's material is UNSHADED (renders its
+      district albedo flat, angle-independent), and the void/fog are
+      red-matched to the plate's screen (the sky eats its colour as raw
+      linear, the plate's albedo is sRGB-first — per-channel scans now read:
+      centre 650 m frames flat (119,147,89) through the seam region on all
+      four axes; the near-edge 650 m pose (1,0,0); the cue-line 60 m pose
+      0-9 levels per column; the cue 150 m pose 2-9; the 200 m-from-1-km
+      pose 3-5 (one 59-level column is a pale warehouse roof, a town
+      feature). The owner's Gate 3 judgement below stays open
 - [x] The off-world fall guard and the respawn are unchanged — no diff in the
       guard/respawn path (`player.gd` `off_world_y`/`reset_flight` untouched),
       `off_world_fall_respawns` green on the final tree
@@ -152,54 +158,55 @@ ramp now measures the Chebyshev overshoot past the nearest rectangle edge
 (the `ames_world_api_seam` SIM DATA line): seams x[−1071.8, 4313.4]
 z[−6386.3, 2649.4], engage x[−771.8, 4013.5] z[−6086.3, 2349.4].
 
-**The fog (fix 2, as it landed after two review rounds).**
-`scenes/main.tscn`'s Environment + sky: DEPTH-mode fog (the ticket sketched
-exponential, but exponential haze grows from the camera out and cannot hold
-"clear to 2 km, swallowed at the seam" — the deviation recorded here),
-`fog_depth_begin` 2000 (≥ the massing fade band's `MASSING_RANGE_END` 1800 —
-the town stays clear to 2 km and the band never competes with fog),
-`fog_depth_end` 2400 — fully fogged BEFORE the nearest plate seam (2692.6 m
-east/west from the bounds centre on the v4 box), because the centre 650 m
-pose can only match a fully-fogged plate side to the void —
+**The fog (fix 2, as it landed after three review rounds).**
+`scenes/main.tscn`'s Environment + sky + the plate's material: DEPTH-mode
+fog (the ticket sketched exponential, but exponential haze grows from the
+camera out and cannot hold "clear to 2 km, swallowed at the seam" — the
+deviation recorded here), `fog_depth_begin` 2000 (≥ the massing fade band's
+`MASSING_RANGE_END` 1800 — the town stays clear to 2 km and the band never
+competes with fog), `fog_depth_end` 2400 — fully fogged BEFORE the nearest
+plate seam (2692.6 m east/west from the bounds centre on the v4 box),
 `fog_height_density` 0 (holds from any altitude, the ticket's line),
-`fog_sky_affect` 0 (the fog never paints the sky). THE TWO REVIEW ROUNDS
-BOTH FOUND THE SAME DEFECT, stated exactly: a fog whose far colour never
-lands on the sky beyond the seam leaves the plate's outline as a hard line.
-Round 0's cream fog rendered the plate (241,235,220) against a (216,208,189)
-sky; round 1's dark-green fog matched the void value its scan measured — at
-the WRONG line (the r1 scan mistook the seam for a horizon ring; the true
-horizon is the smooth bright band ~130 px higher, and the hard line moves
-with altitude exactly as the plate edge does — reviewer r2's altitude A/B) —
-so the outline survived at the true seams' angles: (155,168,122) void vs
-(134,155,76) plate. THE R2 CLOSE: the ticket's named cream horizon
-(0.85, 0.8, 0.7) is RESTORED on both sides of the true horizon (round 1 had
-also recoloured the whole sky green without an owner decision — reverted;
-the reviewer's A/B measured the r1 tree's sky at (176,187,167) against the
-r1-tree-previous (236,231,217)), and the ground gradient is compressed
-(`ground_curve` 0.01, `ground_bottom_color` (0.4, 0.46, 0.29→0.3) — the
-apron family) so the void reaches the apron family within ~7 degrees of the
-true horizon and stays FLAT through every seam angle (−6.1° north to −42°
-near-edge). The fog terminal (`fog_light_color` (0.4, 0.46, 0.3)) equals
-that flat void, so every seam reads one colour on both sides. The pale
-horizon band (the compressed cream ring) carries the distance read.
+`fog_sky_affect` 0 (the fog never paints the sky). ALL THREE REVIEW ROUNDS
+FOUND THE SAME DEFECT AT DIFFERENT POSES, stated exactly: a seam survives
+wherever the plate's rendered colour differs from the void at that view
+angle. Round 0: the cream fog lit the plate (241,235,220) against a
+(216,208,189) sky. Round 1 matched the void at the WRONG line (the row-mean
+scan mistook the seam for a horizon ring — a row-mean scan cannot see a
+diagonal seam). Round 2 matched the centre+near-edge angles (curve 0.01)
+but the low-altitude cue poses still showed the line, because the LIT plate
+fresnels to white at grazing REGARDLESS of `metallic_specular` (the
+red-diagnostic plate brightened (255,49,31) near → (255,81,42) far with
+`metallic_specular` 0 — Schlick goes to 1 at grazing for any F0) while a
+flat void matches one angle. THE R3 CLOSE: the plate's material is
+UNSHADED (`scripts/ames_world.gd` `_flat_material` — the slab renders its
+district albedo flat, angle-independent, shadow-free, tonemapped+fogged
+like every surface; the helper's only caller is the plate slab so the
+scoping is exact), and the void/fog are red-matched to the plate's screen:
+the sky consumes its colour as raw linear while the plate's albedo is
+sRGB-converted first, so `ground_bottom_color` == `fog_light_color` ==
+(0.381, 0.46, 0.3) renders the same screen as the albedo (0.427, 0.459,
+0.306) — (119,147,89) everywhere. The cream horizon (0.85, 0.8, 0.7) stays
+RESTORED on both sides of the true horizon (round 1's global green sky
+recolour reverted per the r2 review); the pale horizon band above the plain
+carries the distance read.
 
 **Evidence (agent frames + pixel scans, `.captures/review/`, sessions
-t244c03 on this tree):** `overview_650_east.png` / `overview_650_south.png`
-— 650 m over the town centre, the town readable to ~2 km, the horizon a
-smooth cream-to-plain gradient (the seam region reads flat (126,147,89) on
-all four axes; the worst clean-column row-jump inside the band 0-1 level);
-`near_east_650.png` / `near_south_650.png` — 650 m with the seam 713/749 m
-out, the pose the r1 review flagged: the plate|sky step measures (6,3,0) /
-(4,2,0) levels; `cue_east_hint.png` — the east cue line (x 4100, 213 m
-before the seam) with the "Nothing out there — turn back" hint up on a
-continuous field (2 levels worst-step); `cue_east_turned.png` — hands-off
-later, airborne mid-turn back toward town. Scan method: mean-RGB row
-profiles at 2-5 px pitch over clean-air columns, worst row-to-row jump
-reported; the round-2 scans were run against the reviewer's coordinates
-(the seam line at y≈234-236 east/west, y≈190 north/south) and across the
-whole horizon-to-town band.
+t244r12/t244r13 on this tree):** `overview_650_east.png` /
+`overview_650_south.png` — 650 m over the town centre, the town readable to
+~2 km, the seam region flat (119,147,89) on all four axes; `near_east_650.png`
+/ `near_south_650.png` — 650 m with the seam 713/749 m out, steps (1,0,0);
+`cue_east_hint.png` — the east cue line (x 4100, 60 m, 213 m before the
+seam) with the "Nothing out there — turn back" hint up, per-column seam
+steps 0-9 (the 9 is the void gradient's own tail at one column); 
+`cue_east_turned.png` — hands-off later, airborne mid-turn back toward
+town. Scan method (the r3 correction): PER-COLUMN, mean of 3 rows either
+side of the seam row itself — the r1/r2 row-mean scans averaged diagonal
+seams away and produced the false "1-2 levels" claims; the round-3 scans
+cross the seam row at x = 300/600/900/1200 and report the worst per-channel
+step per column, plus full-column profiles for the record.
 
-**Re-pins the blast radius named:** `edge_nudge_turns_home` (a 367 m square
+**Re-pins the blast radius:** `edge_nudge_turns_home` (a 367 m square
 now — byte-identical engagement to the tuned-at circle: 417 − 367 = 50 m
 past the +x edge, mid-ramp), `ames_world_api_seam` (the round-1
 guard-circle containment arm replaced by the rectangle law: seam/engage
@@ -207,7 +214,10 @@ recomputed from the committed bake, all four axes exactly 300 inside — the
 containment invariant no longer applies BY DESIGN, the rectangle
 deliberately sits 50 m inside the bounds), the Gate 2 prose, and
 `docs/DESIGN.md` gained the stated edge rule. NEW rows:
-`edge_cue_engages_before_seam` and `world_edge_fog_pins`.
+`edge_cue_engages_before_seam` and `world_edge_fog_pins` (the latter now
+also pins the plate's UNSHADED material law — shading mode, the seed
+albedo, the roughness constant — via a bare `AmesWorld.new()._flat_material()`
+read).
 
 **Open on this ticket:** the Gate 3 owner line — the agent frames above are
 the substitute pose, the judgement is the owner's; the T-215 gate-box leg
@@ -216,16 +226,16 @@ not measurable on this desktop, the workflow's gate-box run decides); the
 hosted-web GL Compatibility visual pass (depth fog is supported there per
 the ticket, but not exercised from here).
 
-**Honest remainder (by design, not a defect):** with the void in the apron
-family, the edge is invisible to the eye at low altitude — the HUD hint and
-the nudge are the only tells before a bird that beats the nudge falls
-through what reads as visible "ground" (the r2 review's consequence,
-recorded here for the owner's Gate 3 read). Nothing fogs within 2 km of the
-camera: the near-edge pose's seamlessness comes from the sky marriage (the
-void rendering the apron family), not from the fog — its step measures
-(6,3,0)/(4,2,0) levels. The pale horizon band (the compressed cream ring)
-carries the distance read; the owner's Gate 3 judges whether that read
-holds.
+**Honest remainder (by design, not a defect):** with the seam read at
+(119,147,89) on both sides at every measured pose family, the edge is
+invisible to the eye at low altitude — the HUD hint and the nudge are the
+only tells before a bird that beats the nudge falls through what reads as
+visible "ground" (the r2 review's consequence, still true and recorded for
+the owner's Gate 3 read). The visible horizon feature is the void's own
+shading gradient — a smooth ~50 px cream-to-plain fade whose steepest
+3-row window reads 15-20 levels right below the true horizon (the sky's
+own band, not a geometry edge); the owner's Gate 3 judges whether that
+read holds.
 
 ## Related
 
