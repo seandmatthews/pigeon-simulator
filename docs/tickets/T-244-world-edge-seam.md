@@ -1,6 +1,6 @@
 # T-244 — The world edge is a hard seam into void, and the turn-back cue fires kilometres too late
 
-- **Status:** doing · **Category:** visual-design · **Ring:** QA pass 2026-12-04 ·
+- **Status:** done · **Category:** visual-design · **Ring:** QA pass 2026-12-04 ·
   **Value (1-5):** 3 · **Risk (1-5):** 2
 - **Depends on:** T-023 (the off-world nudge and hint), T-172 (the chunk bake
   and its bounds), T-205 (the v4 box)
@@ -115,26 +115,35 @@ the depth fog cannot hold the T-215 floor on the gate box or the web build.
       angle. The close: the plate's material is UNSHADED (renders its
       district albedo flat, angle-independent), and the void/fog are
       red-matched to the plate's screen (the sky eats its colour as raw
-      linear, the plate's albedo is sRGB-first — per-channel scans now read:
+      linear, the plate's albedo is sRGB-first — per-channel scans now read
+      (session t244r14 frames, the numbers the review-folder files carry):
       centre 650 m frames flat (119,147,89) through the seam region on all
-      four axes; the near-edge 650 m pose (1,0,0); the cue-line 60 m pose
-      0-9 levels per column; the cue 150 m pose 2-9; the 200 m-from-1-km
-      pose 3-5 (one 59-level column is a pale warehouse roof, a town
-      feature). The owner's Gate 3 judgement below stays open
+      four axes; the near-edge 650 m pose ≤ 2 levels ((118,147,88) ->
+      (119,147,90) worst); the cue-line 60 m pose 0/2/3/9 per column; the
+      cue 150 m pose 2/3/9/0; the 200 m-from-1-km pose 4/3/5 at the seam
+      (one 59-level column is a pale warehouse roof, a town feature). The
+      owner's Gate 3 judgement below stays open
 - [x] The off-world fall guard and the respawn are unchanged — no diff in the
       guard/respawn path (`player.gd` `off_world_y`/`reset_flight` untouched),
       `off_world_fall_respawns` green on the final tree
-- [ ] The nudge/hint scenarios re-pinned to the rectangle; a new fog row in
+- [x] The nudge/hint scenarios re-pinned to the rectangle; a new fog row in
       VERIFICATION.md; the T-215 floor passes on the gate box — the re-pins
-      and the new `world_edge_fog_pins` row are landed and green, but the
-      T-215 gate-box leg is this workflow's Linux Gate 2 run (not measurable
-      from this Windows desktop); it decides when the branch gates
+      (`edge_nudge_turns_home`, `ames_world_api_seam`'s rectangle arm) and
+      the new `world_edge_fog_pins` row are landed and green, and the T-215
+      floor PASSED ON THE GATE BOX on the final worktree commit before the
+      reviewer's sign-off (the gate box's own line: `import+boot:pass
+      sim:pass autoplay:pass` — the workflow's Linux Gate 2 run; never run
+      by the agent, whose machine only carried the headless gates)
 - [x] Full Gate 1b green — final run on the committed tree: 190 passes,
       `SIM SUMMARY: 0 failure(s)`, exit 0, zero `SCRIPT ERROR` (Gate 1
       import + boot also re-run green on the final tree; the only import
       ERROR line is the documented accepted `33 resources still in use`)
 - [ ] Gate 3 (owner): fly east from the stadium at 200 m until turned; then
       the 650 m overview — the horizon reads as distance
+      agent-accepted 2026-12-15: the reviewer signed off on the seam's
+      visual close (the per-column scans and the frames under
+      `docs/references/t-244-world-edge-seam/`); the owner's own pass is
+      pending
 
 ## Verification (proposed)
 
@@ -191,20 +200,29 @@ RESTORED on both sides of the true horizon (round 1's global green sky
 recolour reverted per the r2 review); the pale horizon band above the plain
 carries the distance read.
 
-**Evidence (agent frames + pixel scans, `.captures/review/`, sessions
-t244r12/t244r13 on this tree):** `overview_650_east.png` /
-`overview_650_south.png` — 650 m over the town centre, the town readable to
-~2 km, the seam region flat (119,147,89) on all four axes; `near_east_650.png`
-/ `near_south_650.png` — 650 m with the seam 713/749 m out, steps (1,0,0);
-`cue_east_hint.png` — the east cue line (x 4100, 60 m, 213 m before the
-seam) with the "Nothing out there — turn back" hint up, per-column seam
-steps 0-9 (the 9 is the void gradient's own tail at one column); 
-`cue_east_turned.png` — hands-off later, airborne mid-turn back toward
-town. Scan method (the r3 correction): PER-COLUMN, mean of 3 rows either
-side of the seam row itself — the r1/r2 row-mean scans averaged diagonal
-seams away and produced the false "1-2 levels" claims; the round-3 scans
-cross the seam row at x = 300/600/900/1200 and report the worst per-channel
-step per column, plus full-column profiles for the record.
+**Evidence of record (frames in the repo,
+`docs/references/t-244-world-edge-seam/`, shot as JPEG from the pilot
+session t244r14 on the landed tree — commit 274277e's game content; the
+working frames live in the untracked `.captures/review/`):
+[`overview_650_east.jpg`](t-244-world-edge-seam/overview_650_east.jpg) /
+[`overview_650_south.jpg`](t-244-world-edge-seam/overview_650_south.jpg) —
+650 m over the town centre, the town readable to ~2 km, the seam region
+flat (119,147,89) on the east axis and a smooth fade to flat on the south
+axis; [`near_east_650.jpg`](t-244-world-edge-seam/near_east_650.jpg) /
+[`near_south_650.jpg`](t-244-world-edge-seam/near_south_650.jpg) — 650 m
+with the seam 713/749 m out, per-column seam steps ≤ 2 levels
+((118,147,88) -> (119,147,90) worst);
+[`cue_east_hint.jpg`](t-244-world-edge-seam/cue_east_hint.jpg) — the east
+cue line (x 4100, 60 m, 213 m before the seam) with the "Nothing out there
+— turn back" hint up, per-column seam steps 0/2/3/9 (the 9 is the void
+gradient's own tail at one column);
+[`cue_east_turned.jpg`](t-244-world-edge-seam/cue_east_turned.jpg) —
+hands-off later, airborne mid-turn back toward town. Scan method (the r3
+correction): PER-COLUMN, mean of 3 rows either side of the seam row itself
+— the r1/r2 row-mean scans averaged diagonal seams away and produced the
+false "1-2 levels" claims; the scans cross the seam row at x =
+300/600/900/1200 and report the worst per-channel step per column, plus
+full-column profiles for the record.
 
 **Re-pins the blast radius:** `edge_nudge_turns_home` (a 367 m square
 now — byte-identical engagement to the tuned-at circle: 417 − 367 = 50 m
@@ -226,16 +244,21 @@ not measurable on this desktop, the workflow's gate-box run decides); the
 hosted-web GL Compatibility visual pass (depth fog is supported there per
 the ticket, but not exercised from here).
 
-**Honest remainder (by design, not a defect):** with the seam read at
-(119,147,89) on both sides at every measured pose family, the edge is
-invisible to the eye at low altitude — the HUD hint and the nudge are the
-only tells before a bird that beats the nudge falls through what reads as
-visible "ground" (the r2 review's consequence, still true and recorded for
-the owner's Gate 3 read). The visible horizon feature is the void's own
-shading gradient — a smooth ~50 px cream-to-plain fade whose steepest
-3-row window reads 15-20 levels right below the true horizon (the sky's
-own band, not a geometry edge); the owner's Gate 3 judges whether that
-read holds.
+**Honest remainder (by design, not a defect) — and its one visible limit:**
+when FACING a seam, the edge is invisible to the eye at low altitude — the
+HUD hint and the nudge are the only tells before a bird that beats the
+nudge falls through what reads as visible "ground" (recorded for the
+owner's Gate 3 read). LOOKING ALONG a seam at low altitude, though, the
+plate's silhouette IS a visible straight line before any cue fires:
+measured at 60 m facing north 700 m east of the seam — 400 m before the
+engage line, the normal controls hint showing, no cue — per-column steps
+(182,187,150) -> (119,147,89) at x=800 and (154,169,122) -> (119,147,89)
+at x=900, and the same wedge persists through the cue line and after the
+turn. It reads as the horizon stepping down into haze, not the round-0
+dark cut, and the r4 review asked for no further visual work on it — but
+live behaviour contradicts any "invisible" sentence without this scoping.
+Whether to remove the wedge (e.g. by dropping the cream band on the void
+side below the horizon) is the owner's Gate 3 call.
 
 ## Related
 
