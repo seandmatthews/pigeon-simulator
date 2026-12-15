@@ -173,8 +173,8 @@ never paints the sky), `ground_horizon_color == sky_horizon_color`
 as one colour on both sides from every pose family; the pale horizon ring
 above carries the distance read.
 
-**Evidence (agent frames + pixel scans, `.captures/review/`, session
-t244r5 on this tree):** `overview_650_east.png` / `overview_650_south.png` —
+**Evidence (agent frames + pixel scans, `.captures/review/`, sessions
+t244r4 + t244r6 on this tree):** `overview_650_east.png` / `overview_650_south.png` —
 650 m over the town centre, the town readable to ~2 km, the horizon a soft
 green gradient (no cream trapezoid, no straight edges); `near_east_650.png`
 / `near_south_650.png` — 650 m with the seam 713/749 m out, the near-edge
