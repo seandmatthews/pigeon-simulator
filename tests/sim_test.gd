@@ -28798,26 +28798,28 @@ func _scenario_edge_cue_engages_before_seam() -> void:
 	Game.reset_run()
 
 
-## (T-244, the r1 close) THE SEAM-SWALLOW FOG LAW — the settings pin over the
+## (T-244, the r2 close) THE SEAM-SWALLOW FOG LAW — the settings pin over the
 ## REAL main scene's Environment + its sky (bare instantiation, not added to
 ## the tree: _ready never runs, nothing builds, the check reads the SCENE'S
-## OWN resources). The ticket's fog half, as it landed after the round-1
-## review: depth-mode fog (exponential haze grows from the camera out and
+## OWN resources). The ticket's fog half, as it landed after two review
+## rounds: depth-mode fog (exponential haze grows from the camera out and
 ## cannot hold "clear to 2 km, swallowed at the seam"), the begin edge at the
 ## massing fade band's END or beyond (≤ 2 km stays clear — the legibility law
 ## the ticket pins), fully fogged BEFORE the nearest plate seam (the centre
 ## 650 m pose can only match a fully fogged plate side to the void), NO
-## height falloff (the fade holds from any altitude), and — the r1 finding —
-## the fog's terminal colour EQUALS the void past the seam, because a fog
-## whose far colour never lands on the sky's leaves the plate's outline as a
-## hard line (the round-0 cream measured (241,235,220) plate vs (216,208,189)
-## sky). The void is tuned on the SKY'S OWN lower hemisphere (the ticket's
-## fallback 3, married to the fog, which the r1 review sanctioned for the
-## near-edge 650 m pose nothing fogs within 2 km of): ground_horizon ==
-## sky_horizon (no ring line at the true horizon), ground_bottom the apron
-## family (0.4, 0.46, 0.29) at curve 0.1, fog_light (0.42, 0.48, 0.26) —
-## pixel scans across the seam: centre 650 m frames fuse void|plate on all
-## four axes, the near-edge step reads (1,1,2) levels. The massing fade
+## height falloff (the fade holds from any altitude), and the fog's terminal
+## colour EQUALS the void past the seam — a fog whose far colour never lands
+## on the sky's leaves the plate's outline as a hard line (round 0: cream
+## (241,235,220) plate vs (216,208,189) sky; round 1: dark-green fog matched
+## the void the r1 scan measured at the WRONG line — the plate's outline
+## survived at the true seams' angles, reviewer r2: (155,168,122) vs
+## (134,155,76) at y=234). The r2 close restores the ticket's named cream
+## horizon on BOTH sides of the true horizon (the round-1 tree had recoloured
+## the whole sky green without an owner decision — reverted) and compresses
+## the ground gradient (curve 0.01) so the void reaches the apron family
+## within ~7 degrees of the horizon and stays flat through every seam angle
+## (-6.1 north to -42 near-edge): the fog (0.4, 0.46, 0.3) == that flat void,
+## so every seam reads one colour on both sides. The massing fade
 ## constants are re-pinned beside it; the VISUAL read stays the Gate 3 line.
 func _scenario_world_edge_fog_pins() -> void:
 	var main_res: MainGame = MAIN_SCENE.instantiate()
@@ -28825,19 +28827,20 @@ func _scenario_world_edge_fog_pins() -> void:
 	var sky_mat := env.sky.sky_material as ProceduralSkyMaterial
 	var fog_on: bool = env.fog_enabled
 	var depth_mode: bool = env.fog_mode == Environment.FOG_MODE_DEPTH
-	var tint_ok: bool = env.fog_light_color.is_equal_approx(Color(0.42, 0.48, 0.26, 1.0)) \
-			and absf(env.fog_aerial_perspective) < 0.01 ## The tint stands alone — no sky-colour blend into the fog light. (T-244 r1) The fog terminal is tuned to the void at the centre seams' angle — the round-0 cream (0.85, 0.8, 0.7) rendered the plate's outline as a hard line against the sky (reviewer r1: (241,235,220) plate vs (216,208,189) sky).
+	var tint_ok: bool = env.fog_light_color.is_equal_approx(Color(0.4, 0.46, 0.3, 1.0)) \
+			and absf(env.fog_aerial_perspective) < 0.01 ## The tint stands alone — no sky-colour blend into the fog light. (T-244 r2) The fog terminal EQUALS the void at every seam angle: the ground gradient completes within ~7 degrees of the true horizon (curve 0.01), so the void is flat apron-dark from -6 degrees down and the fog == that value — the round-0 cream (0.85, 0.8, 0.7) fog rendered the plate's outline as a hard line (reviewer r1: (241,235,220) plate vs (216,208,189) sky), and the round-1 dark-green fog left the same line at the true seams' angles (reviewer r2: (155,168,122) void vs (134,155,76) plate at y=234 — the line the r1 scan mistook for a horizon ring).
 	var begin_ok: bool = absf(env.fog_depth_begin - 2000.0) < 0.01 \
 			and env.fog_depth_begin >= AmesWorld.MASSING_RANGE_END ## ≤ 2 km stays clear — and the massing band never competes with fog.
 	var end_ok: bool = absf(env.fog_depth_end - 2400.0) < 0.01 \
 			and env.fog_depth_end > env.fog_depth_begin \
 			and env.fog_depth_end < 4000.0 ## Fully fogged BEFORE the nearest plate seam (2692.6 m east/west from the bake bounds centre on the v4 box) and inside the engine-default far plane — the centre-pose seam can only be matched by a fully fogged plate side.
 	var no_height_falloff: bool = absf(env.fog_height_density) < 0.01 ## 4.7's height fog is off at density 0 — the fade must hold from any altitude (the ticket's law).
-	var sky_off_ok: bool = env.fog_sky_affect < 0.01 ## (T-244 r1) The fog never paints the sky: the void past the seam is tuned on the SKY'S OWN colours instead (the ticket's fallback 3, married to the fog), so the near-edge 650 m pose — where nothing is fogged within 2 km — reads the same green family as the apron and the green|cream cut dies there too.
+	var sky_off_ok: bool = env.fog_sky_affect < 0.01 ## (T-244 r1) The fog never paints the sky: the void past the seam is tuned on the SKY'S OWN colours instead (the ticket's fallback 3, married to the fog), so the near-edge 650 m pose — where nothing is fogged within 2 km — reads the same green family as the apron and the cut dies there too.
 	var sky_marriage_ok: bool = sky_mat != null \
 			and sky_mat.ground_horizon_color.is_equal_approx(sky_mat.sky_horizon_color) \
-			and sky_mat.ground_bottom_color.is_equal_approx(Color(0.4, 0.46, 0.29, 1.0)) \
-			and absf(sky_mat.ground_curve - 0.1) < 0.01 ## The void law: the sky's lower hemisphere IS the seam's continuation — horizon ring shared across the true horizon (no ring line), the deep void tuned so a 650 m camera 713 m from the seam reads the plate|sky step at (1,1,2) levels (round-1 pixel scans; was (216,208,189)->(129,147,85)).
+			and sky_mat.ground_horizon_color.is_equal_approx(Color(0.85, 0.8, 0.7, 1.0)) \
+			and sky_mat.ground_bottom_color.is_equal_approx(Color(0.4, 0.46, 0.3, 1.0)) \
+			and absf(sky_mat.ground_curve - 0.01) < 0.005 ## The void law (T-244 r2): the cream horizon the ticket names is RESTORED on both sides of the true horizon (the round-1 tree recoloured the whole sky green without an owner decision — reverted), and the ground gradient is compressed (curve 0.01) so the void reaches the apron family within ~7 degrees of the horizon and stays flat through every seam angle (-6.1 north to -42 near-edge): pixel scans across the seams — the centre 650 m frames read flat (126,147,89) through the seam region on all four axes, the near-edge 650 m pose (seam 713/749 m out) steps (6,3,0)/(4,2,0) levels onto the plate.
 	var band_ok: bool = absf(AmesWorld.MASSING_RANGE_END - 1800.0) < 0.01 \
 			and absf(AmesWorld.MASSING_RANGE_FADE - 250.0) < 0.01 ## The fade band the ticket leans on.
 	print("SIM DATA world_edge_fog_pins: on=%s depth=%s tint=%s begin=%.0f end=%.0f sky_affect=%.2f no_height=%s sky_marriage=%s band=%s" % [
