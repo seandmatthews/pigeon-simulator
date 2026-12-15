@@ -9292,10 +9292,22 @@ func _make_tree_material() -> ShaderMaterial:
 	return mat
 
 
+## (T-244 r3) The ground plate's material — UNSHADED: the plate must read
+## one colour at EVERY view angle, because it meets the void (a flat sky
+## colour) at every angle from -6 degrees to grazing. A lit material cannot:
+## its fresnel term goes to 1.0 at grazing REGARDLESS of metallic_specular
+## (measured: with metallic_specular 0 the red-diagnostic plate still
+## brightened (255,49,31) near -> (255,81,42) far), so the apron rendered
+## (154-167,170-184,105-116) at 12-16 degrees against a (126,147,89) void
+## and the seam survived as a straight line at low grazing angles. Unshaded
+## renders the district albedo flat — angle-independent, shadow-free (the
+## bare apron carries nothing that casts), tonemapped+fogged like every
+## surface. The helper's only caller is the plate slab (the bake's stacked
+## flats tint their own lit materials), so the scoping is exact.
 func _flat_material(color: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
-	mat.roughness = 0.95
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return mat
 
 

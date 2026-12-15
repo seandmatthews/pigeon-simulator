@@ -20,7 +20,7 @@
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat_main"]
 sky_horizon_color = Color(0.85, 0.8, 0.7, 1)
 ground_horizon_color = Color(0.85, 0.8, 0.7, 1)
-ground_bottom_color = Color(0.4, 0.46, 0.3, 1)
+ground_bottom_color = Color(0.381, 0.46, 0.3, 1)
 ground_curve = 0.01
 
 [sub_resource type="Sky" id="Sky_main"]
@@ -34,7 +34,7 @@ ambient_light_sky_contribution = 1.0
 tonemap_mode = 3
 fog_enabled = true
 fog_mode = 1
-fog_light_color = Color(0.4, 0.46, 0.3, 1)
+fog_light_color = Color(0.381, 0.46, 0.3, 1)
 fog_aerial_perspective = 0.0
 fog_sky_affect = 0.0
 fog_depth_begin = 2000.0
