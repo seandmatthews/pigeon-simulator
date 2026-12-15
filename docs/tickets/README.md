@@ -467,7 +467,7 @@ to confirm at pickup).
 | T-241 | [The CyRide depot lot is bare grass](T-241-cyride-depot-lot-is-bare.md) | parking | B | T-182, T-208 | done |
 | T-242 | [The south spine's corners are undressed](T-242-south-spine-corners-undressed.md) | corners | B | T-180, T-200, T-204 | done |
 | T-243 | [Static props have no collision](T-243-static-props-have-no-collision.md) | collision · feel | B | T-182, T-208, T-217 (pipeline) | done (Gate 3 open: land in a tailgate lot and waddle into an RV and a car; try the truck) |
-| T-244 | [The world edge is a hard seam into void, and the turn-back cue fires too late](T-244-world-edge-seam.md) | world | B | T-023 (pipeline) | doing |
+| T-244 | [The world edge is a hard seam into void, and the turn-back cue fires too late](T-244-world-edge-seam.md) | world | B | T-023 (pipeline) | done (Gate 3 open: fly the seam until turned, then the 650 m horizon read — and the along-seam wedge's fate) |
 | T-245 | [Stop signs have no STOP legend](T-245-stop-signs-have-no-legend.md) | corners | C | T-143, T-180 | done |
 | T-246 | [The poop-ready cue renders as a bare "F"](T-246-poop-ready-cue-bare-F.md) | HUD | C | T-077 | done |
 | T-247 | [The game never names Ames](T-247-the-game-never-names-ames.md) | menus | C | T-010, T-197 | done |
