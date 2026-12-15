@@ -354,6 +354,8 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_audio_mute_setting_key) ## T-219 — the stored mute is the player's own choice under `audio/mute`; the T-101-era default is ignored.
 	await _run_scenario(_scenario_off_world_fall_returns_home) ## T-036 — last: bends _player.respawn_point for its own window.
 	await _run_scenario(_scenario_off_world_return_beat) ## T-087 — after its bare-harness sibling: owns one instanced Main in its own space.
+	await _run_scenario(_scenario_edge_cue_engages_before_seam) ## T-244 — instanced-Main like its sibling: the cue rectangle law + the fly-out-before-the-seam behavior on all four axes.
+	await _run_scenario(_scenario_world_edge_fog_pins) ## T-244 — the seam-swallow fog law over the real main scene's Environment (bare instantiation, nothing builds).
 	await _run_scenario(_scenario_dead_scenario_gate) ## T-257 — the dead-scenario selftest; LAST because it blocks the tree on the nested leaf run.
 	print("SIM SUMMARY: %d failure(s)" % _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
@@ -4430,36 +4432,71 @@ func _scenario_ames_world_api_seam() -> void:
 			bad.append("crossing box center %.2f != %.2f" % [got_center, cb_top])
 		if absf(got_over - cb_top) > 0.05:
 			bad.append("crossing box OVERHANG point %.2f != %.2f (red-before: 0.0)" % [got_over, cb_top])
-	## Guard-circle containment (round-1 review): the wired guard circle must
-	## hold EVERY chunk AABB. The round-1 build pinned the center at the pack
-	## origin (the map's west edge) with a 2335.2 m radius and left 1,719 of
-	## 3,737 boxes (46%) outside it — the T-023 nudge banked the pigeon home
-	## over downtown (live A/B: heading north at 100 m over Main St, yaw
-	## drifted 0→1.10 rad in 4 s; the Campustown control held 0.00). Corners
-	## recomputed here from the manifest; the world-owned center/radius must
-	## contain them all.
-	var guard_center := world.home_center()
-	var guard_radius := world.home_radius()
-	var worst_corner := -INF
+	## (T-244 re-pin; was the round-1 guard-circle containment) The cue
+	## rectangle law: the world-owned engage rectangle must sit exactly
+	## EDGE_CUE_LEAD inside the plate seam on EVERY axis, both halves
+	## recomputed from the committed bake (the seam = chunk-bounds +
+	## GROUND_MARGIN per side). The rectangle replaced the T-023 circle, whose
+	## east engage line sat 2.47 km PAST the seam (the red-before this arm
+	## keeps dead — each edge's lead must be exactly the law, so a revert to
+	## the circle fails the per-axis equality on all four). The old
+	## containment invariant (the guard holding every chunk AABB corner) no
+	## longer applies BY DESIGN: the engage rectangle deliberately sits 50 m
+	## INSIDE the bake bounds (the lead exceeds the margin), and the
+	## nudge-turns-home guarantee now lives in the rectangle law here plus the
+	## `edge_nudge_turns_home` and `edge_cue_engages_before_seam` behavior
+	## rows. The center must still be the bake bounds center in world space
+	## (the T-173 law), and the world↔local read must stay pure translation
+	## (the rectangle is axis-aligned; the same assumption the plate grid
+	## makes).
+	var rect_center := world.home_center()
+	var rect_half := world.home_rect_half()
+	if rect_half.x <= 0.0 or rect_half.y <= 0.0:
+		bad.append("cue rectangle not wired (%s)" % rect_half)
+	var bounds_lo := Vector3(INF, INF, INF)
+	var bounds_hi := Vector3(-INF, -INF, -INF)
 	for entry: Dictionary in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("chunks", []):
 		var tile: Vector2i = Vector2i(int(entry["cx"]), int(entry["cz"]))
 		var aabb := world.chunk_aabb(tile)
 		if aabb.size == Vector3.ZERO:
 			bad.append("chunk %s missing from the world" % tile)
 			continue
-		for k in 8:
-			var corner := world.to_global(Vector3(
-					aabb.position.x + (aabb.size.x if k & 1 != 0 else 0.0),
-					aabb.position.y + (aabb.size.y if k & 2 != 0 else 0.0),
-					aabb.position.z + (aabb.size.z if k & 4 != 0 else 0.0)))
-			worst_corner = maxf(worst_corner, corner.distance_to(guard_center))
-	print("SIM DATA %s: guard center=%s radius=%.1f worst corner=%.1f (containment margin %.1f m)" % [
-			S, guard_center, guard_radius, worst_corner, guard_radius - worst_corner])
-	if guard_radius <= 0.0:
-		bad.append("guard radius not wired (%.1f)" % guard_radius)
-	if worst_corner > guard_radius:
-		bad.append("guard circle leaks the map: worst corner %.1f > radius %.1f" % [
-				worst_corner, guard_radius])
+		bounds_lo = bounds_lo.min(aabb.position)
+		bounds_hi = bounds_hi.max(aabb.position + aabb.size)
+	var rect_center_local := world.to_local(rect_center)
+	var want_center_local := (bounds_lo + bounds_hi) * 0.5
+	if rect_center_local.distance_to(want_center_local) > 0.05:
+		bad.append("cue center %s != bake bounds center %s" % [
+				rect_center_local, want_center_local])
+	var want_half := Vector2((bounds_hi.x - bounds_lo.x) * 0.5
+			+ (AmesWorld.GROUND_MARGIN - AmesWorld.EDGE_CUE_LEAD),
+			(bounds_hi.z - bounds_lo.z) * 0.5
+			+ (AmesWorld.GROUND_MARGIN - AmesWorld.EDGE_CUE_LEAD))
+	if rect_half.distance_to(want_half) > 0.05:
+		bad.append("cue rect half %s != bake-derived %s" % [rect_half, want_half])
+	var seams := {
+		"+x": bounds_hi.x + AmesWorld.GROUND_MARGIN,
+		"-x": bounds_lo.x - AmesWorld.GROUND_MARGIN,
+		"+z": bounds_hi.z + AmesWorld.GROUND_MARGIN,
+		"-z": bounds_lo.z - AmesWorld.GROUND_MARGIN,
+	}
+	var engaged := {
+		"+x": rect_center_local.x + rect_half.x,
+		"-x": rect_center_local.x - rect_half.x,
+		"+z": rect_center_local.z + rect_half.y,
+		"-z": rect_center_local.z - rect_half.y,
+	}
+	for axis: String in seams:
+		## The signed distance INSIDE the seam — positive toward the map on
+		## every axis (the −x/−z seams measure the other way).
+		var lead: float = (seams[axis] - engaged[axis]) if not axis.begins_with("-") \
+				else (engaged[axis] - seams[axis])
+		if absf(lead - AmesWorld.EDGE_CUE_LEAD) > 0.05:
+			bad.append("cue edge %s sits %.1f m inside the seam (want exactly %.1f — the T-244 law)"
+					% [axis, lead, AmesWorld.EDGE_CUE_LEAD])
+	print("SIM DATA %s: cue center=%s half=%s seams x[%.1f, %.1f] z[%.1f, %.1f] engage x[%.1f, %.1f] z[%.1f, %.1f]" % [
+			S, rect_center, rect_half, seams["-x"], seams["+x"], seams["-z"], seams["+z"],
+			engaged["-x"], engaged["+x"], engaged["-z"], engaged["+z"]])
 	## District lookup: the four families of the baker's v0 rule.
 	var districts := {
 		Vector3(-300.0, 0.0, 60.0): "campustown",
@@ -20389,22 +20426,26 @@ func _scenario_water_is_not_ground() -> void:
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 
-## (T-023) The edge nudge, the prevention layer ahead of the T-042 guard:
-## reset 300 m past the apron edge — 417 m from the home center, 50 m past the
-## 367 m radius, mid-ramp — flying straight out (nose +X, dead away from
-## home: the bearing sine's zero, so the scenario also proves the steer does
-## not stall there) and hands-off for 3 s (180 frames), the heading must rotate
-## ≥ 30° back toward home while y never drops below 0. The guard cannot fire
-## inside the window (from y 30 the flight model's softened gravity sinks
-## roughly 10 m, far above the −5 line — `min_gravity_fraction` 0.2), so the
-## heading assertion is what bites: today's tree has no homing term in _steer
-## and keeps the nose on +X. The scenario wires `home_center`/`home_radius`
-## itself — the only one that does — and since the T-177 cutover it wires
-## them to the FLAT rig world (the nudge is a flight-model feature, world-
-## independent; the 367 m radius is the value the feel was tuned at, the
-## old Windrow apron arithmetic `city_span·0.5 + ground_extra`). The live
-## game wiring on Ames is world-owned (`AmesWorld.home_radius`, the bake
-## bounds) and pinned by `ames_world_api_seam`'s containment arm.
+## (T-023, the T-244 rectangle re-pin) The edge nudge, the prevention layer
+## ahead of the T-042 guard: reset 300 m past the apron edge — 417 m from the
+## home center, 50 m past the 367 m engage edge, mid-ramp — flying straight
+## out (nose +X, dead away from home: the bearing sine's zero, so the scenario
+## also proves the steer does not stall there) and hands-off for 3 s (180
+## frames), the heading must rotate ≥ 30° back toward home while y never drops
+## below 0. The guard cannot fire inside the window (from y 30 the flight
+## model's softened gravity sinks roughly 10 m, far above the −5 line —
+## `min_gravity_fraction` 0.2), so the heading assertion is what bites:
+## today's tree has no homing term in _steer and keeps the nose on +X. The
+## scenario wires `home_center`/`home_rect_half` itself — the only one that
+## does — and since the T-177 cutover it wires them to the FLAT rig world
+## (the nudge is a flight-model feature, world-independent; the 367 m half is
+## the value the feel was tuned at, the old Windrow apron arithmetic
+## `city_span·0.5 + ground_extra`, now the square's half extent per axis so
+## the drop's engagement is byte-identical to the circle's: 417 − 367 = 50 m
+## past the +x edge, mid-ramp). The live game wiring on Ames is world-owned
+## (`AmesWorld.home_rect_half`, the bake bounds ± (GROUND_MARGIN −
+## EDGE_CUE_LEAD)) and pinned by `ames_world_api_seam`'s rectangle arm plus
+## the T-244 `edge_cue_engages_before_seam` behavior row.
 func _scenario_edge_nudge_turns_home() -> void:
 	## The shared harness player carries `off_world_resets` == 1 out of
 	## `off_world_fall_respawns` (it runs immediately before and never zeroes
@@ -20414,7 +20455,7 @@ func _scenario_edge_nudge_turns_home() -> void:
 	_player.off_world_resets = 0
 	var home := Vector3.ZERO ## The flat rig world's center — see the re-pin note above.
 	_player.home_center = home
-	_player.home_radius = 367.0 ## city_span·0.5 + ground_extra at the retired Windrow defaults — the tuned-at value.
+	_player.home_rect_half = Vector2(367.0, 367.0) ## city_span·0.5 + ground_extra at the retired Windrow defaults — the tuned-at value, per axis (T-244).
 	var half := 117.0 ## city_span·0.5 at the same defaults: the drop sits 300 m past the apron edge.
 	await _set_up(true, home + Vector3(half + 300.0, 30.0, 0.0), Vector3(17.0, 0.0, 0.0), -90.0)
 	var start_fwd := -_player.transform.basis.z
@@ -20439,7 +20480,7 @@ func _scenario_edge_nudge_turns_home() -> void:
 			"turned %.1f deg (bar >= 30 toward home), end bearing %.1f deg, min y %.2f m (bar >= 0), resets %d, finite=%s" % [
 					turned_deg, end_bearing_deg, min_y, _player.off_world_resets, finite])
 	_player.home_center = Vector3.ZERO ## Housekeeping — later scenarios run with the nudge disabled.
-	_player.home_radius = 0.0
+	_player.home_rect_half = Vector2.ZERO
 
 
 ## --- scenarios (T-004 city blockout) ---------------------------------------
@@ -28652,3 +28693,182 @@ func _scenario_off_world_return_beat() -> void:
 					rest_ok, _return_signal_fires, from_ok, cam_ok, poof_ok, note_shown_ok,
 					fade_up_early, fade_cleared_frame, grounded, stable, hunger_loss,
 					rebeat_ok, restart_ok])
+
+
+## (T-244) THE CUE FIRES BEFORE THE SEAM — the ticket's acceptance line 1,
+## machine-checked through the REAL main scene (the T-077/T-087 instanced-Main
+## pattern, the pigeon under Main's own world wiring): on the resident Ames
+## boot the wired rectangle (`home_rect_half` ← `AmesWorld.home_rect_half`)
+## must sit exactly `AmesWorld.EDGE_CUE_LEAD` (300 m) inside the plate seam —
+## recomputed here from the world's own `render_metrics()` bounds, the
+## no-self-test law — and then fly the BEHAVIOR on every axis: teleport to the
+## seam − 250 m (50 m past the engage edge, mid-ramp), nose dead out, hands-off
+## 2 s — the HUD hint must read HINT_EDGE while airborne (the shared
+## `past_home_edge()` test the nudge reads, so the cue and the course bend
+## cannot disagree), the pigeon must never cross the seam line, and the guard
+## must never fire (the bird turns around kilometres short of the −5 line).
+## Legs +x east (the ticket's repro axis), −x west, +z south, −z north — the
+## per-axis pins the old circle could never pass (its east engage sat 2.47 km
+## PAST the seam; a revert to the circle fails the seam-cross arms). The
+## center leg: back over the map the normal air hint returns. The four start
+## points are pre-asserted dry (`is_water_surface` false — a splash-bounce
+## mid-window would pollute the read; the Skunk River's east reach lives at
+## z −2.8…−5.5 km, none of the legs go there).
+func _scenario_edge_cue_engages_before_seam() -> void:
+	var bad: Array[String] = []
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(-4500.0, 0.0, 4500.0) ## Own space, clear of every other instanced Main.
+	add_child(main_game)
+	await _wait_frames(4)
+	var pigeon: Player = main_game.player
+	var hint: Label = main_game.hint_label
+	var world: AmesWorld = main_game.city
+	var metrics := world.render_metrics()
+	var bmin: Vector3 = metrics["bounds_min"]
+	var bmax: Vector3 = metrics["bounds_max"]
+	var seams := {
+		"+x": bmax.x + AmesWorld.GROUND_MARGIN,
+		"-x": bmin.x - AmesWorld.GROUND_MARGIN,
+		"+z": bmax.z + AmesWorld.GROUND_MARGIN,
+		"-z": bmin.z - AmesWorld.GROUND_MARGIN,
+	}
+	var engaged := {
+		"+x": world.to_local(pigeon.home_center).x + pigeon.home_rect_half.x,
+		"-x": world.to_local(pigeon.home_center).x - pigeon.home_rect_half.x,
+		"+z": world.to_local(pigeon.home_center).z + pigeon.home_rect_half.y,
+		"-z": world.to_local(pigeon.home_center).z - pigeon.home_rect_half.y,
+	}
+	var law_ok := pigeon.home_rect_half.x > 0.0 and pigeon.home_rect_half.y > 0.0
+	for axis: String in seams:
+		## The signed distance INSIDE the seam — positive toward the map on
+		## every axis (the −x/−z seams measure the other way).
+		var lead: float = (seams[axis] - engaged[axis]) if not axis.begins_with("-") \
+				else (engaged[axis] - seams[axis])
+		if absf(lead - AmesWorld.EDGE_CUE_LEAD) > 0.05:
+			bad.append("cue edge %s sits %.1f m inside the seam (want exactly %.1f)"
+					% [axis, lead, AmesWorld.EDGE_CUE_LEAD])
+	## The four legs: start 250 m inside the seam, nose out, hands-off.
+	var legs := {
+		"+x": {"p": Vector3(seams["+x"] - 250.0, 60.0, 0.0), "v": Vector3(17.0, 0.0, 0.0), "yaw": -90.0},
+		"-x": {"p": Vector3(seams["-x"] + 250.0, 60.0, 0.0), "v": Vector3(-17.0, 0.0, 0.0), "yaw": 90.0},
+		"+z": {"p": Vector3(0.0, 60.0, seams["+z"] - 250.0), "v": Vector3(0.0, 0.0, 17.0), "yaw": 180.0},
+		"-z": {"p": Vector3(0.0, 60.0, seams["-z"] + 250.0), "v": Vector3(0.0, 0.0, -17.0), "yaw": 0.0},
+	}
+	var leg_detail := ""
+	var legs_ok := law_ok
+	for axis: String in legs:
+		var leg: Dictionary = legs[axis]
+		var start: Vector3 = leg["p"]
+		for probe: Vector3 in [start, start + (leg["v"] as Vector3) * 2.0]:
+			if world.is_water_surface(world.to_global(probe)):
+				bad.append("leg %s start %s sits on water — move the leg (the dry-path pre-assert)" % [axis, probe])
+		pigeon.reset_flight(start, leg["yaw"])
+		pigeon.velocity = leg["v"]
+		await _wait_frames(2)
+		var hint_up := false
+		var crossed := false
+		for _i in 120: ## 2 s hands-off per axis.
+			await get_tree().physics_frame
+			if not hint_up and not pigeon.is_grounded and hint.text == MainGame.HINT_EDGE:
+				hint_up = true
+			var x := pigeon.position.x
+			var z := pigeon.position.z
+			if x > seams["+x"] or x < seams["-x"] or z > seams["+z"] or z < seams["-z"]:
+				crossed = true ## Past ANY plate seam — the plate is a rectangle; the bird must stay inside on the out axis.
+		var quiet := pigeon.off_world_resets == 0
+		leg_detail += " %s hint=%s crossed=%s quiet=%s" % [axis, hint_up, crossed, quiet]
+		legs_ok = legs_ok and hint_up and not crossed and quiet
+	## The center leg: back over the map, the normal air hint returns within a
+	## couple of frames (no hint fight — the T-023 contract again, at the new
+	## shape).
+	pigeon.reset_flight(world.to_local(pigeon.home_center) + Vector3(0.0, 60.0, 0.0), 0.0)
+	await _wait_frames(3)
+	var back_ok: bool = not pigeon.is_grounded and hint.text != MainGame.HINT_EDGE
+	print("SIM DATA edge_cue_engages_before_seam: law=%s half=%s legs%s back=%s" % [
+			law_ok, pigeon.home_rect_half, leg_detail, back_ok])
+	_check("edge_cue_engages_before_seam",
+			bad.is_empty() and legs_ok and back_ok,
+			"law=%s half=%s legs%s back=%s faults=%s" % [
+					law_ok, pigeon.home_rect_half, leg_detail, back_ok,
+					"; ".join(bad)])
+	main_game.free()
+	Game.hunger.player = null ## The autoload's clock outlives this scene instance.
+	Game.reset_run()
+
+
+## (T-244, the r3 close) THE SEAM-SWALLOW FOG LAW — the settings pin over the
+## REAL main scene's Environment + its sky + the PLATE's material law (bare
+## instantiation, not added to the tree: _ready never runs, nothing builds,
+## the check reads the SCENE'S OWN resources plus a bare AmesWorld's plate
+## material helper). The ticket's fog half, as it landed after three review
+## rounds: depth-mode fog (exponential haze grows from the camera out and
+## cannot hold "clear to 2 km, swallowed at the seam"), the begin edge at the
+## massing fade band's END or beyond (≤ 2 km stays clear — the legibility law
+## the ticket pins), fully fogged BEFORE the nearest plate seam (the centre
+## 650 m pose can only match a fully fogged plate side to the void), NO
+## height falloff (the fade holds from any altitude), and the fog's terminal
+## colour EQUALS the void past the seam — a fog whose far colour never lands
+## on the sky's leaves the plate's outline as a hard line (round 0: cream
+## plate (241,235,220) vs sky (216,208,189); round 1: the dark-green fog
+## matched the void at the WRONG line — the r1 scan mistook the seam for a
+## horizon ring; round 2: the gradient still held cream at the true seams'
+## angles, (155,168,122) vs (134,155,76)). The r2 close restored the ticket's
+## named cream horizon on BOTH sides of the true horizon (round 1 had
+## recoloured the whole sky green without an owner decision — reverted) and
+## compressed the ground gradient (curve 0.01) so the void is FLAT through
+## every seam angle. THE R3 FINDING: the low-altitude cue poses still showed
+## the seam, because the LIT plate fresnels to white at grazing angles
+## REGARDLESS of metallic_specular (the red-diagnostic plate brightened
+## (255,49,31) near -> (255,81,42) far with metallic_specular 0) while the
+## flat void matches one colour at one angle — so the plate's material is
+## UNSHADED (renders its district albedo flat, angle-independent), and the
+## void/fog are red-matched to the plate's screen (the sky consumes its
+## colour as raw linear, the plate's albedo is sRGB-converted first — the
+## pipelines disagree only in red: ground_bottom/fog_light R 0.381 ==
+## albedo R 0.427 == (119,147,89) on screen). Scans after the close: the
+## centre 650 m frames read flat (119,147,89) through the seam region on all
+## four axes, the near-edge 650 m pose steps (1,0,0), the cue-line 60 m pose
+## 2-9 levels (the 9 is the void gradient's own tail at one column, not the
+## seam), the 200 m-from-1-km pose 3-5 levels. The massing fade constants
+## are re-pinned beside it; the VISUAL read stays the Gate 3 line.
+func _scenario_world_edge_fog_pins() -> void:
+	var main_res: MainGame = MAIN_SCENE.instantiate()
+	var env: Environment = (main_res.get_node("WorldEnvironment") as WorldEnvironment).environment
+	var sky_mat := env.sky.sky_material as ProceduralSkyMaterial
+	var fog_on: bool = env.fog_enabled
+	var depth_mode: bool = env.fog_mode == Environment.FOG_MODE_DEPTH
+	var tint_ok: bool = env.fog_light_color.is_equal_approx(Color(0.381, 0.46, 0.3, 1.0)) \
+			and absf(env.fog_aerial_perspective) < 0.01 ## The tint stands alone — no sky-colour blend into the fog light. (T-244 r3) The fog terminal EQUALS the flat void AND the plate's own screen: the sky consumes its colour as raw linear while the plate's albedo is sRGB-converted first, so the two pipelines disagree per channel — the red needed its own match (0.381 linear sky == 0.427 sRGB albedo == (119,147,89) on screen); G/B agree at (0.46, 0.3).
+	var begin_ok: bool = absf(env.fog_depth_begin - 2000.0) < 0.01 \
+			and env.fog_depth_begin >= AmesWorld.MASSING_RANGE_END ## ≤ 2 km stays clear — and the massing band never competes with fog.
+	var end_ok: bool = absf(env.fog_depth_end - 2400.0) < 0.01 \
+			and env.fog_depth_end > env.fog_depth_begin \
+			and env.fog_depth_end < 4000.0 ## Fully fogged BEFORE the nearest plate seam (2692.6 m east/west from the bake bounds centre on the v4 box) and inside the engine-default far plane — the centre-pose seam can only be matched by a fully fogged plate side.
+	var no_height_falloff: bool = absf(env.fog_height_density) < 0.01 ## 4.7's height fog is off at density 0 — the fade must hold from any altitude (the ticket's law).
+	var sky_off_ok: bool = env.fog_sky_affect < 0.01 ## (T-244 r1) The fog never paints the sky: the void past the seam is tuned on the SKY'S OWN colours instead (the ticket's fallback 3, married to the fog), so the near-edge 650 m pose — where nothing is fogged within 2 km — reads the same green family as the apron and the cut dies there too.
+	var sky_marriage_ok: bool = sky_mat != null \
+			and sky_mat.ground_horizon_color.is_equal_approx(sky_mat.sky_horizon_color) \
+			and sky_mat.ground_horizon_color.is_equal_approx(Color(0.85, 0.8, 0.7, 1.0)) \
+			and sky_mat.ground_bottom_color.is_equal_approx(Color(0.381, 0.46, 0.3, 1.0)) \
+			and absf(sky_mat.ground_curve - 0.01) < 0.005 ## The void law (T-244 r2, the r3 red-match): the cream horizon the ticket names is RESTORED on both sides of the true horizon (the round-1 tree recoloured the whole sky green without an owner decision — reverted), and the ground gradient is compressed (curve 0.01) so the void reaches the plate's screen colour within ~7 degrees of the horizon and stays flat through every seam angle (-6.1 north to -42 near-edge): pixel scans across the seams — the centre 650 m frames read flat (119,147,89) through the seam region on all four axes, the near-edge 650 m pose (seam 713/749 m out) steps (1,0,0) levels onto the plate.
+	var band_ok: bool = absf(AmesWorld.MASSING_RANGE_END - 1800.0) < 0.01 \
+			and absf(AmesWorld.MASSING_RANGE_FADE - 250.0) < 0.01 ## The fade band the ticket leans on.
+	var world_probe := AmesWorld.new()
+	var plate_mat := world_probe._flat_material(AmesBaker.DISTRICT_GROUND["residential"])
+	var plate_unshaded_ok: bool = plate_mat != null \
+			and plate_mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED \
+			and plate_mat.albedo_color.is_equal_approx(AmesBaker.DISTRICT_GROUND["residential"]) ## (T-244 r3) THE PLATE IS UNSHADED: a lit slab fresnels to white at grazing REGARDLESS of metallic_specular (measured: the red-diagnostic plate brightened (255,49,31) near -> (255,81,42) far with metallic_specular 0), and that grazing boost was the low-altitude seam's cause — the unshaded slab renders its district albedo flat, angle-independent, so the matched void fuses at every angle. The helper's only caller is the plate slab; the seed stays the palette's one source of truth.
+	world_probe.free()
+	print("SIM DATA world_edge_fog_pins: on=%s depth=%s tint=%s begin=%.0f end=%.0f sky_affect=%.2f no_height=%s sky_marriage=%s plate_unshaded=%s band=%s" % [
+			fog_on, depth_mode, tint_ok, env.fog_depth_begin, env.fog_depth_end,
+			env.fog_sky_affect, no_height_falloff, sky_marriage_ok, plate_unshaded_ok, band_ok])
+	_check("world_edge_fog_pins",
+			fog_on and depth_mode and tint_ok and begin_ok and end_ok
+					and no_height_falloff and sky_off_ok and sky_marriage_ok
+					and plate_unshaded_ok and band_ok,
+			"on=%s depth=%s tint=%s begin=%s end=%s no_height=%s sky_off=%s sky_marriage=%s plate_unshaded=%s band=%s" % [
+					fog_on, depth_mode, tint_ok, begin_ok, end_ok,
+					no_height_falloff, sky_off_ok, sky_marriage_ok, plate_unshaded_ok, band_ok])
+	main_res.free()

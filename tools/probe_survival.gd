@@ -30,7 +30,7 @@ func _run() -> void:
 	var out: Dictionary = {}
 	out["spawn"] = _v(city.spawn_point)
 	out["home_center"] = _v(city.home_center())
-	out["home_radius"] = city.home_radius()
+	out["home_rect_half"] = city.home_rect_half() ## (T-244) the rectangle law replaced the circle.
 	out["bounds_min"] = _v(city.get("_bounds_min"))
 	out["bounds_max"] = _v(city.get("_bounds_max"))
 
