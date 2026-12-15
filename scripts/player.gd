@@ -29,8 +29,9 @@ extends CharacterBody3D
 ## `glide_speed` its rate fades toward `mush_align_fraction`, so a slow,
 ## nose-high mush heaves over into a real sink instead of the aligner bending
 ## the fall back along the nose into a hover (the stall machinery is untouched).
-## Since T-023 an airborne pigeon past `home_radius` from `home_center` —
-## Main-wired, 0.0 radius disabled — gains a ramped home-bank share in `_steer`
+## Since T-023 an airborne pigeon past the off-world cue edge — the T-244
+## engage rectangle `home_rect_half` about `home_center`, Main-wired, zero
+## half disabled — gains a ramped home-bank share in `_steer`
 ## that makes straight-line escape impossible ahead of the T-042 guard, without
 ## ever over-powering a held player turn.
 
@@ -99,11 +100,11 @@ enum State { AIR, GROUND }
 @export_group("Bounds") ## T-042: the off-world guard — under the world there is no floor and no fail state but starvation.
 @export var off_world_y: float = -5.0 ## The guard line (m). Unreachable over real terrain — the lowest walkable surface is the ground plate at GROUND_SEAT — so only the void past the apron ever dips below it.
 
-@export_group("Edge nudge") ## T-023: the prevention layer ahead of the T-042 guard — past the apron nothing bent the course home, so straight-line escape was free until the fall. The nudge makes it impossible; the guard stays for anyone who fights it.
-@export var home_center: Vector3 = Vector3.ZERO ## Flat-world home the nudge steers toward — Main wires the city origin in (`_ready()`), the same Main-only wiring as `respawn_point` (Player has no City reference).
-@export var home_radius: float = 0.0 ## Apron radius (m): flat horizontal distance from `home_center` past which the nudge engages. **0.0 disables the nudge entirely** — every scene and scenario that never wires it is unaffected by construction.
+@export_group("Edge nudge") ## T-023: the prevention layer ahead of the T-042 guard — past the apron nothing bent the course home, so straight-line escape was free until the fall. The nudge makes it impossible; the guard stays for anyone who fights it. (T-244) the engage shape is a RECTANGLE about `home_center`, not a circle: the world's seam is the plate's straight edge, so the cue must be per-axis (the circle fired kilometres late on the short axes).
+@export var home_center: Vector3 = Vector3.ZERO ## Flat-world home the nudge steers toward — Main wires the city origin in (`_ready()`), the same Main-only wiring as `respawn_point` (Player has no City reference). Rectangle centre as well: the four engage edges sit `home_rect_half` out from it, world-axis-aligned.
+@export var home_rect_half: Vector2 = Vector2.ZERO ## (T-244) Engage rectangle half extents (m, x/z) about `home_center`, world axes: past ANY of the four edges the nudge engages and Main's edge hint shows. **Vector2.ZERO (or either half ≤ 0) disables the nudge entirely** — every scene and scenario that never wires it is unaffected by construction. Replaces the T-023 `home_radius` circle.
 @export var home_nudge_rate: float = 0.35 ## Nudge strength: the share of the bank envelope (max_bank_deg) the nudge commands at full ramp blend — 0.35 → a 14° home bank, well under the player's own 40°, so a held turn input always overpowers it.
-@export var home_nudge_ramp: float = 100.0 ## Ramp width (m) past `home_radius` over which the nudge strength grows from 0 to full — the engagement is gentle at the apron edge, firm deep past it.
+@export var home_nudge_ramp: float = 100.0 ## Ramp width (m) past the rectangle's nearest edge over which the nudge strength grows from 0 to full — the engagement is gentle at the edge, firm deep past it (per axis; the T-244 rectangle read of the old radial ramp).
 
 ## Where the guard sends the pigeon (T-042): LOCAL coordinates, matching
 ## reset_flight's position convention. Main wires the spawn corridor in _ready()
@@ -698,30 +699,51 @@ func _steer(delta: float) -> void:
 			rotate_object_local(Vector3.RIGHT, pitch_step)
 
 
-## (T-023) The edge nudge's target-bank contribution (radians, signed
-## left-positive like the input term): while airborne past `home_radius` from
-## `home_center` — flat horizontal distance, global space — steer a share of
-## the bank envelope back toward home, growing from 0 at the radius to
-## `home_nudge_rate` of max_bank at `home_nudge_ramp` metres past it. The
-## bearing-to-home is the flat signed angle clamped at ±90°, so a dead-away
-## heading (the sine's zero) commands the full share instead of stalling —
-## atan2's +π picks the left side deterministically — and the turn decays to
-## nothing on its own as the nose comes onto home. `home_radius` 0.0 (never
-## wired) returns 0.0: the nudge is disabled entirely by construction. A full
-## opposite player input always overpowers the share, and `reset_flight`
-## touches none of these exports, so the nudge survives a T-042 guard reset
-## (whose respawn corridor sits well back inside the radius) unchanged.
+## (T-244) The shared edge test — true when the flat horizontal position sits
+## outside the engage rectangle (past ANY of the four edges; world-axis-aligned
+## about `home_center`, half extents `home_rect_half`). The nudge bank and
+## Main's HUD hint BOTH read this one method, so the course bend and the
+## turn-back cue can never disagree about where the edge is. Disabled (either
+## half ≤ 0 — never wired) and inside-the-rectangle both answer false.
+func past_home_edge() -> bool:
+	if home_rect_half.x <= 0.0 or home_rect_half.y <= 0.0:
+		return false
+	var d := Vector2(global_position.x - home_center.x,
+			global_position.z - home_center.z)
+	return absf(d.x) > home_rect_half.x or absf(d.y) > home_rect_half.y
+
+
+## (T-023, the T-244 rectangle re-pin) The edge nudge's target-bank
+## contribution (radians, signed left-positive like the input term): while
+## airborne past the engage rectangle — `past_home_edge()`, the shared edge
+## test — steer a share of the bank envelope back toward home, growing from 0
+## at the nearest rectangle edge to `home_nudge_rate` of max_bank at
+## `home_nudge_ramp` metres past it (the ramp measures the Chebyshev overshoot
+## past the rectangle, per axis, where the old circle ramp measured radial
+## distance). The bearing-to-home is the flat signed angle clamped at ±90°, so
+## a dead-away heading (the sine's zero) commands the full share instead of
+## stalling — atan2's +π picks the left side deterministically — and the turn
+## decays to nothing on its own as the nose comes onto home. An unwired
+## rectangle (either half ≤ 0) returns 0.0: the nudge is disabled entirely by
+## construction. A full opposite player input always overpowers the share, and
+## `reset_flight` touches none of these exports, so the nudge survives a T-042
+## guard reset (whose respawn corridor sits well back inside the rectangle)
+## unchanged.
 func _home_nudge_bank() -> float:
-	if home_radius <= 0.0:
+	if home_rect_half.x <= 0.0 or home_rect_half.y <= 0.0:
 		return 0.0
 	var flat_fwd := -transform.basis.z
 	flat_fwd.y = 0.0
 	var to_home := home_center - global_position
 	to_home.y = 0.0
 	var flat_dist := to_home.length()
-	if flat_dist <= home_radius or flat_fwd.length_squared() < 0.0001:
+	if not past_home_edge() or flat_fwd.length_squared() < 0.0001:
 		return 0.0
-	var blend := clampf((flat_dist - home_radius) / home_nudge_ramp, 0.0, 1.0)
+	var d := Vector2(global_position.x - home_center.x,
+			global_position.z - home_center.z)
+	var edge_overshoot := maxf(absf(d.x) - home_rect_half.x,
+			absf(d.y) - home_rect_half.y)
+	var blend := clampf(edge_overshoot / home_nudge_ramp, 0.0, 1.0)
 	var bearing := flat_fwd.normalized().signed_angle_to(to_home / flat_dist, Vector3.UP)
 	var steer := clampf(bearing / (PI * 0.5), -1.0, 1.0)
 	return steer * blend * home_nudge_rate * deg_to_rad(max_bank_deg)

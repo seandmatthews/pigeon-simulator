@@ -238,13 +238,18 @@ func home_center() -> Vector3:
 	return global_position
 
 
-## The off-world guard's home radius Main wires at boot (m) — the apron edge
-## past which the nudge bends the course home. A method (not the property
-## arithmetic) so worlds override it: the Ames map's radius comes from the
-## bake's own bounds, not the Windrow grid math (T-173). The value here is
-## exactly the expression Main used to inline.
-func home_radius() -> float:
-	return city_span * 0.5 + ground_extra
+## (T-244) The off-world cue's engage rectangle half extents (m, x/z) Main
+## wires at boot — the rectangle past whose edges the nudge bends the course
+## home and the HUD hint shows, replacing the T-023 circle (`home_radius()`):
+## a circle around the centre fired kilometres late on the short axes — on the
+## Ames bake the east seam sat 2.47 km inside the cue (the T-244 finding), so
+## the cue is now per-axis. A method (not the property arithmetic) so worlds
+## override it: the Ames map's rectangle comes from the bake's own bounds,
+## not the Windrow grid math (T-173). The value here is the square the old
+## Windrow apron arithmetic implied — exactly what `home_radius()` answered,
+## now per axis, so the tuned-at feel is unchanged on the base world.
+func home_rect_half() -> Vector2:
+	return Vector2.ONE * (city_span * 0.5 + ground_extra)
 
 var _static_root: Node3D ## (T-093) The `Static/` root the `_group` bodies hang under.
 

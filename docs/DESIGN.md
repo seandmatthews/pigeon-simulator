@@ -91,6 +91,20 @@ landable flat roofs, benches, lamp posts, trash. Landmarks sprinkled by seed (st
 square, café tables). Bread and tourists spawn from district rules. Same seed each
 run in M1 so scores are comparable.
 
+### The world's edge (T-023, T-244)
+
+The map ends in a straight line — the baked world's ground plate — and past it
+is void. The town never pretends otherwise: at the edge the bird gets two cues,
+both firing **300 m before the seam on every axis** (a rectangle about the bake
+bounds, not a circle — a circle fired kilometres late on the short axes). The
+flight model banks the bird home (a gentle share of the bank envelope, a held
+turn still wins), and the HUD says "Nothing out there — turn back". The seam
+itself is swallowed by depth fog tinted to the sky's horizon colour, tuned so
+the town stays clear to 2 km and the edge reads as haze, never as a hard cut
+into another colour. Below the world there is a silent safety net only: the
+off-world fall guard walks a bird that beats both cues back onto the spawn
+corridor.
+
 ### Tourists & cars (T-007, T-008)
 Tourists walk sidewalks in loose groups; splatted (or buzzed at speed) they panic —
 run away, yell, shake a fist. Cars come parked along curbs (easy targets) and looping
