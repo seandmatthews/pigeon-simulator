@@ -17,7 +17,7 @@ extends City
 ## toggle; main.tscn keeps the staged Windrow `City` scene and `Main._ready`
 ## swaps THIS root in on every boot). Gameplay never knows which world is live: the
 ## class extends `City`, so every public API gameplay reads — the spawn
-## corridor, `home_radius()`, `to_global`/`to_local`, `regenerated`, the
+## corridor, `home_rect_half()`, `to_global`/`to_local`, `regenerated`, the
 ## stepped-boot slices — answers with identical signatures, implemented over
 ## chunk data. The Windrow arrays that have no Ames counterpart yet (the block
 ## grid, bread spots, cafe tables, the route graph) stay EMPTY until their
@@ -79,6 +79,14 @@ const CHUNKS_DIR := "res://data/ames/chunks"
 ## on every side (m) — the same apron idea as City.ground_extra, sized off the
 ## bake instead of the grid.
 const GROUND_MARGIN := 250.0
+## (T-244) How far INSIDE the plate seam the off-world cue engages (m): the
+## nudge and the HUD hint fire at the bake bounds + (GROUND_MARGIN −
+## EDGE_CUE_LEAD) rectangle — the owner's [300 m] before the straight edge on
+## every axis. The lead exceeds the margin by 50 m, so the cue rectangle sits
+## just inside the bake bounds themselves (the last chunk AABB): the old
+## half-diagonal circle engaged 2.47 km PAST the east seam. Feeds
+## `home_rect_half()`; the fog half of the seam fix reads nothing of this.
+const EDGE_CUE_LEAD := 300.0
 ## Ground rectangle boxes (street ribbons, creeks, ballast) are baked flat at
 ## one y; they render as boxes this thick, centered on the baked y (each
 ## family keeps its 0.02+ m stack separation — no z-fighting).
@@ -321,7 +329,7 @@ var _instance_count: int = 0
 ## vertices and the ground records.
 var _buffer_bytes: int = 0
 ## World bounds (world-local) over the manifest chunk AABBs; the ground plate
-## and `home_radius()` derive from it.
+## and `home_rect_half()` derive from it.
 var _bounds_min := Vector3.ZERO
 var _bounds_max := Vector3.ZERO
 ## (T-176) Roof-crumb staging, filled while each chunk is built (the parsed
@@ -614,13 +622,21 @@ func home_center() -> Vector3:
 	return to_global((_bounds_min + _bounds_max) * 0.5)
 
 
-## The off-world guard's home radius (m) — Main wires it once at boot. The
-## half-DIAGONAL of the bake bounds plus the apron margin: a circle around
-## the bounds center must reach every chunk AABB's corners, not just the
-## farthest axis extent (the round-1 review's containment arm asserts it).
-func home_radius() -> float:
+## (T-244) The off-world cue's engage rectangle half extents (m, x/z) — Main
+## wires it once at boot, the rectangle law replacing the T-023 circle
+## (`home_radius()`): the seam is the PLATE's straight edge (bounds +
+## GROUND_MARGIN per side), so the cue must be per-axis too — each engage edge
+## sits exactly EDGE_CUE_LEAD inside the seam (EDGE_CUE_LEAD − GROUND_MARGIN
+## = 50 m inside the bake bounds themselves). The old half-diagonal circle
+## engaged 2.47 km past the east seam and 351 m past the south one; the
+## rectangle fires before the seam on every axis by construction (the
+## `ames_world_api_seam` re-pin recomputes both from the committed bake).
+## Axis-aligned in WORLD axes about `home_center()`: the bake bounds are
+## axis-aligned in local space and the world root never rotates (the same
+## assumption the tiled plate collider grid makes).
+func home_rect_half() -> Vector2:
 	var half := (_bounds_max - _bounds_min) * 0.5
-	return Vector2(half.x, half.z).length() + GROUND_MARGIN
+	return Vector2(half.x, half.z) + Vector2.ONE * (GROUND_MARGIN - EDGE_CUE_LEAD)
 
 
 ## The resident render metrics — the perf gate's feed: `mm_nodes` (chunk
