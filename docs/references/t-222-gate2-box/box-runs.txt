@@ -1,0 +1,69 @@
+T-222 — the gate box's Gate 2 (autoplay) frame rate, measured 2026-12-16
+=========================================================================
+Run by the orchestrating agent (NOT the owner). The gate box: i7-6700 +
+Intel HD Graphics 530, Godot 4.7.2, gl_compatibility, vsync on unless a
+run says "frame cap off" (--disable-vsync). Every run is the exact Gate 2
+command tools/gate-box.sh uses, on scratch copies of the two trees, with
+tests/autoplay.gd patched in the scratch copy ONLY: the DONE line's mean
+printed to two decimals (the gate prints %.0f — anything >= 29.5 prints
+30 and passes the floor) and one "fps=" line per game-second.
+
+  integration = 5d195e0a, ames/campaign without T-222
+  branch      = 4daa18ba, the T-222 code tip (f2dad41 is docs-only on top)
+
+  *_warm : the first run on a freshly staged tree
+  *_v1/2 : back to back, the gate's command (integration first, then branch)
+  *_n1/2 : back to back, frame cap off
+  *_h1   : the first autoplay run after the full 7.5-minute Gate 1b suite —
+           the gate's own condition, one tree per lock hold
+
+"## history" lists the gate's own logs still on the box (each worktree
+keeps only its LAST run): what the pipeline's real gate runs printed.
+
+## base_warm
+AUTOPLAY DONE ok=true world=ames crumb_target=40 loop_ok=true t=103.0 fps=30.72
+fps=10 fps=25 fps=31 fps=31 fps=31 fps=31 fps=27 fps=31 fps=31 fps=32 fps=31 fps=26 fps=31 fps=32 fps=32 fps=30 fps=27 fps=31 fps=30 fps=32 fps=32 fps=27 fps=31 fps=31 fps=33 fps=30 fps=27 fps=31 fps=32 fps=29 fps=31 fps=27 fps=33 fps=33 fps=32 fps=33 fps=27 fps=33 fps=32 fps=32 fps=32 fps=29 fps=34 fps=34 fps=35 fps=34 fps=28 fps=32 fps=33 fps=33 fps=32 fps=28 fps=33 fps=34 fps=33 fps=33 fps=28 fps=33 fps=33 fps=33 fps=33 fps=30 fps=34 fps=35 fps=35 fps=36 fps=30 fps=33 fps=33 fps=33 fps=33 fps=29 fps=33 fps=34 fps=33 fps=33 fps=29 fps=34 fps=32 fps=33 fps=33 fps=28 fps=30 fps=29 fps=30 fps=33 fps=26 fps=30 fps=30 fps=33 fps=30 fps=25 fps=30 fps=33 fps=31 fps=30 fps=25 fps=32 fps=33 fps=30 fps=25 fps=27 fps=31 
+## base_v1
+AUTOPLAY DONE ok=true world=ames crumb_target=40 loop_ok=true t=103.0 fps=30.18
+fps=3 fps=25 fps=31 fps=31 fps=30 fps=31 fps=27 fps=31 fps=30 fps=32 fps=30 fps=26 fps=30 fps=31 fps=32 fps=29 fps=28 fps=30 fps=30 fps=31 fps=31 fps=27 fps=30 fps=30 fps=33 fps=30 fps=27 fps=30 fps=31 fps=31 fps=29 fps=27 fps=32 fps=33 fps=32 fps=32 fps=27 fps=32 fps=31 fps=32 fps=32 fps=28 fps=32 fps=34 fps=34 fps=34 fps=27 fps=33 fps=32 fps=32 fps=32 fps=27 fps=33 fps=32 fps=33 fps=32 fps=27 fps=32 fps=32 fps=32 fps=33 fps=28 fps=34 fps=34 fps=34 fps=34 fps=30 fps=33 fps=32 fps=33 fps=32 fps=28 fps=33 fps=33 fps=33 fps=32 fps=27 fps=33 fps=33 fps=32 fps=33 fps=27 fps=30 fps=29 fps=29 fps=32 fps=25 fps=30 fps=29 fps=33 fps=30 fps=25 fps=29 fps=32 fps=31 fps=30 fps=24 fps=31 fps=33 fps=30 fps=25 fps=25 fps=31 
+## base_n1
+AUTOPLAY DONE ok=true world=ames crumb_target=40 loop_ok=true t=103.0 fps=30.52
+fps=8 fps=25 fps=31 fps=31 fps=31 fps=31 fps=28 fps=31 fps=30 fps=32 fps=31 fps=26 fps=31 fps=32 fps=31 fps=31 fps=26 fps=31 fps=30 fps=32 fps=32 fps=26 fps=31 fps=31 fps=32 fps=30 fps=27 fps=30 fps=31 fps=30 fps=30 fps=27 fps=33 fps=33 fps=33 fps=33 fps=27 fps=33 fps=32 fps=31 fps=33 fps=29 fps=33 fps=33 fps=35 fps=34 fps=28 fps=33 fps=32 fps=33 fps=32 fps=27 fps=34 fps=33 fps=33 fps=32 fps=27 fps=33 fps=32 fps=33 fps=31 fps=29 fps=34 fps=35 fps=35 fps=35 fps=30 fps=34 fps=33 fps=33 fps=32 fps=28 fps=32 fps=32 fps=33 fps=33 fps=28 fps=34 fps=32 fps=33 fps=34 fps=29 fps=30 fps=29 fps=30 fps=32 fps=26 fps=30 fps=30 fps=32 fps=30 fps=26 fps=30 fps=33 fps=31 fps=30 fps=25 fps=32 fps=33 fps=30 fps=24 fps=27 fps=31 
+## base_v2
+AUTOPLAY DONE ok=true world=ames crumb_target=40 loop_ok=true t=103.0 fps=30.07
+fps=9 fps=24 fps=31 fps=31 fps=30 fps=30 fps=26 fps=31 fps=30 fps=31 fps=31 fps=25 fps=31 fps=30 fps=32 fps=29 fps=27 fps=30 fps=30 fps=31 fps=31 fps=26 fps=30 fps=31 fps=32 fps=29 fps=27 fps=30 fps=31 fps=30 fps=30 fps=27 fps=32 fps=33 fps=32 fps=32 fps=28 fps=32 fps=32 fps=31 fps=32 fps=28 fps=33 fps=33 fps=35 fps=34 fps=27 fps=32 fps=32 fps=33 fps=31 fps=28 fps=32 fps=33 fps=33 fps=32 fps=27 fps=32 fps=32 fps=33 fps=32 fps=28 fps=34 fps=35 fps=34 fps=34 fps=29 fps=33 fps=32 fps=32 fps=32 fps=28 fps=33 fps=33 fps=32 fps=32 fps=28 fps=33 fps=32 fps=32 fps=33 fps=27 fps=30 fps=28 fps=29 fps=32 fps=25 fps=30 fps=29 fps=32 fps=30 fps=25 fps=29 fps=32 fps=31 fps=29 fps=25 fps=31 fps=32 fps=29 fps=23 fps=26 fps=30 
+## base_n2
+AUTOPLAY DONE ok=true world=ames crumb_target=40 loop_ok=true t=103.0 fps=30.61
+fps=7 fps=25 fps=32 fps=31 fps=31 fps=31 fps=27 fps=31 fps=30 fps=33 fps=31 fps=26 fps=31 fps=32 fps=32 fps=30 fps=28 fps=30 fps=31 fps=31 fps=32 fps=26 fps=32 fps=30 fps=33 fps=30 fps=27 fps=30 fps=32 fps=31 fps=30 fps=28 fps=33 fps=33 fps=32 fps=32 fps=28 fps=32 fps=32 fps=32 fps=32 fps=28 fps=34 fps=34 fps=35 fps=34 fps=28 fps=33 fps=32 fps=33 fps=32 fps=28 fps=33 fps=33 fps=33 fps=32 fps=28 fps=33 fps=33 fps=32 fps=33 fps=30 fps=34 fps=35 fps=35 fps=35 fps=29 fps=33 fps=33 fps=33 fps=33 fps=28 fps=33 fps=33 fps=33 fps=33 fps=28 fps=34 fps=32 fps=33 fps=32 fps=28 fps=31 fps=29 fps=30 fps=32 fps=26 fps=30 fps=30 fps=33 fps=29 fps=26 fps=29 fps=33 fps=32 fps=29 fps=25 fps=32 fps=33 fps=31 fps=23 fps=27 fps=32 
+## base_h1
+AUTOPLAY DONE ok=true world=ames crumb_target=40 loop_ok=true t=103.0 fps=30.61
+fps=5 fps=26 fps=31 fps=31 fps=31 fps=31 fps=27 fps=31 fps=31 fps=32 fps=31 fps=26 fps=31 fps=31 fps=32 fps=31 fps=26 fps=31 fps=31 fps=31 fps=32 fps=27 fps=30 fps=31 fps=33 fps=31 fps=27 fps=31 fps=32 fps=30 fps=30 fps=27 fps=34 fps=32 fps=33 fps=33 fps=28 fps=32 fps=31 fps=32 fps=31 fps=29 fps=34 fps=34 fps=33 fps=32 fps=28 fps=33 fps=32 fps=33 fps=32 fps=28 fps=33 fps=33 fps=33 fps=33 fps=28 fps=33 fps=33 fps=33 fps=33 fps=29 fps=35 fps=34 fps=35 fps=35 fps=30 fps=33 fps=33 fps=33 fps=33 fps=29 fps=34 fps=33 fps=33 fps=34 fps=27 fps=34 fps=33 fps=33 fps=33 fps=28 fps=30 fps=29 fps=30 fps=33 fps=25 fps=30 fps=30 fps=33 fps=30 fps=25 fps=29 fps=33 fps=32 fps=30 fps=24 fps=32 fps=33 fps=30 fps=25 fps=26 fps=32 
+## branch_warm
+AUTOPLAY DONE ok=true world=ames crumb_target=40 loop_ok=true t=103.0 fps=29.42
+fps=4 fps=25 fps=30 fps=30 fps=30 fps=29 fps=26 fps=30 fps=30 fps=30 fps=30 fps=25 fps=30 fps=30 fps=31 fps=29 fps=26 fps=29 fps=30 fps=30 fps=30 fps=26 fps=30 fps=29 fps=32 fps=29 fps=27 fps=29 fps=30 fps=30 fps=28 fps=26 fps=32 fps=32 fps=31 fps=32 fps=27 fps=32 fps=31 fps=31 fps=31 fps=27 fps=32 fps=33 fps=33 fps=34 fps=26 fps=32 fps=31 fps=31 fps=32 fps=26 fps=32 fps=32 fps=31 fps=32 fps=26 fps=32 fps=32 fps=31 fps=32 fps=28 fps=33 fps=33 fps=34 fps=34 fps=28 fps=32 fps=32 fps=31 fps=32 fps=27 fps=31 fps=32 fps=32 fps=32 fps=27 fps=32 fps=31 fps=32 fps=32 fps=27 fps=29 fps=28 fps=28 fps=32 fps=24 fps=29 fps=29 fps=31 fps=28 fps=25 fps=28 fps=31 fps=31 fps=26 fps=25 fps=30 fps=32 fps=29 fps=24 fps=25 fps=30 
+## branch_v1
+AUTOPLAY DONE ok=true world=ames crumb_target=40 loop_ok=true t=103.0 fps=29.87
+fps=6 fps=25 fps=31 fps=30 fps=30 fps=31 fps=25 fps=31 fps=30 fps=31 fps=30 fps=26 fps=31 fps=30 fps=31 fps=30 fps=25 fps=30 fps=30 fps=31 fps=31 fps=26 fps=30 fps=30 fps=31 fps=30 fps=27 fps=30 fps=31 fps=30 fps=30 fps=26 fps=32 fps=32 fps=32 fps=32 fps=28 fps=31 fps=32 fps=31 fps=31 fps=29 fps=32 fps=33 fps=33 fps=34 fps=27 fps=32 fps=32 fps=31 fps=32 fps=27 fps=32 fps=33 fps=32 fps=31 fps=28 fps=31 fps=33 fps=31 fps=33 fps=28 fps=34 fps=33 fps=34 fps=34 fps=28 fps=32 fps=32 fps=32 fps=33 fps=27 fps=33 fps=32 fps=33 fps=31 fps=28 fps=33 fps=31 fps=33 fps=32 fps=28 fps=29 fps=28 fps=30 fps=31 fps=25 fps=29 fps=29 fps=32 fps=30 fps=25 fps=29 fps=32 fps=31 fps=28 fps=25 fps=31 fps=32 fps=30 fps=23 fps=27 fps=30 
+## branch_n1
+AUTOPLAY DONE ok=true world=ames crumb_target=40 loop_ok=true t=103.0 fps=29.92
+fps=2 fps=24 fps=31 fps=30 fps=30 fps=31 fps=27 fps=30 fps=30 fps=32 fps=30 fps=25 fps=30 fps=30 fps=32 fps=29 fps=27 fps=30 fps=30 fps=30 fps=32 fps=26 fps=30 fps=30 fps=31 fps=30 fps=27 fps=30 fps=31 fps=30 fps=30 fps=26 fps=32 fps=33 fps=32 fps=32 fps=27 fps=32 fps=30 fps=32 fps=31 fps=28 fps=33 fps=33 fps=33 fps=34 fps=27 fps=32 fps=32 fps=32 fps=31 fps=28 fps=32 fps=32 fps=33 fps=31 fps=27 fps=32 fps=32 fps=32 fps=32 fps=29 fps=33 fps=34 fps=35 fps=33 fps=30 fps=33 fps=32 fps=32 fps=32 fps=28 fps=32 fps=33 fps=33 fps=32 fps=27 fps=32 fps=32 fps=33 fps=32 fps=28 fps=30 fps=29 fps=28 fps=32 fps=25 fps=30 fps=28 fps=32 fps=30 fps=25 fps=28 fps=32 fps=31 fps=29 fps=25 fps=30 fps=31 fps=31 fps=25 fps=24 fps=30 
+## branch_v2
+AUTOPLAY DONE ok=true world=ames crumb_target=40 loop_ok=true t=103.0 fps=29.84
+fps=3 fps=25 fps=30 fps=31 fps=30 fps=30 fps=26 fps=31 fps=30 fps=31 fps=31 fps=25 fps=30 fps=31 fps=31 fps=30 fps=26 fps=30 fps=31 fps=30 fps=31 fps=26 fps=29 fps=30 fps=32 fps=30 fps=26 fps=27 fps=31 fps=30 fps=30 fps=25 fps=33 fps=32 fps=32 fps=32 fps=28 fps=32 fps=31 fps=32 fps=31 fps=28 fps=33 fps=33 fps=34 fps=34 fps=27 fps=32 fps=31 fps=32 fps=32 fps=26 fps=32 fps=33 fps=32 fps=31 fps=27 fps=32 fps=33 fps=31 fps=32 fps=28 fps=33 fps=34 fps=34 fps=34 fps=29 fps=33 fps=32 fps=32 fps=31 fps=29 fps=32 fps=32 fps=33 fps=31 fps=27 fps=33 fps=33 fps=32 fps=32 fps=27 fps=29 fps=29 fps=28 fps=32 fps=26 fps=29 fps=29 fps=32 fps=29 fps=25 fps=29 fps=31 fps=31 fps=30 fps=24 fps=30 fps=33 fps=30 fps=25 fps=24 fps=30 
+## branch_n2
+AUTOPLAY DONE ok=true world=ames crumb_target=40 loop_ok=true t=103.0 fps=29.85
+fps=6 fps=24 fps=31 fps=30 fps=30 fps=30 fps=27 fps=30 fps=30 fps=31 fps=31 fps=24 fps=31 fps=30 fps=32 fps=28 fps=27 fps=30 fps=30 fps=30 fps=31 fps=27 fps=30 fps=30 fps=32 fps=30 fps=27 fps=29 fps=31 fps=30 fps=30 fps=26 fps=33 fps=32 fps=32 fps=32 fps=28 fps=32 fps=31 fps=31 fps=32 fps=27 fps=33 fps=33 fps=34 fps=33 fps=27 fps=32 fps=32 fps=32 fps=31 fps=27 fps=32 fps=33 fps=32 fps=31 fps=27 fps=32 fps=32 fps=32 fps=32 fps=28 fps=34 fps=34 fps=34 fps=34 fps=28 fps=32 fps=32 fps=32 fps=32 fps=28 fps=32 fps=32 fps=33 fps=32 fps=28 fps=33 fps=32 fps=32 fps=32 fps=28 fps=29 fps=29 fps=29 fps=32 fps=25 fps=29 fps=29 fps=32 fps=29 fps=25 fps=28 fps=32 fps=31 fps=29 fps=25 fps=31 fps=32 fps=30 fps=23 fps=25 fps=30 
+## branch_h1
+AUTOPLAY DONE ok=true world=ames crumb_target=40 loop_ok=true t=103.0 fps=29.25
+fps=7 fps=24 fps=30 fps=30 fps=29 fps=30 fps=26 fps=30 fps=29 fps=31 fps=30 fps=25 fps=29 fps=30 fps=31 fps=29 fps=26 fps=29 fps=29 fps=30 fps=30 fps=26 fps=25 fps=29 fps=32 fps=29 fps=27 fps=29 fps=31 fps=29 fps=29 fps=25 fps=32 fps=32 fps=31 fps=32 fps=27 fps=31 fps=31 fps=31 fps=31 fps=27 fps=32 fps=33 fps=33 fps=33 fps=27 fps=31 fps=31 fps=31 fps=31 fps=27 fps=31 fps=32 fps=32 fps=31 fps=26 fps=32 fps=31 fps=31 fps=32 fps=28 fps=33 fps=33 fps=34 fps=33 fps=29 fps=32 fps=31 fps=32 fps=32 fps=27 fps=32 fps=31 fps=32 fps=32 fps=27 fps=32 fps=31 fps=32 fps=32 fps=26 fps=29 fps=28 fps=29 fps=31 fps=25 fps=29 fps=28 fps=32 fps=28 fps=25 fps=28 fps=32 fps=29 fps=24 fps=21 fps=30 fps=32 fps=29 fps=23 fps=27 fps=30 
+## history
+feature_t-256 2026-12-09T00:45Z fps=31 HEAD=77338803
+feature_t-254 2026-12-09T11:57Z fps=31 HEAD=daa7b28a
+feature_t-257 2026-12-13T17:25Z fps=31 HEAD=1005affc
+feature_t-255 2026-12-13T20:29Z fps=31 HEAD=074c310b
+feature_t-252 2026-12-14T00:47Z fps=31 HEAD=c8250899
+feature_t-243 2026-12-14T04:12Z fps=31 HEAD=c1fa1f26
+feature_t-234 2026-12-14T07:51Z fps=31 HEAD=eb149a50
+feature_t-244 2026-12-15T19:52Z fps=30 HEAD=ad9a5b3a
+gate-staging 2026-12-16T20:28Z fps=30 HEAD=5d195e0a
+feature_t-222 2026-12-16T23:16Z fps=29 HEAD=f2dad413
