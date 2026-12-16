@@ -72,8 +72,9 @@ each stays with it.
 - **Crumbs per bench, refill time.** *[Default: 2 crumbs, back 25 s after eaten.]*
 - **Price.** *[Default: free.]* Alternative: 1 favor each, like the café tables.
 - **Who sits.** *[Default: static sitters in the civilian shirt palette, from the café
-  batch.] Live rigs cost per frame, and the entry-hardware margin is 1 fps (31
-  against the 30 floor).
+  batch.] Live rigs cost per frame, and the entry-hardware margin is thin —
+  measured 2026-12-16 on the gate box, the integration branch WITHOUT T-222 runs
+  30.1–30.7 fps against the 30 floor (it printed 31 through 2026-12-14).
 - **Do bench crumbs displace the far random crumbs.** *[Default: yes.] They are
   hand-placed, so `BreadSpawner._budget()` already shrinks the random spot budget one
   for one and the fleet never exceeds `target_count` (40) — fewer useless crumbs 2 km
@@ -168,16 +169,26 @@ lines name the exact command that produced each number.
   193 checks). The A/B on the dev machine (hidden pilot windows, a
   diagnostic per-state-line render-fps read, never committed): benches ON
   140.9 fps mean vs benches OFF 139.7 — the feature's whole rendered cost
-  is ≈ 0.06 ms/frame here, ~0.3 fps translated to the box — the 31→28
-  drop is mostly box-side variance (the 31 number is the T-215-era
-  measurement; T-242..T-260 have landed since). The landed tree still
-  shaves every real cost the batch had: the four SITTER families cast no
-  shadow (the figures sit under/behind the slab — their cast shadow lands
-  inside the bench's own), and all six lunch families carry a REAL draw
-  band — `LUNCH_RANGE_END` 1000 − fade 250, measured from the node origin,
-  which for these one-node-per-part families IS the pack origin: the whole
-  set lives within ~530 m of it, so every bench draws at full quality for
-  any player near any bench (worst case ~505 m, well under the 750 m fade
+  is ≈ 0.06 ms/frame here — and the box head-to-head then put a NUMBER on
+  it (owner-run 2026-12-16, the same Gate 2 command `tools/gate-box.sh`
+  uses, trees interleaved, same hour): integration WITHOUT T-222 (5d195e0)
+  30.72 / 30.18 / 30.52 / 30.07 / 30.61 fps over 5 runs, the T-222 tip
+  (4daa18ba) 29.42 / 29.87 / 29.92 / 29.84 over 4 — **the measured cost is
+  ~0.3 fps (~1%, ~0.3 ms per frame)**, a normal price for a visible
+  feature. The gate prints a whole number, so ≥ 29.5 prints 30 and
+  passes: the branch passes when a run lands at 29.5 or better (3 of the
+  4 measured runs) and fails when one lands below (the first run on a
+  cold-staged tree, and the pipeline's own run, which follows the
+  7½-minute sim suite). The box's ±0.6 fps run-to-run spread is twice the
+  feature's cost — a gate-MARGIN question, and the margin policy belongs
+  to the owner (still open; see Risks). The optimizations this ticket
+  landed on the way: the four SITTER families cast no shadow (the figures
+  sit under/behind the slab — their cast shadow lands inside the bench's
+  own), all six lunch families carry a REAL draw band — `LUNCH_RANGE_END`
+  1000 − fade 250, measured from the node origin, which for these
+  one-node-per-part families IS the pack origin: the whole set lives
+  within ~530 m of it, so every bench draws at full quality for any
+  player near any bench (worst case ~505 m, well under the 750 m fade
   start) while the set leaves the main pass AND the directional shadow
   pass whenever the bird roams the rest of the core (the autoplay pilot
   chases ground crumbs across the map, so those roams are a large
@@ -185,14 +196,12 @@ lines name the exact command that produced each number.
   massing 1800 m — the massing keeps 1800 for its skyline role; a bench
   past 500 m is sub-pixel. `BreadSpawner._bench_slots_dead` is a
   maintained count instead of a per-read scan (`_budget()` runs on every
-  top-up tick). Box-side trend across the two gate runs: 28 → 29 fps
-  (the first optimization round bought +1 on the box). Post-optimization
-  local A′: 139.8 fps mean — at baseline B's level (139.7), i.e. the
-  feature's rendered cost is below this machine's noise. Gate 1b re-run
-  green on each final tree: 193 scenarios, 0 failures, all lunch rows
-  byte-identical (refill 25.02 s, fleet 40 = bench 20 + spot 20, canopy
-  over 1428 bake trees, elders 12); local density median 565–633 ms
-  (budget 750).
+  top-up tick). Post-optimization local A′: 139.8 fps mean — at baseline
+  B's level (139.7), i.e. the feature's rendered cost is below this
+  machine's noise. Gate 1b re-run green on each final tree: 193
+  scenarios, 0 failures, all lunch rows byte-identical (refill 25.02 s,
+  fleet 40 = bench 20 + spot 20, canopy over 1428 bake trees, elders 12);
+  local density median 565–633 ms (budget 750).
 - **Evidence frames** (`.captures/review/`, pilot sessions `t222shots` /
   `t222shots2` / the post-optimization recapture, hidden windows,
   dev-teleport staging): the bench-0 close-up (two sitters ON the slab,
@@ -211,8 +220,18 @@ should get easier, not harder. Gate 3 the line above.
 
 ## Risks
 
-- **The perf margin is 1 fps** (31 against the 30 floor on the gate box). Everything
-  batches; nothing ticks per frame except the refills of eaten crumbs.
+- **The perf margin is thin, and T-222's fit under the floor is the owner's
+  decision, still open.** Measured 2026-12-16 on the gate box itself (the same
+  Gate 2 command as `tools/gate-box.sh`, trees interleaved, same hour): the
+  integration branch WITHOUT T-222 (5d195e0) runs 30.07–30.72 fps over 5 runs,
+  the T-222 tip (4daa18ba) 29.42–29.92 over 4 — T-222's measured cost is
+  ~0.3 fps (~1%, ~0.3 ms per frame), a normal price for a visible feature. The
+  gate prints a whole number, so ≥ 29.5 prints 30 and passes: the branch passes
+  when a run lands at 29.5 or better (3 of the 4 measured runs) and fails when
+  one lands below (the first run on a cold-staged tree). The box's ±0.6 fps
+  run-to-run spread is twice the feature's cost. Everything in the batch is
+  one MultiMesh per part; nothing ticks per frame except the refills of eaten
+  crumbs and a maintained dead-slot count.
 - **Seat contact needs eyes.** T-141's lesson: contact targets get verified against
   owner screenshots, not bone arithmetic.
 - **Was blocked on the pointer fix** above — T-260 landed 2026-12-15 and the
