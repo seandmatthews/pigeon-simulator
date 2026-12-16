@@ -7,15 +7,19 @@ Verification gates: [`VERIFICATION.md`](../../VERIFICATION.md). Design rationale
 
 **M4 Ames campaign — done 2026-11-22** (branch `ames/campaign`): the resident
 world is real Ames, Iowa at every boot — R1–R5 all landed with gates green and
-the entry-hardware bar machine-checked. Open work: the **web-mobile Option A
-build-out** (owner pick 2026-11-28, section at the bottom), T-213 (box gate
-runner, parked 2026-12-08 — revisit later), the R6 owner-pick tickets T-216/T-218/T-221/T-222, the
-owner's deferred Gate-3 flights, and the **QA-pass batch** (2026-12-04:
-T-230…T-250, an eyes-on review of the whole Ames world — T-230, T-231, T-232
-and T-233 landed the same day, the rest `proposed` with no build-order pick
-yet; section below), and the **owner-findings trio** T-254…T-256 (2026-12-06:
-the car-sized pigeon, its flap lurch, the cars' missing right wheels;
-section below). Historical phases below.
+the entry-hardware bar machine-checked. **Open work as of 2026-12-16:** the
+**web-mobile Option A build-out** (owner pick 2026-11-28 — T-226, T-225, T-228
+in the spike's recommended order, the owner's own pick still open; section at
+the bottom), the R6 owner-pick tickets T-222 (unblocked by T-260), T-221,
+T-218 and T-216, the two QA remainders T-253 and T-259, T-120 and the ten
+pre-Ames sweep tickets T-149…T-161 (awaiting a staleness pass), T-213 (box
+gate runner, parked 2026-12-08 — revisit later), and the owner's deferred
+Gate-3 flights. Landed since the campaign closed: the **QA-pass batch**
+(2026-12-04, an eyes-on review of the whole Ames world — every ticket but
+T-253 and T-259; section below), the **owner-findings trio** T-254…T-256
+(2026-12-06: the car-sized pigeon, its flap lurch, the cars' missing right
+wheels; section below) and T-260 (the bread pointer, 2026-12-15). Historical
+phases below.
 
 **M3 waves 1–2 — owner-directed batches from the brainstorm**
 ([`../IDEAS.md`](../IDEAS.md)) — wave 1 (T-121..T-126) landed 2026-10-17/18;
@@ -420,6 +424,7 @@ never a pipeline target (it deploys from `main`, and its redeploy waits on the
 slim build).
 | T-212 | [The testing deploy target: the Ames branch at /pigeon-simulator/testing](T-212-testing-deploy-target.md) | tooling | 3 | 1 | done |
 | T-213 | [Box gate runner: the machine gates run on the Ubuntu box](T-213-box-gate-runner.md) | tooling | 4 | 2 | blocked (parked 2026-12-08 — revisit later; landed in substance, the saved sweep's gate leg is the remainder — see the ticket's note) |
+| T-214 | [Ames · the tailgate-zone traffic storm: the frame halves inside the game-day lot sea](T-214-ames-tailgate-traffic-storm.md) | code-optimization | 4 | 3 | superseded (into T-215 — its measured storm is T-215's lead evidence) |
 
 ## QA pass — the Ames world (2026-12-04)
 
@@ -429,8 +434,13 @@ recipe live in
 [`../references/qa-2026-12-04/`](../references/qa-2026-12-04/research.md)).
 Flight controls and the street map held up; the defects are in how things look.
 T-230, T-231, T-232 and T-233 landed on 2026-12-04; T-251, T-235, T-236,
-T-237 and T-238 landed on 2026-12-05 and T-239, T-240, T-241, T-242, T-245, T-246, T-247, T-248, T-249, T-250 and T-258 on 2026-12-06 (each with its Record in the ticket); the others are `proposed`
-with no build-order pick yet.
+T-237 and T-238 on 2026-12-05; T-239, T-240, T-241, T-242, T-245, T-246, T-247,
+T-248, T-249, T-250 and T-258 on 2026-12-06 (each with its Record in the
+ticket). The feel-routed remainder went through the ticket pipeline once the
+owner picked: T-257 (2026-12-13), T-252 (2026-12-13), T-243 (2026-12-13),
+T-234 (2026-12-14) and T-244 (2026-12-15), each done with its Gate 3 flight
+open. Two are still `proposed`: T-253 (pipeline-routed — it moves the bread
+supply) and T-259 (waiting on the owner's ruling).
 Four QA findings did
 not become tickets: the lone red "flasher" disc is the Duff Avenue wigwag by
 design (noted under T-232); Mother's Pub's sign is present (the report came
@@ -589,5 +599,5 @@ gate accounting (the re-derivation list lives in T-228). **2026-11-29
 owner re-route + pick:** the current bird's look failed his bar ("it
 sucks"), so T-224 became the bird-hunt spike — 30+ screened, 8 rendered
 in-engine — and the owner picked **MuteAssets "Low Poly Birds" ($2.99)**:
-T-229 carries the swap (blocked only on the owner's itch purchase); the
-census's texture law (diet + ETC2 fix) rides whichever bird wins.
+T-229 carried the swap and landed with the census's texture law (the diet +
+ETC2 fix) on the new bird — done, Gate 3 open.
