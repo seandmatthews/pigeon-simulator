@@ -1474,6 +1474,19 @@ const LUNCH_SCAN_START := 30.0
 ## lunch bench must not double a zone bench (furniture or favor elder seat)
 ## or a lunch bench already placed.
 const LUNCH_MIN_SEPARATION := 30.0
+## The batch's draw band (m, − fade): the whole set lives within ~530 m of the
+## PACK ORIGIN (the SW quadrant — campus axes, the MU walk, the shore ring),
+## and Godot 4 measures visibility range from the NODE origin, which for these
+## one-node-per-part families IS the pack origin — so 1000 m keeps every bench
+## drawn for any player near any bench (worst case ~530 m + margin) and culls
+## the six families out of the main pass AND the directional shadow pass
+## whenever the bird is genuinely far from all of them. The entry-hardware
+## margin is 1 fps (T-215's canary) and the autoplay pilot roams the whole
+## core chasing ground crumbs, so the batch pays a real distance law, not the
+## massing's town-scale one (a bench past 500 m is sub-pixel; the T-207 trees
+## keep the 1800 m band their skyline role needs).
+const LUNCH_RANGE_END := 1000.0
+const LUNCH_RANGE_FADE := 250.0
 ## The sitter count rule — the café batch's even/odd law on the bench index
 ## (even benches seat two, odd one). The T-222 decision stands: STATIC sitters
 ## (the baked sitting pose, one MultiMesh per part) in the civilian shirt
@@ -1866,9 +1879,9 @@ func _build_lunch_bench_visuals() -> void:
 				Basis.from_scale(Vector3(0.1, 0.5, 0.44)),
 				Vector3(0.75, 0.25, 0.0)))
 	_spawn_corner_family(root, "BenchSeats", seats, AmesPedZones.BENCH_WOOD,
-			MASSING_RANGE_END, MASSING_RANGE_FADE)
+			LUNCH_RANGE_END, LUNCH_RANGE_FADE)
 	_spawn_corner_family(root, "BenchLegs", legs, AmesPedZones.BENCH_METAL,
-			MASSING_RANGE_END, MASSING_RANGE_FADE)
+			LUNCH_RANGE_END, LUNCH_RANGE_FADE)
 	## One merged world body: every lunch bench's box, one shape per bench
 	## (the retired bench collider recipe), on layer 1 `world` — the bird can
 	## land and eat like on any zone bench.
@@ -1928,15 +1941,12 @@ func _build_lunch_bench_visuals() -> void:
 		var node := MultiMeshInstance3D.new()
 		node.name = key.to_pascal_case()
 		node.multimesh = mm
-		## (T-222 gate-box follow-up) The batch rides the chunk families' own
-		## massing band — the ticket's fade law ("a bench beyond its houses'
-		## fade band would float") and the same culling the massing and the
-		## T-207 trees get: past 1800 m (−250 fade) the set leaves the main
-		## pass AND the directional shadow pass. The entry-hardware margin is
-		## 1 fps (T-215's canary), so the batch pays the same distance
-		## discipline every other family pays.
-		node.visibility_range_end = MASSING_RANGE_END
-		node.visibility_range_end_margin = MASSING_RANGE_FADE
+		## (T-222 gate-box follow-up) The batch rides its own draw band — see
+		## LUNCH_RANGE_END for why 1000 m and not the massing's 1800 m: past
+		## the band the set leaves the main pass AND the directional shadow
+		## pass, and the autoplay pilot's far roams pay none of it.
+		node.visibility_range_end = LUNCH_RANGE_END
+		node.visibility_range_end_margin = LUNCH_RANGE_FADE
 		node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		## The SITTERS cast no shadow: the figures sit under/behind the bench
 		## slab, their own cast shadow lands inside the bench's and reads as
