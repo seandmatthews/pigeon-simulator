@@ -170,18 +170,29 @@ lines name the exact command that produced each number.
   diagnostic per-state-line render-fps read, never committed): benches ON
   140.9 fps mean vs benches OFF 139.7 — the feature's whole rendered cost
   is ≈ 0.06 ms/frame here — and the box head-to-head then put a NUMBER on
-  it (owner-run 2026-12-16, the same Gate 2 command `tools/gate-box.sh`
-  uses, trees interleaved, same hour): integration WITHOUT T-222 (5d195e0)
-  30.72 / 30.18 / 30.52 / 30.07 / 30.61 fps over 5 runs, the T-222 tip
-  (4daa18ba) 29.42 / 29.87 / 29.92 / 29.84 over 4 — **the measured cost is
-  ~0.3 fps (~1%, ~0.3 ms per frame)**, a normal price for a visible
-  feature. The gate prints a whole number, so ≥ 29.5 prints 30 and
-  passes: the branch passes when a run lands at 29.5 or better (3 of the
-  4 measured runs) and fails when one lands below (the first run on a
-  cold-staged tree, and the pipeline's own run, which follows the
-  7½-minute sim suite). The box's ±0.6 fps run-to-run spread is twice the
-  feature's cost — a gate-MARGIN question, and the margin policy belongs
-  to the owner (still open; see Risks). The optimizations this ticket
+  it (run by the ORCHESTRATING AGENT, not the owner, 2026-12-16 — the same
+  Gate 2 command `tools/gate-box.sh` uses, the mean printed to two
+  decimals, same hour; six runs per tree, raw per-second traces in
+  `docs/references/t-222-gate2-box/box-runs.txt`):
+
+  | condition | integration WITHOUT T-222 (5d195e0) | the T-222 code tip (4daa18ba) |
+  | --- | --- | --- |
+  | back to back, the gate's command | 30.18 / 30.07 | 29.87 / 29.84 |
+  | back to back, frame cap off | 30.52 / 30.61 | 29.92 / 29.85 |
+  | first run on a freshly staged tree | 30.72 | 29.42 |
+  | first run after the 7½-minute sim suite — the gate's own condition | 30.61 | 29.25 |
+
+  **The measured cost is 0.25–0.8 fps (1–2.5%) when the trees run back to
+  back, and about 1.3 fps (4%) in the gate's own condition** — where the
+  verdict has been consistent: the code tip printed 29 in both pipeline
+  runs on it (rounds 4 and 5) and measured 29.25 above, while the
+  integration branch has printed 30 or 31 on every gate tree this week
+  (31 through 2026-12-14, 30 since T-244's tree). The gate prints a whole
+  number, so ≥ 29.5 prints 30 and passes. In the round-5 run on this
+  docs-only tip the pilot loop itself was green (`AUTOPLAY DONE ok=true
+  … loop_ok=true`) — the floor print is the only red. A gate-MARGIN
+  question: the margin policy belongs to the owner (still open; see
+  Risks). The optimizations this ticket
   landed on the way: the four SITTER families cast no shadow (the figures
   sit under/behind the slab — their cast shadow lands inside the bench's
   own), all six lunch families carry a REAL draw band — `LUNCH_RANGE_END`
@@ -221,17 +232,20 @@ should get easier, not harder. Gate 3 the line above.
 ## Risks
 
 - **The perf margin is thin, and T-222's fit under the floor is the owner's
-  decision, still open.** Measured 2026-12-16 on the gate box itself (the same
-  Gate 2 command as `tools/gate-box.sh`, trees interleaved, same hour): the
-  integration branch WITHOUT T-222 (5d195e0) runs 30.07–30.72 fps over 5 runs,
-  the T-222 tip (4daa18ba) 29.42–29.92 over 4 — T-222's measured cost is
-  ~0.3 fps (~1%, ~0.3 ms per frame), a normal price for a visible feature. The
-  gate prints a whole number, so ≥ 29.5 prints 30 and passes: the branch passes
-  when a run lands at 29.5 or better (3 of the 4 measured runs) and fails when
-  one lands below (the first run on a cold-staged tree). The box's ±0.6 fps
-  run-to-run spread is twice the feature's cost. Everything in the batch is
-  one MultiMesh per part; nothing ticks per frame except the refills of eaten
-  crumbs and a maintained dead-slot count.
+  decision, still open.** Measured 2026-12-16 on the gate box itself (the
+  orchestrating agent's run — the same Gate 2 command as `tools/gate-box.sh`):
+  the integration branch WITHOUT T-222 (5d195e0) reads 30.07–30.72 fps over
+  six runs and has not come near the 29.5 pass line in any condition (31
+  printed through 2026-12-14, 30 since T-244's tree); the T-222 code tip
+  (4daa18ba) reads 29.25–29.92 — 29.84–29.92 back to back, 29.25 measured
+  right after the 7½-minute sim suite, which is the gate's own condition
+  and where it has printed 29 every time (the cause of that split is not
+  identified). The measured cost is 0.25–0.8 fps (1–2.5%) back to back and
+  about 1.3 fps (4%) in the gate's condition; each tree's run-to-run spread
+  is ~0.6 fps, so back-to-back runs cannot resolve it more finely than
+  that. Everything in the batch is one MultiMesh per part; nothing ticks
+  per frame except the refills of eaten crumbs and a maintained dead-slot
+  count.
 - **Seat contact needs eyes.** T-141's lesson: contact targets get verified against
   owner screenshots, not bone arithmetic.
 - **Was blocked on the pointer fix** above — T-260 landed 2026-12-15 and the
