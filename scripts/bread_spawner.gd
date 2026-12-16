@@ -238,7 +238,8 @@ func _top_up() -> void:
 
 ## The spawned budget over the CURRENT crumbs: `target_count` minus the live
 ## hand-placed crumbs (T-020 elder loaves stay outside the class math; T-114
-## tailgate crumbs join them). The per-class quotas (`_quotas`) and the fleet
+## tailgate crumbs join them) minus the bench slots' RESERVED share (T-222 —
+## see `_bench_slots_dead`). The per-class quotas (`_quotas`) and the fleet
 ## deficit (`_fleet_deficit`) both derive from it. Crumbs already queued for
 ## deletion (a car released its crumb this frame) are dead for accounting —
 ## never counted.
@@ -248,7 +249,23 @@ func _budget() -> int:
 		if is_instance_valid(crumb) and not crumb.is_queued_for_deletion() \
 				and crumb.spot_index < 0:
 			hand_placed += 1
-	return maxi(target_count - hand_placed, 0)
+	return maxi(target_count - hand_placed - _bench_slots_dead(), 0)
+
+
+## (T-222) The bench slots whose crumb is dead while the slot waits out its
+## refill timer. Their budget share stays RESERVED: the class fills never
+## backfill the hole a returning bench crumb will re-occupy, so the in-place
+## refill can never push the fleet past `target_count` — the live fleet dips
+## to target − dead slots while an eaten bench crumb waits (its share sits
+## empty on purpose) and pops back to target exactly at the respawn. Without
+## the reservation a top-up during the wait consumes the share with a spot
+## crumb and the respawn overflows the fleet (the first gate run measured 41).
+func _bench_slots_dead() -> int:
+	var dead := 0
+	for slot: Dictionary in _bench_slots:
+		if not is_instance_valid(slot.crumb):
+			dead += 1
+	return dead
 
 
 ## The whole fleet's unfilled total: budget minus live SPOT crumbs (hand-placed
