@@ -81,26 +81,96 @@ each stays with it.
 
 ## Acceptance criteria (proposed)
 
-- [ ] The lunch benches exist at boot at pinned positions, and every one has a sitter
+- [x] The lunch benches exist at boot at pinned positions, and every one has a sitter
       seated ON the bench (the sitter's seat line against the bench top, inside the
       T-146 family)
-- [ ] Each bench keeps `crumbs_per_bench` free crumbs within 2.5 m of its front at
+- [x] Each bench keeps `crumbs_per_bench` free crumbs within 2.5 m of its front at
       boot; an eaten one is back after `refill_seconds` (±1 s)
-- [ ] The crumbs are hand-placed and free: `spot_index == −1`, `favor_delta == 0`,
+- [x] The crumbs are hand-placed and free: `spot_index == −1`, `favor_delta == 0`,
       and eating one books no favor
-- [ ] The fleet stays in budget — random spot crumbs drop one for one with bench
+- [x] The fleet stays in budget — random spot crumbs drop one for one with bench
       crumbs, the total never exceeds `target_count`, and the `ames_bread_spawner` row
       is re-pinned to the new split
-- [ ] Canopy-clear: no tree in the committed bake has a crown over any bench or its
+- [x] Canopy-clear: no tree in the committed bake has a crown over any bench or its
       6 m approach (checked against the bake's `trees`, not estimated)
-- [ ] No zone bench count moves and the elder count stays 12
-- [ ] Batched: one MultiMesh per part, and the headless CPU cost stays under the
+- [x] No zone bench count moves and the elder count stays 12
+- [x] Batched: one MultiMesh per part, and the headless CPU cost stays under the
       density budget (`density_cpu_budget`)
-- [ ] Measured, with the starter crumbs eaten: the nearest-crumb median from spawn
+- [x] Measured, with the starter crumbs eaten: the nearest-crumb median from spawn
       falls from ~460 m to under 150 m (the `probe_survival` probe, re-run)
-- [ ] Full Gate 1b green
+- [x] Full Gate 1b green
 - [ ] Gate 3 (owner): from spawn a lunch bench with someone eating is visible; land,
       eat, see the crumb come back
+
+## Recorded — the landed build (2026-12-16, agent runs)
+
+Everything below was measured on the landed tree this session; the gate
+lines name the exact command that produced each number.
+
+- **Gate 1b (the whole suite)** — `godot --headless --fixed-fps 60 --path .
+  res://tests/sim_test.tscn`: 193 scenarios report, `SIM SUMMARY: 0
+  failure(s)`, exit 0, zero SCRIPT ERROR lines. The new rows:
+  `lunch_benches_placed` (bake trees over the bench regions 1428,
+  canopy_ok=true, trunk_ok=true; sitters 15, sit_ok=true, palette_ok=true;
+  zone bench counts on the table; elders 12) and `lunch_bench_crumbs_refill`
+  (boot fleet 40 = bench 20 + spot 20; refill after **25.02 s** at the
+  shipped 25 ± 1; 3 top-ups after refill → 40).
+- **Re-pins, landed values.** `ames_bread_spawner`: boot 40 = bench 20 +
+  spot 20, nearest 20.6 m, 8 top-ups → 40, ate 3 → 3 top-ups → 40.
+  `ames_bread_reach`: first LIVE bread 20.6 m (the boot ring still owns the
+  bar; the benches stand 54–96 m out), live split pinned in the same boot.
+  `crumbs_respawn`: the smallest honest target moved 12 → 28 — the 20-crumb
+  bench stock joins the unconditional seed family beside the 8-spot boot
+  ring (the pre-T-222 12 read initial 28 → FAIL, the re-pin's own
+  red-before).
+- **The nearest-crumb median** (`tools/probe_survival.tscn` re-run over the
+  full main boot, then a 4000-draw Monte Carlo over its dump): the
+  replacements model — 40 uniform ground crumbs — medians **338 m** on the
+  current ground set (22,546 spots; the ticket's ~460 was the v1 map's
+  22,703-spot supply — same model, same order); with the benches — 20
+  pinned bench crumbs + 20 uniform ground crumbs — the median is **53 m**:
+  the nearest bench crumb is always alive, so it IS the median (p90 53 m).
+  Under the 150 m bar with 3× margin.
+- **Placement, landed values** (the probe's dump): 10/10 benches survive the
+  law — the campus cluster at 54 / 54 / 82 / 96 m from spawn (bench 3 slid
+  one 12 m ladder step west: the 30 m separation rule pushing it clear of
+  the junction's favor bench), the MU walk at 284 / 347 / 401 m, the shore
+  ring at 284 / 293 / 391 m; min pairwise separation > 40 m; every crumb
+  spot 1.2–1.7 m along its bench's facing.
+- **Two placement defects the first draft hit and the landed law fixes**
+  (the route benches are a SPACING SCAN, not fractions): a fraction law put
+  one MU bench EXACTLY on the zone's own furniture bench (the same fraction
+  of the same walk — a visible duplicate), and the LaVerne crescent's ring
+  doubles back on itself — one fraction's ±60 m ladder never cleared the
+  496–672 m blocked stretch (bench dropped, 9 of 10) and two collapsed onto
+  the same lawn 10.7 m apart. The scan walks the arc in 12 m steps and
+  places each bench at the first arc that passes the placement law AND the
+  30 m separation from every placed bench and zone bench; the next bench
+  scans from one spacing (total / (count + 1)) past it.
+- **The bench-share reservation** (found by the first gate run): while an
+  eaten bench crumb waits out its timer, the class fills consumed its
+  budget share with a spot crumb, and the in-place respawn then OVERFLOWED
+  the fleet to 41. The slots now reserve their share while dead
+  (`BreadSpawner._bench_slots_dead` in `_budget`): the live fleet dips to
+  target − dead slots (its share sits empty on purpose) and pops back to
+  target exactly at the respawn — the one-for-one displacement now holds
+  through the refill cycle, by construction.
+- **Sitters** — the café batch's baked sitting pose, root at slab top 0.54 +
+  0.08 − hips 0.5179 (the T-146 family cap, the T-163 pin on the bench
+  slab), slid `SIT_SLIDE` 0.17 along the facing; even benches seat two
+  (±0.35 on the slab), odd one; the civilian `Tourist.SHIRT_PALETTE`
+  round-robin. The known honest remainder: the pose's soles ride ~9 cm
+  above the ground on the taller bench (the stool drop 0.4514 vs the slab
+  0.54) — the seat-contact law pins the SEAT line, and sinking the figure
+  to reach the pavement would bury the thighs 0.09 into the slab.
+- **Evidence frames** (`.captures/review/`, pilot sessions `t222shots` /
+  `t222shots2`, hidden windows, dev-teleport staging): the bench-0 close-up
+  (two sitters ON the slab, both crumbs on the walk in front), the eaten
+  frame (hunger jumped to 99%, pointer "bread 32 m" — nothing left at the
+  bench) and the refilled frame (same pose, both crumbs back, "bread 4 m"),
+  the spawn view toward the crossing axes, and the spine-corridor frame
+  where bench 1's sitter is plainly visible at 22 m with the pointer at
+  "bread 22 m".
 
 ## Verification (proposed)
 
