@@ -305,6 +305,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_restart_resets)
 	await _run_scenario(_scenario_restart_same_seed_skips_rebuild)
 	await _run_scenario(_scenario_hud_bread_pointer_tracks_nearest_crumb) ## T-037, re-armed by T-111 — T-019 window: unpaused tree, no live Main.
+	await _run_scenario(_scenario_hud_bread_pointer_off_city_law) ## T-260 — the pointer's edge is world-owned (the T-244 rectangle on Ames): bread from the whole town, city only past it; same window, owns its Main.
 	await _run_scenario(_scenario_hud_hunger_tiers) ## T-019 — must follow the restart scenarios: unpaused tree, no live Main.
 	await _run_scenario(_scenario_combo_strip_reports_last_hit) ## T-040 — same T-019 window: unpaused tree, no live Main.
 	await _run_scenario(_scenario_combo_note_on_landing) ## T-079 — same T-019 window: unpaused tree, no live Main.
@@ -24941,7 +24942,8 @@ func _pointer_distance_m(text: String) -> float:
 ##   same-crumb frames), a nearer B dropped — flash_active flips true
 ##   immediately and the text re-aims ± 1 m; after flash_seconds (0.4 s) of
 ##   game time it is back at rest.
-## - city mode at the yaw-90 edge hover: "city <n> m" ± 2 m of the horizontal
+## - city mode at the yaw-90 edge hover (T-260: 40 m past the +x engage
+##   edge): "city <n> m" ± 2 m of the horizontal
 ##   distance, the globe aims at city.spawn_point through the same mapping
 ##   (dot ≥ 0.999), and city frames never flash.
 ## - restart_run(): the first acquisition after the reset never flashes.
@@ -25309,12 +25311,18 @@ func _scenario_hud_bread_pointer_tracks_nearest_crumb() -> void:
 			flash_settled = not globe.flash_active
 			flash_ok = steady_quiet and flash_fired and flash_text_ok and flash_settled
 	## --- city mode beyond the ring ----------------------------------------------
-	## The existing yaw-90 hover geometry: home (city.spawn_point) sits due
-	## −X from the (span/2+40, 30, 0) city-edge hover, dead ahead. The globe
-	## must aim at home through the same mapping, the text must parse strict
-	## "city <n> m" ± 2 m of the horizontal distance — no suffix, no cue —
-	## and city-mode frames never flash and never touch the flash memory.
-	var city_hover := Vector3(city.city_span * 0.5 + 40.0, 30.0, 0.0)
+	## (T-260 re-pin) 40 m past the +x engage edge, 60 m up: the town's edge
+	## is the world-owned rectangle now (`home_center` / `home_rect_half` —
+	## the T-244 cue's), so the hover is built from it. The old `span/2 + 40`
+	## hover (157 m from the origin, 30 m up) sat deep INSIDE the Ames map and
+	## read "city" there only through the bug T-260 fixed. home
+	## (city.spawn_point) lies roughly −X of the hover, which yaw 90 faces.
+	## The globe must aim at home through the same mapping, the text must
+	## parse strict "city <n> m" ± 2 m of the horizontal distance — no suffix,
+	## no cue — and city-mode frames never flash and never touch the flash
+	## memory.
+	var city_hover := Vector3(city.to_local(city.home_center()).x
+			+ city.home_rect_half().x + 40.0, 60.0, city.to_local(city.home_center()).z)
 	pigeon.reset_flight(city_hover, 90.0)
 	await _wait_frames(2)
 	var home := city.spawn_point
@@ -25368,6 +25376,204 @@ func _scenario_hud_bread_pointer_tracks_nearest_crumb() -> void:
 					flash_ok, steady_quiet, flash_fired, flash_text_ok, flash_settled,
 					city_ok, city_dot, city_text,
 					restart_ok, guard_ok, style_ok, none_ok])
+	main_game.free()
+	Game.hunger.player = null ## The autoload's clock outlives this scene instance.
+	Game.reset_run()
+
+
+## (T-260) THE BREAD POINTER'S OFF-CITY LAW — world-owned, through the REAL
+## main scene (the T-077/T-087 instanced-Main pattern). Until this ticket
+## `Main._update_bread_pointer` tested `city_span · 0.5` itself — the retired
+## Windrow grid's circle, 117 m about the pack origin — and the Ames pack
+## origin sits on the map's WEST edge, so the spawn (480 m out) and nearly the
+## whole map read "city <n> m" aimed at the spawn point instead of aiming the
+## bread globe at the nearest crumb. The edge is now `City.is_off_city()`,
+## which AmesWorld answers with the T-244 engage rectangle — the one the
+## turn-back cue reads. Every expectation comes from INDEPENDENT ground truth
+## (the no-self-test rule): the rectangle is recomputed from the world's own
+## `render_metrics()` bounds (the seam = bounds ± GROUND_MARGIN, each engage
+## edge = seam − EDGE_CUE_LEAD) and cross-read through the player's Main-wired
+## rectangle, the crumb from the scenario's own 3D scan, every direction off
+## the live player basis (`basis.inverse() * delta.normalized()`, dot ≥ 0.999).
+## Arms, in run order:
+## - inside the town (bread): the spawn point itself — the bug's pose, RED
+##   before the fix — the map center and a hover 10 m inside each engage edge
+##   read "bread <n> m" ± 1 m of the scanned nearest crumb with the globe on
+##   it; never "city".
+## - past the edge (city): 40 m past each engage edge reads "city <n> m" ± 2 m
+##   of the horizontal distance to city.spawn_point, the globe on it, no
+##   flash once the last bread pose's target-change flash has run out (city
+##   frames never start one).
+## - the law: `is_off_city` false 1 m inside each edge and at a corner pose
+##   inset 10 m on BOTH axes (radially far outside any circle the map would
+##   fit — a rectangle, not a ring), true 1 m past each edge — every probe
+##   answered identically by the player's own rectangle.
+## - the base law untouched: a build-held `City` stood in the tree keeps the
+##   circle (half the span at the retired defaults, flat, about its own
+##   origin).
+func _scenario_hud_bread_pointer_off_city_law() -> void:
+	var bad: Array[String] = []
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(8500.0, 0.0, -8500.0) ## Own space, clear of every other instanced Main.
+	add_child(main_game)
+	await _wait_frames(6)
+	var world: AmesWorld = main_game.city
+	var pigeon: Player = main_game.player
+	var spawner: BreadSpawner = main_game.bread_spawner
+	var pointer: Label = main_game.bread_pointer
+	var globe: BreadGlobe = main_game.bread_globe
+	var metrics := world.render_metrics()
+	var bmin: Vector3 = metrics["bounds_min"]
+	var bmax: Vector3 = metrics["bounds_max"]
+	## The engage rectangle, recomputed from the bake bounds (local): the seam
+	## is GROUND_MARGIN beyond the bounds on every side and each engage edge
+	## sits EDGE_CUE_LEAD inside the seam — 50 m inside the bake bounds on
+	## today's constants (the lead exceeds the margin). The first red run had
+	## this sign wrong (100 m out on every edge) and the player-rectangle
+	## cross-read below caught it — that arm is not decoration.
+	var inset := AmesWorld.EDGE_CUE_LEAD - AmesWorld.GROUND_MARGIN
+	var lo := Vector2(bmin.x, bmin.z) + Vector2.ONE * inset
+	var hi := Vector2(bmax.x, bmax.z) - Vector2.ONE * inset
+	var mid := (lo + hi) * 0.5
+	var spawn_local := world.to_local(world.spawn_point)
+	## --- inside the town: the slot aims at the nearest crumb ---------------------
+	var inside := {
+		"spawn": spawn_local,
+		"center": Vector3(mid.x, 60.0, mid.y),
+		"10 m inside +x": Vector3(hi.x - 10.0, 60.0, mid.y),
+		"10 m inside -x": Vector3(lo.x + 10.0, 60.0, mid.y),
+		"10 m inside +z": Vector3(mid.x, 60.0, hi.y - 10.0),
+		"10 m inside -z": Vector3(mid.x, 60.0, lo.y + 10.0),
+	}
+	var inside_detail := ""
+	var inside_ok := true
+	for label: String in inside:
+		var local: Vector3 = inside[label]
+		pigeon.reset_flight(local, 0.0)
+		await _wait_frames(2)
+		var at := pigeon.global_position
+		var text := pointer.text
+		var shown := _pointer_distance_m(text)
+		var crumb := _scan_nearest_crumb(spawner, at)
+		if crumb == null:
+			inside_ok = false ## No living crumb: the slot hides and the arm would be vacuous.
+			inside_detail += " %s=NO LIVE CRUMB" % label
+			continue
+		var want_dir: Vector3 = pigeon.global_transform.basis.inverse() \
+				* (crumb.global_position - at).normalized()
+		var dot: float = globe.dir_local.dot(want_dir)
+		var leg_ok: bool = pointer.visible and globe.visible \
+				and text.begins_with("bread ") and not text.contains("—") \
+				and absf(shown - at.distance_to(crumb.global_position)) <= 1.0 \
+				and dot >= 0.999
+		inside_ok = inside_ok and leg_ok
+		inside_detail += " %s='%s'" % [label, text]
+		if not leg_ok:
+			bad.append("%s inside the town: '%s' (shown %.1f, the scanned crumb %.1f m, dot %.4f, visible %s/%s)"
+					% [label, text, shown, at.distance_to(crumb.global_position), dot,
+						pointer.visible, globe.visible])
+	## --- past the town's edge: the slot aims home -------------------------------
+	## The last bread pose just changed the nearest crumb, so the globe's
+	## target-change flash is running. City frames never START a flash, but
+	## they do not cancel a running one — let it run its flash_seconds out
+	## first, or the no-flash assert below would judge the bread leg.
+	for _i in 120:
+		if not globe.flash_active:
+			break
+		await _wait_frames(1)
+	if globe.flash_active:
+		bad.append("the globe's flash did not settle within 2 s of game time")
+	var home := world.spawn_point
+	var outside := {
+		"+x": [Vector3(hi.x + 40.0, 60.0, mid.y), 90.0],
+		"-x": [Vector3(lo.x - 40.0, 60.0, mid.y), -90.0],
+		"+z": [Vector3(mid.x, 60.0, hi.y + 40.0), 0.0],
+		"-z": [Vector3(mid.x, 60.0, lo.y - 40.0), 180.0],
+	}
+	var outside_detail := ""
+	var outside_ok := true
+	for label: String in outside:
+		var local: Vector3 = outside[label][0]
+		pigeon.reset_flight(local, float(outside[label][1])) ## Nose toward home (the T-244 legs' yaw table).
+		await _wait_frames(2)
+		var at := pigeon.global_position
+		var text := pointer.text
+		var shown := _pointer_distance_m(text)
+		var flat := Vector2(home.x - at.x, home.z - at.z)
+		var want_dir: Vector3 = pigeon.global_transform.basis.inverse() \
+				* (home - at).normalized()
+		var dot: float = globe.dir_local.dot(want_dir)
+		var leg_ok: bool = pointer.visible and globe.visible \
+				and text.begins_with("city ") and not text.contains("—") \
+				and absf(shown - flat.length()) <= 2.0 \
+				and dot >= 0.999 and not globe.flash_active
+		outside_ok = outside_ok and leg_ok
+		outside_detail += " %s='%s'" % [label, text]
+		if not leg_ok:
+			bad.append("%s past the edge: '%s' (shown %.1f, home %.1f m, dot %.4f, flash %s)"
+					% [label, text, shown, flat.length(), dot, globe.flash_active])
+	## --- the law itself: the rectangle, read through both of its sources --------
+	var wired_center := world.to_local(pigeon.home_center)
+	var wired_half := pigeon.home_rect_half
+	if wired_half.x <= 0.0 or wired_half.y <= 0.0:
+		bad.append("the player's engage rectangle is not wired (%s)" % wired_half)
+	var probes := {
+		"1 m inside +x": [Vector3(hi.x - 1.0, 60.0, mid.y), false],
+		"1 m inside -x": [Vector3(lo.x + 1.0, 60.0, mid.y), false],
+		"1 m inside +z": [Vector3(mid.x, 60.0, hi.y - 1.0), false],
+		"1 m inside -z": [Vector3(mid.x, 60.0, lo.y + 1.0), false],
+		"corner inset 10 m": [Vector3(hi.x - 10.0, 60.0, hi.y - 10.0), false],
+		"1 m past +x": [Vector3(hi.x + 1.0, 60.0, mid.y), true],
+		"1 m past -x": [Vector3(lo.x - 1.0, 60.0, mid.y), true],
+		"1 m past +z": [Vector3(mid.x, 60.0, hi.y + 1.0), true],
+		"1 m past -z": [Vector3(mid.x, 60.0, lo.y - 1.0), true],
+	}
+	var law_detail := ""
+	var has_law := world.has_method("is_off_city")
+	var law_probes_ok := has_law
+	if not has_law:
+		bad.append("City has no is_off_city() — the pointer's edge is not world-owned")
+	for label: String in probes:
+		var p: Vector3 = probes[label][0]
+		var want: bool = probes[label][1]
+		var got: bool = world.is_off_city(world.to_global(p)) if has_law else false
+		## The same rectangle through the PLAYER's wiring, evaluated here.
+		var by_player: bool = absf(p.x - wired_center.x) > wired_half.x \
+				or absf(p.z - wired_center.z) > wired_half.y
+		var probe_ok: bool = got == want and by_player == want
+		law_probes_ok = law_probes_ok and probe_ok
+		law_detail += " %s=%s" % [label, got]
+		if not probe_ok:
+			bad.append("is_off_city %s: the world says %s, the player's rectangle %s, want %s"
+					% [label, got, by_player, want])
+	## --- the base world keeps its circle ----------------------------------------
+	## Stood IN the tree with its build held: a node outside the tree cannot
+	## answer `global_position` (the engine returns the identity transform and
+	## prints an error — the first green run's `base=false`), and `City._ready`
+	## would call the retired generator without the hold. An empty node — only
+	## its origin matters.
+	var base := City.new()
+	base.hold_generate = true
+	base.position = Vector3(-12000.0, 0.0, 0.0) ## The circle is about the world's OWN origin.
+	add_child(base)
+	var ring: float = base.city_span * 0.5
+	var origin := base.global_position
+	var base_ok: bool = is_equal_approx(ring, 117.0) and base.has_method("is_off_city") \
+			and not base.is_off_city(origin + Vector3(ring - 1.0, 0.0, 0.0)) \
+			and base.is_off_city(origin + Vector3(ring + 1.0, 0.0, 0.0)) \
+			and not base.is_off_city(origin + Vector3(0.0, 500.0, ring - 1.0)) ## Flat: height never decides.
+	remove_child(base)
+	base.free()
+	var old_ring := world.city_span * 0.5 ## The Windrow circle the pointer used to test itself (T-260's bug).
+	var spawn_from_origin := Vector2(spawn_local.x, spawn_local.z).length()
+	print("SIM DATA hud_bread_pointer_off_city_law: spawn %.1f m from the pack origin (old ring %.1f m), engage edges %s..%s, inside%s, outside%s, law%s, base=%s" % [
+			spawn_from_origin, old_ring, lo, hi, inside_detail, outside_detail, law_detail, base_ok])
+	_check("hud_bread_pointer_off_city_law",
+			bad.is_empty() and inside_ok and outside_ok and law_probes_ok and base_ok,
+			"inside%s outside%s law%s base=%s faults=%s" % [
+				inside_detail, outside_detail, law_detail, base_ok, "; ".join(bad)])
 	main_game.free()
 	Game.hunger.player = null ## The autoload's clock outlives this scene instance.
 	Game.reset_run()

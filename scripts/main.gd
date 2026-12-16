@@ -512,11 +512,17 @@ func _pulse_score(combo: int) -> void:
 
 
 ## The bread pointer (T-037), on the T-111 bread globe: one HUD slot under the
-## hint block, two modes, no minimap. Inside the city ring the slot aims the
+## hint block, two modes, no minimap. Inside the town the slot aims the
 ## globe's segment at the nearest living crumb and counts the metres down
-## ("bread 23 m"); beyond half the city span the ring is lost and the same
-## slot aims home instead ("city 141 m", horizontal distance to
-## city.spawn_point). The segment carries the target's direction RELATIVE TO
+## ("bread 23 m"); past the town's edge the same slot aims home instead
+## ("city 141 m", horizontal distance to city.spawn_point). The edge is the
+## WORLD's — `City.is_off_city()`, the `home_center()` / `home_rect_half()`
+## convention (T-260): half the city span on the base world, the T-244 engage
+## rectangle on Ames, so from Ames's spawn to its farthest corner the slot
+## points at crumbs. Until T-260 this method tested half the city span
+## itself, a 117 m circle about a pack origin that sits on the Ames map's
+## west edge — "city" from nearly the whole town. The segment carries the
+## target's direction RELATIVE TO
 ## THE PIGEON'S OWN ORIENTATION — steer along it and you intersect the bread —
 ## so vertical (the T-098 climb cue's job) and stern (the T-058 suffix's job)
 ## are the same geometric fact as the bearing, and the readout text is the
@@ -528,9 +534,7 @@ func _pulse_score(combo: int) -> void:
 ## back over its flash_seconds of game time.
 func _update_bread_pointer() -> void:
 	var pigeon_pos := player.global_position
-	var off_centre := pigeon_pos - city.global_position
-	off_centre.y = 0.0
-	if off_centre.length() > city.city_span * 0.5:
+	if city.is_off_city(pigeon_pos): ## (T-260) The world's own edge: the base circle, Ames's T-244 rectangle.
 		var home := city.spawn_point
 		var flat_home := Vector2(home.x - pigeon_pos.x, home.z - pigeon_pos.z)
 		bread_globe.visible = true

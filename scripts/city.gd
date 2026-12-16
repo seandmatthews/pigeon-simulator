@@ -251,6 +251,21 @@ func home_center() -> Vector3:
 func home_rect_half() -> Vector2:
 	return Vector2.ONE * (city_span * 0.5 + ground_extra)
 
+
+## (T-260) The bread pointer's off-city test (T-037): true when `pos` is past
+## the town's extent — Main's HUD slot then reads "city <n> m" toward the
+## spawn instead of aiming the bread globe at the nearest crumb. A method so
+## worlds override it (the `home_center()` / `home_rect_half()` convention).
+## The law below is the Windrow grid's — a circle of half the city span about
+## the origin — and until T-260 it was the pointer's ONLY law, tested inline
+## in Main: on Ames, whose pack origin sits on the map's WEST edge, that
+## circle reached 117 m and the slot read "city" from nearly the whole town.
+## Flat, like the nudge: height never decides.
+func is_off_city(pos: Vector3) -> bool:
+	var off := pos - global_position
+	off.y = 0.0
+	return off.length() > city_span * 0.5
+
 var _static_root: Node3D ## (T-093) The `Static/` root the `_group` bodies hang under.
 
 

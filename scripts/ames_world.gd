@@ -639,6 +639,21 @@ func home_rect_half() -> Vector2:
 	return Vector2(half.x, half.z) + Vector2.ONE * (GROUND_MARGIN - EDGE_CUE_LEAD)
 
 
+## (T-260) The bread pointer's off-city test rides the engage rectangle
+## above: past the edge the turn-back cue already names, the HUD slot aims
+## home with it; over the whole town inside — the spawn included, 480 m from
+## a pack origin the base circle called off-city — it aims at the nearest
+## crumb. The same per-axis law as `Player.past_home_edge()`, so the cue and
+## the pointer cannot disagree about where the town ends. An unwired
+## rectangle (bounds not built yet) answers false, like the player's.
+func is_off_city(pos: Vector3) -> bool:
+	var half := home_rect_half()
+	if half.x <= 0.0 or half.y <= 0.0:
+		return false
+	var off := pos - home_center()
+	return absf(off.x) > half.x or absf(off.z) > half.y
+
+
 ## The resident render metrics — the perf gate's feed: `mm_nodes` (chunk
 ## MultiMeshes = the worst-case draw-call ceiling, every chunk visible),
 ## `instances`, `buffer_bytes`, `chunk_count`.

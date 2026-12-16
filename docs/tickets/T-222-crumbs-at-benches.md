@@ -2,12 +2,13 @@
 
 - **Status:** proposed · **Category:** gameplay · **Ring:** R6 (owner pick) ·
   **Value (1-5):** 5 · **Risk (1-5):** 2
-- **Depends on:** the bread pointer's Ames fix — **unticketed as of writing.**
-  `main.gd _update_bread_pointer` still tests the retired Windrow ring
+- **Depends on:** T-260 — the bread pointer's Ames fix (**landed 2026-12-15**;
+  unticketed when this was written on 2026-11-24). Until it landed
+  `main.gd _update_bread_pointer` tested the retired Windrow ring
   (`city_span · 0.5` = 117 m around the pack origin), so on nearly the whole map —
-  spawn included — the HUD reads "city N m" aimed at the spawn point instead of
+  spawn included — the HUD read "city N m" aimed at the spawn point instead of
   pointing at the nearest crumb. Bench crumbs nobody is pointed at fix nothing; that
-  is a small fix and it goes first.
+  is why it went first.
 - **Refs:** owner 2026-11-23 — "think about crumb placement. We can always spawn in
   more benches with students eating at them" → 2026-11-24 "another feature for
   aligning breadcrumbs with benches" · the 2026-11-23 difficulty research (numbers
@@ -109,7 +110,8 @@ should get easier, not harder. Gate 3 the line above.
   batches; nothing ticks per frame except the refills of eaten crumbs.
 - **Seat contact needs eyes.** T-141's lesson: contact targets get verified against
   owner screenshots, not bone arithmetic.
-- **Blocked on the pointer fix** above until it lands.
+- **Was blocked on the pointer fix** above — T-260 landed 2026-12-15 and the
+  dependency is clear.
 
 ## Related, decided but not in this ticket
 

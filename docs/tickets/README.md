@@ -547,6 +547,18 @@ inside their arches.
 T-255's Gate 3 flight belongs after T-254 — the real-size rig makes the
 per-flap path bob 2.3× bigger on screen.
 
+## Survival geography — the bread pointer (2026-12-15)
+
+T-222 (crumbs at benches) has named an unticketed prerequisite since
+2026-11-24: the HUD's bread slot reads "city N m" from nearly the whole Ames
+map, because its edge test is the retired city's ring. Minted as its own
+ticket when the owner picked it on 2026-12-15, and landed direct — a HUD
+read, no feel or bread-supply change. T-222's dependency on it is clear.
+
+| ID | Ticket | Area | Severity | Depends on | Status |
+| -- | ------ | ---- | -------- | ---------- | ------ |
+| T-260 | [The bread pointer reads "city" from nearly the whole town: its edge test is the retired city's ring](T-260-bread-pointer-off-city-law.md) | HUD · wayfinding | A | — | done (Gate 3 open: from spawn the slot says "bread" and leads to a crumb; past the turn-back cue it says "city") |
+
 ## Web mobile — the Option A fork (owner pick 2026-11-28)
 
 The web-fork call from T-209 §5 resolved: **Option A — re-diet and redeploy**
