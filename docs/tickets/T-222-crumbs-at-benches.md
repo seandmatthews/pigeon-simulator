@@ -1,6 +1,6 @@
 # T-222 — Breadcrumbs at benches: lunch benches with seated eaters
 
-- **Status:** proposed · **Category:** gameplay · **Ring:** R6 (owner pick) ·
+- **Status:** doing · **Category:** gameplay · **Ring:** R6 (owner pick) ·
   **Value (1-5):** 5 · **Risk (1-5):** 2
 - **Depends on:** T-260 — the bread pointer's Ames fix (**landed 2026-12-15**;
   unticketed when this was written on 2026-11-24). Until it landed

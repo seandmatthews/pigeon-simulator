@@ -91,6 +91,21 @@ func _run() -> void:
 			"favor": crumb.favor_delta,
 		})
 	out["crumbs_at_boot"] = crumbs
+	## (T-222) The lunch benches' geography: the derived bench seat-line
+	## transforms, their crumb spots and the live bench crumbs' slot split —
+	## the re-measurement's inputs.
+	var lunch: Array = []
+	for xf: Transform3D in city.lunch_benches:
+		lunch.append(_v((city.global_transform * xf).origin))
+	out["lunch_benches"] = lunch
+	var lunch_spots: Array = []
+	for bench_spots: PackedVector3Array in city.lunch_bench_crumb_spots:
+		var arr: Array = []
+		for s: Vector3 in bench_spots:
+			arr.append(_v(city.to_global(s)))
+		lunch_spots.append(arr)
+	out["lunch_bench_crumb_spots"] = lunch_spots
+	out["bench_crumbs_live"] = _main.bread_spawner.crumbs_per_bench * city.lunch_benches.size()
 
 	var cars: Array = []
 	for car: Car in _main.car_spawner.get_children():
