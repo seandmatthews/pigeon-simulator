@@ -1259,7 +1259,8 @@ func _spawn_corner_visuals(paint: Array[Transform3D],
 
 ## One colored corner family: a MultiMeshInstance3D of the given transforms.
 func _spawn_corner_family(root: Node3D, node_name: String,
-		xfs: Array[Transform3D], color: Color) -> void:
+		xfs: Array[Transform3D], color: Color, range_end: float = 0.0,
+		range_fade: float = 0.0) -> void:
 	if xfs.is_empty():
 		return
 	var mm := _new_multimesh(xfs.size())
@@ -1269,6 +1270,10 @@ func _spawn_corner_family(root: Node3D, node_name: String,
 	var node := MultiMeshInstance3D.new()
 	node.name = node_name
 	node.multimesh = mm
+	if range_end > 0.0:
+		node.visibility_range_end = range_end
+		node.visibility_range_end_margin = range_fade
+		node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	root.add_child(node)
 
 
@@ -1860,8 +1865,10 @@ func _build_lunch_bench_visuals() -> void:
 		legs.append(xf * Transform3D(
 				Basis.from_scale(Vector3(0.1, 0.5, 0.44)),
 				Vector3(0.75, 0.25, 0.0)))
-	_spawn_corner_family(root, "BenchSeats", seats, AmesPedZones.BENCH_WOOD)
-	_spawn_corner_family(root, "BenchLegs", legs, AmesPedZones.BENCH_METAL)
+	_spawn_corner_family(root, "BenchSeats", seats, AmesPedZones.BENCH_WOOD,
+			MASSING_RANGE_END, MASSING_RANGE_FADE)
+	_spawn_corner_family(root, "BenchLegs", legs, AmesPedZones.BENCH_METAL,
+			MASSING_RANGE_END, MASSING_RANGE_FADE)
 	## One merged world body: every lunch bench's box, one shape per bench
 	## (the retired bench collider recipe), on layer 1 `world` — the bird can
 	## land and eat like on any zone bench.
@@ -1921,6 +1928,22 @@ func _build_lunch_bench_visuals() -> void:
 		var node := MultiMeshInstance3D.new()
 		node.name = key.to_pascal_case()
 		node.multimesh = mm
+		## (T-222 gate-box follow-up) The batch rides the chunk families' own
+		## massing band — the ticket's fade law ("a bench beyond its houses'
+		## fade band would float") and the same culling the massing and the
+		## T-207 trees get: past 1800 m (−250 fade) the set leaves the main
+		## pass AND the directional shadow pass. The entry-hardware margin is
+		## 1 fps (T-215's canary), so the batch pays the same distance
+		## discipline every other family pays.
+		node.visibility_range_end = MASSING_RANGE_END
+		node.visibility_range_end_margin = MASSING_RANGE_FADE
+		node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		## The SITTERS cast no shadow: the figures sit under/behind the bench
+		## slab, their own cast shadow lands inside the bench's and reads as
+		## dirt at any gameplay distance — four families × the shadow splits
+		## for nothing. The BENCH (slab + legs, `_spawn_corner_family` above)
+		## keeps its shadow; the furniture is what the eye reads.
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(node)
 
 
