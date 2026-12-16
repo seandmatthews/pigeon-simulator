@@ -163,14 +163,35 @@ lines name the exact command that produced each number.
   above the ground on the taller bench (the stool drop 0.4514 vs the slab
   0.54) — the seat-contact law pins the SEAT line, and sinking the figure
   to reach the pavement would bury the thighs 0.09 into the slab.
+- **Gate-box follow-up (2026-12-16, the autoplay floor).** The box's Gate 2
+  measured fps 28 against the 30 floor on this tree (Gate 1 + 1b passed,
+  193 checks). The A/B on the dev machine (hidden pilot windows, a
+  diagnostic per-state-line render-fps read, never committed): benches ON
+  140.9 fps mean vs benches OFF 139.7 — the feature's whole rendered cost
+  is ≈ 0.06 ms/frame here, ~0.3 fps translated to the box — the 31→28
+  drop is mostly box-side variance (the 31 number is the T-215-era
+  measurement; T-242..T-260 have landed since). The landed tree still
+  shaves every real cost the batch had: the four SITTER families cast no
+  shadow (the figures sit under/behind the slab — their cast shadow lands
+  inside the bench's own), and all six lunch families now ride the chunk
+  families' massing band (`MASSING_RANGE_END` 1800 − fade 250, the
+  T-207 trees' own discipline — "a bench beyond its houses' fade band
+  would float"), so the set leaves the main pass AND the directional
+  shadow pass when the bird is far; `BreadSpawner._bench_slots_dead` is a
+  maintained count instead of a per-read scan (`_budget()` runs on every
+  top-up tick). Post-optimization A′: 139.8 fps mean — at baseline B's
+  level (139.7), i.e. the feature's rendered cost is below this machine's
+  noise. Gate 1b re-run green on the final tree: 193 scenarios, 0
+  failures, all lunch rows byte-identical (refill 25.02 s, fleet 40 =
+  bench 20 + spot 20, canopy over 1428 bake trees, elders 12).
 - **Evidence frames** (`.captures/review/`, pilot sessions `t222shots` /
-  `t222shots2`, hidden windows, dev-teleport staging): the bench-0 close-up
-  (two sitters ON the slab, both crumbs on the walk in front), the eaten
-  frame (hunger jumped to 99%, pointer "bread 32 m" — nothing left at the
-  bench) and the refilled frame (same pose, both crumbs back, "bread 4 m"),
-  the spawn view toward the crossing axes, and the spine-corridor frame
-  where bench 1's sitter is plainly visible at 22 m with the pointer at
-  "bread 22 m".
+  `t222shots2` / the post-optimization recapture, hidden windows,
+  dev-teleport staging): the bench-0 close-up (two sitters ON the slab,
+  both crumbs on the walk in front), the eaten frame (hunger jumped to
+  99%, pointer "bread 32 m" — nothing left at the bench) and the refilled
+  frame (same pose, both crumbs back, "bread 4 m"), the spawn view toward
+  the crossing axes, and the spine-corridor frame where bench 1's sitter
+  is plainly visible at 22 m with the pointer at "bread 22 m".
 
 ## Verification (proposed)
 

@@ -91,6 +91,11 @@ var _respawn_timer: float = 0.0
 ## living crumb (null while it is eaten and its timer runs) and the slot's
 ## respawn time on the bench clock.
 var _bench_slots: Array[Dictionary] = []
+## (T-222) The dead-slot count — the bench shares' reserved budget, read by
+## `_budget()` on every top-up tick. Maintained at the two transitions (an
+## eaten bench crumb books it, the slot's respawn clears it); the populate
+## wipe resets it with the slots.
+var _bench_slots_dead: int = 0
 ## (T-222) GAME seconds since the last populate — the bench refill timers run
 ## on it, so Engine.time_scale slows the wait with the world.
 var _bench_clock: float = 0.0
@@ -179,6 +184,7 @@ func _populate() -> void:
 	_crumbs = survivors
 	_occupied.clear()
 	_bench_slots.clear() ## (T-222) bench slots rebuild with the wipe below.
+	_bench_slots_dead = 0
 	_bench_clock = 0.0
 	if city == null:
 		return
@@ -249,7 +255,7 @@ func _budget() -> int:
 		if is_instance_valid(crumb) and not crumb.is_queued_for_deletion() \
 				and crumb.spot_index < 0:
 			hand_placed += 1
-	return maxi(target_count - hand_placed - _bench_slots_dead(), 0)
+	return maxi(target_count - hand_placed - _bench_slots_dead, 0)
 
 
 ## (T-222) The bench slots whose crumb is dead while the slot waits out its
@@ -260,12 +266,10 @@ func _budget() -> int:
 ## empty on purpose) and pops back to target exactly at the respawn. Without
 ## the reservation a top-up during the wait consumes the share with a spot
 ## crumb and the respawn overflows the fleet (the first gate run measured 41).
-func _bench_slots_dead() -> int:
-	var dead := 0
-	for slot: Dictionary in _bench_slots:
-		if not is_instance_valid(slot.crumb):
-			dead += 1
-	return dead
+## A MAINTAINED COUNT, not a per-read scan: `_budget()` runs on every class
+## fill of every top-up tick, and the entry-hardware margin is 1 fps — the
+## count moves at the only two transitions (an eaten crumb books it, the
+## slot's respawn clears it; the populate wipe resets it).
 
 
 ## The whole fleet's unfilled total: budget minus live SPOT crumbs (hand-placed
@@ -388,6 +392,7 @@ func _seed_bench_crumbs() -> void:
 				"pos": pos,
 				"crumb": drop_crumb(pos),
 				"due": 0.0,
+				"dead_booked": false,
 			})
 
 
@@ -402,6 +407,9 @@ func _refill_bench_slots() -> void:
 		if is_instance_valid(slot.crumb) or _bench_clock < float(slot.due):
 			continue
 		slot.crumb = drop_crumb(slot.pos)
+		if bool(slot.get("dead_booked")): ## Only an EATEN slot booked a share
+			slot.dead_booked = false ## (a silently freed crumb never did).
+			_bench_slots_dead -= 1 ## The reserved share is occupied again.
 
 
 ## (T-114) Forgets a hand-placed crumb its owner is about to free (a car
@@ -434,12 +442,15 @@ func _spawn_at(spot_index: int) -> void:
 func _on_crumb_eaten(amount: float, crumb: BreadCrumb) -> void:
 	_crumbs.erase(crumb)
 	_occupied.erase(crumb.spot_index)
-	## (T-222) A bench crumb's slot schedules its in-place return; a spot
-	## crumb matches no slot and its index simply frees for the class fills.
+	## (T-222) A bench crumb's slot schedules its in-place return and books
+	## its reserved budget share until the respawn; a spot crumb matches no
+	## slot and its index simply frees for the class fills.
 	for slot: Dictionary in _bench_slots:
 		if slot.crumb == crumb:
 			slot.crumb = null
 			slot.due = _bench_clock + refill_seconds
+			slot.dead_booked = true
+			_bench_slots_dead += 1
 			break
 	eaten_count += 1
 	crumb_eaten.emit(amount)
