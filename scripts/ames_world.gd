@@ -826,6 +826,7 @@ func generate_step_finish() -> void:
 	_build_intersection_furniture() ## (T-180) The pinned corners' paint/signs/signals.
 	_build_ped_zones() ## (T-181) The pedestrian zones + their bench furniture.
 	_add_favor_bench_spots() ## (T-183) The elders' bread spots at their benches.
+	_build_lunch_benches() ## (T-222) The lunch benches + their sitters + crumb spots.
 	_build_parking() ## (T-182) The parking system + the big-lot dressing rows.
 	_build_lake_dress() ## (T-185) The LaVerne shore polish: pale edge + reed hint.
 	_build_swans() ## (T-185) Lancelot & Elaine on their lake circuit.
@@ -870,6 +871,7 @@ func generate_step_finish() -> void:
 		"intersections_signals": signalized,
 		"ped_zones": ped_zones.zones.size() if ped_zones != null else 0,
 		"ped_benches": _bench_seat_xfs.size(),
+		"lunch_benches": lunch_benches.size(), ## (T-222) the lunch set is live.
 		"parking_lots": parking.lot_count() if parking != null else 0,
 		"parking_curb_runs": parking.curb_run_count() if parking != null else 0,
 		"parking_dressed": parking.dressed_car_count() if parking != null else 0,
@@ -1397,6 +1399,566 @@ func _add_favor_bench_spots() -> void:
 					## bread — the elder tosses onto land.
 			bread_spots.append(Vector3(xz.x, top + SPOT_LIFT, xz.y))
 			bread_spot_kinds.append(BreadKind.TABLE)
+
+
+## --- T-222 lunch benches ----------------------------------------------------
+
+
+## (T-222) The lunch benches: ten benches with seated student eaters and the
+## breadcrumbs to match — a steady, learnable food source near where the
+## player actually is. ONE world list (`City.lunch_benches`, seat-line
+## transforms, the zone-bench convention), deliberately SEPARATE from
+## `AmesPedZones.Zone.benches`: the elder seating law seats a favor elder on
+## EVERY bench of a favor zone and several scenarios pin `zone.benches.size()`,
+## so a lunch bench (a student, never an elder) must not move a zone pin.
+##
+## The placement law (the ticket's own):
+## - OPEN GROUND — no committed bake tree's crown over the bench or over its
+##   6 m approach, no trunk within reach of either (the queries read
+##   `_tree_crowns`, the records the T-217 walk retained — measured, not
+##   estimated; today's nearest sharing bench is ~94 % under canopy and
+##   invisible from 33 m, the failure this law must not repeat).
+## - OFF THE WALK LINE by `AmesPedZones.BENCH_SIDE_OFFSET`, ground-guarded
+##   (the `GROUND_COVER_MAX` law), off street asphalt (the zone pad law's
+##   contact rule), off water (the T-234 body query).
+## - A candidate that fails slides ALONG its walk in fixed ladder steps
+##   (alternating forward/back), the guard-drops-the-vertex convention; the
+##   ladder's end drops the bench.
+##
+## Zero RNG of any stream — every pick is a fixed-order scan over committed
+## data, so a rebuild reproduces the benches byte-identically.
+
+## How many benches, where (the ticket's standing default, 2026-12-16): ten —
+## four within 150 m of spawn on the T-187 crossing axes, six along the
+## walked routes toward the MU corner and the lake.
+const LUNCH_BENCH_COUNT := 10
+## The 6 m approach the open-ground law keeps canopy-clear (m).
+const LUNCH_APPROACH := 6.0
+## The arc slide ladder (m along the walk) a blocked candidate tries, in
+## order, before the bench is dropped.
+const LUNCH_SLIDE_LADDER: Array[float] = [0.0, 12.0, -12.0, 24.0, -24.0,
+		36.0, -36.0, 48.0, -48.0, 60.0, -60.0]
+## The campus cluster's pinned snap targets (pack-local XZ) — points ON the
+## T-187 crossing axes within ~150 m of the spawn (the campanile POI + 40 m
+## east at (380.2, −294.4)): two on the N-S spine, two on the E-W axis. The
+## derivation snaps each to the nearest point of its committed chain, so the
+## pin names WHERE on the lawn, the data names the exact bench spot.
+const LUNCH_CAMPUS_TARGETS: Array[Vector2] = [
+	Vector2(381.0, -250.0), Vector2(383.0, -340.0), ## the spine
+	Vector2(330.0, -377.9), Vector2(390.0, -377.9), ## the E-W axis
+]
+## The route benches (the ticket's standing default): three along the MU
+## corner zone's own walk (the route toward the MU corner), three along the
+## LaVerne shore zone's ring (the route along the lake). A SPACING SCAN, not
+## fractions: the scan walks the route's arc in fixed steps and places each
+## bench at the first arc whose candidate passes the placement law, the next
+## scanning from one spacing (total / (count + 1)) past it. The fraction law
+## it replaces failed twice on the committed data — one MU fraction exactly
+## doubled the zone's own furniture bench (the same fraction, the same law),
+## and the LaVerne crescent's ring doubles back on itself, dropping one bench
+## (±60 m of ladder never cleared the 496–672 m blocked stretch) and
+## collapsing two onto the same lawn.
+const LUNCH_MU_COUNT := 3
+const LUNCH_SHORE_COUNT := 3
+## The scan's arc step (m) — the ladder's own cadence.
+const LUNCH_SCAN_STEP := 12.0
+## The scan's start arc (m) — past the MU walk's opening crossing leg (the
+## far-curb point the path begins at), so no bench fronts a crosswalk.
+const LUNCH_SCAN_START := 30.0
+## The minimum separation (m) between any two seats of DIFFERENT lists — a
+## lunch bench must not double a zone bench (furniture or favor elder seat)
+## or a lunch bench already placed.
+const LUNCH_MIN_SEPARATION := 30.0
+## The sitter count rule — the café batch's even/odd law on the bench index
+## (even benches seat two, odd one). The T-222 decision stands: STATIC sitters
+## (the baked sitting pose, one MultiMesh per part) in the civilian shirt
+## palette — never visitor black-and-gold, never a live rig.
+const LUNCH_SITTERS_EVEN := 2
+## The bench slab top the T-163 contact law lands on — the zone-bench
+## furniture's wood top (slab center 0.5 + half 0.04).
+const LUNCH_SEAT_TOP := 0.54
+## The sit-bake root height over the bench's GROUND origin: the T-163 law's
+## hips-at-seat-plus-lift pin applied to the slab top (bone at 0.54 + 0.08 —
+## the T-146 family cap, the same sits-ON read the café stool carries; the
+## contact line lands ~0.005 above the wood).
+const LUNCH_SIT_ROOT_Y := LUNCH_SEAT_TOP \
+		+ CafeSpawner.SIT_HIPS_SEAT_LIFT - CafeSpawner.SIT_HIPS_Y
+## The two sitters' seat offsets along the slab (m) — ±0.35 keeps a 0.26 gap
+## between two bodies on the 1.8 m slab.
+const LUNCH_SEAT_OFFSETS: Array[float] = [-0.35, 0.35]
+## One crumb's offset from the bench front, along the facing (m) — the first
+## on the elder toss line (FAVOR_BENCH_SPOT_OUTSET), the second a step past
+## it; both well inside the 2.5 m front bar the AC pins.
+const LUNCH_CRUMB_OUTSETS: Array[float] = [FAVOR_BENCH_SPOT_OUTSET, 1.7]
+## One crumb's lateral offset off the toss line (m, alternating sides) —
+## two crumbs read as a small scatter, not a fence.
+const LUNCH_CRUMB_LATERAL := 0.35
+
+## (T-222) The per-tree crown/trunk footprints the placement law queries —
+## tile → flat [x, z, crown_r, trunk_r] rows, world-local. Retained by the
+## T-217 collision walk; ~112 bytes per tree at build, placement-time reads
+## only.
+var _tree_crowns: Dictionary = {}
+
+## (T-222) The retained sit/furniture instance queues — per key, the `xfs`
+## and per-instance `colors` exactly as fed into the MultiMeshes (the
+## city-props channel: headless instance readback is identity/black on this
+## engine build, so the queue is the only per-instance answer a test gets).
+var _lunch_queues: Dictionary = {}
+
+
+## Builds the bench list (the derivation above), then the batched visuals and
+## the crumb spots. Runs after `_add_favor_bench_spots` (the route benches
+## read the zones' own walk paths; the favor spots must already be pinned off
+## the zone benches this list deliberately never touches), before the
+## spawners populate.
+func _build_lunch_benches() -> void:
+	lunch_benches.clear()
+	lunch_bench_crumb_spots.clear()
+	_lunch_queues = {}
+	var campus_chains := _lunch_campus_chains()
+	## The campus cluster: four benches snapped to the two crossing axes.
+	for target: Vector2 in LUNCH_CAMPUS_TARGETS:
+		var chain := _lunch_nearest_chain(campus_chains, target)
+		if chain.is_empty():
+			continue
+		_lunch_bench_beside(chain, _lunch_chain_arc_near(chain, target),
+				Vector2.ZERO)
+	## The route benches: the spacing scan along each route's own committed
+	## walk — the MU corner walk offset away from its road (the zone's own
+	## road_dir), the LaVerne shore ring offset toward the water (the
+	## zone-bench facing law).
+	var mu_road := Vector2.ZERO
+	var mu_path := PackedVector2Array()
+	var shore_path := PackedVector2Array()
+	for zone: AmesPedZones.Zone in ped_zones.zones:
+		if zone.id == "mu_corner" and not zone.paths.is_empty():
+			mu_path = zone.paths[0]
+			mu_road = -(zone.road_dirs[0] if zone.road_dirs.size() > 0
+					else Vector2.ZERO)
+		if zone.id == "laverne_shore" and not zone.paths.is_empty():
+			shore_path = zone.paths[0]
+	if not mu_path.is_empty():
+		_lunch_route_benches(mu_path, LUNCH_MU_COUNT, mu_road)
+	if not shore_path.is_empty():
+		_lunch_route_benches(shore_path, LUNCH_SHORE_COUNT,
+				(_lunch_lake_centroid()
+					- _lunch_walk_point(shore_path, 0.0)).normalized())
+	if lunch_benches.size() != LUNCH_BENCH_COUNT:
+		push_error("AmesWorld: %d lunch benches survived the placement law (want %d)"
+				% [lunch_benches.size(), LUNCH_BENCH_COUNT])
+	_build_lunch_bench_visuals()
+	_build_lunch_crumb_spots()
+
+
+## (T-222) The route benches' spacing scan: from `LUNCH_SCAN_START`, the first
+## arc whose candidate passes the placement law AND the separation rule wins
+## a bench; the next bench scans from one spacing (`total / (count + 1)`)
+## past it — the set spreads the route instead of collapsing onto one clear
+## gap. Deterministic: fixed start, fixed step, committed data only.
+func _lunch_route_benches(pts: PackedVector2Array, count: int,
+		off_dir: Vector2) -> void:
+	var total := _lunch_path_length(pts)
+	var spacing := total / float(count + 1)
+	var placed := 0
+	var next_min := LUNCH_SCAN_START
+	while placed < count and next_min <= total:
+		var arc := next_min
+		var placed_arc := -1.0
+		while arc <= total:
+			if _lunch_bench_beside(pts, arc, off_dir):
+				placed_arc = arc
+				break
+			arc += LUNCH_SCAN_STEP
+		if placed_arc < 0.0:
+			return ## The route has no clear ground left for this bench.
+		placed += 1
+		next_min = placed_arc + spacing
+
+
+## The two committed crossing-axis chains (the lawn layer's E-W axis and N-S
+## spine) — the campus cluster's walk set.
+func _lunch_campus_chains() -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	var lawn: Dictionary = AmesDataPack.campus_lawn()
+	for path: Dictionary in lawn.get("paths", []):
+		var id := str(path.get("id", ""))
+		if id == "axis_ew_beardshear" or id == "axis_ns_spine":
+			var pts := PackedVector2Array()
+			for q: Variant in path.get("chain", []):
+				pts.append(Vector2(float((q as Array)[0]), float((q as Array)[1])))
+			if pts.size() >= 2:
+				out.append(pts)
+	return out
+
+
+## The chain whose vertices sit nearest `target` (empty when none) — a snap
+## target on the lawn layer could name either axis; the nearest chain owns it.
+func _lunch_nearest_chain(chains: Array[PackedVector2Array],
+		target: Vector2) -> PackedVector2Array:
+	var best := PackedVector2Array()
+	var best_d := INF
+	for pts: PackedVector2Array in chains:
+		var d := _lunch_chain_dist(pts, target)
+		if d < best_d:
+			best_d = d
+			best = pts
+	return best
+
+
+## Nearest distance from `p` to any point ON a polyline's segments.
+static func _lunch_chain_dist(pts: PackedVector2Array, p: Vector2) -> float:
+	var best := INF
+	for i in pts.size() - 1:
+		var a := pts[i]
+		var b := pts[i + 1]
+		var d := b - a
+		var l2 := d.length_squared()
+		var t := 0.0
+		if l2 > 1e-12:
+			t = clampf((p - a).dot(d) / l2, 0.0, 1.0)
+		best = minf(best, p.distance_to(a + d * t))
+	return best
+
+
+## The arc length of the point ON the chain nearest `target` (0.0 off-chain) —
+## the snap step that turns a pinned target point into a walk distance.
+static func _lunch_chain_arc_near(pts: PackedVector2Array, target: Vector2) -> float:
+	var best := INF
+	var best_arc := 0.0
+	var walked := 0.0
+	for i in pts.size() - 1:
+		var a := pts[i]
+		var b := pts[i + 1]
+		var seg := a.distance_to(b)
+		var d := b - a
+		var l2 := d.length_squared()
+		var t := 0.0
+		if l2 > 1e-12:
+			t = clampf((target - a).dot(d) / l2, 0.0, 1.0)
+		var proj := a + d * t
+		var dd := target.distance_to(proj)
+		if dd < best:
+			best = dd
+			best_arc = walked + seg * t
+		walked += seg
+	return best_arc
+
+
+## The point at arc length `dist` along a polyline (clamped to the ends;
+## INF off-chain).
+static func _lunch_walk_point(pts: PackedVector2Array, dist: float) -> Vector2:
+	if pts.size() < 2:
+		return Vector2(INF, INF)
+	var walked := 0.0
+	for i in pts.size() - 1:
+		var seg := pts[i].distance_to(pts[i + 1])
+		if walked + seg >= dist and seg > 0.0001:
+			return pts[i].lerp(pts[i + 1], (dist - walked) / seg)
+		walked += seg
+	return pts[pts.size() - 1]
+
+
+## The chain's total arc length.
+static func _lunch_path_length(pts: PackedVector2Array) -> float:
+	var total := 0.0
+	for i in pts.size() - 1:
+		total += pts[i].distance_to(pts[i + 1])
+	return total
+
+
+## The unit direction along the chain at arc length `dist` (the segment's own
+## direction; RIGHT when degenerate).
+static func _lunch_walk_dir(pts: PackedVector2Array, dist: float) -> Vector2:
+	var walked := 0.0
+	for i in pts.size() - 1:
+		var seg := pts[i].distance_to(pts[i + 1])
+		if walked + seg >= dist and seg > 0.0001:
+			return (pts[i + 1] - pts[i]) / seg
+		walked += seg
+	return Vector2.RIGHT
+
+
+## The Lake LaVerne ring's centroid (the shore benches' offset hint), from the
+## committed pack.
+func _lunch_lake_centroid() -> Vector2:
+	for water: Dictionary in AmesDataPack.water():
+		if str(water.get("name", "")) == "Lake LaVerne":
+			var c := Vector2.ZERO
+			var ring: Array = water.get("polygon", [])
+			for q: Variant in ring:
+				c += Vector2(float((q as Array)[0]), float((q as Array)[1]))
+			return c / maxf(float(ring.size()), 1.0)
+	return Vector2.ZERO
+
+
+## Derives one lunch bench beside a walk polyline: the arc point at `dist`,
+## offset `BENCH_SIDE_OFFSET` perpendicular (the side chosen by `off_dir` —
+## the hint's dot with the walk perpendicular picks the sign; zero hints try
+## the + side first), slid along the chain in `LUNCH_SLIDE_LADDER` steps until
+## the placement law passes. The bench record rides the SEAT LINE (ground +
+## the zone bench line, the `elder_spots` convention), facing the walk — the
+## sitter looks at the passers-by and the crumb line in front.
+## TRUE when a bench landed (the ladder's end drops it).
+func _lunch_bench_beside(pts: PackedVector2Array, dist: float,
+		off_dir: Vector2) -> bool:
+	for slide: float in LUNCH_SLIDE_LADDER:
+		var arc := dist + slide
+		var at := _lunch_walk_point(pts, arc)
+		if at.x == INF:
+			continue
+		var dir := _lunch_walk_dir(pts, arc)
+		var perp := Vector2(-dir.y, dir.x)
+		## The side order: a hint (the road's away-side, the lake's toward-
+		## side) pins the sign — a blocked preferred side fails the slide step
+		## rather than flipping across the walk; a zero hint tries + then −.
+		var sides: Array[float] = [1.0, -1.0]
+		if off_dir.length_squared() > 0.0001:
+			var side := signf(perp.dot(off_dir.normalized()))
+			sides = [side if side != 0.0 else 1.0]
+		for side_try: float in sides:
+			var facing := -perp * side_try ## From the bench back toward the walk.
+			var pos := at + perp * side_try * AmesPedZones.BENCH_SIDE_OFFSET
+			if not _lunch_separated(pos):
+				continue
+			if not _lunch_spot_clear(pos, facing):
+				continue
+			var ground := ground_height(to_global(Vector3(pos.x, 0.0, pos.y)))
+			lunch_benches.append(Transform3D(
+					Basis(Vector3.UP, _lunch_yaw_of(facing)),
+					Vector3(pos.x, ground + AmesPedZones.BENCH_SEAT_LINE, pos.y)))
+			return true
+	return false
+
+
+## (T-222) TRUE when `xz` stands clear of the OTHER seating: every
+## already-placed lunch bench and every zone bench (the zones' own furniture
+## and favor elder seats) — a lunch bench doubling a zone bench is a visible
+## duplicate, the mu-corner fraction collision this rule exists to avoid.
+func _lunch_separated(xz: Vector2) -> bool:
+	for bench: Transform3D in lunch_benches:
+		if Vector2(bench.origin.x, bench.origin.z).distance_to(xz) \
+				< LUNCH_MIN_SEPARATION:
+			return false
+	for zone: AmesPedZones.Zone in ped_zones.zones:
+		for bench: Transform3D in zone.benches:
+			if Vector2(bench.origin.x, bench.origin.z).distance_to(xz) \
+					< LUNCH_MIN_SEPARATION:
+				return false
+	return true
+
+
+## (T-222) The placement law over one bench point AND its 6 m approach: ground
+## under the cover bar, off street asphalt, off water, no trunk in reach, no
+## crown over any sample — the open-ground rule measured against the bake's
+## own tree records.
+func _lunch_spot_clear(xz: Vector2, facing: Vector2) -> bool:
+	if ground_height(to_global(Vector3(xz.x, 0.0, xz.y))) > GROUND_COVER_MAX:
+		return false
+	if _lunch_on_road(xz):
+		return false
+	if not water_body_at(xz).is_empty() and not is_dry_corridor(xz):
+		return false
+	var samples: Array[Vector2] = [xz]
+	for s: float in [LUNCH_APPROACH * 0.25, LUNCH_APPROACH * 0.5,
+			LUNCH_APPROACH * 0.75, LUNCH_APPROACH]:
+		samples.append(xz + facing * s)
+	for q: Vector2 in samples:
+		if lunch_canopy_over(q) or _lunch_trunk_over(q):
+			return false
+	return true
+
+
+## (T-222) TRUE when any committed bake tree's CROWN footprint (the same
+## archetype × per-instance scale the T-217 collision cylinders read)
+## horizontally covers the world-local XZ point — "a tree crown over the
+## spot". Tiles are 256 m and the widest crown is 6.6 m, so the 3×3 tile
+## neighborhood is exhaustive. Public: the gate re-reads it against its own
+## bake walk.
+func lunch_canopy_over(xz: Vector2) -> bool:
+	var tile := _tile_of_local(Vector3(xz.x, 0.0, xz.y))
+	for dx: int in range(-1, 2):
+		for dz: int in range(-1, 2):
+			var rows: PackedFloat32Array = _tree_crowns.get(
+					tile + Vector2i(dx, dz), PackedFloat32Array())
+			for i in range(0, rows.size(), 4):
+				var ox := rows[i] - xz.x
+				var oz := rows[i + 1] - xz.y
+				var r := rows[i + 2]
+				if ox * ox + oz * oz < r * r:
+					return true
+	return false
+
+
+## (T-222) TRUE when any tree's TRUNK (its T-217 cylinder radius plus a
+## bench-depth margin — a bench is 0.5 deep, a crumb small) stands within
+## reach of the point — the "clear of the T-217 tree colliders" leg.
+func _lunch_trunk_over(xz: Vector2) -> bool:
+	var tile := _tile_of_local(Vector3(xz.x, 0.0, xz.y))
+	for dx: int in range(-1, 2):
+		for dz: int in range(-1, 2):
+			var rows: PackedFloat32Array = _tree_crowns.get(
+					tile + Vector2i(dx, dz), PackedFloat32Array())
+			for i in range(0, rows.size(), 4):
+				var ox := rows[i] - xz.x
+				var oz := rows[i + 1] - xz.y
+				var reach := rows[i + 3] + 0.6
+				if ox * ox + oz * oz < reach * reach:
+					return true
+	return false
+
+
+## (T-222) TRUE when the pack-local XZ point stands on street asphalt — the
+## same contact rule the zone builder's pad law applies (a graph run within
+## its own half-width + 0.5 m verge).
+func _lunch_on_road(xz: Vector2) -> bool:
+	if traffic_graph == null:
+		return false
+	var hit := traffic_graph.nearest_run(xz.x, xz.y)
+	if hit.is_empty():
+		return false
+	return float(hit["dist"]) \
+			< traffic_graph.run_half_width(int(hit["run"])) + 0.5
+
+
+## (T-222) The sitter count on one bench — the café batch's even/odd rule on
+## the bench index (even 2, odd 1): "one or two seated eaters each".
+func lunch_sitter_count(bench_i: int) -> int:
+	return LUNCH_SITTERS_EVEN if bench_i % 2 == 0 else 1
+
+
+## The yaw whose −z basis axis points along `dir` (the zone bench
+## convention's own fold, local to this section).
+static func _lunch_yaw_of(dir: Vector2) -> float:
+	return atan2(-dir.x, -dir.y)
+
+
+## (T-222) The batched visuals — the retired Windrow bench recipe verbatim
+## (the PedZones families) plus the café batch's baked sitting pose: ONE
+## MultiMesh per part under `LunchBenches/`, sitters in the civilian shirt
+## palette. The T-163 seat-contact law on the slab: root at
+## `LUNCH_SIT_ROOT_Y` (bone at slab + 0.08, the T-146 family cap), slid
+## `CafeSpawner.SIT_SLIDE` along the facing so the forward shin clears the
+## slab's front edge exactly as it clears the café stool's.
+func _build_lunch_bench_visuals() -> void:
+	var root := Node3D.new()
+	root.name = "LunchBenches"
+	add_child(root)
+	var seats: Array[Transform3D] = []
+	var legs: Array[Transform3D] = []
+	var grounds: Array[Transform3D] = []
+	for bench: Transform3D in lunch_benches:
+		var xf := Transform3D(Basis(Vector3.UP, bench.basis.get_euler().y),
+				bench.origin - Vector3(0.0, AmesPedZones.BENCH_SEAT_LINE, 0.0))
+		grounds.append(xf)
+		seats.append(xf * Transform3D(
+				Basis.from_scale(Vector3(1.8, 0.08, 0.5)),
+				Vector3(0.0, 0.5, 0.0)))
+		legs.append(xf * Transform3D(
+				Basis.from_scale(Vector3(0.1, 0.5, 0.44)),
+				Vector3(-0.75, 0.25, 0.0)))
+		legs.append(xf * Transform3D(
+				Basis.from_scale(Vector3(0.1, 0.5, 0.44)),
+				Vector3(0.75, 0.25, 0.0)))
+	_spawn_corner_family(root, "BenchSeats", seats, AmesPedZones.BENCH_WOOD)
+	_spawn_corner_family(root, "BenchLegs", legs, AmesPedZones.BENCH_METAL)
+	## One merged world body: every lunch bench's box, one shape per bench
+	## (the retired bench collider recipe), on layer 1 `world` — the bird can
+	## land and eat like on any zone bench.
+	var body := StaticBody3D.new()
+	body.name = "BenchProps"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	root.add_child(body)
+	for ground: Transform3D in grounds:
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(1.8, 0.55, 0.5)
+		shape.shape = box
+		shape.transform = ground * Transform3D(
+				Basis.IDENTITY, Vector3(0.0, 0.275, 0.0))
+		body.add_child(shape)
+	## The sitters: the ONE people scene's baked `Rig|Sitting_Idle` pose
+	## (the café batch's harvest), one instance per sitter per part.
+	var sit_meshes := CafeSpawner.harvest_sit_meshes()
+	var queues: Dictionary = {}
+	var head_mesh: Mesh = sit_meshes.get("sit_head")
+	var hair_off := Vector3(0.0, LUNCH_SIT_ROOT_Y + 1.4, 0.0)
+	if head_mesh != null:
+		var ab := head_mesh.get_aabb()
+		hair_off = Vector3(ab.get_center().x,
+				ab.end.y - PeopleRig.HAIR_CAP_SINK, ab.get_center().z)
+	for bench_i in grounds.size():
+		var count := lunch_sitter_count(bench_i)
+		for seat: int in count:
+			var sitter_xf := grounds[bench_i] * Transform3D(Basis.IDENTITY,
+					Vector3(LUNCH_SEAT_OFFSETS[seat] if count > 1 else 0.0,
+							0.0, 0.0))
+			var sit_root := sitter_xf.translated_local(
+					Vector3(0.0, LUNCH_SIT_ROOT_Y, -CafeSpawner.SIT_SLIDE))
+			## The shirt palette says "local": the civilian palette round-robin
+			## by bench + seat, the café batch's own index rule — no RNG.
+			var shirt := Tourist.SHIRT_PALETTE[
+					(bench_i + seat) % Tourist.SHIRT_PALETTE.size()]
+			_lunch_queue(queues, "sit_body", sit_root, shirt)
+			_lunch_queue(queues, "sit_legs", sit_root, Color.WHITE)
+			_lunch_queue(queues, "sit_head", sit_root, Color.WHITE)
+			_lunch_queue(queues, "sit_hair_cap", sit_root.translated_local(hair_off),
+					Color.WHITE)
+	_lunch_queues = queues
+	for key: String in queues:
+		var data: Dictionary = queues[key]
+		var xfs: Array = data.xfs
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = key == "sit_body"
+		mm.mesh = sit_meshes.get(key)
+		mm.instance_count = xfs.size()
+		for i: int in xfs.size():
+			mm.set_instance_transform(i, xfs[i])
+			if mm.use_colors:
+				mm.set_instance_color(i, (data.colors as Array)[i] as Color)
+		var node := MultiMeshInstance3D.new()
+		node.name = key.to_pascal_case()
+		node.multimesh = mm
+		root.add_child(node)
+
+
+## (T-222) One queued sit instance (the city-props queue shape, local to this
+## section so the world's own visual queues stay untouched).
+func _lunch_queue(queues: Dictionary, key: String, xf: Transform3D,
+		color: Color) -> void:
+	if not queues.has(key):
+		queues[key] = {"xfs": [], "colors": []}
+	(queues[key].xfs as Array).append(xf)
+	(queues[key].colors as Array).append(color)
+
+
+## (T-222) The retained queue for one sit key — the gate's per-instance
+## channel (the CafeSpawner precedent).
+func lunch_visual_queue(key: String) -> Dictionary:
+	return _lunch_queues.get(key, {})
+
+
+## (T-222) The bench crumb spots: `LUNCH_CRUMB_OUTSETS` along the facing (the
+## first on the elder toss line), alternating lateral offsets, each at its
+## own ground + `SPOT_LIFT` — the BreadSpawner seeds them as hand-placed
+## crumbs (`drop_crumb`, `spot_index` −1) and refills each slot in place.
+func _build_lunch_crumb_spots() -> void:
+	for bench: Transform3D in lunch_benches:
+		var facing := -bench.basis.z
+		facing.y = 0.0
+		facing = facing.normalized()
+		var right := Vector2(-facing.z, facing.x)
+		var spots := PackedVector3Array()
+		for k: int in LUNCH_CRUMB_OUTSETS.size():
+			var lateral := LUNCH_CRUMB_LATERAL if k % 2 == 0 else -LUNCH_CRUMB_LATERAL
+			var xz := Vector2(bench.origin.x, bench.origin.z) \
+					+ Vector2(facing.x, facing.z) * float(LUNCH_CRUMB_OUTSETS[k]) \
+					+ right * lateral
+			var top := ground_height(to_global(Vector3(xz.x, 0.0, xz.y)))
+			spots.append(Vector3(xz.x, top + SPOT_LIFT, xz.y))
+		lunch_bench_crumb_spots.append(spots)
 
 
 ## --- T-182 parking ----------------------------------------------------------
@@ -2794,6 +3356,18 @@ func _build_tree_colliders(chunk: Dictionary, chunk_root: Node3D,
 		var s: Array = tr["s"]
 		var base := Vector3(float(p[0]), 0.0, float(p[2])) - center
 		var radial := maxf(float(s[0]), float(s[2]))
+		## (T-222) The crown/trunk footprint records the lunch-bench placement
+		## law queries — one 4-float row per tree (world-local xz, crown
+		## radius, trunk radius), retained while the doc is in hand the same
+		## way the roof spots are. Placement-time reads only; nothing per frame.
+		var tile := _tile_of_local(Vector3(float(p[0]), 0.0, float(p[2])))
+		if not _tree_crowns.has(tile):
+			_tree_crowns[tile] = PackedFloat32Array()
+		var crowns: PackedFloat32Array = _tree_crowns[tile]
+		crowns.append_array(PackedFloat32Array([float(p[0]), float(p[2]),
+				float(spec["crown_rxz"]) * radial,
+				float(spec["trunk_r"]) * radial]))
+		_tree_crowns[tile] = crowns
 		var trunk := CollisionShape3D.new()
 		var trunk_cyl := CylinderShape3D.new()
 		trunk_cyl.radius = float(spec["trunk_r"]) * radial

@@ -191,6 +191,26 @@ var traffic_graph: AmesTrafficGraph = null
 ## spawners fall back to their retired block-grid machinery when unset.
 var ped_zones: AmesPedZones = null
 
+## (T-222) The lunch benches — pack-local seat-line transforms (origin y =
+## ground + the zone bench's seat line, yaw = the bench's own facing, the
+## exact `AmesPedZones.Zone.benches` convention), ONE list deliberately
+## SEPARATE from the zones' own benches: the elder seating law seats a favor
+## elder on EVERY bench of a favor zone and several scenarios pin
+## `zone.benches.size()`, so a lunch bench (which seats a student, not an
+## elder) must never join a zone's list. Built by the world's finish slice
+## after the ped zones (the route benches derive from the zones' own walk
+## paths), before the spawners populate — the BreadSpawner seeds
+## `crumbs_per_bench` free hand-placed crumbs in front of each. Empty on the
+## base class: bare rigs stay bench-less, byte-green.
+var lunch_benches: Array[Transform3D] = []
+
+## (T-222) The lunch benches' crumb spots — one PackedVector3Array per bench
+## (pack-local, ground + the crumb lift, the `bread_spots` convention),
+## derived by the world because the ground/water queries are world-owned.
+## The BreadSpawner reads within each bench's set up to its
+## `crumbs_per_bench`; every crumb is hand-placed (`spot_index` −1) and free.
+var lunch_bench_crumb_spots: Array[PackedVector3Array] = []
+
 ## The parking system (T-182) — the census curb marking the car fleet's
 ## parked placement re-targets to, plus the dressed big-lot stall grids the
 ## world renders as dressing rows (the tailgate stock reads full-ish; the
