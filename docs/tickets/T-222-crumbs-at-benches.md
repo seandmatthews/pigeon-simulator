@@ -60,7 +60,12 @@ a zone pin.
   (`AmesWorld._add_favor_bench_spots`) — but those are filed as café tables, so each
   costs 1 favor to eat.
 
-## Open decisions (the owner picks at pickup — defaults in brackets)
+## Decisions — the bracketed defaults stand (2026-12-16)
+
+The five defaults below were listed to the owner before the queue ran, and
+the owner ran it on 2026-12-16 ("run the queue") without overriding any.
+Each bracketed default is therefore the build's answer; the reasoning for
+each stays with it.
 
 - **How many, where.** *[Default: 10 — 4 within 150 m of spawn on the crossing axes,
   6 along the routes toward the MU corner and the lake.]*
