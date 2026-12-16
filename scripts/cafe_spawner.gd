@@ -148,9 +148,15 @@ func shirt_color(spot_index: int, seat: int) -> Color:
 
 
 ## One batched visual by its key ("sit_body", "sit_legs", "sit_hair_cap", …) —
-## tests read the sit/furniture MultiMeshes off these.
+## tests read the sit/furniture MultiMeshes off these — or null when no such
+## batch stands. Null is a real answer, not an error: the harness's swap
+## tripwires ask for the RETIRED keys on purpose (sitter_torso/arm/head/thigh
+## and the old sit_hair box), and a `get_node` lookup printed one engine
+## error per missing key — six on every suite run.
 func visual(key: String) -> MultiMeshInstance3D:
-	return visuals_root.get_node(key.to_pascal_case()) as MultiMeshInstance3D
+	if not is_instance_valid(visuals_root):
+		return null
+	return visuals_root.get_node_or_null(key.to_pascal_case()) as MultiMeshInstance3D
 
 
 ## The per-instance color queued for one MultiMesh instance — the exact value
