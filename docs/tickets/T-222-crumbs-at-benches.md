@@ -173,17 +173,26 @@ lines name the exact command that produced each number.
   measurement; T-242..T-260 have landed since). The landed tree still
   shaves every real cost the batch had: the four SITTER families cast no
   shadow (the figures sit under/behind the slab — their cast shadow lands
-  inside the bench's own), and all six lunch families now ride the chunk
-  families' massing band (`MASSING_RANGE_END` 1800 − fade 250, the
-  T-207 trees' own discipline — "a bench beyond its houses' fade band
-  would float"), so the set leaves the main pass AND the directional
-  shadow pass when the bird is far; `BreadSpawner._bench_slots_dead` is a
+  inside the bench's own), and all six lunch families carry a REAL draw
+  band — `LUNCH_RANGE_END` 1000 − fade 250, measured from the node origin,
+  which for these one-node-per-part families IS the pack origin: the whole
+  set lives within ~530 m of it, so every bench draws at full quality for
+  any player near any bench (worst case ~505 m, well under the 750 m fade
+  start) while the set leaves the main pass AND the directional shadow
+  pass whenever the bird roams the rest of the core (the autoplay pilot
+  chases ground crumbs across the map, so those roams are a large
+  fraction of its run). The band replaced the first draft's borrowed
+  massing 1800 m — the massing keeps 1800 for its skyline role; a bench
+  past 500 m is sub-pixel. `BreadSpawner._bench_slots_dead` is a
   maintained count instead of a per-read scan (`_budget()` runs on every
-  top-up tick). Post-optimization A′: 139.8 fps mean — at baseline B's
-  level (139.7), i.e. the feature's rendered cost is below this machine's
-  noise. Gate 1b re-run green on the final tree: 193 scenarios, 0
-  failures, all lunch rows byte-identical (refill 25.02 s, fleet 40 =
-  bench 20 + spot 20, canopy over 1428 bake trees, elders 12).
+  top-up tick). Box-side trend across the two gate runs: 28 → 29 fps
+  (the first optimization round bought +1 on the box). Post-optimization
+  local A′: 139.8 fps mean — at baseline B's level (139.7), i.e. the
+  feature's rendered cost is below this machine's noise. Gate 1b re-run
+  green on each final tree: 193 scenarios, 0 failures, all lunch rows
+  byte-identical (refill 25.02 s, fleet 40 = bench 20 + spot 20, canopy
+  over 1428 bake trees, elders 12); local density median 565–633 ms
+  (budget 750).
 - **Evidence frames** (`.captures/review/`, pilot sessions `t222shots` /
   `t222shots2` / the post-optimization recapture, hidden windows,
   dev-teleport staging): the bench-0 close-up (two sitters ON the slab,
