@@ -1,6 +1,8 @@
 # T-221 — The pigeon's map: points of interest and the elder parks
 
-- **Status:** doing · **Category:** ui-ux · **Ring:** R6 (owner pick) ·
+- **Status:** done (Gate 3 open: a new player can name the three elder parks and
+  point at the nearest one from the map — the owner's own pass is pending) ·
+  **Category:** ui-ux · **Ring:** R6 (owner pick) ·
   **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** nothing in code — it reads the committed pack (`AmesDataPack`) and
   the built world. One coupling to get right: the elder-park list must be ONE table
@@ -80,6 +82,10 @@ so the first minutes are flying blind over lawns.
 - [x] Full Gate 1b green
 - [ ] [screenshot] Gate 3: a new player can name the three elder parks and point at
       the nearest one from the map *(owner)*
+      - agent-accepted 2026-12-16: the reviewer signed off on the map's elder-park
+        read (all three parks shaded and named, the nearest one pointable from the
+        marker at spawn — docs/references/t-221-pigeon-map/map-open-at-spawn.jpg);
+        the owner's own pass is pending.
 
 ## Verification (proposed)
 
@@ -107,6 +113,8 @@ green on the landed head: exit 0, 196 pass / 0 fail, zero SCRIPT ERROR / ERROR l
 band is 531→775; the two over-budget reads this session were a ~70–77 % loaded machine
 — the clean tree read 734.6 under the same load). `touch_layer_desktop_inert` and
 `gamepad_actions_bound` re-pinned to twelve actions via the shared `GAME_ACTIONS`.
+Machine gates on the FINAL head, run by the gate box before the reviewer's sign-off:
+import+boot:pass sim:pass autoplay:pass (Gate 2 included; not an agent run).
 
 ## Implementation notes (T-221, tuned values)
 
@@ -130,11 +138,31 @@ band is 531→775; the two over-budget reads this session were a ~70–77 % load
   every path).
 - **Marker:** cyan arrow + dot, the only ink that moves on its own; redraw guard
   0.5 px / ~2° (the BreadGlobe changed-value pattern).
+- **Round-1 review fix (2026-12-16):** the guard compared `dir.angle_to()` SIGNED,
+  so right turns never crossed the quantum — the drawn arrow stayed stale (86–164°
+  after right-turn holds; in flight the heading lagged up to 29°). Now compared by
+  MAGNITUDE (`absf`, the BreadGlobe tip-guard form), and `pigeon_map_closed_inert`
+  carries the regression: position held, a ~30° `turn_right` hold must grow
+  `draw_count` and leave `_marker_dir` on the flat forward (dot ≥ 0.998), mirrored
+  `turn_left` — red-before `SIM FAIL ... right turn redrew nothing (2 → 2)` on the
+  reverted guard, full suite green on the fixed head (196 / 0 / 0 errors). The
+  row's wording now names exactly what is asserted.
 - **Pending human playtest (Gate 3):** the label legibility at ~12.4 m/px and the
-  elder-park read are the owner's eyes-on call. Evidence frames of the landed commit:
-  `.captures/review/map-open-at-spawn.png` (all three parks named + shaded, tier-1
-  names, marker at spawn) and `.captures/review/map-open-ada-hayden.png` (the marker
-  at the far north edge over Ada Hayden, arrow south).
+  elder-park read are the owner's eyes-on call. Evidence frames of the landed
+  (round-1-fixed) commit, in the repository:
+  [docs/references/t-221-pigeon-map/map-open-at-spawn.jpg](../../references/t-221-pigeon-map/map-open-at-spawn.jpg)
+  (all three parks named + shaded, tier-1 names, marker at spawn),
+  [docs/references/t-221-pigeon-map/map-open-ada-hayden.jpg](../../references/t-221-pigeon-map/map-open-ada-hayden.jpg)
+  (the marker at the far north edge over Ada Hayden, arrow south),
+  [docs/references/t-221-pigeon-map/map-marker-heading-before-turn.jpg](../../references/t-221-pigeon-map/map-marker-heading-before-turn.jpg)
+  +
+  [docs/references/t-221-pigeon-map/map-marker-heading-after-right-turn.jpg](../../references/t-221-pigeon-map/map-marker-heading-after-right-turn.jpg)
+  (same spot, the arrow turning right — the round-1 defect's visual counter-proof),
+  and
+  [docs/references/t-221-pigeon-map/touch-preview-map-closed.jpg](../../references/t-221-pigeon-map/touch-preview-map-closed.jpg)
+  /
+  [docs/references/t-221-pigeon-map/touch-preview-map-open.jpg](../../references/t-221-pigeon-map/touch-preview-map-open.jpg)
+  (PIGEON_TOUCH=1: the Map button on the Pause row).
 
 ## Risks
 
