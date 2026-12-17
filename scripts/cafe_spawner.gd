@@ -173,7 +173,7 @@ func _populate() -> void:
 	_clear_batch()
 	if city == null:
 		return
-	_sit_meshes = _harvest_sit_meshes()
+	_sit_meshes = harvest_sit_meshes()
 	visuals_root = Node3D.new()
 	visuals_root.name = "CafeVisuals"
 	add_child(visuals_root)
@@ -216,7 +216,9 @@ func _populate() -> void:
 ## (T-142) Harvests the import's baked seated meshes from the ONE people
 ## scene. Missing bake (the glb not re-imported) leaves the crowd collider-
 ## correct but invisible — the `cafe_sitters_on_the_rig` scenario fails loud.
-func _harvest_sit_meshes() -> Dictionary:
+## (T-222) Static: the lunch benches build the same baked sitting pose, so the
+## ONE harvest serves both crowds.
+static func harvest_sit_meshes() -> Dictionary:
 	var out := {}
 	var rig: Node3D = (load(PEOPLE_RIG_SCENE) as PackedScene).instantiate()
 	var bake := rig.find_child("SitBake", true, false) as Node3D
@@ -226,7 +228,7 @@ func _harvest_sit_meshes() -> Dictionary:
 		for mi: MeshInstance3D in bake.get_children():
 			out["sit_" + mi.name.to_lower().trim_prefix("sit")] = mi.mesh
 		## (T-164) The sitter hair cap: ONE dome per populate, fitted to the
-		## harvested head bake with base_drop 0.0 (the instance transform is
+		## baked head's own AABB with base_drop 0.0 (the instance transform is
 		## the positioner), wearing the retired box's flat HAIR color law.
 		## Every sitter bakes the same head, so one mesh serves the crowd.
 		var head_mesh: Mesh = out.get("sit_head")
