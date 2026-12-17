@@ -134,8 +134,12 @@ func _process(_delta: float) -> void:
 	var dir := _marker_dir
 	if fwd.length_squared() > 0.0001:
 		dir = Vector2(fwd.x, fwd.z).normalized() ## Canvas: x east, y (z) south.
+	## The heading half compares the angle's MAGNITUDE (the round-1 review:
+	## Vector2.angle_to is signed — the signed form redrew on left turns only
+	## and left every right turn stale, the drawn heading lagging up to 29
+	## degrees in flight), the same shape as the BreadGlobe's tip guard.
 	if not _marker_valid or px.distance_to(_marker_px) >= REDRAW_PX \
-			or dir.angle_to(_marker_dir) >= REDRAW_RAD:
+			or absf(dir.angle_to(_marker_dir)) >= REDRAW_RAD:
 		_marker_px = px
 		_marker_dir = dir
 		_marker_valid = true
