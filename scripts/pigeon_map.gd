@@ -40,10 +40,10 @@ extends Control
 const SAFE_MARGIN_PX := 24.0
 ## Ink geometry.
 const DOT_RADIUS_PX := 2.5 ## The lower-tier POI dot radius.
-const MARKER_RADIUS_PX := 3.0 ## The you-are-here dot under the arrow.
-const MARKER_TIP_PX := 9.0 ## The arrow tip's reach from the dot.
-const MARKER_BASE_PX := 3.5 ## The arrow base's half-width.
-const PARK_BAND_M := 60.0 ## An open (street) zone path shades as this wide a band.
+const MARKER_RADIUS_PX := 3.5 ## The you-are-here dot under the arrow.
+const MARKER_TIP_PX := 12.0 ## The arrow tip's reach from the dot.
+const MARKER_BASE_PX := 5.0 ## The arrow base's half-width.
+const PARK_BAND_M := 110.0 ## Every zone path shades as this wide a band (readable at ~13 m/px).
 const LABEL_FONT_PX := 11 ## Tier-1 name label size (the 13 m/px legibility law: tier-1 only).
 const PARK_FONT_PX := 12 ## The elder park names — one per park, the map's green ink.
 const LABEL_GAP_PX := 3.0 ## Clearance between a dot and its label.
@@ -59,7 +59,7 @@ const REDRAW_RAD := 0.035 ## ~2°.
 const DIM_COLOR := Color(0.0, 0.0, 0.0, 0.45)
 const PANEL_FILL := Color(0.04, 0.06, 0.08, 0.88)
 const PANEL_BORDER := Color(1.0, 1.0, 1.0, 0.35)
-const PARK_BAND := Color(0.35, 0.75, 0.40, 0.30)
+const PARK_BAND := Color(0.35, 0.75, 0.40, 0.38)
 const PARK_INK := Color(0.62, 0.92, 0.62, 0.95)
 const OUTLINE_COLOR := Color(0.0, 0.0, 0.0, 0.85) ## The T-019 under-stroke.
 const VENUE_DOT := Color(1.0, 0.85, 0.3, 0.95) ## The HUD gold — venues (food).
@@ -256,8 +256,12 @@ func _draw() -> void:
 	##    sidewalks read the same way ("elders live along this green").
 	##    Deliberately STROKES, never filled polygons: the zones' outset
 	##    rings self-intersect (LaVerne is a crescent), and a fill would
-	##    fail triangulation — one engine error per redraw.
+	##    fail triangulation — one engine error per redraw. The park names
+	##    draw FIRST and claim their rects, so the tier-1 labels stack
+	##    around them (the Campustown crowd must not bury "Lake LaVerne
+	##    shore" again).
 	var band_px: float = maxf(2.0, PARK_BAND_M / metres_per_px)
+	var placed: Array[Rect2] = [] ## The label collision list, per redraw.
 	for park: Dictionary in park_entries:
 		var paths: Array = park["paths"]
 		for i: int in paths.size():
@@ -267,13 +271,8 @@ func _draw() -> void:
 			draw_polyline(pts, PARK_BAND, band_px, true)
 		var anchor := _park_anchor(park)
 		if not anchor.is_zero_approx():
-			var name_text := str(park["name"])
-			draw_string_outline(ThemeDB.fallback_font, anchor, name_text,
-					HORIZONTAL_ALIGNMENT_LEFT, -1, PARK_FONT_PX, 3.0, OUTLINE_COLOR)
-			draw_string(ThemeDB.fallback_font, anchor, name_text,
-					HORIZONTAL_ALIGNMENT_LEFT, -1, PARK_FONT_PX, PARK_INK)
+			_draw_label(str(park["name"]), anchor, placed, PARK_FONT_PX, PARK_INK)
 	## 3. The POIs: every lower tier a dot, tier-1 a dot plus its name.
-	var placed: Array[Rect2] = [] ## The label collision list, per redraw.
 	for poi: Dictionary in poi_entries:
 		var dot_px: Vector2 = _map_point(poi["pos"])
 		var dot_color: Color = VENUE_DOT if str(poi["kind"]) == "venue" \
@@ -281,7 +280,7 @@ func _draw() -> void:
 		draw_circle(dot_px, DOT_RADIUS_PX + 1.0, OUTLINE_COLOR) ## The T-019 under-stroke.
 		draw_circle(dot_px, DOT_RADIUS_PX, dot_color)
 		if bool(poi["labeled"]):
-			_draw_label(str(poi["name"]), dot_px, placed)
+			_draw_label(str(poi["name"]), dot_px, placed, LABEL_FONT_PX, LABEL_INK)
 	## 4. You are here: the heading arrow over its dot — the only ink that
 	##    moves on its own.
 	if _marker_valid:
@@ -304,7 +303,7 @@ func _map_points(pts: PackedVector2Array) -> PackedVector2Array:
 
 
 ## The park name's screen anchor: the centroid of the zone's own points, in
-## px, nudged down off the geometry — zero when the park carries no points.
+## px — zero when the park carries no points.
 func _park_anchor(park: Dictionary) -> Vector2:
 	var paths: Array = park["paths"]
 	var sum := Vector2.ZERO
@@ -315,42 +314,65 @@ func _park_anchor(park: Dictionary) -> Vector2:
 			count += 1
 	if count == 0:
 		return Vector2.ZERO
-	var c := _map_point(sum / float(count))
-	return c + Vector2(-30.0, PARK_FONT_PX * 0.5)
+	return _map_point(sum / float(count))
 
 
-## One tier-1 name: measured, under-stroked (the T-019 outline convention),
-## and de-collided — the Campustown tier-1 cluster is tighter than the font,
-## so the label takes the first clear slot of right / left / above / below,
-## then stacks downward until clear. Every tier-1 name is drawn; the slots
-## only decide WHERE.
-func _draw_label(text: String, dot_px: Vector2, placed: Array[Rect2]) -> void:
+## One name: measured, under-stroked (the T-019 outline convention), and
+## de-collided INSIDE the plate — the Campustown tier-1 cluster is tighter
+## than the font, so the label takes the first clear slot of right / left /
+## above / below, then stacks downward; every candidate (and the stack) is
+## clamped into the plate, and a crowd too tight for any clear slot draws
+## overlapping at the last in-plate slot rather than off the map. Every name
+## is drawn; the slots only decide WHERE.
+func _draw_label(text: String, anchor_px: Vector2, placed: Array[Rect2],
+		font_px: int, ink: Color) -> void:
 	var font: Font = ThemeDB.fallback_font
-	var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_PX)
-	var right := dot_px + Vector2(DOT_RADIUS_PX + LABEL_GAP_PX, -size.y * 0.5)
-	var left := dot_px + Vector2(-DOT_RADIUS_PX - LABEL_GAP_PX - size.x, -size.y * 0.5)
-	var above := dot_px + Vector2(-size.x * 0.5, -DOT_RADIUS_PX - LABEL_GAP_PX - size.y)
-	var below := dot_px + Vector2(-size.x * 0.5, DOT_RADIUS_PX + LABEL_GAP_PX)
-	var rect := Rect2(right, size)
+	var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px)
+	var right := _clamped_rect(Rect2(
+			anchor_px + Vector2(DOT_RADIUS_PX + LABEL_GAP_PX, -size.y * 0.5), size))
+	var left := _clamped_rect(Rect2(
+			anchor_px + Vector2(-DOT_RADIUS_PX - LABEL_GAP_PX - size.x, -size.y * 0.5), size))
+	var above := _clamped_rect(Rect2(
+			anchor_px + Vector2(-size.x * 0.5, -DOT_RADIUS_PX - LABEL_GAP_PX - size.y), size))
+	var below := _clamped_rect(Rect2(
+			anchor_px + Vector2(-size.x * 0.5, DOT_RADIUS_PX + LABEL_GAP_PX), size))
+	var rect := right
 	if not _collides(rect, placed):
 		pass
-	elif not _collides(Rect2(left, size), placed):
-		rect = Rect2(left, size)
-	elif not _collides(Rect2(above, size), placed):
-		rect = Rect2(above, size)
-	elif not _collides(Rect2(below, size), placed):
-		rect = Rect2(below, size)
+	elif not _collides(left, placed):
+		rect = left
+	elif not _collides(above, placed):
+		rect = above
+	elif not _collides(below, placed):
+		rect = below
 	else:
-		rect = Rect2(below, size)
+		rect = below
 		for _step: int in 24:
 			if not _collides(rect, placed):
 				break
-			rect.position.y += size.y + LABEL_STEP_PX ## Stack under the crowd.
+			var next := _clamped_rect(Rect2(
+					rect.position + Vector2(0.0, size.y + LABEL_STEP_PX), size))
+			if next.position.y <= rect.position.y:
+				break ## Clamped at the plate's bottom — draw over the crowd.
+			rect = next
 	placed.append(rect.grow(LABEL_STEP_PX))
 	draw_string_outline(font, rect.position, text, HORIZONTAL_ALIGNMENT_LEFT,
-			-1, LABEL_FONT_PX, 3.0, OUTLINE_COLOR)
+			-1, font_px, 3.0, OUTLINE_COLOR)
 	draw_string(font, rect.position, text, HORIZONTAL_ALIGNMENT_LEFT,
-			-1, LABEL_FONT_PX, LABEL_INK)
+			-1, font_px, ink)
+
+
+## A candidate label rect pulled inside the plate (the bounds a name may
+## occupy): a cluster tighter than the font stacks within the plate instead
+## of spilling over its edges onto the world.
+func _clamped_rect(rect: Rect2) -> Rect2:
+	var bounds := map_rect.grow(-LABEL_GAP_PX)
+	var pos := rect.position
+	pos.x = clampf(pos.x, bounds.position.x,
+			bounds.position.x + maxf(bounds.size.x - rect.size.x, 0.0))
+	pos.y = clampf(pos.y, bounds.position.y,
+			bounds.position.y + maxf(bounds.size.y - rect.size.y, 0.0))
+	return Rect2(pos, rect.size)
 
 
 func _collides(rect: Rect2, placed: Array[Rect2]) -> bool:
