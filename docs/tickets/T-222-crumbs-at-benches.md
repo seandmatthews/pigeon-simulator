@@ -1,6 +1,7 @@
 # T-222 — Breadcrumbs at benches: lunch benches with seated eaters
 
-- **Status:** doing · **Category:** gameplay · **Ring:** R6 (owner pick) ·
+- **Status:** done (the owner's exception 2026-12-17 — merged with Gate 2's floor
+  print at 29; Gate 3 open) · **Category:** gameplay · **Ring:** R6 (owner pick) ·
   **Value (1-5):** 5 · **Risk (1-5):** 2
 - **Depends on:** T-260 — the bread pointer's Ames fix (**landed 2026-12-15**;
   unticketed when this was written on 2026-11-24). Until it landed
@@ -222,6 +223,27 @@ lines name the exact command that produced each number.
   the crossing axes, and the spine-corridor frame where bench 1's sitter
   is plainly visible at 22 m with the pointer at "bread 22 m".
 
+## Acceptance — the owner's exception (2026-12-17)
+
+Shown the three options — a performance ticket to buy the margin back
+first, lower the floor to 29, or merge anyway as a one-off — the owner
+ruled on 2026-12-17: **merge anyway.** The branch merges into
+`ames/campaign` with Gate 2's floor print at 29 on the gate box (29.25
+measured in the gate's own condition, against the floor of 30). The floor
+itself does not move — this is one ticket's exception, not a new bar — and
+what it costs is recorded rather than argued away: **`ames/campaign` now
+carries T-222's frame cost, so the gate box is expected to print 29 there
+until the margin is bought back or the owner re-decides the floor.** The
+pipeline's first step gates the integration branch, so no further ticket
+can start on that box until one of those happens.
+
+What stands on the machine's word before the merge: Gate 1 and the whole
+Gate 1b suite green on every review round (193 checks), the autoplay pilot
+loop green on the final tree (`AUTOPLAY DONE ok=true … loop_ok=true`) —
+only the floor print was red. What does not: the reviewer never issued an
+accept verdict (every round ended at the gate), and the Gate 3 line in the
+acceptance list is the owner's own flight, still open.
+
 ## Verification (proposed)
 
 Gate 1b — `lunch_benches_placed` (positions, sitters, canopy-clear against the bake),
@@ -231,8 +253,8 @@ should get easier, not harder. Gate 3 the line above.
 
 ## Risks
 
-- **The perf margin is thin, and T-222's fit under the floor is the owner's
-  decision, still open.** Measured 2026-12-16 on the gate box itself (the
+- **The perf margin is thin — T-222 sits under the floor by the owner's
+  exception, not by right (see Acceptance above).** Measured 2026-12-16 on the gate box itself (the
   orchestrating agent's run — the same Gate 2 command as `tools/gate-box.sh`):
   the integration branch WITHOUT T-222 (5d195e0) reads 30.07–30.72 fps over
   six runs and has not come near the 29.5 pass line in any condition (31
