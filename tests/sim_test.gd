@@ -25667,6 +25667,47 @@ func _scenario_pigeon_map_closed_inert() -> void:
 	if map.draw_count != parked_draws:
 		faults.append("the open map redrew on a parked pigeon (%d → %d)"
 				% [parked_draws, map.draw_count])
+	## The HEADING half of the guard, BOTH directions (the round-1 review
+	## regression: the signed-angle form redrew on left turns only — every
+	## right turn left the drawn arrow stale). Position held (the pigeon is
+	## grounded at the spawn, turn input only), a 10-frame hold at the
+	## grounded 3.12 rad/s sweeps ~30° — six times the 0.035 rad quantum, so
+	## a missing redraw in either direction cannot hide under the settle.
+	var heading_fault := ""
+	var pigeon: Player = main_game.player
+	var turn_draws := map.draw_count
+	Input.action_press("turn_right")
+	await _wait_frames(10)
+	Input.action_release("turn_right")
+	await _wait_frames(2)
+	var right_draws := map.draw_count
+	var want_right := Vector2(-pigeon.transform.basis.z.x, -pigeon.transform.basis.z.z)
+	want_right = want_right.normalized() if want_right.length_squared() > 0.0001 \
+			else Vector2.ZERO
+	var tracks_right: bool = not want_right.is_zero_approx() \
+			and map._marker_dir.normalized().dot(want_right) >= 0.998
+	if right_draws <= turn_draws:
+		heading_fault += " right turn redrew nothing (%d → %d)" % [turn_draws, right_draws]
+	if not tracks_right:
+		heading_fault += " right _marker_dir %s off the flat forward %s" \
+				% [map._marker_dir, want_right]
+	Input.action_press("turn_left")
+	await _wait_frames(10)
+	Input.action_release("turn_left")
+	await _wait_frames(2)
+	var left_draws := map.draw_count
+	var want_left := Vector2(-pigeon.transform.basis.z.x, -pigeon.transform.basis.z.z)
+	want_left = want_left.normalized() if want_left.length_squared() > 0.0001 \
+			else Vector2.ZERO
+	var tracks_left: bool = not want_left.is_zero_approx() \
+			and map._marker_dir.normalized().dot(want_left) >= 0.998
+	if left_draws <= right_draws:
+		heading_fault += " left turn redrew nothing (%d → %d)" % [right_draws, left_draws]
+	if not tracks_left:
+		heading_fault += " left _marker_dir %s off the flat forward %s" \
+				% [map._marker_dir, want_left]
+	if not heading_fault.is_empty():
+		faults.append("the heading guard:" + heading_fault)
 	_press_map_key()
 	await _wait_frames(2)
 	if map.is_open or map.visible:
@@ -25688,8 +25729,9 @@ func _scenario_pigeon_map_closed_inert() -> void:
 	if map.is_open or map.visible:
 		faults.append("the touch MAP relay did not close the map")
 	_check("pigeon_map_closed_inert", faults.is_empty(),
-			"closed=%d→%d, open parked=%d, after close=%d — %s" % [
-				closed_draws, closed_draws, parked_draws, after_close,
+			"closed=%d→%d, open parked=%d, heading %d→%d→%d (right, left), after close=%d — %s" % [
+				closed_draws, closed_draws, parked_draws, turn_draws, right_draws,
+				left_draws, after_close,
 				"OK" if faults.is_empty() else "; ".join(faults)])
 	_restore_window_size(prev_size)
 	await _wait_frames(1)
