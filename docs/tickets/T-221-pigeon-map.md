@@ -1,6 +1,8 @@
 # T-221 — The pigeon's map: points of interest and the elder parks
 
-- **Status:** proposed · **Category:** ui-ux · **Ring:** R6 (owner pick) ·
+- **Status:** done (Gate 3 open: a new player can name the three elder parks and
+  point at the nearest one from the map — the owner's own pass is pending) ·
+  **Category:** ui-ux · **Ring:** R6 (owner pick) ·
   **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** nothing in code — it reads the committed pack (`AmesDataPack`) and
   the built world. One coupling to get right: the elder-park list must be ONE table
@@ -58,28 +60,32 @@ so the first minutes are flying blind over lawns.
 
 ## Acceptance criteria (proposed)
 
-- [ ] Opening and closing the map is one input on desktop and one button on touch;
+- [x] Opening and closing the map is one input on desktop and one button on touch;
       closed, it costs nothing per frame (no draw, no polling)
-- [ ] Every tier-1 point of interest is on the map with its name and the lower tiers
+- [x] Every tier-1 point of interest is on the map with its name and the lower tiers
       are dots; the set equals the pack's (count and ids pinned against
       `AmesDataPack.pois()`)
-- [ ] The elder parks are shaded and named, and the set equals the elder system's own
+- [x] The elder parks are shaded and named, and the set equals the elder system's own
       list — pinned against `ElderSpawner.FAVOR_ZONE_IDS`, so a zone added there
       appears on the map with no map edit
-- [ ] No elder position is drawn: with elders staged at known positions, the map draws
+- [x] No elder position is drawn: with elders staged at known positions, the map draws
       nothing at them
-- [ ] The pigeon's marker is where the pigeon is — world → map → world round-trips
+- [x] The pigeon's marker is where the pigeon is — world → map → world round-trips
       within one pixel at spawn, at the map's corners, and at the far north edge
       (Ada Hayden)
-- [ ] The map fits the window at 1280 × 720 and respects the touch safe area (the
+- [x] The map fits the window at 1280 × 720 and respects the touch safe area (the
       `HUD` layer's inset law in `scripts/hud.gd`)
-- [ ] While open it redraws only when something moved (the pigeon, the toggle); no
+- [x] While open it redraws only when something moved (the pigeon, the toggle); no
       per-frame allocation; the draw budget is unchanged while closed
-- [ ] The controls tables in `README.md` and `VERIFICATION.md` list the new action and
+- [x] The controls tables in `README.md` and `VERIFICATION.md` list the new action and
       the InputMap pin is re-pinned
-- [ ] Full Gate 1b green
+- [x] Full Gate 1b green
 - [ ] [screenshot] Gate 3: a new player can name the three elder parks and point at
       the nearest one from the map *(owner)*
+      - agent-accepted 2026-12-16: the reviewer signed off on the map's elder-park
+        read (all three parks shaded and named, the nearest one pointable from the
+        marker at spawn — docs/references/t-221-pigeon-map/map-open-at-spawn.jpg);
+        the owner's own pass is pending.
 
 ## Verification (proposed)
 
@@ -87,6 +93,76 @@ Gate 1b — one scenario per criterion: the closed map is inert; the open map's
 point-of-interest and elder-park sets equal their sources; the no-elder-dots arm; the
 marker round-trip at four anchors; the fit and safe-area reads. Gate 2 unchanged. Gate
 3 the screenshot line above.
+
+## Verification (landed)
+
+Five Gate 1b scenarios (registered after `hud_bread_pointer_off_city_law`, rows in
+VERIFICATION.md): `pigeon_map_closed_inert` (boot closed and frozen; Tab through the
+real input pipeline opens and closes; the touch `map_requested` relay toggles through
+main.tscn's own wiring; a parked pigeon redraws nothing across 60 open frames),
+`pigeon_map_sets_equal_sources` (53 POIs drawn = the pack's in-core entries with
+positions — tier-1 15 named, 38 dots, the 10 out-of-core/unplaced drops named in the
+DATA line; park ids == `FAVOR_ZONE_IDS` in order, each geometry byte-equal to its
+built ped zone's paths), `pigeon_map_draws_no_elders` (12 staged elders shoved +150 m
+twice: no redraw, both ink tables unchanged), `pigeon_map_marker_round_trip` (spawn +
+four corners + Ada Hayden north, all 0.00 m at ~12.4 m/px), and
+`pigeon_map_fit_and_safe_area` (plate 346.9 × 672 at 1280 × 720, aspect err 0.0000,
+height-fit err 0.00 px, inside `canvas_safe_rect` with the 24 px margin). Full suite
+green on the landed head: exit 0, 196 pass / 0 fail, zero SCRIPT ERROR / ERROR lines,
+`density_cpu_budget` median 663 ms vs the 750 budget (its documented same-commit noise
+band is 531→775; the two over-budget reads this session were a ~70–77 % loaded machine
+— the clean tree read 734.6 under the same load). `touch_layer_desktop_inert` and
+`gamepad_actions_bound` re-pinned to twelve actions via the shared `GAME_ACTIONS`.
+Machine gates on the FINAL head, run by the gate box before the reviewer's sign-off:
+import+boot:pass sim:pass autoplay:pass (Gate 2 included; not an agent run).
+
+## Implementation notes (T-221, tuned values)
+
+- **Open decisions resolved to the bracketed defaults:** toggle on Tab (new `map`
+  action, the twelfth; both controls tables moved with it), whole town height-fit and
+  centred in the display safe area, nothing else drawn — no bread, no cars, no
+  objectives (DESIGN.md's M2 guardrail).
+- **The one table:** the park set is `ElderSpawner.FAVOR_ZONE_IDS` read live; the
+  shading is each zone's own ped-zone path geometry; the names live in the elder
+  system's `FAVOR_ZONE_NAMES` (`favor_zone_display_name()` title-cases an unknown id,
+  so a nameless new zone still draws). The map holds no per-zone data.
+- **POI set:** `AmesDataPack.pois()` filtered to `in_core` + real position (53 of 63 —
+  the drops are the 8 unplaced entries and the 2 whose real places sit outside the
+  bake: the airport south of the core, the SE elevator cluster). Tier-1 = venues
+  tier 1 (the T-198 fourteen) + landmarks tier 1 (Jack Trice Stadium — the "how far is
+  the stadium" answer). Labels clamp into the plate and stack; a crowd too tight for
+  any slot draws overlapping rather than off the map.
+- **Shading is strokes, not fills:** the zones' outset rings self-intersect (LaVerne
+  is a crescent) and a `draw_colored_polygon` fill fails triangulation — one engine
+  error per redraw (found live; the landed code draws a 110 m translucent band along
+  every path).
+- **Marker:** cyan arrow + dot, the only ink that moves on its own; redraw guard
+  0.5 px / ~2° (the BreadGlobe changed-value pattern).
+- **Round-1 review fix (2026-12-16):** the guard compared `dir.angle_to()` SIGNED,
+  so right turns never crossed the quantum — the drawn arrow stayed stale (86–164°
+  after right-turn holds; in flight the heading lagged up to 29°). Now compared by
+  MAGNITUDE (`absf`, the BreadGlobe tip-guard form), and `pigeon_map_closed_inert`
+  carries the regression: position held, a ~30° `turn_right` hold must grow
+  `draw_count` and leave `_marker_dir` on the flat forward (dot ≥ 0.998), mirrored
+  `turn_left` — red-before `SIM FAIL ... right turn redrew nothing (2 → 2)` on the
+  reverted guard, full suite green on the fixed head (196 / 0 / 0 errors). The
+  row's wording now names exactly what is asserted.
+- **Pending human playtest (Gate 3):** the label legibility at ~12.4 m/px and the
+  elder-park read are the owner's eyes-on call. Evidence frames of the landed
+  (round-1-fixed) commit, in the repository:
+  [docs/references/t-221-pigeon-map/map-open-at-spawn.jpg](../../references/t-221-pigeon-map/map-open-at-spawn.jpg)
+  (all three parks named + shaded, tier-1 names, marker at spawn),
+  [docs/references/t-221-pigeon-map/map-open-ada-hayden.jpg](../../references/t-221-pigeon-map/map-open-ada-hayden.jpg)
+  (the marker at the far north edge over Ada Hayden, arrow south),
+  [docs/references/t-221-pigeon-map/map-marker-heading-before-turn.jpg](../../references/t-221-pigeon-map/map-marker-heading-before-turn.jpg)
+  +
+  [docs/references/t-221-pigeon-map/map-marker-heading-after-right-turn.jpg](../../references/t-221-pigeon-map/map-marker-heading-after-right-turn.jpg)
+  (same spot, the arrow turning right — the round-1 defect's visual counter-proof),
+  and
+  [docs/references/t-221-pigeon-map/touch-preview-map-closed.jpg](../../references/t-221-pigeon-map/touch-preview-map-closed.jpg)
+  /
+  [docs/references/t-221-pigeon-map/touch-preview-map-open.jpg](../../references/t-221-pigeon-map/touch-preview-map-open.jpg)
+  (PIGEON_TOUCH=1: the Map button on the Pause row).
 
 ## Risks
 
