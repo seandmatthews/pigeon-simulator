@@ -144,6 +144,10 @@ signal boot_finished
 ## The "home again" note (T-087, folded from T-100) — sits under the combo
 ## strip in the left column, shown by the return beat, self-hiding.
 @onready var home_note: Label = %HomeNote
+## The pigeon's map (T-221) — the whole-town toggle (Tab, or the touch MAP
+## button). Main wires its player and world AFTER the boot's world swap, like
+## the spawners; the map reads the elder system's own tables for its parks.
+@onready var pigeon_map: PigeonMap = %PigeonMap
 ## The warm full-screen fade (T-087) that covers the guard's hard cut. Its
 ## alpha is driven by `_process` from `return_fade_peak`/`return_fade_seconds`;
 ## the scene only carries the at-rest transparent warm tone.
@@ -232,6 +236,11 @@ func _ready() -> void:
 	Game.hunger.changed.connect(_on_hunger_changed)
 	Game.hunger.game_over.connect(_on_game_over)
 	Game.favor_maxed.connect(_on_favor_maxed) ## (T-115) The victory ending — the ceiling's own run-ender.
+	## (T-221) The map reads the RESIDENT world: wired here, after the swap
+	## above re-pointed `city` (the @onready `$City` grabbed the staged
+	## Windrow node, which is already on its way out).
+	pigeon_map.player = player
+	pigeon_map.city = city
 	Sfx.start_ambience() ## The looping city bed under everything (T-012).
 	pause_menu.restart_requested.connect(restart_run)
 	pause_menu.menu_requested.connect(_to_menu)
@@ -982,6 +991,7 @@ func restart_run() -> void:
 	_last_bread_target = null ## (T-111) A fresh run's first bread acquisition is flash-less: the
 	_drew_bread_target = false ## flash memory empties and any running flash dies with the globe below.
 	bread_globe.clear()
+	pigeon_map.close() ## (T-221) A fresh run starts with the map down — the next Tab re-opens it on the new world.
 	city.generate(city.seed_value)
 	player.reset_flight(city.to_local(city.spawn_point))
 	_on_hunger_changed(Game.hunger.value, Game.hunger.max_value)

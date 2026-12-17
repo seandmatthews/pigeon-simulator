@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/bread_spawner.gd" id="3_spawner"]
@@ -16,6 +16,7 @@
 [ext_resource type="Script" path="res://scripts/hud.gd" id="15_hud"]
 [ext_resource type="PackedScene" path="res://scenes/settings_panel.tscn" id="16_settings"]
 [ext_resource type="StyleBox" path="res://assets/ui/panel_style.tres" id="17_panel"]
+[ext_resource type="Script" path="res://scripts/pigeon_map.gd" id="18_map"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat_main"]
 sky_horizon_color = Color(0.85, 0.8, 0.7, 1)
@@ -279,6 +280,17 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(1, 0.85, 0.6, 0)
 
+[node name="PigeonMap" type="Control" parent="HUD"]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("18_map")
+
 [node name="TouchControls" parent="." instance=ExtResource("14_touch")]
 
 [node name="PauseMenu" type="CanvasLayer" parent="."]
@@ -458,3 +470,4 @@ horizontal_alignment = 1
 [connection signal="pressed" from="GameOverScreen/Center/ScorePanel/Box/AgainButton" to="GameOverScreen" method="_on_again_pressed"]
 [connection signal="pressed" from="GameOverScreen/Center/ScorePanel/Box/MenuButton" to="GameOverScreen" method="_on_menu_pressed"]
 [connection signal="pause_requested" from="TouchControls" to="PauseMenu" method="toggle"]
+[connection signal="map_requested" from="TouchControls" to="HUD/PigeonMap" method="toggle"]
