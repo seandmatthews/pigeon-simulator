@@ -367,6 +367,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_off_world_return_beat) ## T-087 — after its bare-harness sibling: owns one instanced Main in its own space.
 	await _run_scenario(_scenario_edge_cue_engages_before_seam) ## T-244 — instanced-Main like its sibling: the cue rectangle law + the fly-out-before-the-seam behavior on all four axes.
 	await _run_scenario(_scenario_world_edge_fog_pins) ## T-244 — the seam-swallow fog law over the real main scene's Environment (bare instantiation, nothing builds).
+	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
 	await _run_scenario(_scenario_dead_scenario_gate) ## T-257 — the dead-scenario selftest; LAST because it blocks the tree on the nested leaf run.
 	print("SIM SUMMARY: %d failure(s)" % _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
@@ -29902,3 +29903,133 @@ func _scenario_world_edge_fog_pins() -> void:
 					fog_on, depth_mode, tint_ok, begin_ok, end_ok,
 					no_height_falloff, sky_off_ok, sky_marriage_ok, plate_unshaded_ok, band_ok])
 	main_res.free()
+
+
+## Universal render/CPU optimizations + mobile performance tier: verifies
+## (1) `Game.is_mobile()` / `device_pixel_ratio()` seams; (2) universal desktop
+## shadow-off & culling pins (2-split Sun, flat ground/intersections/parking/
+## signs non-shadow-casting, fog-wall Ribbon culling, pre-allocated reticle
+## queries); and (3) mobile adaptive tier (3D render scale on 3x DPR, 1-split
+## orthogonal 65 m shadows, 1150 m far clip + duplicated fog env, 15 Hz reticle,
+## spatially bucketed Intersections / Parking / CafeVisuals) with full cleanup.
+func _scenario_mobile_perf_tier() -> void:
+	const S := "mobile_perf_tier"
+	var vp := get_viewport()
+	var prev_msaa := vp.msaa_3d
+	var prev_scale := vp.scaling_3d_scale
+	var prev_mode := vp.scaling_3d_mode
+	var prev_steps := Engine.max_physics_steps_per_frame
+	var bad := PackedStringArray()
+
+	## --- 1. Seam checks ---
+	Game.mobile_override = 0
+	if Game.is_mobile():
+		bad.append("mobile_override=0 reported mobile")
+	Game.mobile_override = 1
+	Game.dpr_override = 3.0
+	if not Game.is_mobile() or not is_equal_approx(Game.device_pixel_ratio(), 3.0):
+		bad.append("mobile_override=1 / dpr_override=3.0 failed")
+
+	## --- 2. Desktop universal pins ---
+	Game.mobile_override = 0
+	Game.dpr_override = -1.0
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var desk: MainGame = MAIN_SCENE.instantiate()
+	desk.position = Vector3(-4500.0, 0.0, 4500.0)
+	add_child(desk)
+	await _wait_frames(2)
+	var desk_sun := desk.get_node("Sun") as DirectionalLight3D
+	if desk_sun.directional_shadow_mode != DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS:
+		bad.append("desktop sun shadow_mode %d != 2-split" % desk_sun.directional_shadow_mode)
+	if not desk.mobile_diet_applied.is_empty():
+		bad.append("desktop applied mobile_diet")
+	var desk_world := desk.city as AmesWorld
+	for path_name: String in ["Intersections/CrosswalkPaint", "Parking/LotBodies",
+			"ParkingLots/LotFlats", "StadiumLots/LotMarkings"]:
+		var gi := desk_world.get_node_or_null(path_name) as GeometryInstance3D
+		if gi == null or gi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			bad.append("desktop %s should have cast_shadow=OFF" % path_name)
+	var ribbon_ok := false
+	for ch in desk_world.get_node("Chunks").get_children():
+		var rib := ch.get_node_or_null("Ribbons") as GeometryInstance3D
+		if rib != null:
+			ribbon_ok = rib.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF \
+					and is_equal_approx(rib.visibility_range_end, AmesWorld.FLAT_RANGE_END)
+			break
+	if not ribbon_ok:
+		bad.append("desktop chunk Ribbons missing shadow-off or FLAT_RANGE_END")
+	var sign_node := desk_world.get_node("StreetBlades").find_children("*", "SignText", true, false)
+	if sign_node.is_empty():
+		bad.append("no SignText found under StreetBlades")
+	else:
+		var s0 := sign_node[0] as SignText
+		var face := s0.get_node_or_null("Face1") as Label3D
+		if face == null or face.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF \
+				or face.visibility_range_end <= 0.0:
+			bad.append("SignText Face1 missing shadow-off or visibility_range_end")
+	if desk.poop_reticle._ray_query == null or desk.poop_reticle._tell_query == null:
+		bad.append("PoopReticle pre-allocated queries missing")
+	Game.hunger.player = null
+	Game.reset_run()
+	desk.free()
+
+	## --- 3. Mobile tier pins (3x DPR phone) ---
+	Game.mobile_override = 1
+	Game.dpr_override = 3.0
+	var mob: MainGame = MAIN_SCENE.instantiate()
+	mob.position = Vector3(-5500.0, 0.0, 5500.0)
+	add_child(mob)
+	await _wait_frames(2)
+	var mob_sun := mob.get_node("Sun") as DirectionalLight3D
+	var mob_cam := mob.player.get_node("ChaseCamera/SpringArm3D/Camera3D") as Camera3D
+	var mob_env := (mob.get_node("WorldEnvironment") as WorldEnvironment).environment
+	if mob.mobile_diet_applied.is_empty():
+		bad.append("mobile_diet_applied empty on mobile")
+	if not is_equal_approx(vp.scaling_3d_scale, mob.mobile_min_render_scale):
+		bad.append("mobile 3x DPR render_scale %.2f != %.2f" % [vp.scaling_3d_scale, mob.mobile_min_render_scale])
+	if mob_sun.directional_shadow_mode != DirectionalLight3D.SHADOW_ORTHOGONAL \
+			or not is_equal_approx(mob_sun.directional_shadow_max_distance, mob.mobile_shadow_distance):
+		bad.append("mobile sun not ortho/%.0fm" % mob.mobile_shadow_distance)
+	if not is_equal_approx(mob_cam.far, mob.mobile_camera_far):
+		bad.append("mobile cam.far %.0f != %.0f" % [mob_cam.far, mob.mobile_camera_far])
+	if not is_equal_approx(mob_env.fog_depth_begin, mob.mobile_fog_begin) \
+			or not is_equal_approx(mob_env.fog_depth_end, mob.mobile_fog_end):
+		bad.append("mobile fog %.0f..%.0f != %.0f..%.0f" % [
+				mob_env.fog_depth_begin, mob_env.fog_depth_end,
+				mob.mobile_fog_begin, mob.mobile_fog_end])
+	if not is_equal_approx(mob.poop_reticle.live_refresh_hz, mob.mobile_reticle_hz):
+		bad.append("mobile reticle hz %.1f != %.1f" % [mob.poop_reticle.live_refresh_hz, mob.mobile_reticle_hz])
+	var mob_world := mob.city as AmesWorld
+	var park_buckets := 0
+	for ch in mob_world.get_node("Parking").get_children():
+		if ch is MultiMeshInstance3D and String(ch.name).begins_with("LotBodies_"):
+			if is_equal_approx((ch as GeometryInstance3D).visibility_range_end, AmesWorld.MOBILE_PARKING_RANGE):
+				park_buckets += 1
+	if park_buckets < 2:
+		bad.append("mobile Parking not spatially bucketed (buckets=%d)" % park_buckets)
+	var cafe_buckets := 0
+	for ch in mob.cafe_spawner.visuals_root.get_children():
+		if ch is MultiMeshInstance3D and String(ch.name).begins_with("SitBody_"):
+			if is_equal_approx((ch as GeometryInstance3D).visibility_range_end, CafeSpawner.MOBILE_CAFE_RANGE):
+				cafe_buckets += 1
+	if cafe_buckets < 1:
+		bad.append("mobile CafeVisuals not spatially bucketed (buckets=%d)" % cafe_buckets)
+	## Confirm the shared scene template Environment was NOT mutated by mobile.
+	var check_tmpl: MainGame = MAIN_SCENE.instantiate()
+	var tmpl_env := (check_tmpl.get_node("WorldEnvironment") as WorldEnvironment).environment
+	if not is_equal_approx(tmpl_env.fog_depth_begin, 2000.0):
+		bad.append("mobile tier mutated shared scene Environment (fog_begin=%.0f)" % tmpl_env.fog_depth_begin)
+	check_tmpl.free()
+
+	## --- Restore engine state ---
+	Game.hunger.player = null
+	Game.reset_run()
+	mob.free()
+	Game.mobile_override = -1
+	Game.dpr_override = -1.0
+	vp.msaa_3d = prev_msaa
+	vp.scaling_3d_scale = prev_scale
+	vp.scaling_3d_mode = prev_mode
+	Engine.max_physics_steps_per_frame = prev_steps
+	_check(S, bad.is_empty(), "; ".join(bad))

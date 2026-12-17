@@ -120,6 +120,8 @@ var cardigan_color: Color = CARDIGAN_PALETTE[0]
 var bread_spawner: BreadSpawner
 ## (T-137) The city the routes read — the spawner assigns it before _ready.
 var city: City
+## Spawner-injected player reference for distance LOD (null in bare rigs).
+var player: Player = null
 ## (T-137) The seat this elder occupies — an index into `City.elder_spots`.
 ## −1 = seatless (a bare rig elder never migrates). (T-181) The zone locals
 ## stay seatless on the RING law (no block grid to migrate across on Ames);
@@ -162,8 +164,12 @@ var _seat_yaw: float = 0.0
 var _phase: float = 0.0
 var _sink: float = 0.0 ## (T-138) The eased seated sink (SEAT_SINK when seated).
 var _slide: float = 0.0 ## (T-163) The eased seated fore-aft slide (SEAT_SLIDE when seated).
+const SIM_LOD_DIST_DESKTOP := 140.0
+const SIM_LOD_DIST_MOBILE := 90.0
+
 var _stall_left: float = 0.5
 var _stall_pos := Vector3.ZERO
+var _lod_settled_ticks: int = 0
 
 @onready var _zone: Area3D = $PresenceZone
 @onready var _zone_shape: CollisionShape3D = $PresenceZone/Shape
@@ -203,7 +209,8 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_cooldown_left = maxf(_cooldown_left - delta, 0.0)
-	var present := _pigeon_present()
+	var far := _is_far()
+	var present := false if far else _pigeon_present()
 	## (T-181, T-183) Trust accrues ONLY on a favor SEAT — the ring seat (the
 	## T-137 machinery) or a zone bench that joined the economy (the T-183
 	## re-home). The zone walkers stay favor-dark; the benches of the
@@ -224,18 +231,42 @@ func _physics_process(delta: float) -> void:
 				_share()
 		else:
 			_trust = maxf(_trust - trust_decay * delta, 0.0)
+	var settled := _lod_settled_ticks >= 4 and (
+			(_state == State.SEATED and is_equal_approx(_sink, SEAT_SINK)
+					and is_equal_approx(_slide, SEAT_SLIDE))
+			or _state == State.WALKING)
 	match _state:
 		State.RISING:
 			_rising_tick(delta)
 		State.WALKING:
-			_walking_tick(delta)
+			_walking_tick(delta, far and settled)
 		State.CURB_WAIT:
 			_curb_tick(delta)
 		State.ARRIVING:
 			_arriving_tick(delta)
 		_:
 			pass ## SEATED — the trust block above is the whole tick.
-	_animate(delta)
+	if far and settled:
+		_visual.set_anim_active(false)
+	else:
+		_visual.set_anim_active(true)
+		_animate(delta)
+		if _state == State.SEATED:
+			if is_equal_approx(_sink, SEAT_SINK) and is_equal_approx(_slide, SEAT_SLIDE):
+				_lod_settled_ticks = mini(_lod_settled_ticks + 1, 4)
+		elif _state == State.WALKING:
+			_lod_settled_ticks = mini(_lod_settled_ticks + 1, 4)
+		else:
+			_lod_settled_ticks = 0
+
+
+func _is_far() -> bool:
+	if player == null or not is_instance_valid(player):
+		return false
+	var dx := global_position.x - player.global_position.x
+	var dz := global_position.z - player.global_position.z
+	var lim := SIM_LOD_DIST_MOBILE if Game.is_mobile() else SIM_LOD_DIST_DESKTOP
+	return dx * dx + dz * dz > lim * lim
 
 
 ## A GROUNDED pigeon inside the PresenceZone — the same land-and-peck rule
@@ -590,7 +621,7 @@ func _rising_tick(delta: float) -> void:
 ## walk's converted flags), but a malformed feeder must degrade to "no
 ## crossing leg" — never abort the tick, which would freeze the walker
 ## forever short of its route end.
-func _walking_tick(delta: float) -> void:
+func _walking_tick(delta: float, far: bool = false) -> void:
 	if _wp >= _route.size():
 		_route_end()
 		return
@@ -629,8 +660,12 @@ func _walking_tick(delta: float) -> void:
 	var dir := to / to.length()
 	velocity.x = dir.x * walk_speed
 	velocity.z = dir.z * walk_speed
-	velocity.y = -2.0 ## Stay glued to the slab or the road.
 	_face(dir, delta, walk_turn_rate)
+	if far:
+		global_position.x += velocity.x * delta
+		global_position.z += velocity.z * delta
+		return
+	velocity.y = -2.0 ## Stay glued to the slab or the road.
 	move_and_slide()
 
 

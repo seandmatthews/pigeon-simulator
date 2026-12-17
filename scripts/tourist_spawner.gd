@@ -117,6 +117,7 @@ func _spawn_zone_tourist(zone: AmesPedZones.Zone, i: int, index: int) -> void:
 	tourist.path_cross = cross_flags
 	tourist.path_bounce = not closed
 	tourist.zone_id = zone.id
+	tourist.player = player
 	var mid := _zone_mid(zone)
 	tourist.block_center = city.to_global(Vector3(mid.x, 0.0, mid.y))
 	add_child(tourist)
@@ -185,6 +186,7 @@ func _spawn_on_block(block_local: Vector3, index: int) -> void:
 	if _rng.randf() < 0.35:
 		loop.reverse() ## Some walkers take the loop the other way — loose groups.
 	tourist.path = loop
+	tourist.player = player
 	tourist.block_center = city.to_global(block_local)
 	add_child(tourist)
 	tourist.global_position = _point_on_loop(loop)

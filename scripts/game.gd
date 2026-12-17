@@ -86,6 +86,15 @@ var source_run_override: int = -1
 ## BOTH branches through `web_override` (−1 = ask the OS; 0/1 force).
 var web_override: int = -1
 
+## Mobile performance tier seam (mirrors `web_override`): −1 = detect from the
+## OS / web shell's capability-first `window.pigeonDeviceClass`, 0 = force
+## desktop, 1 = force mobile. Sim scenarios pin both branches through it.
+var mobile_override: int = -1
+## Test seam for device pixel ratio (<= 0 = read from web shell / OS).
+var dpr_override: float = -1.0
+var _web_mobile_cached: int = -1
+var _web_dpr_cached: float = -1.0
+
 ## The worlds a boot can pick (T-173): after the R1 cutover (T-177, owner fork
 ## 2026-11-09 — master plan §11.2) there is ONE world — the resident Ames bake
 ## (`AmesWorld`). The Windrow procedural generator was retired at the cutover
@@ -112,6 +121,42 @@ func is_web() -> bool:
 	if web_override >= 0:
 		return web_override == 1
 	return OS.has_feature("web")
+
+
+## True on mobile devices (native Android/iOS or a mobile web browser classified
+## capability-first by the web shell). Desktop browsers and desktop native runs
+## return false so desktop quality stays untouched.
+func is_mobile() -> bool:
+	if mobile_override >= 0:
+		return mobile_override == 1
+	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
+		return true
+	if OS.has_feature("web"):
+		if _web_mobile_cached < 0:
+			var cls: Variant = JavaScriptBridge.eval("window.pigeonDeviceClass || ''", true)
+			if typeof(cls) == TYPE_STRING and not String(cls).is_empty():
+				_web_mobile_cached = 1 if String(cls) == "mobile" else 0
+			else:
+				_web_mobile_cached = 1 if DisplayServer.is_touchscreen_available() else 0
+		return _web_mobile_cached == 1
+	return false
+
+
+## Reported device pixel ratio (≥ 1.0) used by the mobile 3D resolution scaler
+## so high-DPI phones (2×–3× DPR) avoid shading 3M+ pixels per frame while the
+## 2D HUD and touch controls keep native Retina sharpness.
+func device_pixel_ratio() -> float:
+	if dpr_override > 0.0:
+		return maxf(dpr_override, 1.0)
+	if OS.has_feature("web"):
+		if _web_dpr_cached <= 0.0:
+			var raw: Variant = JavaScriptBridge.eval(
+					"Number(window.pigeonDevicePixelRatio || window.devicePixelRatio) || 1", true)
+			_web_dpr_cached = maxf(float(raw) if raw != null else 1.0, 1.0)
+		return _web_dpr_cached
+	if DisplayServer.get_name() == "headless":
+		return 1.0
+	return maxf(DisplayServer.screen_get_scale(), 1.0)
 
 
 ## (T-173, T-177) The boot-time world resolution, the `boot_muted`/

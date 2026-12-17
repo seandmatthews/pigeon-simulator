@@ -109,6 +109,8 @@ func _body_part(mat: StandardMaterial3D, size: Vector3, pos: Vector3) -> void:
 	mesh.material = mat
 	part.mesh = mesh
 	part.position = pos
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	part.visibility_range_end = 80.0 if Game.is_mobile() else 120.0
 	add_child(part)
 
 
@@ -124,9 +126,12 @@ func _wing_pivot(wing_mat: StandardMaterial3D, edge_mat: StandardMaterial3D,
 	quad.size = WING_SIZE
 	quad.orientation = PlaneMesh.FACE_Z ## The card faces ±Z; the flap rocks it.
 	quad.material = wing_mat
+	var vis_range := 80.0 if Game.is_mobile() else 120.0
 	face.mesh = quad
 	face.position = Vector3(0.0, 0.0, 0.055 * side)
 	face.rotation = Vector3(0.0, 0.0, -0.12 * side) ## The resting backward sweep.
+	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	face.visibility_range_end = vis_range
 	pivot.add_child(face)
 	var tip := MeshInstance3D.new()
 	var band := QuadMesh.new()
@@ -136,5 +141,7 @@ func _wing_pivot(wing_mat: StandardMaterial3D, edge_mat: StandardMaterial3D,
 	tip.mesh = band
 	tip.position = Vector3(0.0, 0.0, 0.055 * side + 0.004 * side)
 	tip.rotation = Vector3(0.0, 0.0, -0.12 * side)
+	tip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tip.visibility_range_end = vis_range
 	pivot.add_child(tip)
 	return pivot

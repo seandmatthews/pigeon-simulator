@@ -72,12 +72,15 @@ shape = SubResource("Shape_body")
 mesh = ExtResource("2_paint")
 
 [node name="Glass" type="MeshInstance3D" parent="Visual"]
+cast_shadow = 0
 mesh = ExtResource("3_glass")
 
 [node name="Trim" type="MeshInstance3D" parent="Visual"]
+cast_shadow = 0
 mesh = ExtResource("4_trim")
 
 [node name="Lights" type="MeshInstance3D" parent="Visual"]
+cast_shadow = 0
 mesh = ExtResource("5_lights")
 
 [node name="FlagPole" type="MeshInstance3D" parent="Visual"]
@@ -104,18 +107,22 @@ mesh = SubResource("Mesh_flag_banner")
 ; pinned by `car_wheels_seated`.
 [node name="WheelFL" type="MeshInstance3D" parent="Visual"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.38, 0.38, -1.139)
+cast_shadow = 0
 mesh = ExtResource("6_wheel")
 
 [node name="WheelFR" type="MeshInstance3D" parent="Visual"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.38, 0.38, -1.139)
+cast_shadow = 0
 mesh = ExtResource("6_wheel")
 
 [node name="WheelRL" type="MeshInstance3D" parent="Visual"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.38, 0.38, 1.139)
+cast_shadow = 0
 mesh = ExtResource("6_wheel")
 
 [node name="WheelRR" type="MeshInstance3D" parent="Visual"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.38, 0.38, 1.139)
+cast_shadow = 0
 mesh = ExtResource("6_wheel")
 
 ; (T-134) Amber corner blinkers — front/rear x left/right, dark at rest,
@@ -128,21 +135,25 @@ mesh = ExtResource("6_wheel")
 [node name="BlinkFL" type="MeshInstance3D" parent="Visual"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.63, 0.721, -1.892)
 visible = false
+cast_shadow = 0
 mesh = SubResource("Mesh_blinker")
 
 [node name="BlinkFR" type="MeshInstance3D" parent="Visual"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.63, 0.721, -1.892)
 visible = false
+cast_shadow = 0
 mesh = SubResource("Mesh_blinker")
 
 [node name="BlinkRL" type="MeshInstance3D" parent="Visual"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.63, 0.737, 1.943)
 visible = false
+cast_shadow = 0
 mesh = SubResource("Mesh_blinker")
 
 [node name="BlinkRR" type="MeshInstance3D" parent="Visual"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.63, 0.737, 1.943)
 visible = false
+cast_shadow = 0
 mesh = SubResource("Mesh_blinker")
 
 [node name="Cooler" type="Node3D" parent="Visual"]

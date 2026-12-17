@@ -80,6 +80,8 @@ var mood: Mood = Mood.WALK
 ## Global center of the block whose loop this tourist walks — tests and the
 ## recycle scan group "loose groups" by it.
 var block_center: Vector3 = Vector3.ZERO
+## Spawner-injected player reference for distance LOD (null in bare rigs).
+var player: Player = null
 var shirt_color: Color = SHIRT_PALETTE[0] ## The calm TORSO albedo for every class — the spawner assigns it before _ready (the class draw for VISITOR/SUPERFAN, the palette round-robin for CIVILIAN).
 var citizen_class: CitizenClass.Kind = CitizenClass.Kind.CIVILIAN ## The worn uniform (T-113) — assigned by the spawner before _ready, never re-rolled on recycle.
 var carries_finger: bool = false ## Whether the raised right hand carries the gold foam finger (T-113) — the spawner draws it (`finger_share`; superfans always carry).
@@ -109,7 +111,11 @@ var _cross_committed: bool = false ## (T-181) Mid-crossing commit (the elder's l
 var _arm_raise: float = 0.0 ## 0 = arms down, 1 = arms up; doubles as the panic tint intensity.
 var _arm_r_raise: float = 0.0 ## The right arm's own raise — finger carriers hold the raised baseline (T-113).
 var _tint_panic: bool = false ## (T-055) Panic state the shirt material last showed — false matches _ready's initial shirt_color write, so the flush is written only on a change, not every tick.
+const SIM_LOD_DIST_DESKTOP := 140.0
+const SIM_LOD_DIST_MOBILE := 90.0
+
 var _phase: float = 0.0
+var _lod_primed_ticks: int = 0
 
 @onready var _visual: PeopleRig = $Visual
 @onready var _body_mesh: MeshInstance3D = _visual.body_mesh
@@ -170,18 +176,34 @@ func _dress_arms(arm_color: Color) -> void:
 
 func _physics_process(delta: float) -> void:
 	_buzz_cd = maxf(_buzz_cd - delta, 0.0)
-	if _buzz_cd <= 0.0 and mood != Mood.PANIC:
+	var far := _lod_primed_ticks >= 2 and _is_far()
+	if not far and _buzz_cd <= 0.0 and mood != Mood.PANIC:
 		_check_buzz()
 	match mood:
 		Mood.PANIC:
 			_panic(delta)
 		_:
-			_walk(delta)
+			_walk(delta, far)
 	if mood == Mood.FLINCH:
 		_flinch_left -= delta
 		if _flinch_left <= 0.0:
 			mood = Mood.WALK
-	_animate(delta)
+	if far:
+		_visual.set_anim_active(false)
+	else:
+		_visual.set_anim_active(true)
+		_animate(delta)
+		if _lod_primed_ticks < 2:
+			_lod_primed_ticks += 1
+
+
+func _is_far() -> bool:
+	if player == null or not is_instance_valid(player) or mood != Mood.WALK:
+		return false
+	var dx := global_position.x - player.global_position.x
+	var dz := global_position.z - player.global_position.z
+	var lim := SIM_LOD_DIST_MOBILE if Game.is_mobile() else SIM_LOD_DIST_DESKTOP
+	return dx * dx + dz * dz > lim * lim
 
 
 ## Poop hit (T-006 duck-typed convention): panic away from where the dropping
@@ -237,7 +259,7 @@ func _retarget_nearest_waypoint() -> void:
 	waypoint_index = best
 
 
-func _walk(delta: float) -> void:
+func _walk(delta: float, far: bool = false) -> void:
 	if path.size() >= 2:
 		var crossing := _leg_is_crossing()
 		if crossing and not _cross_committed and not _road_clear():
@@ -258,6 +280,10 @@ func _walk(delta: float) -> void:
 	else:
 		velocity.x = 0.0 ## No loop (spawner tests freeze targets this way): stand still.
 		velocity.z = 0.0
+	if far:
+		global_position.x += velocity.x * delta
+		global_position.z += velocity.z * delta
+		return
 	velocity.y = -2.0 ## Stay glued to the slab.
 	move_and_slide()
 

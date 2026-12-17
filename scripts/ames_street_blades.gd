@@ -258,19 +258,26 @@ static func _plate_size(nm: String) -> Vector3:
 			BLADE_BODY.z)
 
 
+static var _shared_post_mesh: BoxMesh = null
+
+
 ## One post-mount post under `root`: the T-134 post section from the ground
 ## to the plate's bottom edge (the plate center rides POST_MOUNT_Y, the
 ## post reaches it minus half the plate height). Visual-only.
 static func _post_mesh(root: Node3D, blade_id: String, plate_pos: Vector3) -> void:
 	var height := POST_MOUNT_Y - BLADE_BODY.y * 0.5
+	if _shared_post_mesh == null:
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(POST_THICK, height, POST_THICK)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = POST_COLOR
+		mat.roughness = 0.7
+		mesh.material = mat
+		_shared_post_mesh = mesh
 	var post := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(POST_THICK, height, POST_THICK)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = POST_COLOR
-	mat.roughness = 0.7
-	mesh.material = mat
 	post.name = "Post_%s" % blade_id.replace("/", "_").replace(" ", "_")
-	post.mesh = mesh
+	post.mesh = _shared_post_mesh
 	post.position = Vector3(plate_pos.x, height * 0.5, plate_pos.z)
+	post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	post.visibility_range_end = 170.0 if Game.is_mobile() else 240.0
 	root.add_child(post)

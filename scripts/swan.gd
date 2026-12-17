@@ -160,6 +160,8 @@ func _body_part(mat: StandardMaterial3D, size: Vector3, pos: Vector3) -> void:
 	part.mesh = mesh
 	part.scale = size
 	part.position = pos
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	part.visibility_range_end = 220.0 if Game.is_mobile() else 350.0
 	add_child(part)
 
 
@@ -180,6 +182,8 @@ func _wing_pivot(mat: StandardMaterial3D, side: float) -> Node3D:
 	shell.scale = Vector3(0.11, 0.14, 0.62)
 	shell.position = Vector3(0.05 * side, 0.02, -0.05)
 	shell.rotation = Vector3(0.0, 0.0, -0.06 * side) ## Tips the fold outward.
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shell.visibility_range_end = 220.0 if Game.is_mobile() else 350.0
 	pivot.add_child(shell)
 	return pivot
 

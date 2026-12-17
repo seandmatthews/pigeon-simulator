@@ -66,6 +66,8 @@ var _ring_mat: StandardMaterial3D ## (T-158) The Ring's own duplicated material 
 var _ring_neutral := Color(0.94, 0.9, 0.78) ## The scene albedo rgb — read off the Ring's own material in _ready, never a duplicated literal.
 var _tell_class: int = -1 ## (T-158) The CitizenClass.Kind the tell last named under the pin, or −1 neutral — the changed-value guard for both tint writes.
 var _tell_shape: SphereShape3D ## (T-158) The tell query's sphere — built once in _ready at tell_query_radius.
+var _ray_query: PhysicsRayQueryParameters3D ## Pre-allocated march ray query (avoids per-step heap churn).
+var _tell_query: PhysicsShapeQueryParameters3D ## Pre-allocated tell query.
 var _player: Player ## The prediction subject (player_path); null in bare rigs.
 
 @onready var _ring: MeshInstance3D = %Ring
@@ -107,7 +109,19 @@ func _ready() -> void:
 		tick.material_override = _mat
 	_tell_shape = SphereShape3D.new()
 	_tell_shape.radius = tell_query_radius
+	_ray_query = PhysicsRayQueryParameters3D.new()
+	_ray_query.collision_mask = world_mask
+	_tell_query = PhysicsShapeQueryParameters3D.new()
+	_tell_query.shape = _tell_shape
+	_tell_query.collision_mask = tell_body_mask
 	visible = false ## Hidden until a march finds a surface to sit on (and whenever grounded).
+
+
+## Updates the live re-march cadence (e.g. mobile performance tier drops 30 Hz
+## to 15 Hz so each march runs every 4th tick instead of every 2nd).
+func set_live_refresh_hz(hz: float) -> void:
+	live_refresh_hz = maxf(hz, 1.0)
+	_refresh_ticks = maxi(1, roundi(float(Engine.physics_ticks_per_second) / live_refresh_hz))
 
 
 ## Freeze onto `drop` — called by Main's pooped handler (mid physics step, the
@@ -165,11 +179,12 @@ func _march(step: float) -> void:
 	var s := maxf(step, 0.005) ## A non-positive step would never advance.
 	var t := 0.0
 	var space := get_world_3d().direct_space_state
+	_ray_query.collision_mask = world_mask
 	while t < _max_lifetime:
 		var t_next := minf(t + s, _max_lifetime)
-		var query := PhysicsRayQueryParameters3D.create(
-				_point_at(t), _point_at(t_next), world_mask)
-		var hit := space.intersect_ray(query)
+		_ray_query.from = _point_at(t)
+		_ray_query.to = _point_at(t_next)
+		var hit := space.intersect_ray(_ray_query)
 		if not hit.is_empty():
 			var normal: Vector3 = hit["normal"]
 			global_transform = Transform3D(_basis_from_normal(normal),
@@ -226,11 +241,9 @@ func _update_visuals() -> void:
 ## best-of-crowd disambiguation, and refreshes only per re-march.
 func _query_tell() -> void:
 	var space := get_world_3d().direct_space_state
-	var params := PhysicsShapeQueryParameters3D.new()
-	params.shape = _tell_shape
-	params.transform = Transform3D(Basis.IDENTITY, global_position)
-	params.collision_mask = tell_body_mask
-	var hits := space.intersect_shape(params, 8)
+	_tell_query.transform = Transform3D(Basis.IDENTITY, global_position)
+	_tell_query.collision_mask = tell_body_mask
+	var hits := space.intersect_shape(_tell_query, 8)
 	var kind := -1
 	for hit in hits:
 		var collider: Object = hit["collider"]
