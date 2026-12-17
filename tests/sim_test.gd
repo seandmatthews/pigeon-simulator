@@ -203,6 +203,8 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_ames_placeholder_landable) ## T-175 — the campanile cap accepts the landing state; shaft/bowl colliders probe; the cap crumb rides ANCHOR_CRUMB_LIFT.
 	await _run_scenario(_scenario_ames_bread_reach) ## T-176 — the survival re-base: spawn over Central Campus, the core-wide bread reach grid, the Windrow-baseline crumb supply, café tables at real cafés.
 	await _run_scenario(_scenario_ames_bread_spawner) ## T-176 round 1 — the Ames spawner at the shipped target: boot ring ≤ 60 m, the live count held at target across top-up cycles, eat-and-refill reconverges exactly.
+	await _run_scenario(_scenario_lunch_benches_placed) ## T-222 — the lunch benches: ten at their pinned derivation, sitters seated ON the slab (the T-146 family), canopy-clear against the committed bake, zone pins unmoved, elders 12.
+	await _run_scenario(_scenario_lunch_bench_crumbs_refill) ## T-222 — the bench crumbs: hand-placed and free, two per bench within 2.5 m of the front, an eaten one back in place after 25 s (±1), the fleet budget one-for-one.
 	await _run_scenario(_scenario_ames_hunger_pins) ## T-176 — the drain quartet + favor ceiling diff-proven across the ames build.
 	await _run_scenario(_scenario_ames_street_flyover) ## T-177 — the flyover re-pin: Lincoln Way west→east at 60 m over the real skeleton.
 	await _run_scenario(_scenario_ames_roof) ## T-177 — the roof re-pin: an authored building's top is landable and walkable.
@@ -5636,9 +5638,22 @@ func _scenario_ames_bread_reach() -> void:
 			spot_bread = minf(spot_bread,
 					Vector2(spot.x - spawn_local.x, spot.z - spawn_local.z).length())
 		var live_count := spawner.living_crumbs().size()
-		print("SIM DATA %s: spawn=%s first LIVE bread %.1f m (bar %.0f); nearest ground spot %.1f m; live crumbs %d (target %d)" % [
+		## (T-222 re-pin) The bench split is live here too — the lunch benches'
+		## 20 hand-placed free crumbs ride the fleet at boot, the spot crumbs
+		## carry the shrunk budget, the fleet stays at target; the boot ring
+		## still owns the nearest-crumb bar (the benches sit 54–96 m out, the
+		## ring ~20.6 m).
+		var bench_live := 0
+		for crumb: BreadCrumb in spawner.living_crumbs():
+			if crumb.spot_index == -1 and crumb.favor_delta == 0:
+				bench_live += 1
+		if bench_live != world.lunch_benches.size() * spawner.crumbs_per_bench:
+			bad.append("bench crumbs %d != %d at boot" % [bench_live,
+					world.lunch_benches.size() * spawner.crumbs_per_bench])
+		print("SIM DATA %s: spawn=%s first LIVE bread %.1f m (bar %.0f); nearest ground spot %.1f m; live crumbs %d = bench %d + spot %d (target %d)" % [
 				S, spawn_local, first_bread, FIRST_BREAD_BAR, spot_bread,
-				live_count, spawner.target_count])
+				live_count, bench_live, live_count - bench_live,
+				spawner.target_count])
 		if first_bread > FIRST_BREAD_BAR:
 			bad.append("first LIVE bread %.1f m > %.0f m (boot ring failed)" % [
 					first_bread, FIRST_BREAD_BAR])
@@ -5829,6 +5844,17 @@ func _scenario_ames_bread_spawner() -> void:
 	var boot := spawner.living_crumbs().size()
 	if boot > target:
 		bad.append("boot spread %d > target %d" % [boot, target])
+	## (T-222 re-pin) The bench split rides the same bound: the hand-placed
+	## bench crumbs (2 per lunch bench, `spot_index` −1, favor 0) are live at
+	## boot and the spot fleet carries exactly the shrunk budget — the
+	## one-for-one displacement the decision pins, the fleet still at target.
+	var bench_live := 0
+	for crumb: BreadCrumb in spawner.living_crumbs():
+		if crumb.spot_index == -1 and crumb.favor_delta == 0:
+			bench_live += 1
+	if bench_live != world.lunch_benches.size() * spawner.crumbs_per_bench:
+		bad.append("bench crumbs %d != %d at boot" % [bench_live,
+				world.lunch_benches.size() * spawner.crumbs_per_bench])
 	var first_bread := INF
 	for crumb in spawner.living_crumbs():
 		var cl := world.to_local(crumb.global_position)
@@ -5869,13 +5895,387 @@ func _scenario_ames_bread_spawner() -> void:
 	for i in 3:
 		spawner._top_up()
 	var refilled := spawner.living_crumbs().size()
-	print("SIM DATA %s: boot %d (target %d), nearest %.1f m; %d top-ups → %d; timed window → %d; ate %d → %d; 3 top-ups → %d (target %d)" % [
-			S, boot, target, first_bread, TOP_UPS, bounded, timed, eaten_list.size(),
+	print("SIM DATA %s: boot %d (target %d) = bench %d + spot %d, nearest %.1f m; %d top-ups → %d; timed window → %d; ate %d → %d; 3 top-ups → %d (target %d)" % [
+			S, boot, target, bench_live, boot - bench_live, first_bread,
+			TOP_UPS, bounded, timed, eaten_list.size(),
 			after_eat, refilled, target])
 	if refilled != target:
 		bad.append("refill %d != target %d" % [refilled, target])
 	if after_eat != target - eaten_list.size():
 		bad.append("post-eat count %d != %d" % [after_eat, target - eaten_list.size()])
+	_check(S, bad.is_empty(), "; ".join(bad))
+	spawner.free()
+	world.queue_free()
+
+
+## (T-222) The lunch benches at their pinned derivation, machine-checked
+## against the committed data with every expected value recomputed
+## INDEPENDENTLY in-scenario (the no-self-test rule): COUNT + CLUSTER — ten
+## benches, the first four within 150 m flat of the spawn on the T-187
+## crossing axes (each within the side offset's reach of its committed chain);
+## LAW — every bench ground-guarded (its record rides its own ground query),
+## off street asphalt (recomputed over the graph's own runs), off water, and
+## CANOPY-CLEAR against the committed bake's `trees` read directly (the same
+## archetype × scale crowns the T-217 collision reads, plus the trunk reach)
+## over the bench AND its 6 m approach — the measured ~94 %-under-canopy
+## failure this law must not repeat; SITTERS — one MultiMesh per part under
+## `LunchBenches/`, 15 seated sitters (the café even/odd rule), each ON its
+## slab (inside its box) at the T-146 family pin (hips bone at slab + 0.08),
+## every shirt inside the civilian palette (never visitor black-and-gold);
+## ZONE PINS — no zone bench count moved off the `ZONE_BENCHES` table and the
+## elder seating law still totals 12.
+func _scenario_lunch_benches_placed() -> void:
+	const S := "lunch_benches_placed"
+	const CLUSTER_BAR := 150.0
+	const HIPS_BAND_LO := 0.075
+	const HIPS_BAND_HI := 0.085
+	var bad: PackedStringArray = PackedStringArray()
+	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	world.position = AMES_WORLD_OFFSET
+	add_child(world)
+	await get_tree().physics_frame
+	var benches: Array[Transform3D] = world.lunch_benches
+	if benches.size() != 10:
+		bad.append("lunch benches %d != 10" % benches.size())
+	## --- the spawn-distance cluster ------------------------------------------
+	## The bench records are PACK-LOCAL — the world's own local frame (the
+	## same frame `bread_spots` ride); `spawn_local` converts the GLOBAL spawn
+	## point into that same frame. No `to_local` on the records themselves.
+	var spawn_local := world.to_local(world.spawn_point)
+	var near_spawn := 0
+	for bench: Transform3D in benches:
+		var bl := bench.origin
+		if Vector2(bl.x - spawn_local.x, bl.z - spawn_local.z).length() <= CLUSTER_BAR:
+			near_spawn += 1
+	if near_spawn < 4:
+		bad.append("campus cluster %d benches within %.0f m of spawn (want 4)"
+				% [near_spawn, CLUSTER_BAR])
+	## The near-spawn benches stand ON the crossing axes: within the side
+	## offset's reach of one of the two committed chains.
+	var chains: Array[PackedVector2Array] = []
+	var lawn: Dictionary = AmesDataPack.campus_lawn()
+	for path: Dictionary in lawn.get("paths", []):
+		var id := str(path.get("id", ""))
+		if id == "axis_ew_beardshear" or id == "axis_ns_spine":
+			var pts := PackedVector2Array()
+			for q: Variant in path.get("chain", []):
+				pts.append(Vector2(float((q as Array)[0]), float((q as Array)[1])))
+			if pts.size() >= 2:
+				chains.append(pts)
+	if chains.size() != 2:
+		bad.append("campus lawn chains %d != 2" % chains.size())
+	var campus_ok := true
+	var campus_seen := 0
+	for bench: Transform3D in benches:
+		var bl := bench.origin
+		if Vector2(bl.x - spawn_local.x, bl.z - spawn_local.z).length() > CLUSTER_BAR:
+			continue
+		campus_seen += 1
+		var p := Vector2(bl.x, bl.z)
+		var best := INF
+		for pts: PackedVector2Array in chains:
+			for i in pts.size() - 1:
+				var a := pts[i]
+				var b := pts[i + 1]
+				var d := b - a
+				var l2 := d.length_squared()
+				var t := 0.0
+				if l2 > 1e-12:
+					t = clampf((p - a).dot(d) / l2, 0.0, 1.0)
+				best = minf(best, p.distance_to(a + d * t))
+		## Off the walk line by the side offset (± the guard's small give).
+		campus_ok = campus_ok and best >= AmesPedZones.BENCH_SIDE_OFFSET - 0.15 \
+				and best <= AmesPedZones.BENCH_SIDE_OFFSET + 2.0
+	if campus_seen != 4:
+		bad.append("campus cluster benches seen %d != 4" % campus_seen)
+	if not campus_ok:
+		bad.append("a campus bench is not BENCH_SIDE_OFFSET off its axis chain")
+	## --- the placement law per bench ------------------------------------------
+	var graph: AmesTrafficGraph = world.traffic_graph
+	var ground_ok := true
+	var road_ok := true
+	var water_ok := true
+	for bench: Transform3D in benches:
+		var bl := bench.origin
+		var p := Vector2(bl.x, bl.z)
+		var ground_xz := bench.origin - Vector3(0.0, AmesPedZones.BENCH_SEAT_LINE, 0.0)
+		## The record rides its own ground query (ground-guarded, the cover bar).
+		var ground := world.ground_height(world.to_global(ground_xz))
+		ground_ok = ground_ok and absf(ground_xz.y - ground) < 0.01 \
+				and ground <= 0.5
+		## Off street asphalt, recomputed over the graph's own runs.
+		for r in graph.run_count():
+			var half := graph.run_half_width(r)
+			var pts := graph.run_points(r)
+			var best_r := INF
+			for i in pts.size() - 1:
+				var a := Vector2(pts[i].x, pts[i].y)
+				var b := Vector2(pts[i + 1].x, pts[i + 1].y)
+				var d := b - a
+				var l2 := d.length_squared()
+				var t := 0.0
+				if l2 > 1e-12:
+					t = clampf((p - a).dot(d) / l2, 0.0, 1.0)
+				best_r = minf(best_r, p.distance_to(a + d * t))
+			if best_r - half < 0.5:
+				road_ok = false
+		## Off water (the T-234 body read).
+		if world.is_water_surface(world.to_global(Vector3(p.x, 0.0, p.y))):
+			water_ok = false
+	if not ground_ok:
+		bad.append("a bench record is off its ground or over the cover bar")
+	if not road_ok:
+		bad.append("a bench stands within 0.5 m of street asphalt")
+	if not water_ok:
+		bad.append("a bench stands on water")
+	## --- canopy-clear against the committed bake's trees (read directly) ------
+	const CHUNKS_DIR := "res://data/ames/chunks"
+	var manifest: Dictionary = AmesBaker.read_manifest(CHUNKS_DIR)
+	if manifest.is_empty():
+		bad.append("no committed bake at %s" % CHUNKS_DIR)
+	else:
+		## The bench regions' bbox (campus axes + the MU walk + the shore ring)
+		## prefilters the chunk reads.
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		var approach: Array[Vector2] = [] ## per bench: [bench xz, +facing samples]
+		for bench: Transform3D in benches:
+			var bl := bench.origin
+			var p := Vector2(bl.x, bl.z)
+			var facing := -bench.basis.z
+			facing.y = 0.0
+			facing = facing.normalized()
+			var samples: Array[Vector2] = [p]
+			for s: float in [1.5, 3.0, 4.5, 6.0]:
+				samples.append(p + Vector2(facing.x, facing.z) * s)
+			approach.append(samples[0])
+			for q: Vector2 in samples:
+				lo = lo.min(q - Vector2(8.0, 8.0))
+				hi = hi.max(q + Vector2(8.0, 8.0))
+		var trees: Array = []
+		for entry: Dictionary in manifest.get("chunks", []):
+			var aabb: Dictionary = entry["aabb"]
+			if float(aabb["max"][0]) < lo.x or float(aabb["min"][0]) > hi.x \
+					or float(aabb["max"][2]) < lo.y or float(aabb["min"][2]) > hi.y:
+				continue
+			var chunk: Dictionary = AmesBaker.read_chunk(CHUNKS_DIR, str(entry["file"]))
+			for tr: Dictionary in chunk.get("trees", []):
+				trees.append(tr)
+		var canopy_ok := true
+		var trunk_ok := true
+		for bench: Transform3D in benches:
+			var bl := bench.origin
+			var p := Vector2(bl.x, bl.z)
+			var facing := -bench.basis.z
+			facing.y = 0.0
+			facing = facing.normalized()
+			for s: float in [0.0, 1.5, 3.0, 4.5, 6.0]:
+				var q := p + Vector2(facing.x, facing.z) * s
+				for tr: Dictionary in trees:
+					var tp: Array = tr["p"]
+					var s3: Array = tr["s"]
+					var spec: Dictionary = AmesBaker.TREE_ARCHETYPES[str(tr["t"])]
+					var radial := maxf(float(s3[0]), float(s3[2]))
+					var ox := float(tp[0]) - q.x
+					var oz := float(tp[2]) - q.y
+					var crown := float(spec["crown_rxz"]) * radial
+					if ox * ox + oz * oz < crown * crown:
+						canopy_ok = false
+					var reach := float(spec["trunk_r"]) * radial + 0.6
+					if ox * ox + oz * oz < reach * reach:
+						trunk_ok = false
+		print("SIM DATA %s: bake trees over the bench regions %d, canopy_ok=%s trunk_ok=%s" % [
+				S, trees.size(), canopy_ok, trunk_ok])
+		if not canopy_ok:
+			bad.append("a tree crown covers a bench or its 6 m approach")
+		if not trunk_ok:
+			bad.append("a trunk stands within reach of a bench or its approach")
+	## --- the sitters -----------------------------------------------------------
+	var sit_root_node := world.get_node_or_null("LunchBenches/SitBody") \
+			as MultiMeshInstance3D
+	var seats_mm := world.get_node_or_null("LunchBenches/BenchSeats") \
+			as MultiMeshInstance3D
+	if sit_root_node == null or seats_mm == null:
+		bad.append("LunchBenches batch missing (SitBody/BenchSeats)")
+	else:
+		if seats_mm.multimesh.instance_count != benches.size():
+			bad.append("bench seats %d != %d"
+					% [seats_mm.multimesh.instance_count, benches.size()])
+		var queue: Dictionary = world.lunch_visual_queue("sit_body")
+		var xfs: Array = queue.get("xfs", [])
+		var colors: Array = queue.get("colors", [])
+		var want_sitters := 0
+		for i: int in benches.size():
+			want_sitters += world.lunch_sitter_count(i)
+		if xfs.size() != want_sitters:
+			bad.append("sitters %d != %d (the even/odd rule)" % [xfs.size(), want_sitters])
+		var sit_ok := true
+		var palette_ok := true
+		var sit_i := 0
+		for bench_i: int in benches.size():
+			var bench: Transform3D = benches[bench_i]
+			var bl := bench.origin
+			var ground_y := bl.y - AmesPedZones.BENCH_SEAT_LINE
+			var yaw := bench.basis.get_euler().y
+			var unbasis := Basis(Vector3.UP, -yaw)
+			for _seat: int in world.lunch_sitter_count(bench_i):
+				var xf: Transform3D = xfs[sit_i]
+				var local: Vector3 = unbasis * (xf.origin - Vector3(bl.x, ground_y, bl.z))
+				## ON the slab: inside the bench's own footprint.
+				sit_ok = sit_ok and absf(local.x) <= 1.0 and absf(local.z) <= 0.35
+				## The T-146 family: hips bone at slab top + 0.08 (the pin).
+				var hips: float = (xf.origin.y + CafeSpawner.SIT_HIPS_Y) \
+						- (ground_y + 0.54)
+				sit_ok = sit_ok and absf(xf.origin.y - (ground_y + 0.1021)) < 0.01 \
+						and hips > HIPS_BAND_LO and hips < HIPS_BAND_HI
+				if not colors.is_empty() \
+						and not Tourist.SHIRT_PALETTE.has(colors[sit_i]):
+					palette_ok = false
+				sit_i += 1
+		if not sit_ok:
+			bad.append("a sitter is off its slab or outside the T-146 hips family")
+		if not palette_ok:
+			bad.append("a sitter wears a shirt outside the civilian palette")
+		print("SIM DATA %s: sitters %d (want %d), sit_ok=%s palette_ok=%s" % [
+				S, xfs.size(), want_sitters, sit_ok, palette_ok])
+	## --- the zone pins stand ----------------------------------------------------
+	var zone_ok := true
+	for zone: AmesPedZones.Zone in world.ped_zones.zones:
+		if int(AmesPedZones.ZONE_BENCHES.get(zone.id, -1)) != zone.benches.size():
+			zone_ok = false
+	if not zone_ok:
+		bad.append("a zone bench count moved off the ZONE_BENCHES table")
+	var elder_spawner := ElderSpawner.new()
+	elder_spawner.city = world
+	add_child(elder_spawner)
+	await _wait_frames(2)
+	var elders := elder_spawner.living_elders()
+	if elders.size() != 12:
+		bad.append("elders %d != 12 (the seating law moved)" % elders.size())
+	print("SIM DATA %s: zone bench counts on the table, elders %d (pin 12)" % [
+			S, elders.size()])
+	elder_spawner.free()
+	_check(S, bad.is_empty(), "; ".join(bad))
+	world.queue_free()
+
+
+## (T-222) The bench crumbs — free, hand-placed, budgeted, refilled in place:
+## SEED — the real BreadSpawner over the real world boots every bench with
+## exactly `crumbs_per_bench` living crumbs, each `spot_index` −1 and
+## `favor_delta` 0, within 2.5 m of its bench's front edge; SPLIT — the fleet
+## reads target exactly: 20 bench crumbs (hand-placed stock) + 20 spot crumbs
+## (the spawned budget shrunk one for one); FREE — eating one through the
+## same emit path a grounded pigeon fires books NO favor (the spawner's
+## `crumb_favor` relay stays silent); REFILL — the slot returns the crumb IN
+## PLACE after `refill_seconds` of game time (±1 s at the shipped 25 s
+## default), the returned crumb hand-placed and free again; BUDGET — three
+## top-up cycles after the refill hold the fleet at target, never past.
+func _scenario_lunch_bench_crumbs_refill() -> void:
+	const S := "lunch_bench_crumbs_refill"
+	const FRONT_BAR := 2.5
+	const REFILL_TOL := 1.0
+	var bad: PackedStringArray = PackedStringArray()
+	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	world.position = AMES_WORLD_OFFSET
+	add_child(world)
+	await get_tree().physics_frame
+	var spawner := BreadSpawner.new()
+	spawner.city = world
+	add_child(spawner)
+	await _wait_frames(2)
+	var target: int = spawner.target_count
+	var bench_crumbs := 0
+	var spot_crumbs := 0
+	var favor_fired := false
+	spawner.crumb_favor.connect(func(_delta: int) -> void: favor_fired = true)
+	## --- SEED: every bench keeps crumbs_per_bench free crumbs at its front --
+	## The bench records are PACK-LOCAL (the world's own local frame): the
+	## front-edge point converts once through `to_global`.
+	for bench_i: int in world.lunch_benches.size():
+		var bench: Transform3D = world.lunch_benches[bench_i]
+		var facing := -bench.basis.z
+		facing.y = 0.0
+		facing = facing.normalized()
+		var front := world.to_global(bench.origin \
+				+ Vector3(facing.x, 0.0, facing.z) * 0.25) ## The front edge.
+		var kept := 0
+		for crumb: BreadCrumb in spawner.living_crumbs():
+			if crumb.spot_index != -1 or crumb.favor_delta != 0:
+				continue
+			if crumb.global_position.distance_to(front) <= FRONT_BAR:
+				kept += 1
+		if kept != spawner.crumbs_per_bench:
+			bad.append("bench %d keeps %d free crumbs at its front (want %d)"
+					% [bench_i, kept, spawner.crumbs_per_bench])
+	for crumb: BreadCrumb in spawner.living_crumbs():
+		if crumb.spot_index == -1 and crumb.favor_delta == 0:
+			bench_crumbs += 1
+		elif crumb.spot_index >= 0:
+			spot_crumbs += 1
+	if bench_crumbs != world.lunch_benches.size() * spawner.crumbs_per_bench:
+		bad.append("bench crumbs %d != %d" % [bench_crumbs,
+				world.lunch_benches.size() * spawner.crumbs_per_bench])
+	var total := spawner.living_crumbs().size()
+	if total != target:
+		bad.append("fleet %d != target %d (the one-for-one split)" % [total, target])
+	if spot_crumbs != target - bench_crumbs:
+		bad.append("spot crumbs %d != target − bench %d" % [spot_crumbs,
+				target - bench_crumbs])
+	print("SIM DATA %s: boot fleet %d = bench %d + spot %d (target %d)" % [
+			S, total, bench_crumbs, spot_crumbs, target])
+	## --- FREE: eating one books no favor ---------------------------------------
+	var eaten: BreadCrumb = null
+	for crumb: BreadCrumb in spawner.living_crumbs():
+		if crumb.spot_index == -1 and crumb.favor_delta == 0:
+			eaten = crumb
+			break
+	if eaten == null:
+		bad.append("no bench crumb alive to eat")
+	else:
+		var eaten_pos := eaten.global_position
+		var slot: Dictionary = {}
+		for s: Dictionary in spawner._bench_slots:
+			if (s.pos as Vector3).distance_to(eaten_pos) < 0.01:
+				slot = s
+				break
+		if slot.is_empty():
+			bad.append("the eaten bench crumb rides no refill slot")
+		var t0: float = spawner._bench_clock
+		eaten.eaten.emit(eaten.restore) ## The same path a grounded pigeon fires.
+		eaten.free()
+		if favor_fired:
+			bad.append("eating a bench crumb fired the favor relay")
+		## --- REFILL: the slot returns the crumb in place, on the clock ------
+		var elapsed := -1.0
+		var back: BreadCrumb = null
+		for _i: int in int((spawner.refill_seconds + REFILL_TOL + 2.0) * 60.0):
+			await get_tree().physics_frame
+			if is_instance_valid(slot.get("crumb")):
+				back = slot.crumb
+				elapsed = spawner._bench_clock - t0
+				break
+		if back == null:
+			bad.append("the bench crumb never came back within %.0f s"
+					% (spawner.refill_seconds + REFILL_TOL))
+		else:
+			print("SIM DATA %s: refill after %.2f s (pin %.0f ± %.0f)" % [
+					S, elapsed, spawner.refill_seconds, REFILL_TOL])
+			if elapsed < spawner.refill_seconds - REFILL_TOL \
+					or elapsed > spawner.refill_seconds + REFILL_TOL:
+				bad.append("refill %.2f s outside %.0f ± %.0f" % [elapsed,
+						spawner.refill_seconds, REFILL_TOL])
+			if back.spot_index != -1 or back.favor_delta != 0:
+				bad.append("the returned crumb is not hand-placed free bread")
+			if back.global_position.distance_to(eaten_pos) > 0.01:
+				bad.append("the returned crumb moved off its slot")
+	## --- BUDGET: top-ups hold the fleet at target, never past ------------------
+	for i: int in 3:
+		spawner._top_up()
+	var after := spawner.living_crumbs().size()
+	if after != target:
+		bad.append("fleet after refill top-ups %d != target %d" % [after, target])
+	print("SIM DATA %s: 3 top-ups after refill → %d (target %d)" % [
+			S, after, target])
 	_check(S, bad.is_empty(), "; ".join(bad))
 	spawner.free()
 	world.queue_free()
@@ -20619,14 +21019,19 @@ func _scenario_bread_eating() -> void:
 ## forgotten, then replaced somewhere within one respawn interval. (T-177
 ## re-pin) The rig rides the resident Ames world's spot supply now — and its
 ## target must EXCEED the world's 8-spot boot ring (`City.boot_bread_spots`
-## seeds unconditionally first), so the smallest honest target is 12: the
-## populate lands exactly 8 boot crumbs + the class fill's 4, eats 3, and
-## tops back up to 12 within one interval — the Windrow-target 6 would have
-## the boot ring overfill it by construction.
+## seeds unconditionally first). (T-222 re-pin) The lunch benches' crumb stock
+## joins the unconditional seed family: 20 hand-placed bench crumbs (2 per
+## bench) seed ahead of the class fills exactly like the boot ring, so the
+## smallest honest target is 8 + 20 = 28 — the populate lands 8 boot crumbs +
+## 20 bench crumbs + the class fill's 0 (the bench stock consumes the whole
+## spawned budget at this target), eats 3, and tops back up to 28 within one
+## interval. The Windrow-target 6 would have been overfilled by construction;
+## the pre-T-222 12 read initial 28 → FAIL on the landed tree, the re-pin's
+## own red-before.
 func _scenario_bread_respawn() -> void:
 	var spawner := BreadSpawner.new()
 	spawner.city = _city
-	spawner.target_count = 12
+	spawner.target_count = 28
 	spawner.respawn_interval = 0.5
 	add_child(spawner)
 	await _wait_frames(4)
@@ -20640,7 +21045,7 @@ func _scenario_bread_respawn() -> void:
 	await _wait_frames(45) ## 0.75 s > respawn_interval.
 	var respawned: int = spawner.living_crumbs().size()
 	_check("crumbs_respawn",
-			initial == 12 and after_eating == 9 and respawned == 12 and spawner.eaten_count == 3,
+			initial == 28 and after_eating == 25 and respawned == 28 and spawner.eaten_count == 3,
 			"initial %d → eaten down to %d → topped back up to %d (eaten_count %d)" % [
 					initial, after_eating, respawned, spawner.eaten_count])
 	spawner.free()

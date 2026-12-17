@@ -29,7 +29,12 @@ extends Node3D
 ## so real bread exists within reach at boot; Windrow: empty, byte-green).
 ## T-020's hand-placed elder loaves stay outside the class math: they occupy
 ## no spot, join `_crumbs` as today, and merely shrink the spawned budget they
-## always shrank.
+## always shrank. (T-222) The lunch benches' crumbs join the same family: the
+## spawner seeds `crumbs_per_bench` FREE hand-placed crumbs in front of every
+## `city.lunch_bench_crumb_spots` bench at populate and refills each eaten
+## slot in place after `refill_seconds` — nobody's bread (`favor_delta` 0),
+## never a spot, so the spawned budget shrinks one for one and the fleet
+## never exceeds `target_count`.
 
 ## Relayed from each crumb's eaten signal — Main wires this into Hunger.eat.
 signal crumb_eaten(amount: float)
@@ -63,6 +68,14 @@ const TERMINAL_CLASS := City.BreadKind.ROOF
 ## ground class takes the remainder (7.5% at the defaults).
 @export var roof_share: float = 0.025
 
+## (T-222) Free crumbs kept alive per lunch bench (the ticket's standing
+## default: 2, back 25 s after eaten). Hand-placed and free — see the header.
+@export var crumbs_per_bench: int = 2
+## (T-222) Seconds of GAME time an eaten bench crumb stays gone before its
+## slot respawns it in place (while a sitter is there — the sitters are the
+## static batched crowd, so the timer is the only gate).
+@export var refill_seconds: float = 25.0
+
 ## The city to seed crumbs onto — Main wires `city_path`; tests assign directly.
 var city: City
 
@@ -73,6 +86,19 @@ var _crumbs: Array[BreadCrumb] = []
 var _occupied: Dictionary = {} ## City.bread_spots index -> the crumb sitting on it.
 var _rng := RandomNumberGenerator.new()
 var _respawn_timer: float = 0.0
+
+## (T-222) One slot per bench crumb: the hand-placed world position, the
+## living crumb (null while it is eaten and its timer runs) and the slot's
+## respawn time on the bench clock.
+var _bench_slots: Array[Dictionary] = []
+## (T-222) The dead-slot count — the bench shares' reserved budget, read by
+## `_budget()` on every top-up tick. Maintained at the two transitions (an
+## eaten bench crumb books it, the slot's respawn clears it); the populate
+## wipe resets it with the slots.
+var _bench_slots_dead: int = 0
+## (T-222) GAME seconds since the last populate — the bench refill timers run
+## on it, so Engine.time_scale slows the wait with the world.
+var _bench_clock: float = 0.0
 
 
 func _ready() -> void:
@@ -102,6 +128,8 @@ func _physics_process(delta: float) -> void:
 	if _respawn_timer >= respawn_interval:
 		_respawn_timer = 0.0
 		_top_up()
+	_bench_clock += delta
+	_refill_bench_slots()
 
 
 ## Living crumbs — the autoplay pilot homes in on the nearest of these.
@@ -155,6 +183,9 @@ func _populate() -> void:
 			crumb.queue_free()
 	_crumbs = survivors
 	_occupied.clear()
+	_bench_slots.clear() ## (T-222) bench slots rebuild with the wipe below.
+	_bench_slots_dead = 0
+	_bench_clock = 0.0
 	if city == null:
 		return
 	_rng.seed = city.seed_value
@@ -167,6 +198,11 @@ func _populate() -> void:
 		if spot_index >= 0 and spot_index < city.bread_spots.size() \
 				and not _occupied.has(spot_index):
 			_spawn_at(spot_index)
+	_seed_bench_crumbs() ## (T-222) BEFORE the class fills, so the quotas and
+	## the fleet deficit read the bench crumbs as the hand-placed stock they
+	## are — the spawned budget shrinks one for one and the fills converge to
+	## target − bench crumbs (on a bench-less world the seed is a no-op, so
+	## the seeded spread stays byte-identical there).
 	var quotas := _quotas()
 	var spill := 0
 	for order_i in FILL_ORDER.size():
@@ -208,7 +244,8 @@ func _top_up() -> void:
 
 ## The spawned budget over the CURRENT crumbs: `target_count` minus the live
 ## hand-placed crumbs (T-020 elder loaves stay outside the class math; T-114
-## tailgate crumbs join them). The per-class quotas (`_quotas`) and the fleet
+## tailgate crumbs join them) minus the bench slots' RESERVED share (T-222 —
+## see `_bench_slots_dead`). The per-class quotas (`_quotas`) and the fleet
 ## deficit (`_fleet_deficit`) both derive from it. Crumbs already queued for
 ## deletion (a car released its crumb this frame) are dead for accounting —
 ## never counted.
@@ -218,7 +255,21 @@ func _budget() -> int:
 		if is_instance_valid(crumb) and not crumb.is_queued_for_deletion() \
 				and crumb.spot_index < 0:
 			hand_placed += 1
-	return maxi(target_count - hand_placed, 0)
+	return maxi(target_count - hand_placed - _bench_slots_dead, 0)
+
+
+## (T-222) The bench slots whose crumb is dead while the slot waits out its
+## refill timer. Their budget share stays RESERVED: the class fills never
+## backfill the hole a returning bench crumb will re-occupy, so the in-place
+## refill can never push the fleet past `target_count` — the live fleet dips
+## to target − dead slots while an eaten bench crumb waits (its share sits
+## empty on purpose) and pops back to target exactly at the respawn. Without
+## the reservation a top-up during the wait consumes the share with a spot
+## crumb and the respawn overflows the fleet (the first gate run measured 41).
+## A MAINTAINED COUNT, not a per-read scan: `_budget()` runs on every class
+## fill of every top-up tick, and the entry-hardware margin is 1 fps — the
+## count moves at the only two transitions (an eaten crumb books it, the
+## slot's respawn clears it; the populate wipe resets it).
 
 
 ## The whole fleet's unfilled total: budget minus live SPOT crumbs (hand-placed
@@ -324,6 +375,43 @@ func drop_crumb(global_pos: Vector3, favor_delta: int = 0) -> BreadCrumb:
 	return crumb
 
 
+## (T-222) Seeds the lunch benches' crumb slots: `crumbs_per_bench` FREE
+## hand-placed crumbs per bench at the world's own pack-local crumb spots
+## (`spot_index` −1, `favor_delta` 0 — nobody's bread, eating one books no
+## favor). They are NOT spot crumbs: no spot is occupied, no class quota
+## spends them — they join `_crumbs` as hand-placed stock, so `_budget()`
+## shrinks the spawned budget one for one and the fleet never exceeds
+## `target_count` (the ticket's displacement decision: fewer useless crumbs
+## 2 km away, by construction). Bench-less worlds seed nothing.
+func _seed_bench_crumbs() -> void:
+	for bench_spots: PackedVector3Array in city.lunch_bench_crumb_spots:
+		var take: int = mini(crumbs_per_bench, bench_spots.size())
+		for k: int in take:
+			var pos: Vector3 = city.to_global(bench_spots[k])
+			_bench_slots.append({
+				"pos": pos,
+				"crumb": drop_crumb(pos),
+				"due": 0.0,
+				"dead_booked": false,
+			})
+
+
+## (T-222) Respawns every due bench crumb in place — an eaten one comes back
+## at its own spot after `refill_seconds` of game time (the slot clock
+## accumulates `_physics_process` deltas, so Engine.time_scale slows the wait
+## with the world) while a sitter is there; the sitters are the static
+## batched crowd — always there — so the timer is the only gate. Nothing
+## ticks per frame beyond this scan of the ≤ 2 × bench slots.
+func _refill_bench_slots() -> void:
+	for slot: Dictionary in _bench_slots:
+		if is_instance_valid(slot.crumb) or _bench_clock < float(slot.due):
+			continue
+		slot.crumb = drop_crumb(slot.pos)
+		if bool(slot.get("dead_booked")): ## Only an EATEN slot booked a share
+			slot.dead_booked = false ## (a silently freed crumb never did).
+			_bench_slots_dead -= 1 ## The reserved share is occupied again.
+
+
 ## (T-114) Forgets a hand-placed crumb its owner is about to free (a car
 ## releasing its tailgate bread): erases it from `_crumbs` WITHOUT the eaten
 ## bookkeeping — the crumb is gone, not eaten, so `living_crumbs()` never
@@ -354,6 +442,16 @@ func _spawn_at(spot_index: int) -> void:
 func _on_crumb_eaten(amount: float, crumb: BreadCrumb) -> void:
 	_crumbs.erase(crumb)
 	_occupied.erase(crumb.spot_index)
+	## (T-222) A bench crumb's slot schedules its in-place return and books
+	## its reserved budget share until the respawn; a spot crumb matches no
+	## slot and its index simply frees for the class fills.
+	for slot: Dictionary in _bench_slots:
+		if slot.crumb == crumb:
+			slot.crumb = null
+			slot.due = _bench_clock + refill_seconds
+			slot.dead_booked = true
+			_bench_slots_dead += 1
+			break
 	eaten_count += 1
 	crumb_eaten.emit(amount)
 	if crumb.favor_delta != 0: ## (T-114) Owned bread books its theft; bare bread stays silent.
