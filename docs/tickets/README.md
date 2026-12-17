@@ -20,12 +20,13 @@ T-253 and T-259; section below), the **owner-findings trio** T-254…T-256
 (2026-12-06: the car-sized pigeon, its flap lurch, the cars' missing right
 wheels; section below), T-260 (the bread pointer, 2026-12-15), **T-221** (the
 pigeon's map, 2026-12-16) and **T-222** (crumbs at benches, 2026-12-17 —
-merged on the owner's exception; its tree reads 29 fps on the gate box against
-the 30 floor, and the measured cost and the ruling are in the ticket). **The
-gate box's frame-rate margin is spent:** it printed 31 fps on every gate tree
-through 2026-12-14, 30 since T-244's tree, and the integration branch now
-carries T-222's cost — the ticket pipeline's first step gates the integration
-branch, so no ticket starts there until the margin is bought back or the owner
+merged on the owner's exception; the measured cost and the ruling are in the
+ticket). **The gate box's frame-rate margin is spent:** it printed 31 fps on
+every gate tree through 2026-12-14, 30 since T-244's tree, and the
+integration branch now carries T-222's cost and sits on the rounding edge —
+30, then 29, on two consecutive gate runs. The ticket pipeline's first step
+gates the integration branch with no re-run for a frame-rate miss, so it
+will stop some runs there until the margin is bought back or the owner
 re-decides the floor (VERIFICATION.md's gate-box section). Historical
 phases below.
 

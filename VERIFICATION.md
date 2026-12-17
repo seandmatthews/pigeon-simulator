@@ -589,17 +589,22 @@ The box printed `fps=31` on every gate tree through 2026-12-14; T-244's tree
 (depth fog + the void plate, 2026-12-15) first printed 30, and the integration
 branch measured a true 30.07–30.72 fps on 2026-12-16 — the gate prints a whole
 number, so anything ≥ 29.5 prints 30 and passes. T-222 (crumbs at benches —
-about 1.3 fps in this gate's own condition, the first autoplay run after the
-7½-minute suite) was merged on 2026-12-17 by the **owner's exception**
+0.25–0.8 fps back to back, about 1.3 fps in this gate's own post-suite
+condition) was merged on 2026-12-17 by the **owner's exception**
 (`docs/tickets/T-222-crumbs-at-benches.md`, the Acceptance section, and
 `docs/references/t-222-gate2-box/box-runs.txt`): the floor stays 30, and
-`ames/campaign` is expected to print **29** here until the margin is bought
-back or the owner re-decides the floor. A `GATE2 FAIL fps=29` on the
-integration branch is therefore a known, recorded state — not a new
-regression — but it still fails the gate, and the ticket pipeline's first step
-gates the integration branch. Measure before optimizing (two-decimal means,
-base and branch interleaved, plus the gate's own post-suite condition); never
-`GATE2_FPS_MIN` and never a `gate-box.sh` edit on an agent's own authority.
+`ames/campaign` now sits on the rounding edge — the merged head printed
+**30, then 29** on two consecutive gate runs the same hour (T-222's own tree
+had printed 29 in four of five). A `GATE2 FAIL fps=29` on the integration
+branch is therefore a known, recorded state — not a new regression — but it
+still fails the gate, the ticket pipeline's first step gates the integration
+branch, and nothing re-runs a frame-rate miss: some runs will stop there
+until the margin is bought back or the owner re-decides the floor. Measure
+before optimizing (two-decimal means, base and branch interleaved, plus the
+gate's own post-suite condition); never `GATE2_FPS_MIN` and never a
+`gate-box.sh` edit on an agent's own authority. And by hand, run the gate
+from the tree under test (the 2026-12-06 note above): the testing
+checkout's stale runner prints `GATE2 PASS … fps=1` and means nothing.
 
 **One-time setup** (per machine / fresh checkout):
 
