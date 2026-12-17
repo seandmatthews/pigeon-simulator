@@ -1,6 +1,6 @@
 # T-221 — The pigeon's map: points of interest and the elder parks
 
-- **Status:** proposed · **Category:** ui-ux · **Ring:** R6 (owner pick) ·
+- **Status:** doing · **Category:** ui-ux · **Ring:** R6 (owner pick) ·
   **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** nothing in code — it reads the committed pack (`AmesDataPack`) and
   the built world. One coupling to get right: the elder-park list must be ONE table

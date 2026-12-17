@@ -29,6 +29,13 @@ extends CanvasLayer
 ## signal; an action press would not reach `_unhandled_input`).
 signal pause_requested
 
+## (T-221) Emitted when the Map button is tapped — main.tscn connects this to
+## the HUD's PigeonMap `toggle()` (the same ordinary-Button relay as pause:
+## the map action's own listener is `_unhandled_input`, which a Button press
+## never reaches). The button sits on the Pause row, focus-none, so a tap
+## never steals keyboard focus (and Tab stays the map action's desktop key).
+signal map_requested
+
 @export_group("Layout")
 @export var edge_margin: float = 28.0 ## Distance (canvas px) every widget keeps from its safe-area edge.
 @export var stick_radius: float = 62.0 ## Stick deflection (canvas px, from base center) that reads full strength.
@@ -50,6 +57,7 @@ signal pause_requested
 @onready var poop_visual: Polygon2D = $SafeArea/PoopButton/PoopVisual
 @onready var poop_label: Label = $SafeArea/PoopButton/PoopLabel
 @onready var pause_button: Button = $SafeArea/PauseButton
+@onready var map_button: Button = $SafeArea/MapButton
 
 ## The touch index currently driving the stick, or -1 when no finger holds it.
 ## Per-index tracking is what makes the multitouch contract work: a second
@@ -121,6 +129,10 @@ func _layout() -> void:
 			-(_button_radius(flap_button) + button_gap + _button_radius(poop_button)),
 			-button_gap)
 	pause_button.position = Vector2(inner.x - m - pause_button.size.x, m)
+	## (T-221) The Map button joins the Pause row, to its left with a small
+	## gap — the touch toggle for the pigeon's map, beside the pause toggle.
+	map_button.position = pause_button.position \
+			+ Vector2(-(pause_button.size.x + button_gap), 0.0)
 
 
 ## The display safe area in the canvas coordinates this layer lays out in.
@@ -214,6 +226,12 @@ func _release_axes() -> void:
 ## generic; main.tscn connects `pause_requested` to the real PauseMenu.
 func _on_pause_pressed() -> void:
 	pause_requested.emit()
+
+
+## (T-221) The Map button's relay — main.tscn connects `map_requested` to the
+## real PigeonMap's `toggle()`, the pause relay's exact shape.
+func _on_map_pressed() -> void:
+	map_requested.emit()
 
 
 ## The stick ring's visual radius — kept just inside the base control so the

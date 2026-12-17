@@ -31,9 +31,12 @@ const SIGN_POLE_SCENE: PackedScene = preload("res://scenes/sign_pole.tscn") ## (
 ## (T-119) The shipped non-builtin InputMap set. The touch layer must add
 ## NOTHING — `touch_layer_desktop_inert` reads the live InputMap against this
 ## list so a smuggled-in action fails the gate the same night it lands.
+## (T-221 re-pin: the pigeon's map action joins as the twelfth — AGENTS.md's
+## input rule moves the controls tables with it, and a `map` action without
+## the README.md + VERIFICATION.md rows is the failure this pin names.)
 const GAME_ACTIONS: Array[String] = [
 	"flap", "poop", "pitch_up", "pitch_down", "turn_left", "turn_right",
-	"boost", "pause", "restart", "to_menu", "quit",
+	"boost", "pause", "restart", "to_menu", "quit", "map",
 ]
 
 ## The Game autoload's high score file is redirected here for the scoring
@@ -306,6 +309,11 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_restart_same_seed_skips_rebuild)
 	await _run_scenario(_scenario_hud_bread_pointer_tracks_nearest_crumb) ## T-037, re-armed by T-111 — T-019 window: unpaused tree, no live Main.
 	await _run_scenario(_scenario_hud_bread_pointer_off_city_law) ## T-260 — the pointer's edge is world-owned (the T-244 rectangle on Ames): bread from the whole town, city only past it; same window, owns its Main.
+	await _run_scenario(_scenario_pigeon_map_closed_inert) ## T-221 — the closed map draws nothing across idle frames, Tab toggles through the real input pipeline, the touch MAP relay toggles, and a parked pigeon redraws nothing while open.
+	await _run_scenario(_scenario_pigeon_map_sets_equal_sources) ## T-221 — the open map's POI set equals AmesDataPack.pois() through the in-core filter (count/ids/tier-1 split/names) and the park set equals ElderSpawner.FAVOR_ZONE_IDS with the zones' own geometry.
+	await _run_scenario(_scenario_pigeon_map_draws_no_elders) ## T-221 — shoving every staged elder metres twice redraws nothing and moves neither ink table: no elder position is drawn, ever.
+	await _run_scenario(_scenario_pigeon_map_marker_round_trip) ## T-221 — world → map → world within one pixel at the spawn, the map rect's four corners and the far north edge over Ada Hayden; the drawn marker tracks each anchor.
+	await _run_scenario(_scenario_pigeon_map_fit_and_safe_area) ## T-221 — the town plate height-fits 1280×720, aspect kept, inside the display safe rect with its own margin.
 	await _run_scenario(_scenario_hud_hunger_tiers) ## T-019 — must follow the restart scenarios: unpaused tree, no live Main.
 	await _run_scenario(_scenario_combo_strip_reports_last_hit) ## T-040 — same T-019 window: unpaused tree, no live Main.
 	await _run_scenario(_scenario_combo_note_on_landing) ## T-079 — same T-019 window: unpaused tree, no live Main.
@@ -25577,6 +25585,375 @@ func _scenario_hud_bread_pointer_off_city_law() -> void:
 	main_game.free()
 	Game.hunger.player = null ## The autoload's clock outlives this scene instance.
 	Game.reset_run()
+
+
+## --- T-221: the pigeon's map -------------------------------------------------
+## One scenario per acceptance criterion: the closed map is inert and one
+## input toggles it (desktop Tab, the touch MAP button's relay); the open
+## map's POI and park sets equal their one sources (the pack's pois() through
+## the in-core filter, ElderSpawner.FAVOR_ZONE_IDS through the built ped
+## zones); moving elders redraw nothing (no elder position is ever inked);
+## the marker's world → map → world round-trip lands within one pixel at the
+## spawn, the map's corners and the far north edge; and the town plate
+## height-fits 1280 × 720 inside the display safe area. Each scenario boots
+## its own main rig on the sync path, so the resident world (ped zones,
+## elders) stands under it before the first read.
+
+
+## (T-221) A fresh main rig in its own space for the map scenarios. The rig
+## path boots the world synchronously, so ped zones + elders exist by the
+## first awaited frame batch; Main._ready wired the map's player/city like
+## the spawners'. Caller frees via _map_rig_free().
+func _map_rig(space: Vector3) -> MainGame:
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = space ## Own space, clear of every other instanced Main.
+	add_child(main_game)
+	await _wait_frames(6)
+	return main_game
+
+
+func _map_rig_free(main_game: MainGame) -> void:
+	main_game.free()
+	Game.hunger.player = null ## The autoload's clock outlives this scene instance.
+	Game.reset_run()
+
+
+## (T-221) One physical Tab press+release through the real input pipeline —
+## the desktop half of the one-input toggle contract.
+func _press_map_key() -> void:
+	var down := InputEventKey.new()
+	down.physical_keycode = KEY_TAB
+	down.pressed = true
+	Input.parse_input_event(down)
+	Input.flush_buffered_events()
+	var up := InputEventKey.new()
+	up.physical_keycode = KEY_TAB
+	up.pressed = false
+	Input.parse_input_event(up)
+	Input.flush_buffered_events()
+
+
+## (T-221) The cost law, both ends: CLOSED the map draws nothing and stays
+## nothing across idle frames (no draw, no polling — `draw_count` frozen);
+## OPEN one input toggles it (Tab on desktop through the real input
+## pipeline; the touch MAP button through main.tscn's own signal wiring), a
+## parked pigeon redraws nothing while open, and the second toggle closes it
+## back to frozen.
+func _scenario_pigeon_map_closed_inert() -> void:
+	var prev_size := _size_window_for_touch() ## The shipped pixel law, not the 64×64 stub.
+	var main_game := await _map_rig(Vector3(10500.0, 0.0, 10500.0))
+	var map: PigeonMap = main_game.pigeon_map
+	var faults: PackedStringArray = PackedStringArray()
+	main_game.player.reset_flight(
+			main_game.city.to_local(main_game.city.spawn_point), 0.0)
+	await _wait_frames(3)
+	if map.visible or map.is_open or map.draw_count != 0:
+		faults.append("the map did not boot closed (visible=%s open=%s draws=%d)"
+				% [map.visible, map.is_open, map.draw_count])
+	var closed_draws := map.draw_count
+	await _wait_frames(30)
+	if map.draw_count != closed_draws:
+		faults.append("the closed map drew (%d → %d)" % [closed_draws, map.draw_count])
+	_press_map_key()
+	await _wait_frames(2)
+	if not map.is_open or not map.visible or map.draw_count < 1:
+		faults.append("Tab did not open the map (open=%s visible=%s draws=%d)"
+				% [map.is_open, map.visible, map.draw_count])
+	## While open, a parked pigeon redraws nothing — the changed-value guard.
+	var parked_draws := map.draw_count
+	await _wait_frames(60)
+	if map.draw_count != parked_draws:
+		faults.append("the open map redrew on a parked pigeon (%d → %d)"
+				% [parked_draws, map.draw_count])
+	_press_map_key()
+	await _wait_frames(2)
+	if map.is_open or map.visible:
+		faults.append("Tab did not close the map (open=%s visible=%s)"
+				% [map.is_open, map.visible])
+	var after_close := map.draw_count
+	await _wait_frames(30)
+	if map.draw_count != after_close:
+		faults.append("the map drew while closed (%d → %d)" % [after_close, map.draw_count])
+	## One button on touch: main.tscn wires TouchControls.map_requested to
+	## this map's toggle() — emitting the button's relay is the tap.
+	var touch: TouchControls = main_game.get_node("TouchControls") as TouchControls
+	touch.map_requested.emit()
+	await _wait_frames(2)
+	if not map.is_open or not map.visible:
+		faults.append("the touch MAP relay did not open the map")
+	touch.map_requested.emit()
+	await _wait_frames(2)
+	if map.is_open or map.visible:
+		faults.append("the touch MAP relay did not close the map")
+	_check("pigeon_map_closed_inert", faults.is_empty(),
+			"closed=%d→%d, open parked=%d, after close=%d — %s" % [
+				closed_draws, closed_draws, parked_draws, after_close,
+				"OK" if faults.is_empty() else "; ".join(faults)])
+	_restore_window_size(prev_size)
+	await _wait_frames(1)
+	_map_rig_free(main_game)
+
+
+## (T-221) The open map's two ink sets equal their ONE sources. POIs: the
+## map's entries are exactly `AmesDataPack.pois()` filtered to the entries
+## with a place in the world (`in_core` + a real position) — count, ids, the
+## tier-1/lower-tier split, and non-empty names, all recomputed here from the
+## pack, never from the map. Parks: the ids equal `ElderSpawner.FAVOR_ZONE_IDS`
+## in order (a zone added there lands on the map with no map edit), each name
+## is the elder system's own display table's answer, and each geometry IS the
+## built ped zone's path arrays.
+func _scenario_pigeon_map_sets_equal_sources() -> void:
+	var main_game := await _map_rig(Vector3(11500.0, 0.0, 11500.0))
+	var map: PigeonMap = main_game.pigeon_map
+	map.toggle()
+	await _wait_frames(2)
+	var faults: PackedStringArray = PackedStringArray()
+	## --- the pack side, recomputed from AmesDataPack.pois() ---------------------
+	var want_ids: Dictionary = {}
+	var want_tier1: Array[String] = []
+	var want_dots: Array[String] = []
+	var dropped: PackedStringArray = PackedStringArray()
+	for p: Dictionary in AmesDataPack.pois():
+		if not bool(p.get("in_core", false)):
+			dropped.append(str(p.get("id", "")) + "(out of core)")
+			continue
+		var pos: Variant = p.get("position")
+		if pos == null or (pos as Array).size() < 2:
+			dropped.append(str(p.get("id", "")) + "(no position)")
+			continue
+		want_ids[str(p.get("id", ""))] = true
+		if int(p.get("tier", -1)) == 1:
+			want_tier1.append(str(p.get("id", "")))
+		else:
+			want_dots.append(str(p.get("id", "")))
+	var got_ids: Array[String] = []
+	var got_labeled: Array[String] = []
+	var got_dots: Array[String] = []
+	for e: Dictionary in map.poi_entries:
+		got_ids.append(str(e["id"]))
+		if bool(e["labeled"]):
+			got_labeled.append(str(e["id"]))
+		else:
+			got_dots.append(str(e["id"]))
+	got_ids.sort()
+	got_labeled.sort()
+	got_dots.sort()
+	want_tier1.sort()
+	want_dots.sort()
+	var want_sorted: Array = want_ids.keys()
+	want_sorted.sort()
+	var pois_ok: bool = got_ids == want_sorted and got_labeled == want_tier1 \
+			and got_dots == want_dots
+	if not pois_ok:
+		faults.append("poi set off: got %d ids / %d tier-1 / %d dots, want %d / %d / %d"
+				% [got_ids.size(), got_labeled.size(), got_dots.size(),
+					want_sorted.size(), want_tier1.size(), want_dots.size()])
+	var names_ok := true
+	for e: Dictionary in map.poi_entries:
+		if bool(e["labeled"]) and str(e["name"]).is_empty():
+			names_ok = false
+			faults.append("tier-1 %s carries no name" % e["id"])
+	## --- the elder system's side, read live --------------------------------------
+	var got_park_ids: Array[String] = []
+	for park: Dictionary in map.park_entries:
+		got_park_ids.append(str(park["id"]))
+	var parks_ok: bool = got_park_ids == ElderSpawner.FAVOR_ZONE_IDS
+	if not parks_ok:
+		faults.append("park ids %s != ElderSpawner.FAVOR_ZONE_IDS %s"
+				% [got_park_ids, ElderSpawner.FAVOR_ZONE_IDS])
+	var geometry_ok := true
+	for park: Dictionary in map.park_entries:
+		var zone: AmesPedZones.Zone = main_game.city.ped_zones.zone(str(park["id"]))
+		if zone == null:
+			geometry_ok = false
+			faults.append("park %s has no built ped zone" % park["id"])
+			continue
+		if str(park["name"]) != ElderSpawner.favor_zone_display_name(str(park["id"])) \
+				or str(park["name"]).is_empty():
+			names_ok = false
+			faults.append("park %s name '%s' is not the elder system's answer"
+					% [park["id"], park["name"]])
+		var paths: Array = park["paths"]
+		if paths.size() != zone.paths.size():
+			geometry_ok = false
+			faults.append("park %s carries %d paths, the zone %d"
+					% [park["id"], paths.size(), zone.paths.size()])
+			continue
+		for i: int in zone.paths.size():
+			if paths[i] != zone.paths[i]:
+				geometry_ok = false
+				faults.append("park %s path %d is not the zone's own array"
+						% [park["id"], i])
+	print("SIM DATA pigeon_map_sets: pois %d drawn (tier-1 %d, dots %d) of %d pack entries, dropped [%s]; parks %s; map rect %s at %.1f m/px"
+			% [got_ids.size(), got_labeled.size(), got_dots.size(),
+				AmesDataPack.pois().size(), "; ".join(dropped),
+				", ".join(got_park_ids), map.map_rect, map.metres_per_px])
+	_check("pigeon_map_sets_equal_sources",
+			pois_ok and names_ok and parks_ok and geometry_ok,
+			"%s" % ["OK" if faults.is_empty() else "; ".join(faults)])
+	_map_rig_free(main_game)
+
+
+## (T-221) No elder position is drawn: with the favor elders staged on their
+## real benches, shoving every one of them metres away redraws nothing and
+## leaves both ink tables byte-identical — the map's only dynamic input is
+## the pigeon (the marker scenario pins that), its static ink exactly the two
+## pinned sets above. The shove is asserted real (each elder actually
+## displaced) so the arm cannot pass vacuously.
+func _scenario_pigeon_map_draws_no_elders() -> void:
+	var prev_size := _size_window_for_touch() ## The redraw guard's shipped quantum.
+	var main_game := await _map_rig(Vector3(12500.0, 0.0, 12500.0))
+	var map: PigeonMap = main_game.pigeon_map
+	var faults: PackedStringArray = PackedStringArray()
+	var elders := main_game.elder_spawner.living_elders()
+	if elders.is_empty():
+		faults.append("no elders staged — the arm would be vacuous")
+	main_game.player.reset_flight(
+			main_game.city.to_local(main_game.city.spawn_point), 0.0)
+	map.toggle()
+	await _wait_frames(2)
+	var before_draws := map.draw_count
+	var poi_ids_before := PackedStringArray()
+	for e: Dictionary in map.poi_entries:
+		poi_ids_before.append(str(e["id"]))
+	var park_ids_before := PackedStringArray()
+	for p: Dictionary in map.park_entries:
+		park_ids_before.append(str(p["id"]))
+	## Two shoves, 30 frames apart — every elder 150 m along +Z (a position
+	## no bench and no path ever offered it).
+	var moved_all := true
+	for elder: Elder in elders:
+		var start := elder.global_position
+		elder.global_position = start + Vector3(0.0, 0.0, 150.0)
+		moved_all = moved_all and elder.global_position.distance_to(start) >= 100.0
+	if not moved_all:
+		faults.append("the staged elders did not actually move — the arm is vacuous")
+	await _wait_frames(30)
+	for elder: Elder in elders:
+		elder.global_position = elder.global_position + Vector3(0.0, 0.0, 150.0)
+	await _wait_frames(30)
+	if map.draw_count != before_draws:
+		faults.append("moving elders redrew the map (%d → %d)"
+				% [before_draws, map.draw_count])
+	var poi_ids_after := PackedStringArray()
+	for e: Dictionary in map.poi_entries:
+		poi_ids_after.append(str(e["id"]))
+	var park_ids_after := PackedStringArray()
+	for p: Dictionary in map.park_entries:
+		park_ids_after.append(str(p["id"]))
+	if poi_ids_after != poi_ids_before or park_ids_after != park_ids_before:
+		faults.append("the ink tables moved with the elders")
+	if map.player != main_game.player or map.city != main_game.city:
+		faults.append("the map's wiring drifted off the resident rig")
+	print("SIM DATA pigeon_map_no_elders: %d elders shoved +150 m twice; draws %d → %d; poi %d ids, parks %s unchanged"
+			% [elders.size(), before_draws, map.draw_count,
+				poi_ids_before.size(), ", ".join(park_ids_before)])
+	_check("pigeon_map_draws_no_elders", faults.is_empty(),
+			"%s" % ["OK" if faults.is_empty() else "; ".join(faults)])
+	_restore_window_size(prev_size)
+	await _wait_frames(1)
+	_map_rig_free(main_game)
+
+
+## (T-221) The marker is where the pigeon is: the mapping round-trips within
+## ONE pixel (in metres — `metres_per_px`) from the spawn, the map rect's
+## four corners and the far north edge over Ada Hayden; the drawn marker
+## tracks its anchor within two pixels at each. The corner probes also pin
+## the drawn rect to the pack's core box: their round-trip only closes if the
+## map's frame IS the town.
+func _scenario_pigeon_map_marker_round_trip() -> void:
+	var prev_size := _size_window_for_touch() ## One pixel must mean ~13 m, not the stub's 500.
+	var main_game := await _map_rig(Vector3(13500.0, 0.0, 13500.0))
+	var map: PigeonMap = main_game.pigeon_map
+	var world: AmesWorld = main_game.city
+	map.toggle()
+	await _wait_frames(2)
+	var town := AmesDataPack.core_rect()
+	var mid_x := (town.position.x + town.end.x) * 0.5
+	var anchors := {
+		"spawn": world.to_local(world.spawn_point),
+		"corner NW": Vector3(town.position.x, 60.0, town.position.y),
+		"corner NE": Vector3(town.end.x, 60.0, town.position.y),
+		"corner SW": Vector3(town.position.x, 60.0, town.end.y),
+		"corner SE": Vector3(town.end.x, 60.0, town.end.y),
+		"Ada Hayden north": Vector3(mid_x, 60.0, town.position.y + 200.0),
+	}
+	var faults: PackedStringArray = PackedStringArray()
+	var detail := ""
+	for label: String in anchors:
+		var local: Vector3 = anchors[label]
+		main_game.player.reset_flight(local, 0.0)
+		await _wait_frames(2)
+		var at: Vector3 = main_game.player.global_position
+		var px: Vector2 = map.world_to_map(at)
+		var back: Vector3 = map.map_to_world(px)
+		var flat_err: float = Vector2(back.x - at.x, back.z - at.z).length()
+		var marker_err: float = map._marker_px.distance_to(px)
+		var one_px := map.metres_per_px
+		var leg_ok := flat_err <= one_px and marker_err <= 2.0 * one_px
+		detail += " %s=%.2fm(%s)" % [label, flat_err, "px" if leg_ok else "FAR"]
+		if not leg_ok:
+			faults.append("%s: round trip %.3f m (one px = %.2f m), marker %.2f px off"
+					% [label, flat_err, one_px, marker_err / one_px])
+	_check("pigeon_map_marker_round_trip", faults.is_empty(),
+			"%.1f m/px — %s" % [map.metres_per_px,
+				"OK" if faults.is_empty() else "; ".join(faults)])
+	print("SIM DATA pigeon_map_marker: %s" % detail)
+	_restore_window_size(prev_size)
+	await _wait_frames(1)
+	_map_rig_free(main_game)
+
+
+## (T-221) The fit: at the desktop default 1280 × 720 the whole town plate is
+## visible (height-fit, aspect kept, centred in the safe rect); the safe-rect
+## containment is the touch half — the map fits `TouchControls.canvas_safe_rect`
+## with its own 24 px margin kept, so on a notched device the plate can never
+## sit under the insets (the same seam scripts/hud.gd shifts the HUD by).
+func _scenario_pigeon_map_fit_and_safe_area() -> void:
+	var prev_size := _size_window_for_touch()
+	var main_game := await _map_rig(Vector3(14500.0, 0.0, 14500.0))
+	var map: PigeonMap = main_game.pigeon_map
+	map.toggle()
+	await _wait_frames(2)
+	var faults: PackedStringArray = PackedStringArray()
+	## The drawn plate in the canvas space the safe rect reports: the map's
+	## rect is local px; the layer-offset-carrying transform puts it back.
+	var xf: Transform2D = map.get_global_transform_with_canvas()
+	var tl: Vector2 = xf * map.map_rect.position
+	var br: Vector2 = xf * (map.map_rect.position + map.map_rect.size)
+	var drawn := Rect2(tl, br - tl).abs()
+	var safe := TouchControls.canvas_safe_rect(get_viewport())
+	var margin := PigeonMap.SAFE_MARGIN_PX
+	var inside_safe: bool = drawn.position.x >= safe.position.x + margin - 1.0 \
+			and drawn.position.y >= safe.position.y + margin - 1.0 \
+			and drawn.end.x <= safe.end.x - margin + 1.0 \
+			and drawn.end.y <= safe.end.y - margin + 1.0
+	if not inside_safe:
+		faults.append("the plate escapes the safe rect: drawn %s vs safe %s" % [drawn, safe])
+	var on_window: bool = drawn.position.x >= 0.0 and drawn.position.y >= 0.0 \
+			and drawn.end.x <= 1280.0 and drawn.end.y <= 720.0
+	if not on_window:
+		faults.append("the plate escapes the 1280x720 window: %s" % drawn)
+	var town := AmesDataPack.core_rect()
+	var aspect := absf((drawn.size.x / drawn.size.y) - (town.size.x / town.size.y))
+	if aspect > 0.01:
+		faults.append("the plate lost the town aspect (%.4f off)" % aspect)
+	var height_fit: float = absf(drawn.size.y - (safe.size.y - 2.0 * margin))
+	if height_fit > 1.0:
+		faults.append("the plate is not height-fit (%.2f px short of the band)" % height_fit)
+	var mpp_ok := absf(map.metres_per_px - town.size.y / drawn.size.y) < 0.001
+	if not mpp_ok:
+		faults.append("metres_per_px %.3f disagrees with the drawn rect" % map.metres_per_px)
+	print("SIM DATA pigeon_map_fit: safe %s, plate %s, %.1f m/px, aspect err %.4f, height-fit err %.2f px"
+			% [safe, drawn, map.metres_per_px, aspect, height_fit])
+	_check("pigeon_map_fit_and_safe_area", faults.is_empty(),
+			"%s" % ["OK" if faults.is_empty() else "; ".join(faults)])
+	_restore_window_size(prev_size)
+	await _wait_frames(1)
+	_map_rig_free(main_game)
+
 
 ## T-019: the HUD stays readable and the hunger bar warns in tiers, through the
 ## REAL main scene. Registered immediately after the two restart scenarios —
