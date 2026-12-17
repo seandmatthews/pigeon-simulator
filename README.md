@@ -52,7 +52,8 @@ Instances → Main Run Args. Agents never opt in — see "The sound rule" in
 | R | restart the run — from the pause menu or the score screen |
 | M | back to the title screen — from the pause menu or the score screen |
 | Q | quit the game — from the pause menu or the title screen · desktop only (hidden on the web build — a browser tab cannot close itself, T-126) |
-| Touch (phone only) | left on-screen stick steers — up/down pitch, left/right turn, same actions as W/S/A/D with analog strength · on-screen FLAP / POOP buttons (Space / F) · small Pause button (Esc) · shows only on touch devices; desktop preview: launch with `PIGEON_TOUCH=1` (T-119) |
+| Tab | toggle the pigeon's map — the whole town's points of interest (tier-1 venues and the stadium named, the rest as dots), the elder parks shaded and named (Central Campus, Downtown Main Street, Lake LaVerne shore), and your own position and heading (T-221) |
+| Touch (phone only) | left on-screen stick steers — up/down pitch, left/right turn, same actions as W/S/A/D with analog strength · on-screen FLAP / POOP buttons (Space / F) · small Pause (Esc) and Map (Tab) buttons on the top row · shows only on touch devices; desktop preview: launch with `PIGEON_TOUCH=1` (T-119) |
 | Xbox controller | left stick steers — up/down pitch, left/right turn, the W/S/A/D actions with analog strength (half-deflection trims the rate) · **A** flap — starts a run from the title screen, presses the focused menu button, flies again on the score screen · **RT** (or **X**) poop · **Start** pause / resume — opens a run from the title too · **B** backs out of the pause menu · D-pad or left stick moves menu focus (T-127). Restart / M / Q / Shift stay keyboard-side; no rumble in v1 |
 
 ## Docs

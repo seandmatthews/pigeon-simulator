@@ -41,6 +41,29 @@ signal elder_relocated(elder: Elder, from_seat: int, to_seat: int)
 ## bench elders are ADDITIVE population beside the crowd.
 const FAVOR_ZONE_IDS: Array[String] = ["central_campus", "downtown_main", "laverne_shore"]
 
+## (T-221) The favor zones' display names — the pigeon's map reads them
+## THROUGH this table, so the elder system stays the ONE place a park is
+## defined: adding a zone to `FAVOR_ZONE_IDS` puts it on the map (shaded from
+## its own ped-zone geometry) with no map edit; the name entry is optional —
+## an id without one here still draws, title-cased from the id.
+const FAVOR_ZONE_NAMES: Dictionary = {
+	"central_campus": "Central Campus",
+	"downtown_main": "Downtown Main Street",
+	"laverne_shore": "Lake LaVerne shore",
+}
+
+
+## (T-221) A favor zone's map name: the `FAVOR_ZONE_NAMES` entry, or the id
+## title-cased (underscores to spaces) when the table has none — a name for
+## every zone, from the elder system's own data only.
+static func favor_zone_display_name(zone_id: String) -> String:
+	if FAVOR_ZONE_NAMES.has(zone_id):
+		return str(FAVOR_ZONE_NAMES[zone_id])
+	var words := PackedStringArray()
+	for word: String in zone_id.split("_", false):
+		words.append(word.capitalize())
+	return " ".join(words)
+
 @export_group("Wiring")
 @export var city_path: NodePath
 @export var player_path: NodePath
