@@ -130,11 +130,24 @@ band is 531→775; the two over-budget reads this session were a ~70–77 % load
   every path).
 - **Marker:** cyan arrow + dot, the only ink that moves on its own; redraw guard
   0.5 px / ~2° (the BreadGlobe changed-value pattern).
+- **Round-1 review fix (2026-12-16):** the guard compared `dir.angle_to()` SIGNED,
+  so right turns never crossed the quantum — the drawn arrow stayed stale (86–164°
+  after right-turn holds; in flight the heading lagged up to 29°). Now compared by
+  MAGNITUDE (`absf`, the BreadGlobe tip-guard form), and `pigeon_map_closed_inert`
+  carries the regression: position held, a ~30° `turn_right` hold must grow
+  `draw_count` and leave `_marker_dir` on the flat forward (dot ≥ 0.998), mirrored
+  `turn_left` — red-before `SIM FAIL ... right turn redrew nothing (2 → 2)` on the
+  reverted guard, full suite green on the fixed head (196 / 0 / 0 errors). The
+  row's wording now names exactly what is asserted.
 - **Pending human playtest (Gate 3):** the label legibility at ~12.4 m/px and the
-  elder-park read are the owner's eyes-on call. Evidence frames of the landed commit:
-  `.captures/review/map-open-at-spawn.png` (all three parks named + shaded, tier-1
-  names, marker at spawn) and `.captures/review/map-open-ada-hayden.png` (the marker
-  at the far north edge over Ada Hayden, arrow south).
+  elder-park read are the owner's eyes-on call. Evidence frames of the landed
+  (round-1-fixed) commit: `.captures/review/map-open-at-spawn.png` (all three parks
+  named + shaded, tier-1 names, marker at spawn), `.captures/review/map-open-ada-hayden.png`
+  (the marker at the far north edge over Ada Hayden, arrow south),
+  `.captures/review/map-marker-heading-before-turn.png` + `...-after-right-turn.png`
+  (same spot, the arrow turning right — the round-1 defect's visual counter-proof),
+  and `.captures/review/touch-preview-map-closed/open.png` (PIGEON_TOUCH=1: the Map
+  button on the Pause row).
 
 ## Risks
 
