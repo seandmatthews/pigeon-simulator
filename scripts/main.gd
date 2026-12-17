@@ -94,6 +94,18 @@ const HOME_NOTE_SECONDS := 2.5 ## (T-087, folded from T-100) Game-time seconds t
 @export var web_shadow_atlas_size: int = 2048 ## Directional shadow atlas halved from the engine default 4096 — cheaper first-shadow compile and fill on the Compatibility renderer.
 @export var web_max_physics_steps: int = 3 ## Caps catch-up ticks per stalled frame (engine default 8): a shader-compile stall repays its physics debt over more, shorter frames instead of compounding into a slideshow. At a sustained ≥ 20 fps this never dilates game time (3 × 20 = 60).
 
+@export_group("Mobile performance tier") ## Adaptive tier active only when `Game.is_mobile()` is true: keeps ≥30 fps on mobile WebGL2 by scaling 3D resolution independently of the crisp 2D HUD, collapsing 4-split shadows to 1-split orthogonal, and tightening far clip + fog.
+@export var mobile_diet_enabled: bool = true
+@export var mobile_shadow_atlas_size: int = 1024
+@export var mobile_shadow_distance: float = 65.0
+@export var mobile_dpr_target: float = 1.15 ## Target effective 3D pixel density relative to CSS px (scales 3D down on 2x-3x Retina phones).
+@export var mobile_min_render_scale: float = 0.55
+@export var mobile_max_render_scale: float = 0.75
+@export var mobile_camera_far: float = 1150.0
+@export var mobile_fog_begin: float = 700.0
+@export var mobile_fog_end: float = 1100.0
+@export var mobile_reticle_hz: float = 15.0
+
 ## (T-129) One entry per finished boot phase: {name: String, ms: int} — the
 ## machine-readable record behind the ms-per-phase trace line. The boot prints
 ## one `BOOT phase=<name> ms=<n>` line per phase and a `BOOT total` line at the
@@ -107,6 +119,9 @@ var boot_trace: Array[Dictionary] = []
 ## recorded value (plus its `BOOT web_diet:` line) is the shadow half's channel;
 ## msaa and the steps cap are read live off the engine.
 var web_diet_applied: Dictionary = {}
+
+## What the mobile performance tier applied — empty on desktop runs.
+var mobile_diet_applied: Dictionary = {}
 
 ## (T-129) Emitted after the LAST boot phase and the player handoff — the web
 ## export shell listens (via `JavaScriptBridge`) and only then fades the
@@ -303,6 +318,7 @@ func _swap_to_ames_world() -> void:
 ## contract on this path.
 func _boot_sync() -> void:
 	var t0 := Time.get_ticks_msec()
+	_apply_mobile_diet() ## Active only when `Game.is_mobile()` is true; desktop untouched.
 	city.generate()
 	_place_pigeon_on_corridor()
 	_populate_staged_spawners()
@@ -321,6 +337,7 @@ func _boot_sync() -> void:
 func _boot_stepped() -> void:
 	var t0 := Time.get_ticks_msec()
 	_apply_web_diet() ## (T-129, leg 3) Web-only overrides, before any phase runs.
+	_apply_mobile_diet() ## Mobile performance tier (no-op on desktop).
 	player.process_mode = Node.PROCESS_MODE_DISABLED ## The pigeon hangs frozen while the world builds under it.
 	_boot_run_phase("city_ground", func() -> void: city.generate_step_ground())
 	await _boot_paint()
@@ -424,6 +441,11 @@ func _apply_web_diet() -> void:
 	if not web_diet_enabled or not Game.is_web():
 		return
 	RenderingServer.directional_shadow_atlas_set_size(web_shadow_atlas_size, true)
+	var sun := get_node_or_null("Sun") as DirectionalLight3D
+	if sun != null and not Game.is_mobile():
+		## Desktop web halves shadow pass count (4 splits → 2) with negligible
+		## difference inside the 100 m shadow distance.
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	Engine.max_physics_steps_per_frame = web_max_physics_steps
 	web_diet_applied = {
@@ -433,6 +455,54 @@ func _apply_web_diet() -> void:
 	}
 	print("BOOT web_diet: shadow_atlas=%d msaa=off max_physics_steps=%d" % [
 			web_shadow_atlas_size, web_max_physics_steps])
+
+
+## Adaptive mobile performance tier: runs only when `Game.is_mobile()` is true.
+## Keeps 2D HUD and touch controls at native DPR while scaling 3D fill rate on
+## high-DPI mobile screens, collapsing directional shadows to a single 65 m
+## orthogonal pass, tightening far clip + matched fog, and halving reticle
+## raycast frequency.
+func _apply_mobile_diet() -> void:
+	if not mobile_diet_enabled or not Game.is_mobile():
+		return
+	var vp := get_viewport()
+	vp.msaa_3d = Viewport.MSAA_DISABLED
+	var dpr := Game.device_pixel_ratio()
+	var render_scale := clampf(mobile_dpr_target / dpr,
+			mobile_min_render_scale, mobile_max_render_scale)
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = render_scale
+	Engine.max_physics_steps_per_frame = web_max_physics_steps
+	RenderingServer.directional_shadow_atlas_set_size(mobile_shadow_atlas_size, true)
+	var sun := get_node_or_null("Sun") as DirectionalLight3D
+	if sun != null:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = mobile_shadow_distance
+	var cam := player.get_node_or_null("ChaseCamera/SpringArm3D/Camera3D") as Camera3D
+	if cam != null:
+		cam.far = mobile_camera_far
+	var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if world_env != null and world_env.environment != null:
+		## Duplicate so we never mutate the shared scene resource across runs.
+		var env := world_env.environment.duplicate() as Environment
+		env.fog_depth_begin = mobile_fog_begin
+		env.fog_depth_end = mobile_fog_end
+		world_env.environment = env
+	if poop_reticle != null:
+		poop_reticle.set_live_refresh_hz(mobile_reticle_hz)
+	mobile_diet_applied = {
+		"shadow_atlas": mobile_shadow_atlas_size,
+		"shadow_mode": DirectionalLight3D.SHADOW_ORTHOGONAL,
+		"shadow_distance": mobile_shadow_distance,
+		"render_scale": render_scale,
+		"camera_far": mobile_camera_far,
+		"fog_begin": mobile_fog_begin,
+		"fog_end": mobile_fog_end,
+		"reticle_hz": mobile_reticle_hz,
+	}
+	print("BOOT mobile_diet: scale=%.2f (dpr=%.2f) shadow=ortho/%d/%.0fm far=%.0f fog=%.0f..%.0f" % [
+			render_scale, dpr, mobile_shadow_atlas_size, mobile_shadow_distance,
+			mobile_camera_far, mobile_fog_begin, mobile_fog_end])
 
 
 ## (T-129, leg 2) Tell the web export shell the game is warm: the loader holds

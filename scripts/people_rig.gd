@@ -128,7 +128,22 @@ var _current_clip: String = ""
 @onready var hand_r_slot: Node3D = _find_part("HandR")
 
 
+const VISUAL_RANGE_DESKTOP := 240.0
+const VISUAL_RANGE_MOBILE := 140.0
+
+
 func _ready() -> void:
+	var vis_range := VISUAL_RANGE_MOBILE if Game.is_mobile() else VISUAL_RANGE_DESKTOP
+	for part: MeshInstance3D in [body_mesh, legs_mesh, arm_skinned_l,
+			head_rigid, arm_l_rigid, arm_r_rigid]:
+		if part != null:
+			part.visibility_range_end = vis_range
+	## Keep torso + legs casting clean human shadows; tiny detached head/arm
+	## pieces add 4 shadow draws per person for negligible visual difference.
+	for no_shadow: MeshInstance3D in [arm_skinned_l, head_rigid,
+			arm_l_rigid, arm_r_rigid]:
+		if no_shadow != null:
+			no_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if anim != null:
 		for clip_name: String in LOOPED_CLIPS:
 			if anim.has_animation(clip_name):
@@ -136,8 +151,16 @@ func _ready() -> void:
 		play_clip(CLIP_IDLE, 1.0, 0.0)
 
 
+## Pauses or resumes the 53-bone AnimationPlayer (distance LOD for far
+## citizens). Pausing keeps the current clip/speed_scale/skeleton pose intact.
+func set_anim_active(active: bool) -> void:
+	if anim != null and anim.active != active:
+		anim.active = active
+
+
 func _process(_delta: float) -> void:
 	if _mounts_settled:
+		set_process(false)
 		return
 	## Frame 1: pin the head slot to the head MESH's own bind-frame top and
 	## give head props the RAW bone frame. (T-145) The T-138 correction
@@ -158,6 +181,7 @@ func _process(_delta: float) -> void:
 				ab.end.y + head_prop_lift, ab.get_center().z)
 		for prop: Node3D in _head_props:
 			prop.basis = Basis.IDENTITY
+	set_process(false)
 
 
 ## Finds an imported part/mount by name anywhere under the instance.
@@ -262,6 +286,10 @@ func mount_prop(prop: Node3D, mount: Mount) -> void:
 		old.remove_child(prop)
 	slot.add_child(prop)
 	prop.position = Vector3.ZERO
+	if prop is GeometryInstance3D:
+		var gi := prop as GeometryInstance3D
+		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gi.visibility_range_end = VISUAL_RANGE_MOBILE if Game.is_mobile() else VISUAL_RANGE_DESKTOP
 	if mount == Mount.HEAD:
 		_head_props.append(prop)
 		if _mounts_settled:
@@ -277,6 +305,10 @@ func adopt(prop: Node3D) -> void:
 	if old != null:
 		old.remove_child(prop)
 	add_child(prop)
+	if prop is GeometryInstance3D:
+		var gi := prop as GeometryInstance3D
+		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gi.visibility_range_end = VISUAL_RANGE_MOBILE if Game.is_mobile() else VISUAL_RANGE_DESKTOP
 
 
 ## (T-164) The HeadRigid mesh's bind-frame AABB — the measurement every

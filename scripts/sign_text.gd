@@ -202,13 +202,14 @@ func _build() -> void:
 		body_mat.emission = body_col
 		body_mat.emission_energy_multiplier = spec["emission"]
 	var size: Vector3 = spec["body"] if body_scale == Vector3.ZERO else body_scale
+	var body_range := _body_visibility_range()
 	match typology:
 		Typology.PLAQUE, Typology.BOX, Typology.STREET:
-			_box_part("Body", size, Vector3.ZERO, body_mat)
+			_box_part("Body", size, Vector3.ZERO, body_mat, body_range)
 		Typology.BLADE:
 			## The vertical board with its rounded top (the photo-07 silhouette)
 			## and the two bracket arms reaching back toward the wall (−z).
-			_box_part("Board", size, Vector3.ZERO, body_mat)
+			_box_part("Board", size, Vector3.ZERO, body_mat, body_range)
 			var cap := CylinderMesh.new()
 			cap.top_radius = size.z * 0.5
 			cap.bottom_radius = size.z * 0.5
@@ -219,12 +220,14 @@ func _build() -> void:
 			cap_inst.mesh = cap
 			cap_inst.position = Vector3(0.0, size.y * 0.5, 0.0)
 			cap_inst.rotation = Vector3(0.0, 0.0, PI * 0.5) ## Axis along x.
+			cap_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			cap_inst.visibility_range_end = body_range
 			add_child(cap_inst)
 			var arm_mat := StandardMaterial3D.new()
 			arm_mat.albedo_color = Color(0.16, 0.16, 0.17)
 			for y: float in [-0.65, 0.65]:
 				_box_part("Bracket", Vector3(size.x, 0.06, 0.30),
-						Vector3(0.0, y, -size.z * 0.5 - 0.15), arm_mat)
+						Vector3(0.0, y, -size.z * 0.5 - 0.15), arm_mat, body_range)
 		Typology.POLE:
 			## Ground-rooted: the pole under the double-faced cabinet.
 			var pole := CylinderMesh.new()
@@ -239,8 +242,10 @@ func _build() -> void:
 			pole_inst.name = "Pole"
 			pole_inst.mesh = pole
 			pole_inst.position = Vector3(0.0, POLE_HEIGHT * 0.5, 0.0)
+			pole_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			pole_inst.visibility_range_end = body_range
 			add_child(pole_inst)
-			_box_part("Cabinet", size, Vector3(0.0, POLE_CABINET_Y, 0.0), body_mat)
+			_box_part("Cabinet", size, Vector3(0.0, POLE_CABINET_Y, 0.0), body_mat, body_range)
 	var letter: float = effective_letter_height()
 	var content := display_text()
 	var content_lines: String = content
@@ -275,7 +280,22 @@ func _add_face(face_name: String, face: Dictionary, letter: float,
 		center = Vector3(0.0, POLE_CABINET_Y, 0.0) ## Faces ride the cabinet.
 	label.position = center + n * _face_proud(body_size)
 	label.rotation = Vector3(0.0, face["yaw"], 0.0)
+	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	label.visibility_range_end = _face_visibility_range()
 	add_child(label)
+
+
+## Cull sign text well past its legibility budget (at 2x readable distance a
+## capital letter is sub-pixel) and sign bodies at 3x so distant signs across
+## the 10.6 km² city don't emit hundreds of wasted draw calls.
+func _face_visibility_range() -> float:
+	var scale := 0.7 if Game.is_mobile() else 1.0
+	return maxf(readable_distance() * 2.0, 140.0) * scale
+
+
+func _body_visibility_range() -> float:
+	var scale := 0.7 if Game.is_mobile() else 1.0
+	return maxf(readable_distance() * 3.0, 240.0) * scale
 
 
 ## The proud offset along the face normal for the typology's body slab.
@@ -287,7 +307,7 @@ func _face_proud(body_size: Vector3) -> float:
 
 ## One body slab: a named box-mesh part in the body material.
 func _box_part(part_name: String, size: Vector3, pos: Vector3,
-		mat: StandardMaterial3D) -> void:
+		mat: StandardMaterial3D, range_end: float = 0.0) -> void:
 	var part := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = size
@@ -295,6 +315,9 @@ func _box_part(part_name: String, size: Vector3, pos: Vector3,
 	part.name = part_name
 	part.mesh = mesh
 	part.position = pos
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if range_end > 0.0:
+		part.visibility_range_end = range_end
 	add_child(part)
 
 

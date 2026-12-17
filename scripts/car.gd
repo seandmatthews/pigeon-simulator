@@ -401,6 +401,9 @@ func _ready() -> void:
 			pass ## CIVILIAN — exactly the pre-T-113 look: no flag.
 	if has_cooler:
 		_cooler.visible = true ## (T-114) The visitor's tailgate rides along — visual only.
+	var vis_range := 220.0 if Game.is_mobile() else 350.0
+	for mi: Node in $Visual.find_children("*", "GeometryInstance3D", true, false):
+		(mi as GeometryInstance3D).visibility_range_end = vis_range
 	_scan_phase = get_instance_id() % SCAN_INTERVAL ## Decision-batch stagger.
 	_fleet.append(self)
 

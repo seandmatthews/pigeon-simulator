@@ -154,6 +154,7 @@ func _populate() -> void:
 		elder.cardigan_color = Elder.CARDIGAN_PALETTE[seated % Elder.CARDIGAN_PALETTE.size()]
 		elder.bread_spawner = bread_spawner
 		elder.city = city
+		elder.player = player
 		add_child(elder)
 		elder.global_transform = city.global_transform * city.elder_spots[spot_i]
 		elder.current_seat = spot_i
@@ -184,6 +185,7 @@ func _populate_zones() -> void:
 			var elder: Elder = elder_scene.instantiate()
 			elder.cardigan_color = Elder.CARDIGAN_PALETTE[index % Elder.CARDIGAN_PALETTE.size()]
 			elder.city = city
+			elder.player = player
 			elder.zone_id = zone.id
 			add_child(elder)
 			_elders.append(elder)
@@ -227,6 +229,7 @@ func _populate_zones() -> void:
 			var elder: Elder = elder_scene.instantiate()
 			elder.cardigan_color = Elder.CARDIGAN_PALETTE[index % Elder.CARDIGAN_PALETTE.size()]
 			elder.city = city
+			elder.player = player
 			elder.zone_id = zone.id
 			add_child(elder)
 			var frac := float(w) / float(walkers)

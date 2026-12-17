@@ -185,6 +185,41 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 const engine = new Engine(GODOT_CONFIG);
 
 (function () {
+	/* Capability-first device classification (T-223 §3 / T-226): coarse pointer
+	   and touch signals classify phones/tablets as 'mobile' so the engine can
+	   apply its mobile 3D resolution, shadow, and culling tier; desktops with
+	   a fine pointer stay 'desktop'. Query override (?device=mobile|desktop)
+	   lets QA test either branch from any browser. */
+	function detectDeviceClass() {
+		try {
+			const params = new URLSearchParams(window.location.search || '');
+			const forced = (params.get('device') || '').toLowerCase();
+			if (forced === 'mobile' || forced === 'phone') {
+				return 'mobile';
+			}
+			if (forced === 'desktop') {
+				return 'desktop';
+			}
+		} catch (_err) {
+			/* ignore malformed query strings */
+		}
+		const hasMM = typeof window.matchMedia === 'function';
+		const coarse = hasMM && window.matchMedia('(pointer: coarse)').matches;
+		const fine = hasMM && window.matchMedia('(pointer: fine)').matches;
+		const touch = (navigator.maxTouchPoints || 0) > 0;
+		const shortSide = Math.min(window.screen ? window.screen.width : 9999,
+			window.screen ? window.screen.height : 9999);
+		if (coarse && !fine) {
+			return 'mobile';
+		}
+		if (touch && shortSide <= 900 && !fine) {
+			return 'mobile';
+		}
+		return 'desktop';
+	}
+	window.pigeonDeviceClass = detectDeviceClass();
+	window.pigeonDevicePixelRatio = Math.max(1, Number(window.devicePixelRatio) || 1);
+
 	const statusOverlay = document.getElementById('status');
 	const statusProgress = document.getElementById('status-progress');
 	const statusNotice = document.getElementById('status-notice');

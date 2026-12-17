@@ -190,6 +190,31 @@ const WATER_HASH_CELL := 48.0
 ## skeleton's recognition layer (T-174 dressed it). Retune at Gate 3.
 const MASSING_RANGE_END := 1800.0
 const MASSING_RANGE_FADE := 250.0
+## Universal per-family draw horizons for desktop PC: ground flats cull just
+## past the 2400 m opaque fog wall (zero visual change, ~150-200 fewer draws);
+## fine detail boxes (porches/chimneys) and distant tree blobs fade once they
+## shrink to a few pixels.
+const FLAT_RANGE_END := 2450.0
+const DRESS_RANGE_END := 700.0
+const DRESS_RANGE_FADE := 100.0
+const TREE_RANGE_END := 950.0
+const TREE_RANGE_FADE := 150.0
+const LUNCH_SITTER_RANGE_END := 350.0
+const LUNCH_SITTER_RANGE_FADE := 50.0
+## Mobile performance tier distances & spatial cell sizes (active only when
+## `Game.is_mobile()` is true — desktop keeps the full 1800 m ranges and
+## un-bucketed node names so all desktop gates remain byte-identical).
+const MOBILE_MASSING_RANGE_END := 750.0
+const MOBILE_MASSING_RANGE_FADE := 100.0
+const MOBILE_DRESS_RANGE_END := 420.0
+const MOBILE_DRESS_RANGE_FADE := 60.0
+const MOBILE_TREE_RANGE_END := 450.0
+const MOBILE_TREE_RANGE_FADE := 60.0
+const MOBILE_FLAT_RANGE_END := 1100.0
+const MOBILE_INTERSECTION_CELL := 512.0
+const MOBILE_INTERSECTION_RANGE := 420.0
+const MOBILE_PARKING_CELL := 512.0
+const MOBILE_PARKING_RANGE := 600.0
 ## The flat rect families the renderer folds into ONE box MultiMesh per
 ## chunk — the bake's ribbons plus the T-174 dressing (district ground
 ## cells, arterial lane dashes, LaVerne shore band, rail tie stripe) and
@@ -1235,15 +1260,35 @@ func _spawn_corner_visuals(paint: Array[Transform3D],
 	var root := Node3D.new()
 	root.name = "Intersections"
 	add_child(root)
-	_spawn_corner_family(root, "CrosswalkPaint", paint, COLOR_CROSSWALK)
-	_spawn_corner_family(root, "StopLines", stop_lines, COLOR_CROSSWALK)
-	_spawn_corner_family(root, "SignPosts", posts, COLOR_SIGN_POST)
-	_spawn_corner_family(root, "StopFaces", red_bars, COLOR_STOP_SIGN)
-	_spawn_corner_family(root, "StopBorders", border_bars, COLOR_SIGN_WHITE)
-	_spawn_corner_family(root, "Plaques", plaques, COLOR_SIGN_WHITE)
-	_spawn_corner_legends(root, legends)
-	_spawn_corner_family(root, "Masts", masts, COLOR_MAST)
-	_spawn_corner_family(root, "Heads", heads, COLOR_HEAD)
+	var mobile := Game.is_mobile()
+	if mobile:
+		_spawn_bucketed_family(root, "CrosswalkPaint", paint, COLOR_CROSSWALK,
+				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE)
+		_spawn_bucketed_family(root, "StopLines", stop_lines, COLOR_CROSSWALK,
+				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE)
+		_spawn_bucketed_family(root, "SignPosts", posts, COLOR_SIGN_POST,
+				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE)
+		_spawn_bucketed_family(root, "StopFaces", red_bars, COLOR_STOP_SIGN,
+				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE)
+		_spawn_bucketed_family(root, "StopBorders", border_bars, COLOR_SIGN_WHITE,
+				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE)
+		_spawn_bucketed_family(root, "Plaques", plaques, COLOR_SIGN_WHITE,
+				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE)
+		_spawn_corner_legends(root, legends, true)
+		_spawn_bucketed_family(root, "Masts", masts, COLOR_MAST,
+				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE)
+		_spawn_bucketed_family(root, "Heads", heads, COLOR_HEAD,
+				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE)
+	else:
+		_spawn_corner_family(root, "CrosswalkPaint", paint, COLOR_CROSSWALK, 0.0, 0.0, false)
+		_spawn_corner_family(root, "StopLines", stop_lines, COLOR_CROSSWALK, 0.0, 0.0, false)
+		_spawn_corner_family(root, "SignPosts", posts, COLOR_SIGN_POST, 0.0, 0.0, false)
+		_spawn_corner_family(root, "StopFaces", red_bars, COLOR_STOP_SIGN, 0.0, 0.0, false)
+		_spawn_corner_family(root, "StopBorders", border_bars, COLOR_SIGN_WHITE, 0.0, 0.0, false)
+		_spawn_corner_family(root, "Plaques", plaques, COLOR_SIGN_WHITE, 0.0, 0.0, false)
+		_spawn_corner_legends(root, legends, false)
+		_spawn_corner_family(root, "Masts", masts, COLOR_MAST, 0.0, 0.0, false)
+		_spawn_corner_family(root, "Heads", heads, COLOR_HEAD, 0.0, 0.0, false)
 	var lamp_mm := _new_multimesh(lamps.size())
 	for i in lamps.size():
 		lamp_mm.set_instance_transform(i, lamps[i])
@@ -1252,6 +1297,7 @@ func _spawn_corner_visuals(paint: Array[Transform3D],
 	var lamp_node := MultiMeshInstance3D.new()
 	lamp_node.name = "SignalLamps"
 	lamp_node.multimesh = lamp_mm
+	lamp_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(lamp_node)
 	_lamp_mm = lamp_mm
 	_signal_phase = -1
@@ -1260,7 +1306,7 @@ func _spawn_corner_visuals(paint: Array[Transform3D],
 ## One colored corner family: a MultiMeshInstance3D of the given transforms.
 func _spawn_corner_family(root: Node3D, node_name: String,
 		xfs: Array[Transform3D], color: Color, range_end: float = 0.0,
-		range_fade: float = 0.0) -> void:
+		range_fade: float = 0.0, cast_shadow: bool = true) -> void:
 	if xfs.is_empty():
 		return
 	var mm := _new_multimesh(xfs.size())
@@ -1270,11 +1316,50 @@ func _spawn_corner_family(root: Node3D, node_name: String,
 	var node := MultiMeshInstance3D.new()
 	node.name = node_name
 	node.multimesh = mm
+	if not cast_shadow:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if range_end > 0.0:
 		node.visibility_range_end = range_end
 		node.visibility_range_end_margin = range_fade
-		node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		if range_fade > 0.0:
+			node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	root.add_child(node)
+
+
+## Spatially buckets a large world-wide transform queue into `cell_size` m grid
+## MultiMeshes with tight custom AABBs and `range_end` culling (mobile tier).
+func _spawn_bucketed_family(root: Node3D, base_name: String,
+		xfs: Array[Transform3D], color: Color, cell_size: float,
+		range_end: float, palette: Array[Color] = [], mesh: Mesh = null) -> void:
+	if xfs.is_empty():
+		return
+	var cells: Dictionary = {}
+	for i in xfs.size():
+		var o := xfs[i].origin
+		var cell := Vector2i(floori(o.x / cell_size), floori(o.z / cell_size))
+		if not cells.has(cell):
+			cells[cell] = []
+		(cells[cell] as Array).append(i)
+	var use_palette := not palette.is_empty()
+	for cell: Vector2i in cells:
+		var idxs: Array = cells[cell]
+		var mm := _new_multimesh(idxs.size(), mesh)
+		var lo := Vector3(INF, INF, INF)
+		var hi := Vector3(-INF, -INF, -INF)
+		for k in idxs.size():
+			var idx: int = idxs[k]
+			var xf: Transform3D = xfs[idx]
+			mm.set_instance_transform(k, xf)
+			mm.set_instance_color(k, palette[idx % palette.size()] if use_palette else color)
+			lo = lo.min(xf.origin)
+			hi = hi.max(xf.origin)
+		mm.custom_aabb = AABB(lo - Vector3.ONE * 4.0, (hi - lo) + Vector3.ONE * 8.0)
+		var node := MultiMeshInstance3D.new()
+		node.name = "%s_%d_%d" % [base_name, cell.x, cell.y]
+		node.multimesh = mm
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_end = range_end
+		root.add_child(node)
 
 
 ## (T-245) The STOP legend family: a unit quad (the box families' law —
@@ -1282,7 +1367,8 @@ func _spawn_corner_family(root: Node3D, node_name: String,
 ## alpha-blended so the strokes thin into the red at distance instead of
 ## cutting out, and culled on the back: a sign read from behind is the
 ## octagon's own red, not a mirrored word.
-func _spawn_corner_legends(root: Node3D, legends: Array[Transform3D]) -> void:
+func _spawn_corner_legends(root: Node3D, legends: Array[Transform3D],
+		bucketed: bool = false) -> void:
 	if legends.is_empty():
 		return
 	var quad := QuadMesh.new()
@@ -1293,6 +1379,10 @@ func _spawn_corner_legends(root: Node3D, legends: Array[Transform3D]) -> void:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_BACK
 	quad.material = mat
+	if bucketed:
+		_spawn_bucketed_family(root, "StopLegends", legends, Color.WHITE,
+				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE, [], quad)
+		return
 	var mm := _new_multimesh(legends.size(), quad)
 	for i in legends.size():
 		mm.set_instance_transform(i, legends[i])
@@ -1300,6 +1390,7 @@ func _spawn_corner_legends(root: Node3D, legends: Array[Transform3D]) -> void:
 	var node := MultiMeshInstance3D.new()
 	node.name = "StopLegends"
 	node.multimesh = mm
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)
 
 
@@ -1345,8 +1436,13 @@ func _build_ped_zones() -> void:
 	var root := Node3D.new()
 	root.name = "PedZones"
 	add_child(root)
-	_spawn_corner_family(root, "BenchSeats", seats, AmesPedZones.BENCH_WOOD)
-	_spawn_corner_family(root, "BenchLegs", legs, AmesPedZones.BENCH_METAL)
+	var mobile := Game.is_mobile()
+	var bench_end := 500.0 if mobile else LUNCH_RANGE_END
+	var bench_fade := 60.0 if mobile else LUNCH_RANGE_FADE
+	_spawn_corner_family(root, "BenchSeats", seats, AmesPedZones.BENCH_WOOD,
+			bench_end, bench_fade, not mobile)
+	_spawn_corner_family(root, "BenchLegs", legs, AmesPedZones.BENCH_METAL,
+			bench_end, bench_fade, false)
 	## One merged world body: every bench's box, one shape per bench (the
 	## retired bench collider recipe), on layer 1 `world`.
 	var body := StaticBody3D.new()
@@ -1354,11 +1450,11 @@ func _build_ped_zones() -> void:
 	body.collision_layer = 1
 	body.collision_mask = 0
 	root.add_child(body)
+	var bench_box := BoxShape3D.new()
+	bench_box.size = Vector3(1.8, 0.55, 0.5)
 	for ground: Transform3D in grounds:
 		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = Vector3(1.8, 0.55, 0.5)
-		shape.shape = box
+		shape.shape = bench_box
 		shape.transform = ground * Transform3D(
 				Basis.IDENTITY, Vector3(0.0, 0.275, 0.0))
 		body.add_child(shape)
@@ -1878,10 +1974,13 @@ func _build_lunch_bench_visuals() -> void:
 		legs.append(xf * Transform3D(
 				Basis.from_scale(Vector3(0.1, 0.5, 0.44)),
 				Vector3(0.75, 0.25, 0.0)))
+	var mobile := Game.is_mobile()
+	var lunch_end := 220.0 if mobile else LUNCH_RANGE_END
+	var lunch_fade := 40.0 if mobile else LUNCH_RANGE_FADE
 	_spawn_corner_family(root, "BenchSeats", seats, AmesPedZones.BENCH_WOOD,
-			LUNCH_RANGE_END, LUNCH_RANGE_FADE)
+			lunch_end, lunch_fade, not mobile)
 	_spawn_corner_family(root, "BenchLegs", legs, AmesPedZones.BENCH_METAL,
-			LUNCH_RANGE_END, LUNCH_RANGE_FADE)
+			lunch_end, lunch_fade, false)
 	## One merged world body: every lunch bench's box, one shape per bench
 	## (the retired bench collider recipe), on layer 1 `world` — the bird can
 	## land and eat like on any zone bench.
@@ -1890,11 +1989,11 @@ func _build_lunch_bench_visuals() -> void:
 	body.collision_layer = 1
 	body.collision_mask = 0
 	root.add_child(body)
+	var lunch_box := BoxShape3D.new()
+	lunch_box.size = Vector3(1.8, 0.55, 0.5)
 	for ground: Transform3D in grounds:
 		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = Vector3(1.8, 0.55, 0.5)
-		shape.shape = box
+		shape.shape = lunch_box
 		shape.transform = ground * Transform3D(
 				Basis.IDENTITY, Vector3(0.0, 0.275, 0.0))
 		body.add_child(shape)
@@ -1945,8 +2044,8 @@ func _build_lunch_bench_visuals() -> void:
 		## LUNCH_RANGE_END for why 1000 m and not the massing's 1800 m: past
 		## the band the set leaves the main pass AND the directional shadow
 		## pass, and the autoplay pilot's far roams pay none of it.
-		node.visibility_range_end = LUNCH_RANGE_END
-		node.visibility_range_end_margin = LUNCH_RANGE_FADE
+		node.visibility_range_end = 220.0 if mobile else LUNCH_SITTER_RANGE_END
+		node.visibility_range_end_margin = 40.0 if mobile else LUNCH_SITTER_RANGE_FADE
 		node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		## The SITTERS cast no shadow: the figures sit under/behind the bench
 		## slab, their own cast shadow lands inside the bench's and reads as
@@ -2031,10 +2130,16 @@ func _build_parking() -> void:
 	var root := Node3D.new()
 	root.name = "Parking"
 	add_child(root)
-	var body_aabb := _queue_aabb(bodies)
-	var cabin_aabb := _queue_aabb(cabins)
-	_spawn_lot_family(root, "LotBodies", bodies, body_aabb)
-	_spawn_lot_family(root, "LotCabins", cabins, cabin_aabb)
+	if Game.is_mobile():
+		_spawn_bucketed_family(root, "LotBodies", bodies, Color.WHITE,
+				MOBILE_PARKING_CELL, MOBILE_PARKING_RANGE, Car.BODY_PALETTE)
+		_spawn_bucketed_family(root, "LotCabins", cabins, Color.WHITE,
+				MOBILE_PARKING_CELL, MOBILE_PARKING_RANGE, Car.BODY_PALETTE)
+	else:
+		var body_aabb := _queue_aabb(bodies)
+		var cabin_aabb := _queue_aabb(cabins)
+		_spawn_lot_family(root, "LotBodies", bodies, body_aabb)
+		_spawn_lot_family(root, "LotCabins", cabins, cabin_aabb)
 	_build_lot_car_colliders(root) ## (T-243) the lot cars stop the bird.
 	_spawn_depot_buses(root) ## (T-241) the depot lots' bus row.
 
@@ -2052,6 +2157,10 @@ func _build_parking() -> void:
 ## every splat/favor read keep passing through — on layer 1 the dressing
 ## boxes would fuse with the real fleet's neighbors.
 func _build_lot_car_colliders(root: Node3D) -> void:
+	var body_box := BoxShape3D.new()
+	body_box.size = AmesParking.DRESS_BODY_SIZE
+	var cabin_box := BoxShape3D.new()
+	cabin_box.size = AmesParking.DRESS_CABIN_SIZE
 	for lot: AmesParking.Lot in parking.lots:
 		if lot.stalls.is_empty():
 			continue
@@ -2061,18 +2170,16 @@ func _build_lot_car_colliders(root: Node3D) -> void:
 		body.collision_mask = 0
 		root.add_child(body)
 		for xf: Transform3D in lot.stalls:
-			for part: Dictionary in [
-					{"size": AmesParking.DRESS_BODY_SIZE,
-					"cy": AmesParking.DRESS_BODY_CY},
-					{"size": AmesParking.DRESS_CABIN_SIZE,
-					"cy": AmesParking.DRESS_CABIN_CY}]:
-				var shape := CollisionShape3D.new()
-				var box := BoxShape3D.new()
-				box.size = part["size"]
-				shape.shape = box
-				shape.transform = xf * Transform3D(
-						Basis.IDENTITY, Vector3(0.0, part["cy"], 0.0))
-				body.add_child(shape)
+			var body_shape := CollisionShape3D.new()
+			body_shape.shape = body_box
+			body_shape.transform = xf * Transform3D(
+					Basis.IDENTITY, Vector3(0.0, AmesParking.DRESS_BODY_CY, 0.0))
+			body.add_child(body_shape)
+			var cabin_shape := CollisionShape3D.new()
+			cabin_shape.shape = cabin_box
+			cabin_shape.transform = xf * Transform3D(
+					Basis.IDENTITY, Vector3(0.0, AmesParking.DRESS_CABIN_CY, 0.0))
+			body.add_child(cabin_shape)
 
 
 ## One colored dressing family: a MultiMeshInstance3D of the given
@@ -2088,6 +2195,7 @@ func _spawn_lot_family(root: Node3D, node_name: String,
 	var node := MultiMeshInstance3D.new()
 	node.name = node_name
 	node.multimesh = mm
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mm.custom_aabb = aabb
 	root.add_child(node)
 
@@ -2216,6 +2324,7 @@ func _build_lake_dress() -> void:
 	var node := MultiMeshInstance3D.new()
 	node.name = "PaleEdge"
 	node.multimesh = mm
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)
 	if reeds.is_empty():
 		return
@@ -2232,6 +2341,8 @@ func _build_lake_dress() -> void:
 	var rnode := MultiMeshInstance3D.new()
 	rnode.name = "Reeds"
 	rnode.multimesh = rmm
+	rnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rnode.visibility_range_end = 250.0 if Game.is_mobile() else 400.0
 	root.add_child(rnode)
 
 
@@ -3085,6 +3196,7 @@ func _build_ground_plate() -> void:
 	mesh.material = _flat_material(seed_ground)
 	slab.mesh = mesh
 	slab.position = Vector3(center.x, -PLATE_THICKNESS * 0.5, center.z)
+	slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_static_root.add_child(slab)
 
 
@@ -3117,40 +3229,47 @@ func _build_chunk(entry: Dictionary) -> void:
 	_chunk_count += 1
 	var aabb := _local_aabb(entry, center)
 
+	var mobile := Game.is_mobile()
+	var massing_end := MOBILE_MASSING_RANGE_END if mobile else MASSING_RANGE_END
+	var massing_fade := MOBILE_MASSING_RANGE_FADE if mobile else MASSING_RANGE_FADE
+	var dress_end := MOBILE_DRESS_RANGE_END if mobile else DRESS_RANGE_END
+	var dress_fade := MOBILE_DRESS_RANGE_FADE if mobile else DRESS_RANGE_FADE
+	var flat_end := MOBILE_FLAT_RANGE_END if mobile else FLAT_RANGE_END
+
 	var massing := _massing_multimesh(chunk, center)
 	if massing != null:
 		_add_chunk_mm(chunk_root, "Massing", massing, aabb,
-				MASSING_RANGE_END, MASSING_RANGE_FADE)
+				massing_end, massing_fade, true)
 
 	var placeholders := _placeholders_multimesh(chunk, center)
 	if placeholders != null:
 		## Never fades: the silhouettes ARE the from-the-air read (T-175).
-		_add_chunk_mm(chunk_root, "Placeholders", placeholders, aabb, 0.0, 0.0)
+		_add_chunk_mm(chunk_root, "Placeholders", placeholders, aabb, 0.0, 0.0, true)
 
 	var roofs := _roofs_multimesh(chunk, center) ## (T-206) the gable prisms.
 	if roofs != null:
 		_add_chunk_mm(chunk_root, "Roofs", roofs, aabb,
-				MASSING_RANGE_END, MASSING_RANGE_FADE)
+				massing_end, massing_fade, not mobile)
 
 	var dress := _dress_multimesh(chunk, center) ## (T-206) the dressing boxes.
 	if dress != null:
 		_add_chunk_mm(chunk_root, "Dress", dress, aabb,
-				MASSING_RANGE_END, MASSING_RANGE_FADE)
+				dress_end, dress_fade, not mobile)
 
 	_build_trees(chunk, chunk_root, center, aabb) ## (T-207) the mapped canopy.
 	_build_tree_colliders(chunk, chunk_root, center) ## (T-217) solid to the bird only.
 
 	var flats := _flats_multimesh(chunk, center)
 	if flats != null:
-		_add_chunk_mm(chunk_root, "Ribbons", flats, aabb, 0.0, 0.0)
+		_add_chunk_mm(chunk_root, "Ribbons", flats, aabb, flat_end, 0.0, false)
 
 	var water := _water_multimesh(chunk, center) ## (T-235) the lakes, on their own material.
 	if water != null:
-		_add_chunk_mm(chunk_root, "Water", water, aabb, 0.0, 0.0)
+		_add_chunk_mm(chunk_root, "Water", water, aabb, flat_end, 0.0, false)
 
 	var tris := _tris_multimesh(chunk, center) ## the park lawns.
 	if tris != null:
-		_add_chunk_mm(chunk_root, "Patches", tris, aabb, 0.0, 0.0)
+		_add_chunk_mm(chunk_root, "Patches", tris, aabb, flat_end, 0.0, false)
 
 	_build_chunk_occluder(chunk_root, chunk, center)
 	var chunk_body := _build_chunk_colliders(chunk_root, chunk, center)
@@ -3355,8 +3474,11 @@ func _build_trees(chunk: Dictionary, chunk_root: Node3D, center: Vector3,
 							rot.z * float(s[2])),
 					Vector3(float(p[0]), float(p[1]), float(p[2])) - center))
 			mm.set_instance_color(k, Color(float(c[0]), float(c[1]), float(c[2])))
+		var mobile := Game.is_mobile()
 		_add_chunk_mm(chunk_root, "Trees%s" % arch.capitalize(), mm, aabb,
-				MASSING_RANGE_END, MASSING_RANGE_FADE)
+				MOBILE_TREE_RANGE_END if mobile else TREE_RANGE_END,
+				MOBILE_TREE_RANGE_FADE if mobile else TREE_RANGE_FADE,
+				not mobile)
 
 
 ## (T-217) The canopy's collision — ONE layer-7 `flora` StaticBody3D per
@@ -3812,6 +3934,7 @@ func _campus_flat_tris(root: Node3D, node_name: String, poly: PackedVector2Array
 	var node := MeshInstance3D.new()
 	node.name = node_name
 	node.mesh = mesh
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)
 	return tris.size()
 
@@ -3838,6 +3961,7 @@ func _build_campus_ribbons(root: Node3D, lawn: Dictionary) -> void:
 	var node := MultiMeshInstance3D.new()
 	node.name = "PathRibbons"
 	node.multimesh = mm
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)
 
 
@@ -6532,6 +6656,7 @@ func _build_lot_flats(root: Node3D, lots: Array[PackedVector2Array]) -> void:
 	var node := MeshInstance3D.new()
 	node.name = "LotFlats"
 	node.mesh = mesh
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)
 	lot_flat_tris = tris
 
@@ -6594,6 +6719,8 @@ func _build_lot_markings(root: Node3D, lots: Array[PackedVector2Array],
 	var node := MultiMeshInstance3D.new()
 	node.name = "LotMarkings"
 	node.multimesh = mm
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = MOBILE_MASSING_RANGE_END if Game.is_mobile() else MASSING_RANGE_END
 	root.add_child(node)
 
 
@@ -6963,6 +7090,10 @@ func _spawn_tg_family(root: Node3D, node_name: String,
 	var node := MultiMeshInstance3D.new()
 	node.name = node_name
 	node.multimesh = mm
+	var mobile := Game.is_mobile()
+	node.visibility_range_end = MOBILE_MASSING_RANGE_END if mobile else MASSING_RANGE_END
+	if mobile:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)
 
 
@@ -8976,8 +9107,8 @@ func _build_crossbucks(root: Node3D) -> void:
 		})
 	_crossbuck_post_xfs = posts
 	_crossbuck_arm_xfs = arms
-	_spawn_corner_family(root, "CrossbuckPosts", posts, COLOR_SIGN_POST)
-	_spawn_corner_family(root, "CrossbuckArms", arms, COLOR_SIGN_WHITE)
+	_spawn_corner_family(root, "CrossbuckPosts", posts, COLOR_SIGN_POST, 0.0, 0.0, false)
+	_spawn_corner_family(root, "CrossbuckArms", arms, COLOR_SIGN_WHITE, 0.0, 0.0, false)
 	_build_wigwag(root)
 
 
@@ -9119,8 +9250,8 @@ func _build_fence(root: Node3D) -> void:
 			prev_ok[side_i] = ok
 	_fence_post_xfs = posts
 	_fence_wire_xfs = wires
-	_spawn_corner_family(root, "FencePosts", posts, FENCE_POST_COLOR)
-	_spawn_corner_family(root, "FenceWires", wires, FENCE_WIRE_COLOR)
+	_spawn_corner_family(root, "FencePosts", posts, FENCE_POST_COLOR, 0.0, 0.0, false)
+	_spawn_corner_family(root, "FenceWires", wires, FENCE_WIRE_COLOR, 0.0, 0.0, false)
 
 
 ## One tapered/straight cylinder mesh with its own albedo material — the
@@ -9496,6 +9627,9 @@ func _spawn_depot_buses(root: Node3D) -> void:
 	var node := MultiMeshInstance3D.new()
 	node.name = "DepotBuses"
 	node.multimesh = mm
+	if Game.is_mobile():
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_end = MOBILE_PARKING_RANGE
 	mm.custom_aabb = AABB(lo, hi - lo)
 	root.add_child(node)
 
@@ -9516,15 +9650,19 @@ func _new_multimesh(count: int, mesh: Mesh = null) -> MultiMesh:
 ## AABB (`custom_aabb`, chunk-local), optional distance fade (the massing
 ## band). Updates the resident metrics.
 func _add_chunk_mm(chunk_root: Node3D, node_name: String, mm: MultiMesh,
-		aabb: AABB, range_end: float, range_fade: float) -> void:
+		aabb: AABB, range_end: float, range_fade: float,
+		cast_shadow: bool = true) -> void:
 	var node := MultiMeshInstance3D.new()
 	node.name = node_name
 	node.multimesh = mm
 	mm.custom_aabb = aabb
+	if not cast_shadow:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if range_end > 0.0:
 		node.visibility_range_end = range_end
 		node.visibility_range_end_margin = range_fade
-		node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		if range_fade > 0.0:
+			node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	chunk_root.add_child(node)
 	_mm_count += 1
 	_instance_count += mm.instance_count
@@ -9790,8 +9928,9 @@ func _make_tree_meshes() -> Dictionary:
 
 ## One archetype's canopy mesh (see `_make_tree_meshes`).
 func _make_tree_mesh(spec: Dictionary) -> ArrayMesh:
-	var segs: int = AmesBaker.TREE_CROWN_SEGMENTS
-	var rings: int = AmesBaker.TREE_CROWN_RINGS
+	var mobile := Game.is_mobile()
+	var segs: int = 6 if mobile else AmesBaker.TREE_CROWN_SEGMENTS
+	var rings: int = 3 if mobile else AmesBaker.TREE_CROWN_RINGS
 	var cy := float(spec["crown_cy"])
 	var rxz := float(spec["crown_rxz"])
 	var ry := float(spec["crown_ry"])
