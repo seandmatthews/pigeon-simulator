@@ -7,18 +7,26 @@ Verification gates: [`VERIFICATION.md`](../../VERIFICATION.md). Design rationale
 
 **M4 Ames campaign — done 2026-11-22** (branch `ames/campaign`): the resident
 world is real Ames, Iowa at every boot — R1–R5 all landed with gates green and
-the entry-hardware bar machine-checked. **Open work as of 2026-12-16:** the
+the entry-hardware bar machine-checked. **Open work as of 2026-12-17:** the
 **web-mobile Option A build-out** (owner pick 2026-11-28 — T-226, T-225, T-228
 in the spike's recommended order, the owner's own pick still open; section at
-the bottom), the R6 owner-pick tickets T-222 (unblocked by T-260), T-221,
-T-218 and T-216, the two QA remainders T-253 and T-259, T-120 and the ten
+the bottom), the R6 owner-pick tickets T-218 and T-216 (each opens with an
+owner decision), the two QA remainders T-253 and T-259, T-120 and the ten
 pre-Ames sweep tickets T-149…T-161 (awaiting a staleness pass), T-213 (box
 gate runner, parked 2026-12-08 — revisit later), and the owner's deferred
 Gate-3 flights. Landed since the campaign closed: the **QA-pass batch**
 (2026-12-04, an eyes-on review of the whole Ames world — every ticket but
 T-253 and T-259; section below), the **owner-findings trio** T-254…T-256
 (2026-12-06: the car-sized pigeon, its flap lurch, the cars' missing right
-wheels; section below) and T-260 (the bread pointer, 2026-12-15). Historical
+wheels; section below), T-260 (the bread pointer, 2026-12-15), **T-221** (the
+pigeon's map, 2026-12-16) and **T-222** (crumbs at benches, 2026-12-17 —
+merged on the owner's exception; its tree reads 29 fps on the gate box against
+the 30 floor, and the measured cost and the ruling are in the ticket). **The
+gate box's frame-rate margin is spent:** it printed 31 fps on every gate tree
+through 2026-12-14, 30 since T-244's tree, and the integration branch now
+carries T-222's cost — the ticket pipeline's first step gates the integration
+branch, so no ticket starts there until the margin is bought back or the owner
+re-decides the floor (VERIFICATION.md's gate-box section). Historical
 phases below.
 
 **M3 waves 1–2 — owner-directed batches from the brainstorm**

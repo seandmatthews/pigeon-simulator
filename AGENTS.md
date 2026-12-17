@@ -290,7 +290,7 @@ docs/           DESIGN.md and tickets/
 - All input actions are declared in `project.godot` under `[input]` and referenced by
   name only (`Input.is_action_pressed("flap")`). Never use raw keycodes in scripts.
 - Current actions: `flap` (Space), `poop` (F), `pitch_up`/`pitch_down` (W/S),
-  `turn_left`/`turn_right` (A/D), `boost` (Shift), `pause` (Esc).
+  `turn_left`/`turn_right` (A/D), `boost` (Shift), `pause` (Esc), `map` (Tab).
 - Adding or changing an action requires updating the controls tables in `README.md`
   and `VERIFICATION.md` in the same change.
 
