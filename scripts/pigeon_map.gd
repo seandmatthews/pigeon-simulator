@@ -353,7 +353,21 @@ func _draw_label(text: String, anchor_px: Vector2, placed: Array[Rect2],
 			var next := _clamped_rect(Rect2(
 					rect.position + Vector2(0.0, size.y + LABEL_STEP_PX), size))
 			if next.position.y <= rect.position.y:
-				break ## Clamped at the plate's bottom — draw over the crowd.
+				## Clamped at the plate's bottom — walk UP instead, so a
+				## bottom-corner crowd stacks above its own tail rather than
+				## drawing over it.
+				var up := rect
+				for _rise: int in 24:
+					if not _collides(up, placed):
+						break
+					var prev := _clamped_rect(Rect2(
+							up.position - Vector2(0.0, size.y + LABEL_STEP_PX), size))
+					if prev.position.y >= up.position.y:
+						break ## Clamped at the plate's top — draw over the crowd.
+					up = prev
+				if not _collides(up, placed):
+					rect = up
+				break
 			rect = next
 	placed.append(rect.grow(LABEL_STEP_PX))
 	draw_string_outline(font, rect.position, text, HORIZONTAL_ALIGNMENT_LEFT,
