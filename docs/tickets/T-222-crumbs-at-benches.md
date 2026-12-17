@@ -228,14 +228,19 @@ lines name the exact command that produced each number.
 Shown the three options — a performance ticket to buy the margin back
 first, lower the floor to 29, or merge anyway as a one-off — the owner
 ruled on 2026-12-17: **merge anyway.** The branch merges into
-`ames/campaign` with Gate 2's floor print at 29 on the gate box (29.25
-measured in the gate's own condition, against the floor of 30). The floor
-itself does not move — this is one ticket's exception, not a new bar — and
-what it costs is recorded rather than argued away: **`ames/campaign` now
-carries T-222's frame cost, so the gate box is expected to print 29 there
-until the margin is bought back or the owner re-decides the floor.** The
-pipeline's first step gates the integration branch, so no further ticket
-can start on that box until one of those happens.
+`ames/campaign` with the gate box reading at the rounding edge; the floor
+itself does not move — this is one ticket's exception, not a new bar. On
+this ticket's own tree, Gate 2's print read 29 in the gate's own condition
+in four of five runs (29.25 measured once). On the merged head (`6fff612`),
+two full gate runs with the tree's own runner read **30, then 29** — both
+with Gate 1 and the whole Gate 1b suite green (198 checks, 0 failures).
+What that costs is recorded rather than argued away: **`ames/campaign` now
+carries T-222's frame cost and sits on the rounding edge — it will print 29
+on some gate runs and 30 on others until the margin is bought back or the
+owner re-decides the floor.** The pipeline's first step gates the
+integration branch and has no re-run for a frame-rate miss, so some runs
+will stop there until one of those happens (raw lines:
+`docs/references/t-222-gate2-box/box-runs.txt`).
 
 What stands on the machine's word before the merge: Gate 1 and the whole
 Gate 1b suite green on every review round (193 checks), the autoplay pilot

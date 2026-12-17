@@ -67,3 +67,12 @@ feature_t-234 2026-12-14T07:51Z fps=31 HEAD=eb149a50
 feature_t-244 2026-12-15T19:52Z fps=30 HEAD=ad9a5b3a
 gate-staging 2026-12-16T20:28Z fps=30 HEAD=5d195e0a
 feature_t-222 2026-12-16T23:16Z fps=29 HEAD=f2dad413
+
+## the merged head (ames/campaign 6fff612 = T-221 + T-222 + docs; the tree's OWN runner,
+# tools/gate-box.sh from the tree under test; two full gate runs back to back)
+ames_campaign 2026-12-17T17:05Z fps=30 HEAD=6fff6128   GATE1 PASS / GATE1B PASS checks=198 (density 673.3/750) / GATE2 PASS
+ames_campaign 2026-12-17T17:17Z fps=29 HEAD=6fff6128   GATE1 PASS / GATE1B PASS checks=198 (density 677.2/750) / GATE2 FAIL below floor=30
+
+Not a measurement: a first attempt the same hour, launched from ~/pigeon-simulator-testing,
+printed "GATE2 PASS ... fps=1" — that checkout carries a STALE runner from 2026-11-17
+(no floor, no DPMS wake) and the display was asleep. Gates 1 + 1b from it were valid.
