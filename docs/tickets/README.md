@@ -13,8 +13,9 @@ in the spike's recommended order, the owner's own pick still open; section at
 the bottom), the R6 owner-pick tickets T-218 and T-216 (each opens with an
 owner decision), the two QA remainders T-253 and T-259, T-120 and the ten
 pre-Ames sweep tickets T-149…T-161 (awaiting a staleness pass), T-213 (box
-gate runner, parked 2026-12-08 — revisit later), and the owner's deferred
-Gate-3 flights. Landed since the campaign closed: the **QA-pass batch**
+gate runner, parked 2026-12-08 — revisit later), **T-261** (the box door — no
+Godot on the owner's desktop, owner rule 2026-12-18; `doing`), and the owner's
+deferred Gate-3 flights. Landed since the campaign closed: the **QA-pass batch**
 (2026-12-04, an eyes-on review of the whole Ames world — every ticket but
 T-253 and T-259; section below), the **owner-findings trio** T-254…T-256
 (2026-12-06: the car-sized pigeon, its flap lurch, the cars' missing right
@@ -434,6 +435,7 @@ slim build).
 | T-212 | [The testing deploy target: the Ames branch at /pigeon-simulator/testing](T-212-testing-deploy-target.md) | tooling | 3 | 1 | done |
 | T-213 | [Box gate runner: the machine gates run on the Ubuntu box](T-213-box-gate-runner.md) | tooling | 4 | 2 | blocked (parked 2026-12-08 — revisit later; landed in substance, the saved sweep's gate leg is the remainder — see the ticket's note) |
 | T-214 | [Ames · the tailgate-zone traffic storm: the frame halves inside the game-day lot sea](T-214-ames-tailgate-traffic-storm.md) | code-optimization | 4 | 3 | superseded (into T-215 — its measured storm is T-215's lead evidence) |
+| T-261 | [No Godot on the owner's desktop: the box door — working-tree sync, remote Godot, remote pilot sessions, the Gate 2 GPU lock](T-261-box-door-no-godot-on-desktop.md) | tooling | 5 | 2 | doing |
 
 ## QA pass — the Ames world (2026-12-04)
 
