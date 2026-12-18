@@ -3,23 +3,29 @@
 How we prove the game still works. A change is **done** only when the gates below pass
 for whatever you touched *and* nothing else regressed.
 
-**Godot binary:** `~/bin/Godot_v4.7.2-stable_win64_console.exe` (use this variant in
-terminals — it prints output properly). Commands below say `godot` as shorthand;
-substitute the full path if it's not on your PATH.
+**Godot runs on the basement box, never on this desktop** (owner rule 2026-12-18, T-261 —
+AGENTS.md → "The box rule"). The door is `tests/tools/box.py`, run from the checkout
+root in Git Bash: `python tests/tools/box.py godot -- <godot args>` ships this checkout's
+WORKING TREE to its lane on the box (`~/lanes/<checkout-name>/`, uncommitted edits
+included, nothing pushed), imports it, and runs the Linux 4.7.2 binary there
+(`~/bin/Godot_v4.7.2-stable_linux.x86_64` on the box). The Windows binary on this
+machine is the OWNER's own editor. The commands below go through the door; the box is
+unreachable, a gate has no verdict — there is no local fallback. The owner's opt-in to
+a desktop session is `pilot.py … --local`, as `--sound` is to audio.
 
 ## Gate 1 — Headless smoke tests (run after every change, takes seconds)
 
-From the repo root:
+From the repo root (each line syncs first unless you add `--no-sync`):
 
 ```bash
 # 1. Reimport all resources — must exit 0, no ERROR / SCRIPT ERROR lines
-godot --headless --path . --import
+python tests/tools/box.py godot -- --headless --path . --import
 
 # 2. Boot the main scene for 120 frames — must exit on its own, no errors
-godot --headless --path . --quit-after 120
+python tests/tools/box.py godot -- --headless --path . --quit-after 120
 
 # 3. (When touching a single script) syntax check
-godot --headless --path . --check-only --script res://scripts/player.gd
+python tests/tools/box.py godot -- --headless --path . --check-only --script res://scripts/player.gd
 ```
 
 > **Known tooling notice (godot_mcp):** fresh worktrees must copy the untracked
@@ -39,7 +45,7 @@ godot --headless --path . --check-only --script res://scripts/player.gd
 ## Gate 1b — Sim harness (automated behavior checks, run after every change)
 
 ```bash
-godot --headless --fixed-fps 60 --path . res://tests/sim_test.tscn
+python tests/tools/box.py godot -- --headless --fixed-fps 60 --path . res://tests/sim_test.tscn
 ```
 
 Prints one `SIM PASS/FAIL <name>` line per scenario; every top-level scenario must
@@ -335,8 +341,15 @@ T-177 ledger). Saves a
 screenshot every 5 s to `.godot/autoplay/`:
 
 ```bash
-godot --path . res://tests/autoplay.tscn
+python tests/tools/box.py godot -- --path . --rendering-method gl_compatibility \
+    --rendering-driver opengl3 --audio-driver Dummy res://tests/autoplay.tscn
 ```
+
+**Since T-261 that window opens on the box's `:98` display — nothing appears on
+this desktop.** (The bare `godot --path . res://tests/autoplay.tscn` of every record
+before 2026-12-18 was the Windows run, and is the OWNER's `--local`-era command
+now; an agent does not type it.) The run takes the GPU lock shared through the
+door, so it never overlaps a Gate 2 measurement.
 
 **The world (T-176, the ONLY world since the T-177 cutover):** the SAME
 pilot plays the resident Ames world on every boot — `Game.world` defaults
@@ -374,10 +387,11 @@ the same machinery; the retired Windrow branch died with its world.
 `restart=true`), and no `SCRIPT ERROR`
 lines. The `DONE` line also reports the average rendered fps over the run —
 the T-004 60 fps criterion is measured with it. A game window appears on the
-desktop for ~40 s — that is the game being played; the screenshots are the
-evidence.
+BOX's display for the run — that is the game being played; the screenshots are
+the evidence.
 
-Then confirm in a normal editor run (F5):
+Then the OWNER confirms in a normal editor run (F5) — the editor is the owner's
+own tool on this desktop, not an agent path (the box rule):
 
 - [x] Boots straight into the playable scene; Debugger → Errors tab is empty
 - [x] No warning spam on boot or during ~30 s of play
@@ -387,7 +401,19 @@ the pilot harness (`python tests/tools/pilot.py start|send|state|shot|stop …`,
 sessions isolated under `.captures/session_<id>/`); see AGENTS.md →
 "Agent play: pilot harness" (T-014).
 
-**Hidden launch (T-170):** every pilot session boots hidden-from-focus by
+**Where pilot sessions run (T-261):** on the box. On Windows every
+`python tests/tools/pilot.py` verb re-runs itself in the checkout's lane there
+— `start` syncs the working tree first, so a session plays THIS code, and boots
+`--shown --gl` on `:98` (nothing exists on the desktop to hide: no Godot
+process, no window, no taskbar button). `shot` pulls its PNG back into the
+local `.captures/session_<id>/`, `fetch --last N` pulls the newest frame PNGs
+(the stream is written on the box), and the rest of the verbs reach the session
+by its `remote.json` marker. **`--local` is the OWNER's opt-in** to the
+historical desktop launch described next; an agent passes it only when the
+owner asks for that session.
+
+**Hidden launch (T-170 — the `--local` desktop launch):** a local session boots
+hidden-from-focus by
 default — the launcher sends `PIGEON_WINDOW_HIDDEN=1` (plus a SW_SHOWNOACTIVATE
 show-state leg that is belt-and-suspenders, not load-bearing), and the recorder
 flags the window no-activate (`WS_EX_NOACTIVATE`), moves it fully off-screen
@@ -404,7 +430,7 @@ captured fresh off-screen at landing) and channel input all keep working, so
 agent batches never pop windows over the owner's desktop. A sub-second blip at
 the cascade corner before the hide is unavoidable (the engine shows the window
 before autoloads run). `python
-tests/tools/pilot.py focuscheck` re-proves the whole contract on Windows end to
+tests/tools/pilot.py focuscheck --local` re-proves the whole contract on Windows end to
 end: it boots one hidden and one `--shown` session itself, checks the six
 hidden-leg assertions (window found by title; `GetWindowRect` outside every
 monitor with ≥ 32 px margin; foreground never the pilot window across 3 samples
@@ -481,6 +507,11 @@ requirement that breaks iOS Safari and need no COOP/COEP hosting headers.
 Export templates must be installed once (the editor's
 Editor → Manage Export Templates…, or the `.tpz` from godotengine.org unpacked
 into `%APPDATA%/Godot/export_templates/4.7.2.stable/`). Then:
+
+**(The OWNER's local step — not an agent command under the box rule.)** The web
+export still runs on this desktop's binary inside `tools/deploy-web.sh`; moving
+that leg to the box is the next ticket after T-261. An agent asked to deploy
+runs the script for the owner or reports — it does not type a local `godot`.
 
 ```bash
 mkdir -p build/web   # the exporter fails with "Target folder does not exist" otherwise
@@ -607,6 +638,27 @@ gate's own post-suite condition); never `GATE2_FPS_MIN` and never a
 from the tree under test (the 2026-12-06 note above): the testing
 checkout's stale runner prints `GATE2 PASS … fps=1` and means nothing.
 
+**The door (T-261 — Godot never runs on the owner's desktop).** Since
+2026-12-18 NOTHING Godot starts on the Windows desktop, hidden or headless
+included: `tests/tools/box.py` ships a checkout's working tree to a lane
+(`~/lanes/<checkout-name>/`) and runs the Linux binary there, and
+`tests/tools/pilot.py` runs its sessions there by default. Re-verify the door
+with (none of it launches anything locally):
+
+```bash
+python tests/tools/box.py selftest                 # the pure parts: lane name, rendered/headless, sync plan, remote shape
+python tests/tools/box.py sync                     # full ship, then "up to date", then one file per edit
+python tests/tools/box.py godot -- --headless --path . --quit-after 120
+python tests/tools/pilot.py start --session <id>   # then: the desktop's process list holds no Godot
+python tests/tools/pilot.py shot  --session <id>   # a fresh PNG lands in the LOCAL .captures/session_<id>/
+python tests/tools/pilot.py fetch --session <id>   # the newest frame PNGs land beside it
+python tests/tools/pilot.py stop  --session <id>
+```
+
+`BOX SELFTEST PASS` and exit 0 is the first line's pass; the session lines pass
+when `shot` reports `pulled to` with a non-empty PNG and `.zcode/list-godot.ps1`
+prints nothing for the whole run.
+
 **One-time setup** (per machine / fresh checkout):
 
 ```bash
@@ -624,9 +676,16 @@ sudo systemctl enable --now pigeon-xorg.service   # the :98 hardware-GL display
 the integration branch (`ames/campaign` while the Ames campaign rides it,
 `develop` after the T-210 cutover) for gate runs and the testing deploy.
 
-**The gate runner (T-213)** — one ssh line gates any pushed ref by hand (the
-saved workflows' gate legs have their own forms — see the two dated notes
-below):
+**The gate runner (T-213)** — from the Windows checkout the door runs it on any
+pushed ref (T-261; the runner is read off the pushed branch, under the box's
+queue lock, output streaming):
+
+```bash
+python tests/tools/box.py gate <ref>            # add --skip-gate2 for Gates 1 + 1b only
+```
+
+Or by ssh — one line gates any pushed ref by hand (the saved workflows' gate
+legs have their own forms — see the two dated notes below):
 
 ```bash
 ssh -i ~/.ssh/basement_box sean@192.168.1.247 \
@@ -684,24 +743,36 @@ DISPLAY=:98 godot --path . --rendering-method gl_compatibility \
 default is forward_plus/Vulkan and software Vulkan (lavapipe) is the fragile
 path under Mesa.
 
-**Pilot sessions on the box** — the Xvfb server must OUTLIVE each CLI
-invocation (start/send/shot/stop are separate processes), so a persistent
-display, NOT `xvfb-run` per command:
+**Pilot sessions on the box** — on the hardware display now (T-261). From the
+Windows checkout nothing changes but the meaning: every `python
+tests/tools/pilot.py` verb runs there (the door syncs the lane on `start`, and
+`shot`/`fetch` pull files back). Standing ON the box, a session is:
 
 ```bash
-Xvfb :99 -screen 0 1280x720x24 &      # once, when the box boots
-export DISPLAY=:99
-python3 -I tests/tools/pilot.py start --session <id> --shown --gl
-python3 -I tests/tools/pilot.py shot  --session <id>   # xdotool + xwd + convert
+DISPLAY=:98 PIGEON_GPU_LOCK=/tmp/pigeon-gpu.lock \
+    python3 -I tests/tools/pilot.py start --session <id> --shown --gl
+DISPLAY=:98 python3 -I tests/tools/pilot.py shot  --session <id>   # xdotool + xwd + convert
 python3 -I tests/tools/pilot.py stop  --session <id>
 ```
 
+- `PIGEON_GPU_LOCK` makes the GAME process take that lock SHARED for its life
+  (`flock -s` is the game's parent), so sessions overlap each other freely and
+  never share the display with a Gate 2 — `gate-box.sh` takes the same file
+  EXCLUSIVE for the autoplay and waits `GATE2_GPU_WAIT` seconds (default 1200)
+  for it. A lock still held then is a leaked session: the runner prints
+  `GATE2 SKIP (gpu busy …)` naming the Godot processes, then
+  `GATE-BOX RESULT: INCOMPLETE`, and exits 3 — no verdict, which the saved
+  pipeline reads as "reached no gate", not a red. Unset, sessions take no lock.
 - `shot` needs a `--shown` session: X11's X_GetImage cannot read a window
   that sits outside the root, so the default hidden (off-screen) launch is
   ungrabbable — the X11 twin of PrintWindow's works-off-screen property does
-  not exist. Under Xvfb, `--shown` disturbs nothing. (`shot` pipes
-  `xwd -id` through ImageMagick convert; the box's IM 7.1.2 `import -window
-  <id|name>` is broken — root grabs only — hence xwd.)
+  not exist. Sessions share the one display, so `shot` raises its window
+  first (`xdotool windowraise`; no window manager runs there) and lets a frame
+  present before reading. (`shot` pipes `xwd -id` through ImageMagick convert;
+  the box's IM 7.1.2 `import -window <id|name>` is broken — root grabs only —
+  hence xwd.) The Xvfb fallback still exists for a display-less box
+  (`Xvfb :99 -screen 0 1280x720x24 &`, `export DISPLAY=:99`, the same three
+  lines) — software GL renders Ames at ~1 fps, so it is a smoke path, not play.
 
 - `--headless` sessions need no X at all (channel/state/events/stop work;
   the frame stream and `shot` are the only casualties — the recorder's OS
@@ -761,7 +832,10 @@ re-raises.
 **The sound rule since T-219 — players hear the game, agents never make it audible.**
 An exported game boots audible. A run from source (the editor, `godot --path .`, the
 pilot harness — everything an agent launches) boots silent; a playtest that needs to
-HEAR it opts in explicitly: `godot --path . -- --sound` (the flag after `--`),
+HEAR it opts in explicitly: `godot --path . -- --sound` (the flag after `--`;
+on this desktop that is the OWNER's own editor run, or `pilot.py start --local
+--shown --sound` — since T-261 an agent's sessions run on the box and are
+muted by `--audio-driver Dummy` besides),
 `PIGEON_SOUND=1`, or the pilot harness with `--sound` — the owner's opt-in, never an
 agent's (AGENTS.md → "The sound rule").
 
@@ -1037,6 +1111,15 @@ Playtest checklist (grows as tickets land):
 
 ## Known issues
 
+- **Gate 1 step 3's `--check-only --script res://scripts/player.gd` fails on the
+  unmodified tree** (noticed in T-261's prove-out, 2026-12-18): it exits 1 with
+  `SCRIPT ERROR: Compile Error: Identifier not found: Sfx` — check-only mode loads
+  the one script without the project's autoloads, so any script naming one cannot
+  compile. Identical through the door on the lane and by hand on the box's
+  `gate-runs/ames_campaign` at `6fff6128`, so it predates T-261; the 2026-09-30
+  backlog audit had already called this gate broken. It is listed as "when
+  touching a single script" and nothing else reads its result; whether to retire
+  the line or replace it (Gate 1b boots every script anyway) is the owner's call.
 - In any checkout carrying the per-machine `addons/godot_mcp/` directory
   (untracked by policy, required on disk for the `MCPRuntimeProbe` autoload),
   Gate 1's `--import` prints one benign core line — `ERROR: 33 resources

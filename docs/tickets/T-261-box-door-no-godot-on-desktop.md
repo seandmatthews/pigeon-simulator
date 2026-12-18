@@ -1,7 +1,7 @@
 # T-261 — No Godot on the owner's desktop: the box door (working-tree sync, remote Godot, remote pilot sessions, the Gate 2 GPU lock)
 
-- **Status:** doing · **Category:** dev-tooling · **Value (1-5):** 5 · **Risk (1-5):**
-  2
+- **Status:** done (Gate 3 open — the owner's look at a box-rendered shot) ·
+  **Category:** dev-tooling · **Value (1-5):** 5 · **Risk (1-5):** 2
 - **Depends on:** T-213 (the gate runner + the `:98` hardware-GL display) · T-211
   (the POSIX pilot leg)
 - **Refs:** T-170 (the hidden launch — it stops being the default) · T-014 (pilot
@@ -50,7 +50,8 @@ shape as the sound rule's `--sound`.
    - `godot <godot args…>` syncs, then runs the box's Godot in the lane and
      returns its exit code. `--headless` passes straight through; a rendered
      run goes to `:98` under the GPU lock.
-   - `run -- <command…>` runs anything else in the lane.
+   - `run -- <command…>` runs anything else in the lane; `pull <path> [local]`
+     copies one file back (Gate 2's screenshots live on the box).
    - `gate <ref> [--skip-gate2]` is the by-hand runner line: the runner read off
      the pushed branch, under the box's queue lock.
    - `selftest` pins the pure parts (lane name, rendered-or-headless, the sync
@@ -79,32 +80,32 @@ shape as the sound rule's `--sound`.
 
 ## Acceptance criteria
 
-- [ ] `python tests/tools/box.py sync` ships the working tree to
+- [x] `python tests/tools/box.py sync` ships the working tree to
       `~/lanes/<lane>/` on the box: a first run is a full ship, a second run
       with no edits ships nothing, an edit ships exactly that file, a deletion
       removes it on the box.
-- [ ] `python tests/tools/box.py godot …` runs the box's Godot in the lane and
+- [x] `python tests/tools/box.py godot …` runs the box's Godot in the lane and
       returns its exit code; Gate 1 and Gate 1b pass through it on this tree.
-- [ ] On Windows `pilot.py start` starts NO local Godot: the session boots on
+- [x] On Windows `pilot.py start` starts NO local Godot: the session boots on
       the box and the desktop's process list holds no Godot while it runs.
-- [ ] `shot` on a box session writes a fresh, non-empty PNG into the LOCAL
+- [x] `shot` on a box session writes a fresh, non-empty PNG into the LOCAL
       session dir; `fetch` pulls frame PNGs; `send`/`state`/`events`/`wait`/
       `stop` reach the box session through the same commands as before.
-- [ ] A local launch happens only with `--local`; `focuscheck` without it
+- [x] A local launch happens only with `--local`; `focuscheck` without it
       skips and starts nothing.
-- [ ] `gate-box.sh` runs Gate 2 under the exclusive GPU lock; a rendered
+- [x] `gate-box.sh` runs Gate 2 under the exclusive GPU lock; a rendered
       session holds the lock shared and outlives `pilot.py start`; a busy lock
       makes the runner print `GATE2 SKIP (gpu busy` and
       `GATE-BOX RESULT: INCOMPLETE` and exit 3.
-- [ ] `python tests/tools/box.py selftest` passes.
-- [ ] No line of AGENTS.md or VERIFICATION.md tells an agent to launch Godot
+- [x] `python tests/tools/box.py selftest` passes.
+- [x] No line of AGENTS.md or VERIFICATION.md tells an agent to launch Godot
       on the desktop.
-- [ ] Gates 1, 1b and 2 pass on this tree, run through the door.
+- [x] Gates 1, 1b and 2 pass on this tree, run through the door.
 
 ## Verification
 
 The door is this ticket's own verification path: every gate below ran on the
-box through it. The record of each run is in **Record** once proven.
+box through it. The record of each run is in **Record**.
 
 ```bash
 python tests/tools/box.py selftest
@@ -125,3 +126,88 @@ owner's `/workflow` pass), retiring the Win32-only legs (`focuscheck`'s body,
 `~/gate-runs/` + `~/lanes/` on the box.
 
 ## Record
+
+**Prove-out, 2026-12-18.** Every run below went through the door; this desktop's
+Godot process list (`.zcode/list-godot.ps1`) was empty before, during and
+after each.
+
+- **Sync** — the full ship (1,527 tree files, 239 MB, plus the addon copy)
+  took 13.3 s and the import 6.2 s; the lane on the box held 0 CR bytes in
+  `pilot.py`, `gate-box.sh`, `project.godot` and `export_presets.cfg`. An
+  edit ships exactly its file in 0.7–1.2 s (plus a 4.6 s import), a no-op
+  costs 0.3–0.4 s, and add → modify → delete each landed — after the delete
+  the tree SHA was the pre-scratch value again. The first design shipped
+  through `git archive --pathspec-from-file`, which does not exist (rc 129);
+  the ship now streams blobs from `git cat-file --batch` into the tar, one
+  round trip for a diff of any size.
+- **Gate 1** — the boot through the door exits 0. Step 3 (`--check-only`)
+  fails on the unmodified tree too (VERIFICATION.md → Known issues).
+- **Gate 1b** — on this tree: `SIM SUMMARY: 0 failure(s)`, 199 PASS / 0 FAIL /
+  0 `SCRIPT ERROR`, exit 0.
+- **Gate 2** — on this tree, through the door: `AUTOPLAY DONE ok=true
+  world=ames crumb_target=40 loop_ok=true t=103.0 fps=53 … restart=true`,
+  exit 0.
+- **Sessions** — `start` synced, imported and booted on `:98`; Space reached
+  Main, a flap landed, state and events flowed. `shot` pulled three PNGs into
+  the local session dirs (the title screen; and the spawn view — HUD, bread
+  pointer, the campus trees — taken while a second session's window overlapped
+  it, so the raise-before-shot read it whole); `fetch --last 4` pulled four
+  frame PNGs. Two sessions ran at once; both stopped gracefully; no Godot
+  process was left on the box.
+- **The GPU lock** — with a session alive, `flock -n -x /tmp/pigeon-gpu.lock`
+  returned 1 (held); after `stop`, 0.
+- **The runner, pass path** (the edited `gate-box.sh`, run from the lane under
+  the queue lock): `GATE1 PASS`, `GATE1B PASS checks=198`, `GATE2 PASS
+  AUTOPLAY DONE ok=true fps=30 floor=30`, `GATE-BOX RESULT: PASS`, exit 0; the
+  lock free afterwards. **It tested `6fff6128`, one commit behind the tip** —
+  Finding 1 below.
+- **The runner, busy path** (a test lock held exclusively, `GATE2_GPU_WAIT=5`;
+  GitHub answered again, so this run stood on the true tip `6e0ebbd`):
+  `GATE1 PASS`, `GATE1B PASS checks=199`, `GATE2 SKIP (gpu busy:
+  /tmp/pigeon-gpu-test.lock was still held after 5s — Godot processes on the
+  box:)`, `GATE-BOX RESULT: INCOMPLETE`, exit 3 — no verdict, not a red.
+- **The runner, pass path on the true tip** (GitHub back, same command again;
+  the worktree on `6e0ebbd`): `GATE1 PASS`, `GATE1B PASS checks=199`, `GATE2
+  PASS AUTOPLAY DONE ok=true fps=53 floor=30`, `GATE-BOX RESULT: PASS`, exit
+  0; no Godot process, no lock holder and a free GPU lock afterwards.
+- **Fixed on the way, each re-proven:** `shot` had no `DISPLAY` (only `start`
+  exported it); a misleading "claim pid != spawned" warning under the lock
+  (the launcher had spawned the game's `flock` parent); this side's output
+  landing after the box's under a pipe; `fetch` running a pointless remote
+  `pilot.py`. **Trap paid for:** Git Bash rewrote `/tmp/pigeon-gate-box.lock`
+  into a Windows path before Python saw it (the first runner attempt died on
+  flock rc 66) — the door now refuses a Windows path in `run` and `godot` and
+  names `MSYS_NO_PATHCONV=1`.
+
+**Findings for the owner — recorded, not changed:**
+
+1. **`gate-box.sh` gates a STALE ref when the fetch fails.** GitHub answered
+   503 to both machines during this session; the runner's
+   `git fetch … 2>/dev/null || true` swallowed it, reset its worktree to the
+   last-known `origin/ames/campaign` and printed `GATE-BOX RESULT: PASS
+   ref=ames/campaign` as though it had tested the branch. The lock edit was
+   approved; a fail-closed fetch (and the tested SHA on the ref line) was not,
+   so it waits for the owner's word.
+2. **The saved workflows' prompts still name this desktop.**
+   `pigeon-ticket-pipeline` tells its implementer to run the headless gates
+   "with C:/Users/matth/bin/Godot_v4.7.2-stable_win64_console.exe" and calls
+   pilot sessions "hidden by default"; the sweep carries the same binary as a
+   constant. Until the owner's `/workflow` amend pass, a pipeline run's
+   implementer can still start Godot here, headless. The pilot commands
+   themselves already go to the box.
+3. **The floor's margin looks bought back on the tip — two readings, not the
+   six-run protocol.** The stale `6fff6128` (pre-perf-commit) printed 30 in
+   the runner, as the T-222 record says it would; `6e0ebbd`, which carries the
+   perf commit, printed **53** twice in one hour — the lane through the door
+   and the runner's own post-suite run. The 30-then-29 coin flip in
+   VERIFICATION.md predates that commit; whether to re-measure properly and
+   rewrite that paragraph is the owner's call.
+4. **Box screenshots are GL Compatibility renders.** The spawn shot's
+   foreground lawn reads far darker than the Forward+/Vulkan Windows sessions
+   showed. That is the renderer the web export ships
+   (VERIFICATION.md → Web export), so it is the players' view — a change in
+   how the evidence looks, not a change to the game.
+
+**The owner's open line (Gate 3):** one look at a box-rendered shot
+(`.captures/t261/t261c_flight.png`, kept untracked) and a read of AGENTS.md's
+box rule.

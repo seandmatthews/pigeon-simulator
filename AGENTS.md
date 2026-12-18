@@ -255,8 +255,9 @@ closing doc pass, and R6 begins only with owner picks from master plan
 ## Stack & tooling
 
 - **Engine:** Godot 4.7, standard build (no .NET). Language is GDScript 2.0 — no C#, no GDExtension.
-- **Editor binary:** `~/bin/Godot_v4.7.2-stable_win64.exe` (the `_console.exe` variant is
-  better for terminal/headless runs). Not on PATH by default.
+- **Godot runs on the basement box, never on this desktop** (owner rule 2026-12-18, T-261 —
+  "The box rule" below). The door is `tests/tools/box.py`; the local binary
+  (`~/bin/Godot_v4.7.2-stable_win64.exe`) is the OWNER's own editor, not an agent path.
 - **Version control:** git. Never commit `.godot/`. Do commit the `*.import` and `*.uid`
   files Godot generates next to assets and scripts.
 - **Addons/plugins:** don't add any without agreeing with the user first.
@@ -308,6 +309,43 @@ docs/           DESIGN.md and tickets/
   do rotations in `_ready()`/scripts (the Sun in `main.gd` shows the pattern) so
   scene files stay free of hand-computed basis matrices.
 
+## The box rule (owner, 2026-12-18 — read before launching anything)
+
+**Godot runs on the basement Ubuntu box. Nothing starts on this desktop** — not a
+window, not a hidden or off-screen pilot session, not a headless process. The owner's
+words: "I would like to never have a godot window open on this desktop … Even if it's
+hidden, or off the screen somewhere. I want to move all that usage to the ubuntu box in
+the basement." The box (`sean@192.168.1.247`, key `~/.ssh/basement_box`) has the 4.7.2
+Linux binary and the `:98` hardware-GL display; the door is `tests/tools/box.py`
+(T-261), run from the checkout root in Git Bash:
+
+- `python tests/tools/box.py sync` ships the WORKING TREE — uncommitted edits included,
+  nothing pushed — to `~/lanes/<checkout-name>/` on the box, then imports it.
+- `python tests/tools/box.py godot -- <godot args…>` runs the box's Godot in that lane:
+  the gate commands of [`VERIFICATION.md`](VERIFICATION.md) behind a two-word prefix.
+  `--headless` passes straight through; a rendered run goes to `:98` under the GPU lock.
+- `python tests/tools/box.py run -- <command…>` runs anything else in the lane (a
+  listing, a probe's own helper); `pull <path> [local]` copies one file back —
+  Gate 2's screenshots live on the box under `.godot/autoplay/`. Git Bash
+  rewrites a POSIX path (`/tmp/…`) into a Windows one before Python sees it, so
+  a `run` line that carries one needs `MSYS_NO_PATHCONV=1` in front (the door
+  refuses the damaged argument and says so).
+- `python tests/tools/box.py gate <ref>` runs the gate runner (`tools/gate-box.sh`) on a
+  PUSHED ref — all three gates on the box in one line.
+- `python tests/tools/pilot.py <verb>` — every verb — runs on the box by default
+  ("Agent play: pilot harness" below).
+
+- **Never launch the local binary.** Not `godot --headless`, not the editor, not a
+  bridge play session (the godot-mcp section below is the OWNER's editor tooling).
+  `--local` on `pilot.py` is the owner's opt-in for a session on this desktop, exactly
+  as `--sound` is for audio: an agent passes it only when the owner asks for that
+  specific session.
+- **Fail closed.** Box unreachable, lane missing, ssh refused — say so and stop. A
+  local run is never the fallback.
+- **The box is shared.** Gate 2 measures frame rate there and its floor has no margin:
+  rendered runs take the GPU lock shared and never overlap it; stop sessions when done;
+  `~/lanes/` and `~/gate-runs/` are the box's disk, not an infinite one.
+
 ## The sound rule (owner, 2026-11-23 — read before launching anything)
 
 **Players hear the game. Agents never make it audible.** An exported game boots
@@ -339,6 +377,10 @@ so the default already protects the owner's ears on every path: the editor bridg
 - `--headless` runs have no audio device at all.
 
 ## Agent play: godot-mcp (eyes-on verification)
+
+**Not an agent path since the box rule (T-261).** Everything below opens the editor
+— and its play sessions — on this desktop, which only the OWNER may do. It is kept
+for the owner's own sessions; agents play through the pilot harness, on the box.
 
 An MCP server lets agents launch the game, inject input, and capture screenshots.
 Wiring lives in `.zcode/config.json` (`godot` → `http://127.0.0.1:9090/mcp`), the
@@ -397,10 +439,13 @@ for the eyes-on human-judgement gate (feel, look, sound).
 For gameplay verification — and always when more than one agent needs to play at
 the same time — use the standalone pilot harness instead of the editor bridge
 (editor play sessions freeze during real gameplay, and the bridge is one-editor-
-only). Sessions are isolated by id, need no ports, and scale with CPU/GPU only:
+only). Sessions are isolated by id, need no ports, and scale with the box's
+CPU/GPU only. **On Windows every verb runs on the box** (T-261): `start` syncs
+this checkout's working tree to its lane and boots the session there; no Godot
+process exists on this desktop. The commands are unchanged:
 
 ```bash
-python tests/tools/pilot.py start --session <your-unique-id>   # boots menu.tscn, hidden off-screen (T-170)
+python tests/tools/pilot.py start --session <your-unique-id>   # boots menu.tscn ON THE BOX (syncs the tree first)
 python tests/tools/pilot.py wait  --session <id> --scene Menu  # Menu → Main after Space
 python tests/tools/pilot.py send  --session <id> '{"key":"Space","frames":2}'
 python tests/tools/pilot.py send  --session <id> '{"action":"flap","frames":7}'
@@ -415,35 +460,41 @@ python tests/tools/pilot.py send  --session <id> '{"dev":"teleport","x":<p.x>,"y
 python tests/tools/pilot.py send  --session <id> '{"dev":"call","node":"Game.hunger","method":"eat","args":[10.0]}'  # call verb: ONE method on ONE node (see the fence below)
 python tests/tools/pilot.py state --session <id>               # last world-state JSONL line
 python tests/tools/pilot.py events --session <id> --tail 20    # what happened
-python tests/tools/pilot.py shot  --session <id>               # OS grab of that window
+python tests/tools/pilot.py shot  --session <id>               # OS grab of that window, PULLED BACK to .captures/session_<id>/window.png
+python tests/tools/pilot.py fetch --session <id> --last 12     # pull the newest frame PNGs into the local session dir
 python tests/tools/pilot.py stop  --session <id>               # graceful quit
-python tests/tools/pilot.py list / clean                       # fleet overview / sweep dead dirs
+python tests/tools/pilot.py list / clean                       # the lane's sessions / sweep dead dirs
 ```
 
 - **One session id per agent, unique while you live.** Your channel is
   `.captures/session_<id>/` (state/events JSONL + frame PNGs + the command
-  queue); nobody else's commands can reach your instance. `start` refuses an id
+  queue) — on the box for the game, locally for what you pull back (`shot`,
+  `fetch`) and the `remote.json` marker that routes your verbs; nobody else's
+  commands can reach your instance. `start` refuses an id
   owned by a live process — pick a fresh one rather than reusing.
 - **Session defaults are safe for fleets:** muted audio (for an agent it stays
   that way — The sound rule above; `--sound` is the owner's opt-in), high-score
   persistence OFF (`--persist` to opt in), frame PNGs every 0.2 s (`--images
-  off|N`; they run 10–20 MB/s per session, so `clean` once reviewed). The title
+  off|N`; they run 10–20 MB/s per session, written on the BOX — `fetch` pulls
+  the ones you need, `clean` once reviewed). The title
   screen to run transition is `{"key":"Space"}` — real key events reach menus,
   action commands (`flap`, `poop`, …) only reach gameplay.
-- **Sessions never steal the desktop (T-170).** The default launch hides the
-  window: the recorder flags it no-activate, moves it fully off-screen and
-  re-lights it unactivated a moment after boot (a sub-second blip at the
-  cascade corner before the hide is unavoidable — the engine shows the window
-  before autoloads run; a `pilot_window_hidden` event acks the resolved
-  position). The window keeps its taskbar button but never appears on screen
-  and never takes focus. Nothing an agent needs cares: frame PNGs, `shot`
-  (PrintWindow, fresh off-screen) and channel input all work unfocused. Eyes-on
-  sessions opt back in with `--shown` (visible cascade window, focusable); a
-  visible window at a specific spot is `--shown --pos=X,Y` (argparse needs the
-  `=` form for negative coordinates).
-  `python tests/tools/pilot.py focuscheck` re-proves the whole contract on
-  Windows (boots a hidden + a `--shown` session, checks placement/foreground/
-  ack/capture/input, stops both, exit 0/1).
+- **Nothing opens on this desktop (T-261).** A box session is `--shown --gl` on
+  `:98` — a display nobody looks at (X11 cannot grab an off-screen window, so
+  `--shown` is what `shot` needs there) — rendered in GL Compatibility on the
+  Intel HD 530, not the Forward+/Vulkan a Windows session used to render:
+  box screenshots are the evidence, and they differ in renderer from the old
+  ones. Sessions overlap each other freely on that display (`shot` raises its
+  window first); each holds the GPU lock SHARED for its life, so a session
+  never shares the display with a Gate 2 measurement — and a Gate 2 in flight
+  holds a `start` for its ~2 minutes. `--shown`/`--pos` mean something only
+  with `--local`.
+- **`--local` is the owner's opt-in.** It is the historical launch on THIS
+  desktop — the T-170 hidden off-screen window by default, a visible cascade
+  window with `--shown` — and the only way a Godot process starts here. An
+  agent passes it only when the owner asks for that specific session (the
+  sound rule's shape). `pilot.py focuscheck`, which proves that hidden-launch
+  contract, needs `--local` too; without it it prints SKIP and starts nothing.
 - **`--time-scale 0.1` slows the world, not the frames (T-132).** Sets
   `Engine.time_scale` (clamped to [0.01, 1.0], default off): every delta,
   timer and tween runs scaled, so your seconds-per-decision latency buys 10×
@@ -555,12 +606,16 @@ python tests/tools/pilot.py list / clean                       # fleet overview 
   every dev verb. Loosening any of that is a future owner ticket argued
   against this written line.
 - **`shot` vs frame PNGs:** `shot` grabs the OS window by its
-  `Pigeon pilot <id>` title (works even with `--images off`); the frame stream
-  is the in-process viewport. Review with `tests/review/summarize.py
-  .captures/session_<id>` and `contact_sheet.py` — both take the session dir.
-- Launch only through `pilot.py` (it warms `.godot/` imports before a fleet and
-  owns the liveness checks); `stop` when done so the desktop doesn't fill with
-  pigeons.
+  `Pigeon pilot <id>` title on the box (xdotool + xwd + convert; it raises the
+  window first because sessions share that display; works even with `--images
+  off`) and pulls the PNG back into the LOCAL session dir — that local copy is
+  the one you open. The frame stream is the in-process viewport, written on the
+  box: `fetch --last N` pulls the newest frames before
+  `tests/review/summarize.py .captures/session_<id>` or `contact_sheet.py`
+  (both take the LOCAL session dir, so they review what you fetched).
+- Launch only through `pilot.py` (it syncs and imports the lane before a
+  session and owns the liveness checks); `stop` when done — a session left
+  running holds the GPU lock, and a Gate 2 then waits on it.
 
 ## Ticket workflow
 

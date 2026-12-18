@@ -10,6 +10,14 @@
 ## "GATE-BOX RESULT: PASS|FAIL ref=<ref>"; exits non-zero if any gate failed.
 ## Everything runs nice(1)'d so Caddy and the web roots stay snappy.
 ##
+## (T-261) Gate 2 runs under the GPU lock EXCLUSIVE (/tmp/pigeon-gpu.lock):
+## rendered pilot sessions take the same lock SHARED for their life
+## (tests/tools/box.py, pilot.py), so sessions overlap each other freely and
+## never share the display with a frame-rate measurement. A lock still held
+## after GATE2_GPU_WAIT seconds (default 1200) is a leaked session: the runner
+## prints "GATE2 SKIP (gpu busy" and "GATE-BOX RESULT: INCOMPLETE" and exits
+## 3 — no verdict, which is not a red gate.
+##
 ## (T-215) Gate 2 enforces the entry-hardware perf bar: the autoplay's DONE
 ## fps must be ≥ 30 (half of the 60 Hz target, the owner's pick) — below it
 ## GATE2 FAILs, so the perf budget stays machine-checked on the 2015
@@ -120,9 +128,20 @@ else
     ## report is the monitor's power state, not the hardware's.
     DISPLAY=:98 xset dpms force on >/dev/null 2>&1 || true
     DISPLAY=:98 xset -dpms >/dev/null 2>&1 || true
-    nice -n 10 env DISPLAY=:98 "$GODOT" --path "$WT" --rendering-method gl_compatibility \
+    ## (T-261) Exclusive on the GPU lock for the measurement — see the header.
+    ## flock's 98 is "still held after the wait": nothing was measured.
+    GPU_LOCK="${GPU_LOCK:-/tmp/pigeon-gpu.lock}"
+    GATE2_GPU_WAIT="${GATE2_GPU_WAIT:-1200}"
+    nice -n 10 env DISPLAY=:98 flock -x -w "$GATE2_GPU_WAIT" -E 98 "$GPU_LOCK" \
+        "$GODOT" --path "$WT" --rendering-method gl_compatibility \
         --rendering-driver opengl3 --audio-driver Dummy res://tests/autoplay.tscn > "$WT.gate2.log" 2>&1
     AUTO_RC=$?
+    if [ "$AUTO_RC" -eq 98 ]; then
+        echo "GATE2 SKIP (gpu busy: $GPU_LOCK was still held after ${GATE2_GPU_WAIT}s — Godot processes on the box:)"
+        pgrep -a Godot | sed 's/^/    /'
+        echo "GATE-BOX RESULT: INCOMPLETE ref=$REF"
+        exit 3
+    fi
     AUTO_DONE="$(grep -o 'AUTOPLAY DONE ok=[a-z]*' "$WT.gate2.log" | tail -1)"
     AUTO_FPS_RAW="$(grep -o 'fps=[0-9]*' "$WT.gate2.log" | tail -1)"
     AUTO_FPS="${AUTO_FPS_RAW#fps=}"

@@ -12,7 +12,8 @@ never wrecks the real record or the ears of the person at the keyboard.
 Usage:
   pilot.py start  --session <id> [--scene res://scenes/menu.tscn]
                   [--images 0.2|off] [--sound] [--persist] [--pos X,Y] [--size WxH]
-                  [--time-scale 0.1] [--shown] [--gl] [--headless]
+                  [--time-scale 0.1] [--shown] [--gl] [--headless] [--local]
+  pilot.py fetch  --session <id> [--last 12]    (box sessions: pull frame PNGs here)
   pilot.py send   --session <id> '{"action":"flap","frames":7}'
   pilot.py state  --session <id> [--tail 1]
   pilot.py events --session <id> [--tail 20]
@@ -41,6 +42,15 @@ the first stepped tick (a hold sent while frozen decays unspent).
 
 Exit codes: 0 ok · 1 focuscheck failed · 2 bad usage/owner alive ·
 3 game died on boot · 4 timeout.
+
+On WINDOWS every verb runs ON THE BOX (T-261 — owner rule 2026-12-18: no Godot
+on the owner's desktop, hidden or off-screen included). `start` ships this
+checkout's working tree to a lane (tests/tools/box.py — the door) and boots the
+session there on the hardware-GL display; every later verb follows the
+session's `remote.json` marker. `shot` pulls its PNG back into the local
+session dir, `fetch` pulls frame PNGs (the stream is written on the box).
+`--local` is the OWNER's opt-in — the historical launch on this desktop, and
+the only way a Godot process starts here; `focuscheck` needs it too.
 """
 import argparse
 import ctypes
@@ -63,6 +73,7 @@ CREATE_NO_WINDOW = 0x08000000
 STILL_ACTIVE = 259
 SW_SHOWNOACTIVATE = 4  # T-170: the launcher's show-state leg (belt-and-suspenders)
 FOCUS_MARGIN_PX = 32   # T-170: focuscheck's on/off-screen clearance bar
+REMOTE_MARK = "remote.json"  # T-261: the local marker naming a session that lives on the box
 
 
 class _RECT(ctypes.Structure):
@@ -263,8 +274,22 @@ def boot_session(sid: str, shown: bool, scene: str = "res://scenes/menu.tscn",
         startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         startupinfo.wShowWindow = SW_SHOWNOACTIVATE
 
+    gpu_lock = os.environ.get("PIGEON_GPU_LOCK", "")
+    if os.name != "nt" and not headless and gpu_lock:
+        # T-261: the lock rides the GAME process, not this launcher (start
+        # returns as soon as the claim lands) — flock holds the box's GPU lock
+        # SHARED until the game exits, so sessions overlap each other freely but
+        # never a Gate 2 (gate-box.sh takes the same file exclusive). Exit 97 =
+        # waited PIGEON_GPU_WAIT seconds for it and never launched.
+        argv = ["flock", "-s", "-E", "97", "-w",
+                os.environ.get("PIGEON_GPU_WAIT", "1800"), gpu_lock] + argv
+
     log = (d / "godot.log").open("wb")
     proc = subprocess.Popen(argv, cwd=str(ROOT), stdout=log, stderr=subprocess.STDOUT,
+                            # POSIX: nothing may hold the ssh channel open once
+                            # start returns (the door drives this over ssh) — the
+                            # game and its flock parent read no stdin anyway.
+                            stdin=subprocess.DEVNULL if os.name != "nt" else None,
                             env=env, creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0,
                             startupinfo=startupinfo)
     if announce:
@@ -279,7 +304,9 @@ def boot_session(sid: str, shown: bool, scene: str = "res://scenes/menu.tscn",
             sys.exit(f"pilot: game exited during boot (code {proc.poll()}) — log tail above")
         claim = read_claim(sid)
         if claim and claim.get("pid"):
-            if int(claim["pid"]) != proc.pid:
+            # Under the GPU lock the launcher spawned the game's flock parent;
+            # the claim is the game's own pid, one apart — expected, not a mismatch.
+            if int(claim["pid"]) != proc.pid and not gpu_lock:
                 print(f"pilot: WARNING claim pid {claim['pid']} != spawned {proc.pid}")
             break
         time.sleep(0.25)
@@ -370,6 +397,12 @@ def take_shot(sid: str, out: str) -> tuple:
         wids = [w for w in find.stdout.split() if w.strip()]
         if find.returncode != 0 or not wids:
             return 1, f"pilot: no window matching '{title}' (is the session up?)"
+        # T-261: sessions share the box's one display, so raise this window
+        # before reading it — X_GetImage of an obscured window returns whatever
+        # covers it. No window manager runs there; XRaiseWindow is enough, and
+        # a raised window needs a presented frame before the read is whole.
+        subprocess.run(["xdotool", "windowraise", wids[0]], capture_output=True)
+        time.sleep(0.3)
         try:
             xwd = subprocess.run(["xwd", "-id", wids[0], "-silent"], capture_output=True)
         except FileNotFoundError:
@@ -595,6 +628,12 @@ def cmd_focuscheck(_a):
     through --shown — checks the hidden-launch contract against the OS, stops
     both, prints measurements and FOCUSCHECK PASS/FAIL. Exit 0/1; non-Windows
     prints SKIP and exits 0 (window placement is a Win32 contract)."""
+    if os.name == "nt" and not getattr(_a, "local", False):
+        # T-261: this check IS a local launch (a hidden and a --shown window on
+        # this desktop) — the owner's tool now, behind the owner's opt-in.
+        print("FOCUSCHECK SKIP (no --local: Godot does not start on this desktop — "
+              "the box runs the sessions, T-261)")
+        return
     if os.name != "nt":
         print("FOCUSCHECK SKIP (non-Windows — window placement is a Win32 contract)")
         return
@@ -707,14 +746,120 @@ def cmd_focuscheck(_a):
     sys.exit(0 if ok else 1)
 
 
+## --- T-261: on Windows the session lives on the box --------------------------
+
+def _wants_remote(a) -> bool:
+    """The routing rule. Off Windows, never (the box runs pilot.py locally).
+    `--local`, never (the owner's opt-in). `start`, always. A session verb
+    follows its local `remote.json` marker — a `--local` session left none.
+    `list`/`clean` without a session address the box's sessions."""
+    if os.name != "nt" or getattr(a, "local", False):
+        return False
+    if a.cmd == "focuscheck":
+        return False  # cmd_focuscheck prints its own SKIP and starts nothing
+    if a.cmd == "start":
+        return True
+    sid = getattr(a, "session", None)
+    if sid:
+        return (session_dir(sid) / REMOTE_MARK).is_file()
+    return True
+
+
+def _fetch_frames(sid: str, last: int, out: Path, box) -> list:
+    """Pull the session's newest `last` frame PNGs out of the box into `out`."""
+    import tarfile
+    remote_cmd = ('cd "$HOME/lanes/%s/.captures/session_%s" 2>/dev/null || { echo "pilot: no session_%s on the box"; exit 3; }; '
+                  'ls f*.png 2>/dev/null | sort | tail -n %d | tar -cf - -T -') % (box.lane_name(), sid, sid, max(1, last))
+    proc = subprocess.Popen(box.ssh_base() + [remote_cmd], stdout=subprocess.PIPE)
+    out.mkdir(parents=True, exist_ok=True)
+    names = []
+    try:
+        with tarfile.open(fileobj=proc.stdout, mode="r|") as tf:
+            for m in tf:
+                # Frame names are the recorder's own (f%08d.png); anything with
+                # a path in it is not a frame and is not written.
+                if m.isfile() and "/" not in m.name and "\\" not in m.name:
+                    with open(out / m.name, "wb") as fh:
+                        shutil.copyfileobj(tf.extractfile(m), fh)
+                    names.append(m.name)
+    except tarfile.ReadError:
+        sys.exit("pilot: fetch got no frame stream from the box (session gone?)")
+    rc = proc.wait()
+    if rc != 0:
+        sys.exit(rc)
+    return names
+
+
+def _remote_main(a) -> None:
+    """Re-run this very command in the lane on the box (tests/tools/box.py is
+    the door), then bring back what the Read tool needs to open locally."""
+    import box  # the door — imported only on the Windows side, so `python3 -I` on the box never needs it
+    argv = [x for x in sys.argv[1:] if x != "--local"]
+    headless = "--headless" in argv
+    # `shot` reads the display too (xdotool/xwd): it needs DISPLAY like a boot does.
+    rendered = a.cmd in ("start", "shot") and not headless
+    if a.cmd == "start":
+        print("pilot: sessions run on the box (%s) — --local is the owner's opt-in (T-261)" % box.BOX_HOST)
+        box.sync()
+        # X11 cannot grab a window that sits outside the root, so a session that
+        # needs `shot` must be --shown — on a display nobody looks at. --gl is
+        # hardware GL there (Forward+/Vulkan is not a proven path on the box).
+        argv += ["--shown", "--gl"]
+    local_out = ""
+    if a.cmd == "shot":
+        # --out names a LOCAL file: the box writes its default, the door pulls it.
+        keep, skip = [], False
+        for x in argv:
+            if skip:
+                skip = False
+            elif x == "--out":
+                skip = True
+            elif not x.startswith("--out="):
+                keep.append(x)
+        argv = keep
+        local_out = a.out or str(session_dir(a.session) / "window.png")
+    env = {"PIGEON_GPU_LOCK": box.GPU_LOCK} if a.cmd == "start" and rendered else None
+    rc = 0
+    if a.cmd != "fetch":  # fetch is only a pull — nothing to run over there
+        cmd = ["nice", "-n", "10", "python3", "-I", "tests/tools/pilot.py"] + argv
+        rc = box.remote(cmd, rendered=rendered, env=env).returncode
+    if rc != 0:
+        sys.exit(rc)
+    d = session_dir(a.session) if getattr(a, "session", None) else None
+    if a.cmd == "start":
+        d.mkdir(parents=True, exist_ok=True)
+        (d / REMOTE_MARK).write_text(json.dumps({"host": box.BOX_HOST, "lane": box.lane_name(),
+                                                 "argv": argv}) + "\n", encoding="utf-8")
+    if a.cmd == "shot":
+        if box.pull(".captures/session_%s/window.png" % a.session, Path(local_out)):
+            sys.exit("pilot: shot was taken on the box but did not come back")
+        head = Path(local_out).read_bytes()[:8]
+        if head != b"\x89PNG\r\n\x1a\n":
+            sys.exit("pilot: the file pulled from the box is not a PNG: %s" % local_out)
+        print("pilot: shot pulled to %s" % local_out)
+    if a.cmd == "fetch":
+        names = _fetch_frames(a.session, a.last, d, box)
+        print("pilot: fetched %d frame(s) into %s%s"
+              % (len(names), d, (" (newest %s)" % names[-1]) if names else ""))
+    sys.exit(0)
+
+
+def cmd_fetch(a):
+    # Reached off Windows (the frames are already local there) or with --local.
+    print("pilot: frames already live here: %s" % session_dir(a.session))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def sess(sp):
         sp.add_argument("--session", required=True, help="pilot session id")
+        # T-261: the owner's opt-in to a session on THIS desktop.
+        sp.add_argument("--local", action="store_true",
+                        help="OWNER opt-in: address a session on this desktop instead of the box")
 
-    s = sub.add_parser("start", help="launch a game instance")
+    s = sub.add_parser("start", help="launch a game instance (on the box, unless --local)")
     sess(s)
     s.add_argument("--scene", default="res://scenes/menu.tscn")
     s.add_argument("--images", default="0.2", help="seconds between frame PNGs, or 'off'")
@@ -732,11 +877,13 @@ def main():
     s.add_argument("--shown", action="store_true",
                    help="launch visible + focusable at the cascade position (T-170: "
                         "the default launch is hidden off-screen and no-activate so "
-                        "agent batches never steal the desktop)")
+                        "agent batches never steal the desktop). T-261: on Windows "
+                        "this means something only with --local — a box session is "
+                        "always --shown, on a display nobody sees")
     s.add_argument("--gl", action="store_true",
                    help="T-211: force the GL compatibility renderer (software-"
                         "rendered Linux boxes: llvmpipe/Xvfb; the desktop default "
-                        "is forward_plus/Vulkan)")
+                        "is forward_plus/Vulkan). T-261: every box session gets it")
     s.add_argument("--headless", action="store_true",
                    help="T-211: no window at all — box/CI runs; the recorder's OS "
                         "legs guard-skip, the frame stream is off, shot finds no "
@@ -760,24 +907,38 @@ def main():
     s.add_argument("--timeout", type=float, default=15)
     s.set_defaults(fn=cmd_wait)
 
-    s = sub.add_parser("shot", help="OS-level grab of this session's window")
+    s = sub.add_parser("shot", help="OS-level grab of this session's window (a box shot is pulled back here)")
     sess(s)
-    s.add_argument("--out", default="", help="PNG path (default: <session>/window.png)")
+    s.add_argument("--out", default="", help="LOCAL PNG path (default: <session>/window.png)")
     s.set_defaults(fn=cmd_shot)
+
+    s = sub.add_parser("fetch", help="pull a box session's newest frame PNGs into the local session dir")
+    sess(s)
+    s.add_argument("--last", type=int, default=12, help="how many of the newest frames (default 12)")
+    s.set_defaults(fn=cmd_fetch)
 
     s = sub.add_parser("stop", help="quit the session's game (kill as fallback)")
     sess(s)
     s.add_argument("--force", action="store_true", help="skip graceful quit, taskkill now")
     s.set_defaults(fn=cmd_stop)
 
-    sub.add_parser("list", help="all sessions and liveness").set_defaults(fn=cmd_list)
-    sub.add_parser("clean", help="delete dead sessions' capture dirs").set_defaults(fn=cmd_clean)
-    sub.add_parser("focuscheck",
-                   help="T-170: prove the hidden launch end to end (boots a hidden "
-                        "and a --shown session, checks, stops both; Windows only)"
-                   ).set_defaults(fn=cmd_focuscheck)
+    for name, fn, help_ in (("list", cmd_list, "all sessions and liveness (the lane's, on the box)"),
+                            ("clean", cmd_clean, "delete dead sessions' capture dirs")):
+        s = sub.add_parser(name, help=help_)
+        s.add_argument("--local", action="store_true",
+                       help="OWNER opt-in: this desktop's sessions instead of the box's")
+        s.set_defaults(fn=fn)
+    s = sub.add_parser("focuscheck",
+                       help="T-170: prove the hidden launch end to end (boots a hidden "
+                            "and a --shown session, checks, stops both; Windows only, "
+                            "and only with --local since T-261)")
+    s.add_argument("--local", action="store_true",
+                   help="OWNER opt-in: this check launches Godot on this desktop")
+    s.set_defaults(fn=cmd_focuscheck)
 
     a = p.parse_args()
+    if _wants_remote(a):
+        _remote_main(a)
     a.fn(a)
 
 
