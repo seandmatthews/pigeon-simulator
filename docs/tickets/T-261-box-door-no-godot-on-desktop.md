@@ -120,8 +120,7 @@ python tests/tools/pilot.py shot --session <id>    # a PNG lands locally
 
 The godot-mcp editor section of AGENTS.md (retire it for agents), the Windows
 default binary in `tools/deploy-web.sh`, the stale Desktop paths in
-`tools/sim_gate.mjs` / `storm_gate.mjs`, the two saved workflows' prompts (the
-owner's `/workflow` pass), retiring the Win32-only legs (`focuscheck`'s body,
+`tools/sim_gate.mjs` / `storm_gate.mjs`, retiring the Win32-only legs (`focuscheck`'s body,
 `window-shot.ps1`, the T-170 hide and its sim row), and pruning
 `~/gate-runs/` + `~/lanes/` on the box.
 
@@ -179,8 +178,8 @@ after each.
   flock rc 66) — the door now refuses a Windows path in `run` and `godot` and
   names `MSYS_NO_PATHCONV=1`.
 
-**Findings for the owner — recorded, not changed, except Finding 1 (fixed on
-2026-12-18):**
+**Findings for the owner — recorded, not changed, except Findings 1 and 2 (both
+fixed on 2026-12-18):**
 
 1. **`gate-box.sh` gates a STALE ref when the fetch fails — fixed on
    2026-12-18.** GitHub answered
@@ -195,13 +194,22 @@ after each.
    anything is staged (a full SHA proceeds only when the commit is already on
    the box), the commit under test is the fetch's own `FETCH_HEAD`, and every
    run that stages prints `GATE-BOX tested sha=<40-hex> ref=<ref>`.
-2. **The saved workflows' prompts still name this desktop.**
-   `pigeon-ticket-pipeline` tells its implementer to run the headless gates
-   "with C:/Users/matth/bin/Godot_v4.7.2-stable_win64_console.exe" and calls
-   pilot sessions "hidden by default"; the sweep carries the same binary as a
-   constant. Until the owner's `/workflow` amend pass, a pipeline run's
-   implementer can still start Godot here, headless. The pilot commands
-   themselves already go to the box.
+2. **The saved workflows' prompts named this desktop — amended on 2026-12-18.**
+   `pigeon-ticket-pipeline` told its implementer to run the headless gates
+   "with C:/Users/matth/bin/Godot_v4.7.2-stable_win64_console.exe" and called
+   pilot sessions "hidden by default"; the sweep carried the same binary as a
+   constant. **Amended on 2026-12-18** (the owner's `/workflow` pass): both
+   saved workflows now send every gate, Godot run and pilot session to the box
+   and name no desktop binary; each stops a forgotten session before its gates
+   (the pipeline before each of its two gates and before the merged worktree is
+   removed; the sweep after every play, review and implementer ask, and inside
+   the exclusive before the worktree gate); the sweep's gate leg reads the
+   runner off the pushed branch; and the pipeline's deploy leg — it would
+   export with the Windows binary — now refuses `deploy:true` and flags the run
+   instead of deploying. The closing pass also closed, in the sweep, an older
+   hazard its fresh reviewer found: the sweep's worktree cleanups force-removed
+   worktrees another run was using. Parsed, rehearsed by command and read by
+   independent reviewers — the workflows' next real runs are the live proof.
 3. **The floor's margin looks bought back on the tip — two readings, not the
    six-run protocol.** The stale `6fff6128` (pre-perf-commit) printed 30 in
    the runner, as the T-222 record says it would; `6e0ebbd`, which carries the
