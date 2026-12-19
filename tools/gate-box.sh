@@ -10,6 +10,31 @@
 ## "GATE-BOX RESULT: PASS|FAIL ref=<ref>"; exits non-zero if any gate failed.
 ## Everything runs nice(1)'d so Caddy and the web roots stay snappy.
 ##
+## (T-261 Finding 1, fixed 2026-12-18) THE FETCH IS FAIL-CLOSED — this runner
+## can never gate a stale commit. That day GitHub answered 503: the fetch was
+## `… 2>/dev/null || true`, so the error vanished, the worktree reset to the
+## box's last-known origin/<ref> (a commit behind the branch) and the run
+## printed "GATE-BOX RESULT: PASS" as though it had gated the branch. Now:
+##   - a ref that cannot be fetched fails the run BEFORE anything is staged
+##     or run: "GATE-BOX FAIL: could not fetch <ref> from origin — <git's
+##     first error line> — nothing was gated", exit 2 — never a fallback to a
+##     remote-tracking ref.
+##   - a full 40-hex SHA may proceed after a failed fetch only when that
+##     commit is already on the box (git cat-file -e <sha>^{commit}) — a SHA
+##     is never stale. Otherwise the same FAIL line and exit 2.
+##   - the commit under test is what the fetch just returned: for a branch
+##     ref `git rev-parse "FETCH_HEAD^{commit}"` in the checkout this script
+##     runs from — the commit itself, also when the ref is an annotated tag,
+##     never the tag object's own id (an unreadable FETCH_HEAD fails the same
+##     way); for a SHA, the SHA. The fetch inside the worktree brings nothing
+##     the reset needs — it never decides the commit.
+##   - a ref is never an option: both fetches end git's options with `--`, so
+##     a REF that starts with a dash (--dry-run, --prune, -p …) is a ref
+##     origin cannot have — the FAIL line, exit 2 — and never a fetch the
+##     runner would execute while FETCH_HEAD kept a stale value.
+##   - once the worktree is reset the run prints "GATE-BOX tested sha=<full
+##     40-hex> ref=<ref>": the commit every verdict under it is about.
+##
 ## (T-261) Gate 2 runs under the GPU lock EXCLUSIVE (/tmp/pigeon-gpu.lock):
 ## rendered pilot sessions take the same lock SHARED for their life
 ## (tests/tools/box.py, pilot.py), so sessions overlap each other freely and
@@ -56,20 +81,56 @@ SANITIZED="$(printf '%s' "$REF" | tr -c 'A-Za-z0-9._-' '_')"
 WT="$HOME/gate-runs/$SANITIZED"
 
 if printf '%s' "$REF" | grep -qE '^[0-9a-f]{40}$'; then
+    IS_SHA=1
+else
+    IS_SHA=0
+fi
+
+## (T-261 Finding 1) The fetch decides the commit, and its failure decides
+## the run — see the header. git's stderr is KEPT: its first line that says
+## something (`remote:` sideband chatter is not an error line) is the FAIL
+## line's reason. Nothing is staged before this block has a commit, and the
+## "GATE-BOX ref=… worktree=…" line is printed only once there is one. The
+## `--` after origin ends git's options: $REF is only ever a ref, so a value
+## like --dry-run cannot make git exit 0 on an option and leave FETCH_HEAD
+## holding an older run's commit.
+fetch_fail() { # $1 = the failed command's stderr, $2 = that command's name
+    local err
+    err="$(printf '%s\n' "$1" | grep -v '^remote:' | grep -m1 '[^[:space:]]')"
+    echo "GATE-BOX FAIL: could not fetch $REF from origin — ${err:-$2 printed nothing} — nothing was gated"
+    exit 2
+}
+FETCH_ERR="$(git fetch --quiet origin -- "$REF" 2>&1 >/dev/null)"
+FETCH_RC=$?
+if [ "$FETCH_RC" -eq 0 ] && [ "$IS_SHA" -eq 1 ]; then
+    WANT="$REF"
+elif [ "$FETCH_RC" -eq 0 ]; then
+    ## A branch: what the fetch just returned, peeled to the commit (an
+    ## annotated tag's FETCH_HEAD line names the tag object). FETCH_HEAD is
+    ## per checkout — this is $REPO's, where the fetch ran. (Plain rev-parse
+    ## echoes its argument to stdout when it cannot resolve it, so the reason
+    ## is read off stderr.)
+    WANT="$(git rev-parse "FETCH_HEAD^{commit}" 2>/dev/null)" \
+        || fetch_fail "$(git rev-parse "FETCH_HEAD^{commit}" 2>&1 >/dev/null)" "git rev-parse FETCH_HEAD^{commit}"
+elif [ "$IS_SHA" -eq 1 ] && git cat-file -e "$REF^{commit}" 2>/dev/null; then
+    ## A SHA is never stale: the box already holds this exact commit.
     WANT="$REF"
 else
-    WANT="origin/$REF"
+    fetch_fail "$FETCH_ERR" "git fetch"
 fi
 
 echo "GATE-BOX ref=$REF worktree=$WT"
-git fetch --quiet origin "$REF" 2>/dev/null || true
 if [ -e "$WT/.git" ]; then
-    git -C "$WT" fetch --quiet origin "$REF" 2>/dev/null || true
+    ## Decides nothing: WANT was fixed above. The worktree shares $REPO's
+    ## object store, so this brings nothing the reset needs. The `--` is the
+    ## header's rule: a REF is never an option (--prune here would prune).
+    git -C "$WT" fetch --quiet origin -- "$REF" 2>/dev/null || true
     git -C "$WT" reset --hard "$WANT" >/dev/null || { echo "GATE-BOX FAIL: no $WANT"; exit 2; }
 else
     mkdir -p "$HOME/gate-runs"
     git worktree add --detach "$WT" "$WANT" >/dev/null || { echo "GATE-BOX FAIL: no $WANT"; exit 2; }
 fi
+echo "GATE-BOX tested sha=$WANT ref=$REF"
 git -C "$WT" clean -fdq >/dev/null 2>&1 || true
 
 ## The per-machine addon is untracked and never rides a worktree — after

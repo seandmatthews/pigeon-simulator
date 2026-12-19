@@ -179,15 +179,22 @@ after each.
   flock rc 66) — the door now refuses a Windows path in `run` and `godot` and
   names `MSYS_NO_PATHCONV=1`.
 
-**Findings for the owner — recorded, not changed:**
+**Findings for the owner — recorded, not changed, except Finding 1 (fixed on
+2026-12-18):**
 
-1. **`gate-box.sh` gates a STALE ref when the fetch fails.** GitHub answered
+1. **`gate-box.sh` gates a STALE ref when the fetch fails — fixed on
+   2026-12-18.** GitHub answered
    503 to both machines during this session; the runner's
    `git fetch … 2>/dev/null || true` swallowed it, reset its worktree to the
    last-known `origin/ames/campaign` and printed `GATE-BOX RESULT: PASS
    ref=ames/campaign` as though it had tested the branch. The lock edit was
    approved; a fail-closed fetch (and the tested SHA on the ref line) was not,
-   so it waits for the owner's word.
+   so it waited for the owner's word. **Fixed on 2026-12-18:** the runner's
+   fetch is now fail-closed — a ref that cannot be fetched prints
+   `GATE-BOX FAIL: could not fetch … — nothing was gated` and exits 2 before
+   anything is staged (a full SHA proceeds only when the commit is already on
+   the box), the commit under test is the fetch's own `FETCH_HEAD`, and every
+   run that stages prints `GATE-BOX tested sha=<40-hex> ref=<ref>`.
 2. **The saved workflows' prompts still name this desktop.**
    `pigeon-ticket-pipeline` tells its implementer to run the headless gates
    "with C:/Users/matth/bin/Godot_v4.7.2-stable_win64_console.exe" and calls

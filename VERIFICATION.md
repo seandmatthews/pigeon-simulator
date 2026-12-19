@@ -694,6 +694,16 @@ ssh -i ~/.ssh/basement_box sean@192.168.1.247 \
 # exit 0 only when all three gates pass; --skip-gate2 skips autoplay
 ```
 
+**(2026-12-18) A ref that cannot be fetched fails the run** (T-261's Finding
+1: a swallowed 503 once gated the box's stale `origin/ames/campaign`). The
+runner prints `GATE-BOX FAIL: could not fetch <ref> from origin — <git's
+first error line> — nothing was gated` and exits 2 before staging anything,
+never falling back to a remote-tracking ref; only a full 40-hex SHA proceeds
+after a failed fetch, and only when that commit is already on the box. Every
+run that does stage prints the commit it tested on a `GATE-BOX tested
+sha=<40-hex> ref=<ref>` line — read it against the tip you pushed before
+trusting the verdict under it.
+
 **(2026-12-06) On today's box that line fails before any gate runs.** The
 box's `~/pigeon-simulator` checkout sits on `main`, which predates
 `tools/gate-box.sh` ("No such file or directory"), and the testing
