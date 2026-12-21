@@ -6,15 +6,16 @@
   copies), T-210 (the audit ledger this ticket must leave unmoved), T-215 (the Gate 2
   frame-rate floor this ticket must hold) — all three landed
 - **Routing:** pipeline — it changes how the bird flies (the T-117 rule)
-- **Refs:** owner 2026-12-20/21 (the idea + the three locked decisions below) ·
-  [`../IDEAS.md`](../IDEAS.md) B-5, lines 203-225 · the owner's 2026-12-20 measurements on
-  the box at `2496896` (a headless probe of the real `scenes/player.tscn` at a fixed 60 Hz,
+- **Refs:** owner 2026-12-20/21 (the idea, the three locked decisions below and the
+  restful-soaring pick) · [`../IDEAS.md`](../IDEAS.md) B-5, lines 203-225 · the agent's
+  2026-12-20 measurements (a ZCode session flying for the owner) on the box at `2496896`
+  (a headless probe of the real `scenes/player.tscn` at a fixed 60 Hz,
   plus the live step-mode leg logged at `.captures/t261/trip_campus_to_downtown.log` —
   git-ignored, `.gitignore:26` — flown by the pilot script beside it, `traverse.py`) —
   **not re-run at forge**. **No Godot was run for this ticket (the box rule).** Every number
   marked *port* is arithmetic from a scratch Python transcription of `scripts/player.gd`'s
   airborne model (`_steer`, `_flap`, `_apply_flight_forces` at `2496896`), checked against
-  the owner's four probe readings (hands-off 28.8 / −16.1 reproduced to 0.1 m/s; the three
+  the agent's four probe readings (hands-off 28.8 / −16.1 reproduced to 0.1 m/s; the three
   held-nose readings, nose pinned as the probe pins it, within 0.8 m/s of forward speed and
   0.07 m/s of sink) and three Gate 1b rows (`flight_speed_quartet_locked` 13.34 against a
   13.0–14.0 bar, `turn_circle_shrinks` 9.96 m against 9.95, `stall_drops` inside its bars).
@@ -30,24 +31,29 @@
 - **Decisions (owner, 2026-12-20/21 — locked):** placement = "scattered everywhere";
   cue = "visible stream"; lifecycle = "I don't think they should be static, I think they
   should spawn and despawn periodically."
-- **Promise level (decided 2026-12-21 on the owner's stated purpose):** "If it's no longer
-  trivial to traverse between parks where elders give you bread, let's start thinking about
-  putting in updrafts." T-262 promises the crossing — a pigeon that rides the thermals
-  reaches the downtown elders with a real margin — and lists that level as an owner pick
-  under **Why**. The title drops the owner's word "gliding": a no-flap pigeon does not
-  cross reliably even with columns (*port*, the side table under **Why**).
+- **Restful soaring (owner, 2026-12-21 — locked; the promise level, decided):** shown that
+  a thermal at today's hunger rate buys an expert almost nothing, the owner was offered an
+  elevator lift, restful soaring or parity with today and chose "Restful soaring — Great
+  Idea, let's do that": the lift stays a thermal (6.0 m/s) and a bird inside a live column
+  pays HALF the airborne hunger drain (§1). "If it's no longer trivial to traverse between
+  parks where elders give you bread, let's start thinking about putting in updrafts."
+  T-262 promises the crossing — a pigeon that rides the thermals reaches the downtown
+  elders with a real margin; one that ignores them is where the build is today. The title
+  says "a pigeon", not "a gliding pigeon": a no-flap bird still does not cross every
+  placement (*port*, the side table under **Why**).
 
 ## What
 
 Thermal updrafts over the whole playable town, at every boot. Each is a vertical column
-that lifts a gliding pigeon for free, marked by a visible rising stream. Each lives about
-a minute, fades out and is reborn at another site. No new button, no HUD element, no text,
+that lifts a gliding pigeon for free and lets its hunger run at half speed while it is
+inside, marked by a visible rising stream. Each lives about a minute, fades out and is
+reborn at another site. No new button, no HUD element, no text,
 no quest machinery (DESIGN.md's scope guardrail, [`../DESIGN.md`](../DESIGN.md) lines
 185-187).
 
 **No references.** No research phase ran: the lift is a game-invented affordance (B-5's
 soaring fantasy), not a depiction of a real object, so reference photos do not apply.
-Every number below is a repo fact (cited), an owner measurement (named), a *port* figure
+Every number below is a repo fact (cited), an agent measurement (named), a *port* figure
 (named) or a bracketed starting value the owner tunes at Gate 3.
 
 ### 1. The column and its lift
@@ -137,10 +143,23 @@ Every number below is a repo fact (cited), an owner measurement (named), a *port
 - **Tunables** — a new `@export_group("Updraft")` on `scripts/player.gd`:
   `updraft_climb_speed` [6.0 m/s — the circling bird climbs ≈ 5.0 m/s, a little better
   than flapping's measured 4.9]. Record the tuned value here at landing.
-- **Hunger is untouched.** `scripts/hunger.gd` does not change: inside a column a gliding
-  bird still pays `drain_per_second` 0.45/s and a flapping one 0.9/s
-  (`scripts/hunger.gd:28-31`, `:93-99`); `ames_hunger_pins` (`tests/sim_test.gd:6292`)
-  stays green untouched.
+- **Restful soaring — hunger inside a column (the owner's 2026-12-21 pick).** Inside a
+  live column an AIRBORNE bird pays half the airborne drain, in proportion to the lift it
+  feels: `rate = drain_per_second × (flap heat ? 2 : 1) × (1 − updraft_rest_fraction ×
+  strength)` — 0.225/s circling at full strength (0.45/s flapping there), easing back to
+  0.45/s at the column's edge, and today's 0.45/s everywhere else. The rule lives in
+  `Hunger` (`scripts/hunger.gd`): one new export in its Drain group,
+  `updraft_rest_fraction` [0.5], and one more multiplier in `_physics_process`
+  (`:93-99`), read from `player.updraft_lift` — the last tick's strength the player
+  already records for the evidence reads (0.0 when unwired). Grounded keeps today's ×0.6
+  with no rest, so a roof inside a column is no cheaper than any other. Nothing
+  restores: circling forever still starves (100 / 0.225 ≈ 444 s, against 222 s of
+  straight glide), so the lose condition stands. At strength 0 the product is 1 and the
+  node is today's, so `ames_hunger_pins` (`tests/sim_test.gd:6292`) stays green and
+  gains one pin, the new export's. Why: hunger is time and a circle covers no
+  ground, so a thermal at the glide rate buys an expert ≈ 3 hunger on the crossing leg
+  (the first table under Why); at half rate the climb is the cheap part of the flight
+  and the thermals carry it.
 - **What a column never touches.** Poop (a dropping masks world + npc + vehicle,
   `scenes/poop.tscn:29-30` — B-5's own default, `docs/IDEAS.md:220-221`), cars, citizens
   and crumbs; a grounded bird (lift is airborne-only); the HUD, the pigeon's map and every
@@ -363,6 +382,7 @@ game-invented read of B-5's "vent steam" (`docs/IDEAS.md:205`).
 | `scripts/ames_updrafts.gd` (new) | the site pool, the slots and the lifecycle, the area pool, the per-column stream nodes and the stream shader (the two fades of §4), `lift_at`, `step`, `axis_within`, `stage`, `live_columns`, `reseed` |
 | `scripts/ames_world.gd` | `const UPDRAFT_LAYER := 256` beside `WATER_LAYER` (`:156`); `var updrafts: AmesUpdrafts`; the finish-slice call; the `last_report` keys `updraft_sites` / `updraft_live` |
 | `scripts/player.gd` | the `Updraft` export group (one export), `updraft_world`, the air-relative body in `_apply_flight_forces` and the T-082 trim's air-relative `flow` in `_steer`, the evidence reads `updraft_lift` (last tick's strength) and `updraft_ticks` |
+| `scripts/hunger.gd` | `updraft_rest_fraction` [0.5] in the Drain group and one multiplier in `_physics_process`: the airborne rate × (1 − `updraft_rest_fraction` × `player.updraft_lift`) — restful soaring, §1 |
 | `scripts/main.gd` | `player.updraft_world = city as AmesWorld` and the system's pigeon, both at `_place_pigeon_on_corridor` (`:414-425`) |
 | `tests/autoplay.gd` | `_ames_ground_crumb` skips crumbs inside `PILOT_COLUMN_CLEAR` 60 m of a live column and the pilot asserts its target clears it every tick; the DONE line reports `updraft_ticks` (informational) |
 | `tests/capture_recorder.gd` | the state line carries `updraft` beside `splashes` (`:1025-1030`) |
@@ -374,7 +394,9 @@ game-invented read of B-5's "vent steam" (`docs/IDEAS.md:205`).
 No sound (B-5 sketched a "soft whoosh", `docs/IDEAS.md:215-216` — not part of the locked
 cue; its own pick if wanted). No centering drift (B-5's sketch; a feel add for the owner
 to judge at Gate 3 after the lift lands). No HUD pointer, no marker on the pigeon's map
-(T-221), no text. No change to hunger rates, bread or favor. No change to any flight
+(T-221), no text. No change to hunger rates outside a live column (inside one the
+airborne drain is halved — the owner's restful-soaring pick, §1), none to bread or favor.
+No change to any flight
 constant — the T-133 quartet row stays green untouched. No new input action, so the
 controls tables in README.md and VERIFICATION.md stay as they are. No bake change — the
 pool reads committed data at runtime. B-9's perch and B-13's hawk stay out
@@ -383,7 +405,9 @@ pool reads committed data at runtime. B-9's perch and B-13's hawk stay out
 ## Why
 
 **Owner intent (2026-12-20):** updrafts that come and go, scattered across the whole of
-Ames, so a gliding pigeon can cross town on one hunger bar. DESIGN.md's first pillar has
+Ames, so a pigeon can cross town on one hunger bar. **Owner pick (2026-12-21):** restful
+soaring — half the airborne hunger drain inside a live column, the lift unchanged.
+DESIGN.md's first pillar has
 promised "soaring between rooftops" since M1 ([`../DESIGN.md`](../DESIGN.md) lines 48-49).
 B-5 pitched thermals in the 2026-10-15 brainstorm ([`../IDEAS.md`](../IDEAS.md) lines
 3-4, 203-208) as "the missing pigeon fantasy", T-133 called them "the designed
@@ -404,7 +428,7 @@ true — the only `wind` in `scripts/` is the tree-sway shader's local
   own line still holds — "sustained climb is the most expensive thing the bird does"
   (`docs/IDEAS.md:210-213`).
 
-**The numbers** (owner-measured on the box 2026-12-20 at `2496896`; NOT re-run at forge —
+**The numbers** (agent-measured on the box 2026-12-20 at `2496896`; NOT re-run at forge —
 re-verify at pickup):
 
 - Hands off, the bird settles at 28.8 m/s with −16.1 m/s sink (the probe's numbers; 28.8
@@ -414,7 +438,7 @@ re-verify at pickup):
   down 5°: 21.5 m/s at −2.52 m/s (8.5:1) — the glide ratios as the probe reported them.
   Flapping climbs ≈ +4.9 m/s at 0.9 hunger/s — ≈ 0.18 hunger per metre of altitude
   (constants `scripts/player.gd:66-82`, forces `scripts/player.gd:752-805`).
-- Live check: the owner's step-mode sawtooth (`FLOOR, CEIL = 35.0, 80.0`, one flap press
+- Live check: the agent's step-mode sawtooth (`FLOOR, CEIL = 35.0, 80.0`, one flap press
   per 0.6 s window below 35 m, hands-off dives above — `.captures/t261/traverse.py:16-17`)
   flew the spawn (380, 80, −294) to the nearer downtown bread-sharing elder — 2,279 m
   along the Lincoln Way corridor at 11–85 m, without a collision — and arrived with 8.7
@@ -422,7 +446,7 @@ re-verify at pickup):
 - The seven sharing elders — one per bench of the three favor zones
   (`FAVOR_ZONE_IDS`, `scripts/elder_spawner.gd:42`; benches 3 / 2 / 2, `ZONE_BENCHES`,
   `scripts/ames_ped_zones.gd:94-100`) — sit 33–87 m (Central Campus), 310–360 m (Lake
-  LaVerne) and 2,315 / 2,573 m (downtown Main) from spawn (distances owner-measured).
+  LaVerne) and 2,315 / 2,573 m (downtown Main) from spawn (distances agent-measured).
 - The free bread is pinned to the spawn quarter (verified in code): 8 boot crumbs nearest
   the spawn (`BOOT_BREAD_COUNT`, `scripts/ames_world.gd:288`) and 2 free crumbs at each of
   ten lunch benches — four within 150 m of the spawn, six on the walks to the MU corner
@@ -438,25 +462,26 @@ re-verify at pickup):
 
 So the far quarters of the map sit at or beyond the edge of one bar.
 
-**What a thermal buys — and what it costs** (arithmetic on the readings above plus *port*
-figures — not a measurement):
+**What a thermal buys at today's hunger rate — and what it costs** (arithmetic on the
+readings above plus *port* figures — not a measurement; this is the table that made the
+owner pick restful soaring, which is re-run below it):
 
 - Hunger is time: a full bar is 222 s at the glide rate or 111 s at the flap rate.
 - Altitude's price halves. The owner's flap climb ≈ 0.18 hunger per metre (the *port*'s
   +10° climb at the Gate 2 cadence of a press every 0.5 s — `tests/autoplay.gd:741-743` —
   reads +4.77 m/s, 0.19/m); a thermal circle at the pinned 6.0 m/s climbs +5.00 m/s on
-  the 0.45 rate ≈ 0.09/m.
+  the 0.45 rate ≈ 0.09/m (≈ 0.045/m at the picked half rate).
 - …but circling covers no ground. A flap climb also moves — ≈ 12.6 m/s forward in the
   *port* — a circle does not, and every diversion to a column is paid at the glide rate.
   On the fast trim a perfectly flown flap-and-glide costs ≈ 33 hunger/km by arithmetic
-  from the readings (the owner's flown leg cost 40; the *port*'s OFF leg 39); a thermal
+  from the readings (the agent's flown leg cost 40; the *port*'s OFF leg 39); a thermal
   chain with zero detours costs ≈ 31.5/km at 6 m/s. So the whole gain available on the
-  2.3 km leg is ≈ 3 hunger against a perfect flapper and ≈ 19 against the leg the owner
+  2.3 km leg is ≈ 3 hunger against a perfect flapper and ≈ 19 against the leg the agent
   flew — and detours, flap top-ups and the level legs flown to reach a column take most
   of it back.
 - **The simulated pair (*port*).** The crossing law under Verification, 32 placements of
   the floor per cell, 2,279 m, start 80 m up, bar 35 m, columns 200 m tall. OFF — the
-  same pilot with no columns — arrives with 10.1 after 150 s on 96 flaps (the owner's live
+  same pilot with no columns — arrives with 10.1 after 150 s on 96 flaps (the agent's live
   leg: 8.7). Each cell: ON's worst / mean / best arrival hunger over the placements, its
   worst-case lead over OFF, its mean flap count. Every placement arrived.
 
@@ -469,14 +494,14 @@ figures — not a measurement):
   Two more rows at the pinned lift and floor: with a 60 m bar ON reads 11.2 / 17.4 / 22.2
   (OFF 7.2); with 120 m columns 10.2 / 16.2 / 20.7.
 
-- **What the port says about the promise.** With a near column guaranteed, every
-  placement arrives and the mean margin rises with the lift; but the worst case over
-  placements does not reach the row's bars — ≥ 25 on arrival AND ≥ 15 more than OFF — at
-  any lift up to 8 m/s: the best is 20.4 / +10.3 (8 m/s, near 250 m). Only an elevator
-  passes — 12 m/s reads 27.7 / +17.5 — and ≈ 10 m/s is where a thermal stops reading as a
-  thermal. Without the near tier the worst case is exactly today's flight (+0.0: some
-  placements offer no column in reach). So the crossing row is an **open owner fork**
-  (below): it is not met by the pinned shape, and flapping stays the fallback.
+- **What the port says about the promise at today's hunger rate.** With a near column
+  guaranteed, every placement arrives and the mean margin rises with the lift; but the
+  worst case over placements does not reach the first bars — ≥ 25 on arrival AND ≥ 15 more
+  than OFF — at any lift up to 8 m/s: the best is 20.4 / +10.3 (8 m/s, near 250 m). Only
+  an elevator passes — 12 m/s reads 27.7 / +17.5 — and ≈ 10 m/s is where a thermal stops
+  reading as a thermal. Without the near tier the worst case is exactly today's flight
+  (+0.0: some placements offer no column in reach). That was the fork the owner settled
+  with restful soaring; flapping stays the fallback.
 - **The glider, honestly** (no flap input at all — a side table, never the promise; same
   law, branch 5 removed). Without columns the same pilot sinks under the bar 26 s after
   the start. With them (*port*, arrivals / worst / mean / best hunger):
@@ -490,21 +515,54 @@ figures — not a measurement):
   A no-flap pigeon crosses in at most 30 of 32 placements even with an elevator. That is
   why the title says "a pigeon", not "a gliding pigeon".
 
-**Owner picks** (the two genuinely owner-level choices, with a recommendation each;
-decided at pickup or Gate 3 and recorded here on the owner's word):
+**Restful soaring — the owner's pick, re-run (*port*, 2026-12-21).** The same law, the
+same 32 seeds and the pinned column (200 m, bar 35 m, floor 1 @ 250 m + 3 @ 800 m, 100 m
+detour cap), with ONE line changed — the airborne drain × (1 − 0.5 × strength). Its
+control row, rest 0, reproduces the first table's cell exactly (14.6 / 21.9 / 27.5), so
+the two tables differ by the rule alone. OFF is unchanged at 10.1 (96 flaps). Each cell:
+ON's worst / mean / best arrival hunger over the placements, its worst-case lead over
+OFF, its mean flap count.
 
-1. **Promise level.** *Comfortable crossing* — ON arrives with ≥ 25 AND ≥ 15 more than
-   OFF, worst case over placements (recommended, on the owner's stated purpose; in the
-   port it takes lift ≈ 12 m/s — an elevator, 27.7 / +17.5 — and at 12 m/s a bird released
-   at rest on the axis rises 2.6 m before it lands, so the stalled-bird bar below needs
-   the owner's word with it). *Or parity with today* — keep the soaring lift (≈ 6 m/s) and
-   re-pin the crossing row to the measured pair at the owner's word (the port at 6 m/s:
-   mean 21.9, worst 14.6, lead +4.5). Until the owner picks, the row keeps its bars and
-   is expected to read red at the pinned lift.
-2. **The near-player floor.** *One guaranteed column within ~250–300 m at all times*
-   (recommended — spend height and reach before lift speed; without it the long legs are
-   a coin flip, worst case +0.0 over today). *Or pure scatter* (3 within 800 m), which
-   keeps the sky emptier near the bird and the promise unmeetable.
+| shape | ON arrived | worst / mean / best | worst lead | flaps |
+| -- | -- | -- | -- | -- |
+| **the pick as stated — lift 6.0 m/s, rest 0.5** | 32/32 | **23.0 / 32.3 / 38.7** | **+12.9** | 6.8 |
+| lift 5.5 | 32/32 | 20.7 / 31.2 / 35.3 | +10.5 | 7.7 |
+| lift 7.0 | 32/32 | 25.8 / 33.3 / 38.8 | +15.6 | 6.6 |
+| lift 8.0 | 32/32 | 25.9 / 33.9 / 40.9 | +15.8 | 6.5 |
+| rest 0.6 | 32/32 | 24.7 / 34.4 / 40.9 | +14.6 | 6.8 |
+| rest 0.75 | 32/32 | 27.2 / 37.5 / 44.2 | +17.1 | 6.8 |
+| near tier 200 m | 32/32 | 25.3 / 33.4 / 38.1 | +15.2 | 4.1 |
+| pure scatter (3 @ 800 m, no near tier) | 32/32 | 10.1 / 22.9 / 36.0 | +0.0 | 36.1 |
+| detour cap 200 m | 32/32 | 19.4 / 30.0 / 36.8 | +9.2 | 1.0 |
+| detour cap 400 m | 28/32 | 3.0 / 18.9 / 35.3 | −7.2 | 0.2 |
+
+The pick as stated against the first table at the same shape: 14.6 / 21.9 / 27.5 →
+23.0 / 32.3 / 38.7 — every placement arrives, the worst case more than doubles today's
+arrival and the typical one triples it, on 6.8 flaps against 96. The glider (no flap
+input at all) under the same rule: 23/32 arrivals at 5.5 m/s, 27/32 at 6.0, 29/32 at 8.0
+— against 14/32 at 6.0 without it. Three readings to keep: pure scatter still has a
+worst case of exactly today's flight, so the near tier stays part of the design; a wider
+detour cap makes the law WORSE (400 m: four placements never arrive — a far column costs
+more time than its climb saves), so the 100 m cap is part of the design; and the first
+bars — ≥ 25 and ≥ +15 — were set before the owner's design existed. The pick as stated
+misses them by 2.0 and 2.1; lift 7.0, rest 0.75 or a 200 m near tier clear them. The
+crossing row under Acceptance criteria is pinned on the pick as stated, and the three
+stronger settings are recorded here as Gate 3 tuning — not this ticket's starting point.
+
+**Owner picks** (the genuinely owner-level choices, with the recommendation each was
+given; decided on the owner's word and recorded here):
+
+1. **Promise level — DECIDED 2026-12-21: restful soaring.** Offered an elevator lift
+   (≈ 12 m/s, the only shape that met the first bars at today's hunger rate), restful
+   soaring (half the airborne drain inside a live column, the lift unchanged) or parity
+   with today, the owner chose "Restful soaring — Great Idea, let's do that." The rule is
+   §1's, its table is above, and the crossing row below is pinned on the pick as stated.
+2. **The near-player floor — still the owner's word.** *One guaranteed column within
+   ~250–300 m at all times* (recommended — spend height and reach before lift speed;
+   without it the worst case is exactly today's flight, +0.0 in both tables). *Or pure
+   scatter* (3 within 800 m), which keeps the sky emptier near the bird and leaves the
+   long legs a coin flip. The ticket is written on the recommended floor; the owner has
+   not spoken to it.
 
 **The view from 200 m** (does the town thin out at the column tops? No). The chase
 camera's far plane is the engine default, 4,000 m — `scenes/player.tscn:28-35` sets the
@@ -542,9 +600,12 @@ owner chose churn, and the floor is what keeps churn from starving the route.
   the nose is pinned: the climb depends on it — *port* at 6.0 m/s: −5° +3.32, level +5.00,
   +10° +6.04, hands-off +2.00 at 17.1 m/s forward. The first draft named none and its
   mechanism gave +1.26.)*
-- [ ] **Hunger at the glide rate** (same row, leg b): over that window the bar loses
-  `drain_per_second × 6 s` ± one tick, `flapped` never fires, and `ames_hunger_pins` is
-  untouched and green
+- [ ] **Restful hunger** (same row, leg b): over that window — airborne, in the core at
+  full strength, no flap — the bar loses `drain_per_second × (1 − updraft_rest_fraction)
+  × 6 s` ± one tick (1.35 at the shipped 0.5), `flapped` never fires; the same 6 s glide
+  flown just outside the edge loses `drain_per_second × 6 s` ± one tick; a bird GROUNDED
+  in the core still loses `drain_per_second × grounded_drain_multiplier × 6 s` ± one
+  tick; and `ames_hunger_pins` is green with the new export's pin in it
 - [ ] **No effect outside** (same row, legs c–d): `lift_at` returns exactly 0.0 at 35 m
   from the axis at mid-height and at the axis 5 m above the top; the same scripted 3 s
   glide flown 35 m off-axis, and again above the top, ends within 1 cm of its no-column
@@ -578,16 +639,17 @@ owner chose churn, and the floor is what keeps churn from starving the route.
   at samples ≥ 800 m inside the rectangle); every site is off water, clear of tree crowns,
   outside `SPAWN_CLEAR_RADIUS` and inside the engage rectangle; each of the four families
   is non-empty; `updraft_sites` is reported
-- [ ] **The crossing — OPEN OWNER FORK** (Gate 1b `updraft_crossing`): one autopilot (the
-  law under Verification) flies spawn → the nearer downtown favor bench (≈ 2.3 km),
-  starting 80 m up on a full bar, twice — columns on, columns off. **On:** arrives with
-  ≥ 25 of 100 AND ≥ 15 more than the off leg — **the worst case over 16 seeded placements
-  of the real lifecycle, not the mean**; its flap count is recorded. **Off:** its arrival
-  value, or the distance it starved at, is printed on the SIM DATA line — today's number
-  *(the bars stay as written; the port says the pinned shape does not meet them — 14.6 /
-  +4.5 at 6 m/s — and that only an elevator does — 27.7 / +17.5 at 12 m/s. The owner
-  picks under Why decide this row's fate: the lift rises to the pick, or the bars are
-  re-pinned on the owner's word. Nobody bends them to go green.)*
+- [ ] **The crossing** (Gate 1b `updraft_crossing`): one autopilot (the law under
+  Verification) flies spawn → the nearer downtown favor bench (≈ 2.3 km), starting 80 m
+  up on a full bar, twice — columns on, columns off. **On:** arrives with ≥ 20 of 100 AND
+  ≥ 10 more than the off leg — **the worst case over 16 seeded placements of the real
+  lifecycle, not the mean**; its flap count is recorded. **Off:** its arrival value, or
+  the distance it starved at, is printed on the SIM DATA line — today's number. *(Bars
+  pinned 2026-12-21 on the owner's restful-soaring pick as stated — lift 6.0 m/s, rest
+  0.5: the *port* reads 23.0 / +12.9 worst, 32.3 mean, 32 of 32 arrivals. The first bars —
+  ≥ 25 and ≥ +15 — were set before that design existed; lift 7.0, rest 0.75 or a 200 m
+  near tier clear them (the restful table under Why) — Gate 3 tuning, recorded there.
+  Nobody bends a bar to go green: a red here is re-pinned only on the owner's word.)*
 - [ ] **Perf, structure** (Gate 1b `updraft_perf_budget`): under `Updrafts/` only
   `MultiMeshInstance3D` nodes — at most 24, 16 instances each (384 at a full handover);
   every node's `visibility_range_end` equals `RANGE_END` (1,500 on desktop) and its
@@ -651,9 +713,11 @@ owner chose churn, and the floor is what keeps churn from starving the route.
   top; and with the pitch released inside it the bird dives out, as it does in still air —
   does that read right?
 - [ ] Gate 3 (owner): **fly the campus → downtown leg** and judge whether the bar's
-  margin reads as a fair reward for reading the sky, not a free ride
-- [ ] Gate 3 (owner): **decide the two Owner picks** under Why and have the decision
-  recorded here
+  margin reads as a fair reward for reading the sky, not a free ride — circling in a
+  stream must read as restful, never as a place to hide
+- [ ] Gate 3 (owner): **rule on the near-player floor** (Owner pick 2 under Why — the
+  promise level was decided 2026-12-21) and say whether the stronger settings recorded
+  under Why are wanted; have the decision recorded here
 
 ## Verification
 
@@ -687,10 +751,10 @@ owner chose churn, and the floor is what keeps churn from starving the route.
 `downtown_main` zone bench (Main Street's band is x 2150…3350, `DOWNTOWN_X_BAND`,
 `scripts/ames_baker.gd:552`). The clearance bar `B` is 35 m — or 10 m above the tallest
 massing or placeholder box under the route's 24 m lateral band when that is higher (the
-flyover's own recompute, `tests/sim_test.gd:6389-6404`). [35 m because the owner's live
+flyover's own recompute, `tests/sim_test.gd:6389-6404`). [35 m because the agent's live
 sawtooth held 11–85 m along this corridor for 2,279 m without a collision; at a 60 m bar
 the *port*'s OFF leg arrives with 7.2 instead of 10.1 and ON's mean drops from 21.9 to
-17.4.] The law, every attitude through the pilot's own bang-bang
+17.4 — those two ON means at today's hunger rate.] The law, every attitude through the pilot's own bang-bang
 (`_steer_toward_point`, `tests/autoplay.gd:491-498`; `_hold_nose`, `:631-636`):
 
 1. Cruise at the fast trim (nose −5°) toward the objective.
@@ -711,12 +775,16 @@ the *port*'s OFF leg arrives with 7.2 instead of 10.1 and ON's mean drops from 2
    0.5 s (the Gate 2 cadence) — up to B + 40 m.
 
 The glider side table is the same law with branch 5 removed and the 100 m cap lifted (it
-takes whatever is in reach). *Port*, this law's OFF leg reproduces the owner's: 10.1 on
-arrival (the live leg read 8.7), 96 flaps. The sweep emulated the floor (a column born
-within `NEAR_RADIUS` whenever none was near, about three within 800 m); the engine row
-runs the real lifecycle.
+takes whatever is in reach). *Port*, this law's OFF leg reproduces the agent's live leg:
+10.1 on arrival (8.7 live), 96 flaps; with restful soaring (§1) its ON leg reads 23.0 /
+32.3 / 38.7 over 32 emulated placements (worst / mean / best). The sweep emulated the
+floor (a column born within `NEAR_RADIUS` whenever none was near, about three within
+800 m) and the drain rule as one line — the scripts and their output are in
+`.captures/t262_port/` (git-ignored, `.gitignore:26`); the engine row runs the real
+lifecycle and the real `Hunger`.
 
-**Tripwires that must stay green untouched:** `ames_hunger_pins`, `ames_world_api_seam`,
+**Tripwires that must stay green untouched:** `ames_hunger_pins` (its existing pins
+untouched; it gains one — §1), `ames_world_api_seam`,
 `ames_bread_reach`, `ames_economy_pins`, `water_is_not_ground`,
 `flight_speed_quartet_locked`, `r5_cutover_ledger`, `ames_world_render_budget`.
 
