@@ -30265,17 +30265,31 @@ func _scenario_updraft_lift() -> void:
 		["above_top", axis + Vector3(0.0, 210.0, 0.0)],
 	]:
 		var ends: Array[Vector3] = []
+		var paths: Array[PackedVector3Array] = []
+		var max_lift := 0.0
 		for columns_on: bool in [true, false]:
 			_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
 			_player.updraft_world = world if columns_on else null
 			_player.reset_flight(glide[1], 0.0)
 			_player.velocity = Vector3(0.0, 0.0, -12.7)
+			var path := PackedVector3Array()
 			for i: int in 180:
 				await get_tree().physics_frame
 				ups.step(1.0 / 60.0, focus_global)
 				_release_flight_actions()
 				_hold_nose(0.0)
+				if columns_on:
+					max_lift = maxf(max_lift, ups.lift_at(_player.global_position))
+				path.append(_player.global_position)
 			ends.append(_player.global_position)
+			paths.append(path)
+		var first_div := -1
+		for i: int in paths[0].size():
+			if paths[0][i].distance_to(paths[1][i]) > 0.001:
+				first_div = i
+				break
+		print("SIM DATA %s: leg d %s max lift read %.4f, first divergence frame %d" % [
+				S, glide[0], max_lift, first_div])
 		_player.updraft_world = world
 		var drift: float = ends[0].distance_to(ends[1])
 		print("SIM DATA %s: leg d %s glide drift %.4f m (bar <= 0.01)" % [
@@ -30358,14 +30372,17 @@ func _scenario_updraft_lift() -> void:
 		_player.velocity = Vector3(0.0, 0.0, -12.7)
 		_dropped.clear()
 		Input.action_press("poop") ## The drop leaves on the FIRST tick, before any motion.
-		await get_tree().physics_frame
+		await get_tree().physics_frame ## Yield FIRST — the nodes must tick with the press held.
+		var held_pressed := Input.is_action_pressed("poop")
+		var held_dropped := _dropped.size()
 		ups.step(1.0 / 60.0, focus_global)
 		Input.action_release("poop")
 		var poop: Node = _dropped[_dropped.size() - 1] if not _dropped.is_empty() else null
 		if poop == null:
-			bad.append("leg g: no poop released (columns %s; dropped %d, pressed %s, grounded %s, state %d, poop_timer %.2f, dropped.size %d)" % [
-					columns_on, _dropped.size(), Input.is_action_pressed("poop"),
-					_player.is_grounded, _player.state, _player._poop_timer, _dropped.size()])
+			bad.append("leg g: no poop released (columns %s; held pressed %s, held dropped %d, grounded %s, state %d, poop_timer %.2f, just_pressed now %s)" % [
+					columns_on, held_pressed, held_dropped,
+					_player.is_grounded, _player.state, _player._poop_timer,
+					Input.is_action_just_pressed("poop")])
 			drop_ticks.append(-1)
 			continue
 		var ticks := -1
@@ -30595,6 +30612,8 @@ func _scenario_updraft_lifecycle() -> void:
 		var sum := ups.strength_sum()
 		if absf(sum - float(AmesUpdrafts.ACTIVE_SLOTS)) > 0.01:
 			sum_faults += 1
+			if sum_faults <= 5:
+				print("SIM DATA %s: sum fault at tick %d: sum %.4f, live %d" % [S, tick, sum, ups.live_count()])
 		live_sites = ups.live_site_array()
 		live_strs = ups.live_strengths()
 		if live_sites.size() < AmesUpdrafts.ACTIVE_SLOTS:
@@ -30649,6 +30668,8 @@ func _scenario_updraft_lifecycle() -> void:
 					var span: int = tick - int(death_ticks[slot])
 					if span < 179 or span > 181:
 						fade_bad += 1
+		ups.events.clear() ## Drained — the cap drops the oldest, so read-then-clear every tick.
+		event_i = 0
 		## The scheduled fade-in probes.
 		if pending_fade.has(tick):
 			for entry: Array in pending_fade[tick]:
