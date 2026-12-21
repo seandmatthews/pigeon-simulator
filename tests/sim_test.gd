@@ -30817,6 +30817,7 @@ func _scenario_updraft_crossing() -> void:
 func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 		bar_y: float, bench: Vector2, spawn2: Vector2, seed_value: int,
 		floor_faults: Array[int]) -> Dictionary:
+	const ARRIVE_RADIUS := 20.0
 	var delta := 1.0 / 60.0
 	var hunger := Hunger.new()
 	hunger.player = _player
@@ -31044,7 +31045,11 @@ func _scenario_updraft_perf_budget() -> void:
 			if stream == null or not stream.visible:
 				continue
 			var box := AABB(stream.position + want_aabb.position, want_aabb.size)
-			if box.distance_to(cam_local) > AmesUpdrafts.RANGE_END:
+			var nearest := Vector3(
+					clampf(cam_local.x, box.position.x, box.position.x + box.size.x),
+					clampf(cam_local.y, box.position.y, box.position.y + box.size.y),
+					clampf(cam_local.z, box.position.z, box.position.z + box.size.z))
+			if nearest.distance_to(cam_local) > AmesUpdrafts.RANGE_END:
 				continue
 			if _aabb_hits_frustum(box, world, cam.global_position, planes):
 				in_view += 1
