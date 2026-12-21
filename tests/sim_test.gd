@@ -30269,7 +30269,7 @@ func _scenario_updraft_lift() -> void:
 		var ends: Array[Vector3] = []
 		var paths: Array[PackedVector3Array] = []
 		var max_lift := 0.0
-		for columns_on: bool in [true, false]:
+		for columns_on: bool in [false, true]: ## The control first, then the poll.
 			_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
 			_player.updraft_world = world if columns_on else null
 			_player.reset_flight(glide[1], 0.0)
@@ -30291,8 +30291,12 @@ func _scenario_updraft_lift() -> void:
 			if paths[0][i].distance_to(paths[1][i]) > 0.001:
 				first_div = i
 				break
-		print("SIM DATA %s: leg d %s max lift read %.4f, first divergence frame %d" % [
-				S, glide[0], max_lift, first_div])
+		print("SIM DATA %s: leg d %s max lift read %.4f, first divergence frame %d, p0[0] (%.4f, %.4f, %.4f), p1[0] (%.4f, %.4f, %.4f), p0[1] (%.4f, %.4f, %.4f), p1[1] (%.4f, %.4f, %.4f)" % [
+				S, glide[0], max_lift, first_div,
+				paths[0][0].x, paths[0][0].y, paths[0][0].z,
+				paths[1][0].x, paths[1][0].y, paths[1][0].z,
+				paths[0][1].x, paths[0][1].y, paths[0][1].z,
+				paths[1][1].x, paths[1][1].y, paths[1][1].z])
 		_player.updraft_world = world
 		var drift: float = ends[0].distance_to(ends[1])
 		print("SIM DATA %s: leg d %s glide drift %.4f m (bar <= 0.01)" % [
@@ -30625,6 +30629,10 @@ func _scenario_updraft_lifecycle() -> void:
 			for b: int in range(a + 1, live_sites.size()):
 				if live_sites[a].distance_squared_to(live_sites[b]) < min2:
 					spacing_faults += 1
+					if spacing_faults <= 3:
+						print("SIM DATA %s: close pair at tick %d: %s <-> %s (%.1f m), strengths %s" % [
+								S, tick, live_sites[a], live_sites[b],
+								live_sites[a].distance_to(live_sites[b]), live_strs])
 		## The floor tiers, every tick 6 s after each jump.
 		if tick % STOP_TICKS >= 360:
 			var near_n := 0
@@ -30876,7 +30884,11 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 		ups.reseed(seed_value)
 	var dir := (bench - spawn2).normalized()
 	var yaw := rad_to_deg(atan2(-dir.x, -dir.y))
-	_player.reset_flight(world.to_global(Vector3(spawn2.x, 80.0, spawn2.y)), yaw)
+	## `spawn2` arrives ALREADY GLOBAL (the pilot's frame) — the harness root
+## sits at the origin, so position == global and to_global would double the
+## world offset (the bird spawned 8 km south of the plate and starved
+## over the void).
+	_player.reset_flight(Vector3(spawn2.x, 80.0, spawn2.y), yaw)
 	_player.velocity = -_player.transform.basis.z * 13.6
 	var phase := 0 ## 0 cruise/pick, 1 to_col, 2 orbit.
 	var col_site := Vector2.ZERO ## The column's GLOBAL XZ — the pilot's frame.
