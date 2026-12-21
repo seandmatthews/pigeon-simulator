@@ -30193,6 +30193,7 @@ func _scenario_updraft_lift() -> void:
 			if _player.stalled:
 				stalled_ticks += 1
 	Input.action_release("turn_left")
+	_release_flight_actions() ## The last hold must not bleed into the next leg's first tick.
 	var mean_vy := vy_sum / maxf(samples, 1)
 	var mean_fwd := fwd_sum / maxf(samples, 1)
 	var hunger_loss: float = hunger0 - hunger.value
@@ -30224,6 +30225,7 @@ func _scenario_updraft_lift() -> void:
 		ups.step(1.0 / 60.0, focus_global)
 		_release_flight_actions()
 		_hold_nose(0.0)
+	_release_flight_actions()
 	var edge_loss: float = hunger0 - hunger.value
 	print("SIM DATA %s: leg b edge glide lost %.3f (want 2.70)" % [S, edge_loss])
 	if absf(edge_loss - 2.7) > 0.01:
@@ -30283,6 +30285,7 @@ func _scenario_updraft_lift() -> void:
 				path.append(_player.global_position)
 			ends.append(_player.global_position)
 			paths.append(path)
+			_release_flight_actions() ## Sub-run 1's held nose must not fly sub-run 2's first tick.
 		var first_div := -1
 		for i: int in paths[0].size():
 			if paths[0][i].distance_to(paths[1][i]) > 0.001:
@@ -30318,6 +30321,7 @@ func _scenario_updraft_lift() -> void:
 			_hold_nose(0.0)
 			lifts.append(ups.lift_at(_player.global_position))
 			overlaps.append(staged_area.overlaps_body(_player))
+		_release_flight_actions()
 		var disagree := 0
 		for t: int in range(3, lifts.size()):
 			var inside := lifts[t] > 0.0 or lifts[t - 1] > 0.0
@@ -30346,6 +30350,7 @@ func _scenario_updraft_lift() -> void:
 		if landed < 0 and _player.is_grounded:
 			landed = i
 			break
+	_release_flight_actions()
 	print("SIM DATA %s: leg f rest drop first vy %.2f, max y %.2f (release %.2f), landed tick %d" % [
 			S, first_vy, max_y, release_y, landed])
 	if first_vy >= 0.0:
@@ -30364,29 +30369,26 @@ func _scenario_updraft_lift() -> void:
 			bad.append("leg g: an area masks %d, want player-only 2" % area.collision_mask)
 		if area.monitorable:
 			bad.append("leg g: an area is monitorable")
+	## (T-262) The drop is released from ABOVE THE TOP on the same XZ as the
+## axis: there the bird feels no column (leg c's zero read), so its flight
+## is byte-identical with columns on and off, the spawn state of the
+## dropping matches exactly, and the dropping still falls THROUGH the live
+## core — which never touches it. The tap is the harness's proven shape.
 	var drop_ticks: Array[int] = []
 	for columns_on: bool in [true, false]:
 		_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
 		_player.updraft_world = world if columns_on else null
-		_player.reset_flight(axis + Vector3(0.0, 30.0, 0.0), 0.0)
-		_player.velocity = Vector3(0.0, 0.0, -12.7)
+		await _set_up(true, axis + Vector3(0.0, 210.0, 0.0), Vector3(0.0, 0.0, -12.7))
 		_dropped.clear()
-		Input.action_press("poop") ## The drop leaves on the FIRST tick, before any motion.
-		await get_tree().physics_frame ## Yield FIRST — the nodes must tick with the press held.
-		var held_pressed := Input.is_action_pressed("poop")
-		var held_dropped := _dropped.size()
-		ups.step(1.0 / 60.0, focus_global)
-		Input.action_release("poop")
+		await _tap("poop")
+		await _wait_frames(2)
 		var poop: Node = _dropped[_dropped.size() - 1] if not _dropped.is_empty() else null
 		if poop == null:
-			bad.append("leg g: no poop released (columns %s; held pressed %s, held dropped %d, grounded %s, state %d, poop_timer %.2f, just_pressed now %s)" % [
-					columns_on, held_pressed, held_dropped,
-					_player.is_grounded, _player.state, _player._poop_timer,
-					Input.is_action_just_pressed("poop")])
+			bad.append("leg g: no poop released (columns %s)" % columns_on)
 			drop_ticks.append(-1)
 			continue
 		var ticks := -1
-		for i: int in 600:
+		for i: int in 900:
 			await get_tree().physics_frame
 			ups.step(1.0 / 60.0, focus_global)
 			if not is_instance_valid(poop):
@@ -30797,11 +30799,18 @@ func _scenario_updraft_crossing() -> void:
 	var bar_y := maxf(BAR_BASE, massing_top + 10.0)
 	print("SIM DATA %s: route %.0f m flat, massing top under the band %.1f m, bar %.1f m" % [
 			S, spawn2.distance_to(bench), massing_top, bar_y])
+	## (T-262) The pilot flies in GLOBAL coordinates — the harness world sits
+## at the offset, so a pack-local target read against the bird's global XZ
+## points 8 km north and the leg flies off the map.
+	var bench_g := Vector2(world.to_global(Vector3(bench.x, 0.0, bench.y)).x,
+			world.to_global(Vector3(bench.x, 0.0, bench.y)).z)
+	var spawn_g := Vector2(world.to_global(Vector3(spawn2.x, 0.0, spawn2.y)).x,
+			world.to_global(Vector3(spawn2.x, 0.0, spawn2.y)).z)
 
 	# --- the OFF leg (today's flight — no columns) ------------------------------
 	var no_faults: Array[int] = []
-	var off := await _updraft_crossing_leg(world, ups, false, bar_y, bench,
-			spawn2, 0, no_faults)
+	var off := await _updraft_crossing_leg(world, ups, false, bar_y, bench_g,
+			spawn_g, 0, no_faults)
 	var off_value: float = off["value"]
 	print("SIM DATA %s: OFF %s at %.1f hunger after %.1f s, %d flaps" % [
 			S, "ARRIVED" if off["arrived"] else "STARVED at %.0f m" % off["starve_d"],
@@ -30820,8 +30829,8 @@ func _scenario_updraft_crossing() -> void:
 	var wall0 := Time.get_ticks_msec()
 	for seed_value: int in seeds:
 		var faults: Array[int] = []
-		var on := await _updraft_crossing_leg(world, ups, true, bar_y, bench,
-				spawn2, seed_value, faults)
+		var on := await _updraft_crossing_leg(world, ups, true, bar_y, bench_g,
+				spawn_g, seed_value, faults)
 		floor_faults.append_array(faults)
 		if on["arrived"]:
 			arrivals += 1
@@ -30870,7 +30879,8 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 	_player.reset_flight(world.to_global(Vector3(spawn2.x, 80.0, spawn2.y)), yaw)
 	_player.velocity = -_player.transform.basis.z * 13.6
 	var phase := 0 ## 0 cruise/pick, 1 to_col, 2 orbit.
-	var col_site := Vector2.ZERO
+	var col_site := Vector2.ZERO ## The column's GLOBAL XZ — the pilot's frame.
+	var col_site_local := Vector2.ZERO ## The record key the live lookup matches.
 	var col_trim := false
 	var col_dir := 0
 	var orbit_t := 0.0
@@ -30906,14 +30916,20 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 					floor_n += 1
 			if near_n < AmesUpdrafts.NEAR_COUNT or floor_n < AmesUpdrafts.FLOOR_COUNT:
 				floor_faults.append(frame)
+		if frame % 600 == 0:
+			print("SIM DATA %s trace t=%.0f pos=(%.0f, %.0f, %.0f) speed=%.1f vy=%.1f hunger=%.0f phase=%d%s" % [
+					"cross", t, _player.position.x, _player.position.y, _player.position.z,
+					_player.velocity.length(), _player.velocity.y, hunger.value, phase,
+					"" if cols_on else " OFF"])
 		## The law. Branch 3 (in-core orbit) first.
 		if phase == 2:
-			var rec := _updraft_live_at(ups, col_site)
+			var rec := _updraft_live_at_local(ups, col_site_local)
 			if rec.is_empty():
 				phase = 0
 				cool[col_site] = t + 10.0
 			else:
-				var axis_y: float = world.to_global(Vector3(rec["x"], rec["base"], rec["z"])).y
+				var g := world.to_global(Vector3(rec["x"], rec["base"], rec["z"]))
+				var axis_y: float = g.y
 				var flat_d := bird_flat.distance_to(col_site)
 				var covers_rest := (_player.position.y - bar_y) * 14.4 * 0.95 \
 						>= bird_flat.distance_to(bench) * 1.15
@@ -30933,10 +30949,11 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 			var best_site := Vector2.INF
 			var best_trim := false
 			for rec: Dictionary in ups.live_columns():
-				var site := Vector2(rec["x"], rec["z"])
+				var g := world.to_global(Vector3(rec["x"], rec["base"], rec["z"]))
+				var site := Vector2(g.x, g.z) ## The pilot's frame is global.
 				if float(cool.get(site, -1.0)) > t:
 					continue
-				var axis_y: float = world.to_global(Vector3(rec["x"], rec["base"], rec["z"])).y
+				var axis_y: float = g.y
 				if axis_y + 155.0 - _player.position.y < 30.0:
 					continue ## Cannot lift the bird 30 m.
 				var flat_d := bird_flat.distance_to(site)
@@ -30951,17 +30968,18 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 					best_trim = flat_d <= (_player.position.y - bar_y) * 8.53 * 0.9
 			if best_site != Vector2.INF:
 				phase = 1
-				col_site = best_site
+				col_site = best_site ## The global frame the pilot steers in.
 				col_trim = best_trim
 				orbit_t = 0.0
 				var fwd := Vector2(-_player.transform.basis.z.x, -_player.transform.basis.z.z)
 				var to_axis := (col_site - bird_flat).normalized()
 				col_dir = -1 if fwd.cross(to_axis) < 0.0 else 1
+				col_site_local = Vector2(rec["x"], rec["z"]) ## The lookup key stays pack-local.
 		## Branch 1/2 cruise: fly at the trim toward the objective (a taken
 		## column inside the -5 reach is flown at the trim, a farther one at
 		## the level nose).
 		if phase == 1:
-			var rec := _updraft_live_at(ups, col_site)
+			var rec := _updraft_live_at_local(ups, col_site_local)
 			if rec.is_empty():
 				phase = 0
 				cool[col_site] = t + 10.0
@@ -30999,9 +31017,9 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 	return out
 
 
-## The live-columns record of the column standing on `site` (within 1 m), or
-## an empty Dictionary.
-func _updraft_live_at(ups: AmesUpdrafts, site: Vector2) -> Dictionary:
+## The live-columns record of the column standing on the PACK-LOCAL `site`
+## (within 1 m), or an empty Dictionary.
+func _updraft_live_at_local(ups: AmesUpdrafts, site: Vector2) -> Dictionary:
 	for rec: Dictionary in ups.live_columns():
 		if Vector2(rec["x"], rec["z"]).distance_squared_to(site) < 1.0:
 			return rec

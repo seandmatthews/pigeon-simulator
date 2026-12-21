@@ -793,6 +793,12 @@ func _birth(col: Column) -> void:
 	col.area.monitoring = true
 	col.stream.position = Vector3(col.site.x, col.base_y, col.site.y)
 	col.stream.visible = true
+	## A newborn over a dying twin carries the complement NOW — its field
+	## default (1.0) would read through the birth tick and break the
+	## twelve-sum for readers between the birth and the next strength pass.
+	var dying: Column = _slots[col.slot]["out"]
+	if dying != null:
+		col.strength = clampf(1.0 - dying.strength, 0.0, 1.0)
 	var mat := col.stream.material_override as ShaderMaterial
 	mat.set_shader_parameter("seed_phase",
 			fposmod(_rng.randf() + float(_stream_serial) * 0.38197, 1.0))
