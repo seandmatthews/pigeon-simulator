@@ -30818,6 +30818,7 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 		bar_y: float, bench: Vector2, spawn2: Vector2, seed_value: int,
 		floor_faults: Array[int]) -> Dictionary:
 	const ARRIVE_RADIUS := 20.0
+	const LEG_FRAMES := 10800 ## 180 s of game time per leg.
 	var delta := 1.0 / 60.0
 	var hunger := Hunger.new()
 	hunger.player = _player
@@ -30826,7 +30827,7 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 	if cols_on and ups != null:
 		ups.reseed(seed_value)
 	var dir := (bench - spawn2).normalized()
-	var yaw := rad_to_deg(atan2(-dir.x, -dir.z))
+	var yaw := rad_to_deg(atan2(-dir.x, -dir.y))
 	_player.reset_flight(world.to_global(Vector3(spawn2.x, 80.0, spawn2.y)), yaw)
 	_player.velocity = -_player.transform.basis.z * 13.6
 	var phase := 0 ## 0 cruise/pick, 1 to_col, 2 orbit.
