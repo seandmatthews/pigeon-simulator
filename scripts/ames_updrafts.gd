@@ -524,6 +524,9 @@ func _filler_jitter(node_id: String, salt: int) -> float:
 ## box top only where it was not moved.
 func _add_site(x: float, z: float, base: float, family: String, movable: bool) -> void:
 	var moved := false
+	if x < _rect_center.x - _rect_half.x or x > _rect_center.x + _rect_half.x \
+			or z < _rect_center.y - _rect_half.y or z > _rect_center.y + _rect_half.y:
+		return ## Outside the engage rectangle — the site pool is the town only.
 	var to_spawn := Vector2(x, z) - _spawn_local
 	if to_spawn.length() < SPAWN_CLEAR_RADIUS:
 		if not movable:
@@ -757,9 +760,15 @@ func _fix_tier(focus: Vector2, radius: float, count: int) -> void:
 func _replacement_site(old: Column) -> Vector2:
 	var focus := _focus_local()
 	var radius := -1.0
-	if _tier_count(focus, NEAR_RADIUS) < NEAR_COUNT:
+	## The dying column still reads its full strength at this tick — count
+	## the tiers WITHOUT it, so a tier that loses its only member to this
+	## death gets its replacement born inside the radius NOW and the
+	## complementary fade bridges the gap (the newborn carries 1 - the
+	## dying twin's strength, so a >= 0.5 column stands in the tier at
+	## every tick of the handover).
+	if _tier_count_excluding(focus, NEAR_RADIUS, old) < NEAR_COUNT:
 		radius = NEAR_RADIUS
-	elif _tier_count(focus, FLOOR_RADIUS) < FLOOR_COUNT:
+	elif _tier_count_excluding(focus, FLOOR_RADIUS, old) < FLOOR_COUNT:
 		radius = FLOOR_RADIUS
 	var site := Vector2.INF
 	if radius > 0.0:
@@ -980,6 +989,23 @@ func _all_candidates() -> Array:
 	return out
 
 
+## `_tier_count` with one column not counted (a natural death's replacement
+## site is chosen while its dying twin still reads full strength).
+func _tier_count_excluding(focus: Vector2, radius: float, excluded: Column) -> int:
+	var n := 0
+	var r2 := radius * radius
+	for slot: Dictionary in _slots:
+		var col: Column = slot["col"]
+		if col != null and col != excluded and col.strength >= 0.5 \
+				and col.site.distance_squared_to(focus) <= r2:
+			n += 1
+		var dying: Column = slot["out"]
+		if dying != null and dying != excluded and dying.strength >= 0.5 \
+				and dying.site.distance_squared_to(focus) <= r2:
+			n += 1
+	return n
+
+
 ## Count of live columns of strength ≥ 0.5 within the radius of the focus.
 func _tier_count(focus: Vector2, radius: float) -> int:
 	var n := 0
@@ -1014,6 +1040,5 @@ func _log_event(kind: String, col: Column, reason: String, prev: Vector2) -> voi
 		"age": col.age if col != null else 0.0,
 		"reason": reason,
 	})
-	if events.size() > 256:
-		var kept: Array = events.slice(events.size() - 128)
-		events = kept
+	while events.size() > 256:
+		events.pop_front() ## Drop the oldest — consumers drain, never index.

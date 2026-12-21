@@ -30064,6 +30064,21 @@ func _steer_toward_point(target_flat: Vector2) -> void:
 		Input.action_press("turn_right")
 
 
+## (T-262) The crossing law's steered cruise: the bang-bang only presses
+## past a bearing-error dead-band (cross = the sine of the error), so the
+## bank settles between corrections and a fast-trim cruise holds its
+## heading instead of oscillating around it at 25 m/s.
+func _steer_toward_point_band(target_flat: Vector2, band: float) -> void:
+	var flat := Vector2(_player.position.x, _player.position.z)
+	var to_target := (target_flat - flat).normalized()
+	var fwd := Vector2(-_player.transform.basis.z.x, -_player.transform.basis.z.z)
+	var cross := fwd.cross(to_target)
+	if cross < -band:
+		Input.action_press("turn_left")
+	elif cross > band:
+		Input.action_press("turn_right")
+
+
 ## (T-262) The flight actions every drive loop releases at its branch top —
 ## the autoplay's release-all, harness edition.
 func _release_flight_actions() -> void:
@@ -30081,6 +30096,7 @@ func _updraft_rig() -> Array:
 	add_child(world)
 	await get_tree().physics_frame
 	_player.updraft_world = world
+	_player.respawn_point = world.spawn_point ## (T-262) the guard's reset beat lands in town.
 	if world.updrafts != null:
 		world.updrafts.player = _player
 	return [world, world.updrafts]
@@ -30347,7 +30363,9 @@ func _scenario_updraft_lift() -> void:
 		Input.action_release("poop")
 		var poop: Node = _dropped[_dropped.size() - 1] if not _dropped.is_empty() else null
 		if poop == null:
-			bad.append("leg g: no poop released (columns %s)" % columns_on)
+			bad.append("leg g: no poop released (columns %s; dropped %d, pressed %s, grounded %s, state %d, poop_timer %.2f, dropped.size %d)" % [
+					columns_on, _dropped.size(), Input.is_action_pressed("poop"),
+					_player.is_grounded, _player.state, _player._poop_timer, _dropped.size()])
 			drop_ticks.append(-1)
 			continue
 		var ticks := -1
@@ -30726,7 +30744,7 @@ func _scenario_updraft_crossing() -> void:
 			continue
 		var best_d := INF
 		for bench_xf: Transform3D in zone.benches:
-			var b := Vector2(bench_xf.origin.x, bench_xf.origin.y)
+			var b := Vector2(bench_xf.origin.x, bench_xf.origin.z) ## (T-262) pack-local XZ, not the seat height.
 			var d := b.distance_squared_to(spawn2)
 			if d < best_d:
 				best_d = d
@@ -30927,7 +30945,7 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 				phase = 0
 				cool[col_site] = t + 10.0
 			else:
-				_steer_toward_point(col_site)
+				_steer_toward_point_band(col_site, 0.10)
 				_hold_nose(-0.0872 if col_trim else 0.0)
 				if bird_flat.distance_to(col_site) <= 20.0:
 					phase = 2
@@ -30936,18 +30954,18 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 		## Branch 4: height on hand covers the rest (+10 %) — glide straight.
 		if (_player.position.y - bar_y) * 14.4 * 0.95 \
 				>= bird_flat.distance_to(bench) * 1.10:
-			_steer_toward_point(bench)
+			_steer_toward_point_band(bench, 0.10)
 			_hold_nose(-0.0872)
 		## Branch 5: no column worth it and under B + 15 — the flap branch.
 		elif _player.position.y < bar_y + 15.0:
-			_steer_toward_point(bench)
+			_steer_toward_point_band(bench, 0.10)
 			_hold_nose(0.1736)
 			if fmod(t, 0.5) < delta:
 				Input.action_press("flap")
 				flaps += 1
 		## Branch 1: cruise at the fast trim toward the objective.
 		else:
-			_steer_toward_point(bench)
+			_steer_toward_point_band(bench, 0.10)
 			_hold_nose(-0.0872)
 	var out := {
 		"arrived": arrived,
