@@ -805,24 +805,33 @@ func _home_nudge_bank() -> float:
 
 
 func _apply_flight_forces(delta: float, grounded: bool) -> void:
-	forward_speed = velocity.dot(-transform.basis.z)
+	# (T-262) The airborne model runs AIR-RELATIVE inside an updraft column:
+	# `air` is the velocity the wing feels. Inside a live column the air
+	# itself rises at `updraft_climb_speed × strength`, so the bird is flown
+	# exactly as it is in still air — through air that is going up — and the
+	# wind is added back at the end. At strength 0 `air` IS `velocity` and
+	# this whole function is byte-today.
+	var air := velocity - Vector3.UP * _updraft_w
+	forward_speed = air.dot(-transform.basis.z)
 	stalled = forward_speed < stall_speed and not grounded
 	var lift := clampf(forward_speed / glide_speed, 0.0, 1.0)
 	var softening := 1.0 - (1.0 - min_gravity_fraction) * lift
 	if stalled:
-		velocity += Vector3.DOWN * (gravity * (stall_gravity_scale - 1.0)) * delta
+		air += Vector3.DOWN * (gravity * (stall_gravity_scale - 1.0)) * delta
 		rotate_object_local(Vector3.RIGHT, -stall_nose_drop_rate * delta)
-	var speed := velocity.length()
+	var speed := air.length()
 	if speed > 0.05:
-		var vdir := velocity / speed
+		var vdir := air / speed
 		var along := -vdir.y ## >0 descending, <0 climbing.
 		# Gravity along the flight path is never softened: dives accelerate and
 		# climbs pay, whatever the speed. Only the path-bending (sinking) part
-		# yields to lift — that is the "lift softens gravity" feel.
+		# yields to lift — that is the "lift softens gravity" feel. (T-262) A
+		# bird rising WITH its air is level in the air frame, so the "climbs
+		# pay" term it pays here is zero and it keeps its speed.
 		var g_along := vdir * (gravity * along)
 		var g_perp := Vector3.DOWN * gravity - g_along
-		velocity += (g_along + g_perp * softening) * delta
-	velocity *= 1.0 - drag * delta
+		air += (g_along + g_perp * softening) * delta
+	air *= 1.0 - drag * delta
 	# Flare (T-022): holding pitch-up while descending in the shallow band bleeds
 	# HORIZONTAL speed, scaled by the input — the brake-sink that makes slow
 	# landings settable instead of trading the whole glide into a balloon. The

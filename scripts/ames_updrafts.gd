@@ -607,7 +607,7 @@ func _make_stream(i: int) -> MultiMeshInstance3D:
 	var mat := ShaderMaterial.new()
 	mat.shader = _shader
 	mat.set_shader_parameter("range_end", _range_end)
-	mat.set_shader_parameter("seed_phase", fract(float(i) * 0.618034))
+	mat.set_shader_parameter("seed_phase", fposmod(float(i) * 0.618034, 1.0))
 	mat.set_shader_parameter("column_top", TOP_HEIGHT)
 	mat.set_shader_parameter("rise_speed", 6.0)
 	node.material_override = mat
@@ -786,7 +786,7 @@ func _birth(col: Column) -> void:
 	col.stream.visible = true
 	var mat := col.stream.material_override as ShaderMaterial
 	mat.set_shader_parameter("seed_phase",
-			fract(_rng.randf() + float(_stream_serial) * 0.38197))
+			fposmod(_rng.randf() + float(_stream_serial) * 0.38197, 1.0))
 	_stream_serial += 1
 	var phases := PackedFloat32Array()
 	phases.resize(STREAM_INSTANCES)
