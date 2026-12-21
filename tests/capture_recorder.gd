@@ -1028,6 +1028,7 @@ func _snapshot() -> Dictionary:
 		out["poops"] = _collect_poops(player)
 		out["off_world_resets"] = player.get("off_world_resets") ## (T-095) Guard-fire count in the state stream.
 		out["splashes"] = player.get("splashes") ## (T-234) Water touches in the state stream — the pilot repro's counter read.
+		out["updraft"] = snappedf(player.get("updraft_lift"), 0.01) ## (T-262) The column strength the bird stands in — the pilot lift checks read it.
 	if hunger_node != null:
 		out["hunger"] = snappedf(hunger_node.get("value"), 0.01)
 	if game != null:

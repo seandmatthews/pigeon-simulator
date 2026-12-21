@@ -42,6 +42,7 @@ func _ready() -> void:
 		await _measure_pose(String(pose[0]), pose[1], float(pose[2]))
 	await _ground_bisect()
 	await _family_sweep()
+	await _paint_readback()
 	get_tree().quit()
 
 
@@ -147,3 +148,120 @@ func _bucket(root: Node, buckets: Dictionary) -> void:
 				stack.append(sub)
 		if child.name.begins_with("Chunk"):
 			_bucket(child, buckets)
+
+## --- (T-262) the paint row's readback ---------------------------------------
+
+
+## The far-streams paint leg: with one column staged at downtown (pack-local
+## 2700, -256) and one at Ada Hayden's lake centre (pack-local 1939, -4700)
+## — both kilometres from the world origin — the probe parks due west of the
+## column, 100 m above its base, facing east along the horizontal line
+## through its axis, and at four distances takes the frame twice: the stream
+## node shown then HIDDEN (every other stream hidden throughout, so the
+## counted region's background is identical and only the measured column can
+## differ), counting the pixels of the column's top half (base + 100 m to
+## + 200 m, nothing but sky behind it) that differ in any channel, and
+## reading the mean draws= of its settled frames in each state. One line per
+## distance per column: `PERF paint=<column> dist=<m> draws=<delta>
+## pixels=<n>`. The first two readings fail a stream faded to nothing far
+## from the origin; the third fails a stream with no fade at all.
+const PAINT_COLUMNS: Array = [
+	["downtown", Vector2(2700.0, -256.0)],
+	["ada_hayden", Vector2(1939.0, -4700.0)],
+]
+const PAINT_DISTANCES: Array = [300.0, 1320.0, 1490.0, 1600.0]
+const PAINT_REGION_MARGIN := 30.0
+
+
+func _paint_readback() -> void:
+	if _world.updrafts == null:
+		print("PERF paint=SKIP reason=no_updrafts")
+		return
+	_world.updrafts.set_physics_process(false) ## Freeze the floor: the staged set is the set.
+	var staged: Array = []
+	for ci: int in PAINT_COLUMNS.size():
+		var col: Array = PAINT_COLUMNS[ci]
+		var result: String = _world.updrafts.stage(ci, col[1].x, col[1].y)
+		var parts: PackedStringArray = result.split(",")
+		var base_y := float(parts[1])
+		staged.append({"name": String(col[0]), "site": col[1],
+				"base": base_y, "axis": Vector3(col[1].x, base_y, col[1].y)})
+	var streams := _world.updrafts.get_children()
+	for paint: Dictionary in staged:
+		var target: MultiMeshInstance3D = null
+		for node: Node in streams:
+			var mm := node as MultiMeshInstance3D
+			if mm != null and Vector2(mm.position.x, mm.position.z).distance_to(paint["site"]) < 1.0:
+				target = mm
+			elif mm != null:
+				mm.visible = false ## Every other stream hidden in BOTH states.
+		if target == null:
+			print("PERF paint=%s dist=0 draws=0 pixels=-1" % paint["name"])
+			continue
+		var axis: Vector3 = paint["axis"]
+		for dist: float in PAINT_DISTANCES:
+			_cam.global_position = Vector3(axis.x - dist, axis.y + 100.0, axis.z)
+			_cam.rotation = Vector3(0.0, deg_to_rad(-90.0), 0.0) ## Face east (+x).
+			var draws_shown := _settle_draws()
+			target.visible = true
+			var img_shown := await _grab()
+			var pixels := 0
+			if img_shown != null:
+				target.visible = false
+				await RenderingServer.frame_post_draw
+				var img_hidden := get_viewport().get_texture().get_image()
+				pixels = _diff_top_half(img_shown, img_hidden, axis)
+			target.visible = true
+			print("PERF paint=%s dist=%d draws=%d pixels=%d" % [
+					paint["name"], int(dist), draws_shown - _settle_draws_hidden(target), pixels])
+
+
+## Mean draws over settled frames with the stream HIDDEN (the shown mean was
+## taken by _settle_draws before the toggle).
+func _settle_draws_hidden(target: MultiMeshInstance3D) -> int:
+	target.visible = false
+	var draws := _settle_draws()
+	return draws
+
+
+## Settle 40 frames, return the mean of the last 10 draw counts.
+func _settle_draws() -> int:
+	var draws: Array[float] = []
+	for i: int in SETTLE_FRAMES:
+		await get_tree().process_frame
+		if i >= SETTLE_FRAMES - 10:
+			draws.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var total := 0.0
+	for v: float in draws:
+		total += v
+	return int(round(total / maxf(draws.size(), 1)))
+
+
+## One settled frame: warm the render, wait for the post-draw signal, grab.
+func _grab() -> Image:
+	await RenderingServer.frame_post_draw
+	return get_viewport().get_texture().get_image()
+
+
+## The pixels of the column's top half (base + 100 m to + 200 m, the axis
+## projected to a screen bbox plus a drift/AA margin) that differ in any
+## channel between the shown and hidden grabs.
+func _diff_top_half(shown: Image, hidden: Image, axis: Vector3) -> int:
+	if shown == null or hidden == null:
+		return -1
+	var w := mini(shown.get_width(), hidden.get_width())
+	var h := mini(shown.get_height(), hidden.get_height())
+	var lo := _cam.unproject_position(axis + Vector3(0.0, 100.0, 0.0))
+	var hi := _cam.unproject_position(axis + Vector3(0.0, 200.0, 0.0))
+	var x0 := clampi(int(minf(lo.x, hi.x)) - int(PAINT_REGION_MARGIN), 0, w - 1)
+	var x1 := clampi(int(maxf(lo.x, hi.x)) + int(PAINT_REGION_MARGIN), 0, w - 1)
+	var y0 := clampi(int(minf(lo.y, hi.y)) - int(PAINT_REGION_MARGIN), 0, h - 1)
+	var y1 := clampi(int(maxf(lo.y, hi.y)) + int(PAINT_REGION_MARGIN), 0, h - 1)
+	var count := 0
+	for y: int in range(y0, y1 + 1):
+		for x: int in range(x0, x1 + 1):
+			var a := shown.get_pixel(x, y)
+			var b := hidden.get_pixel(x, y)
+			if absf(a.r - b.r) > 0.002 or absf(a.g - b.g) > 0.002 or absf(a.b - b.b) > 0.002:
+				count += 1
+	return count

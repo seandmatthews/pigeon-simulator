@@ -270,6 +270,10 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_loop_over_top_roll_recovers) ## T-106 — the owner's loop repro leaves no persistent roll cant, and the landing stands level with its heading kept.
 	await _run_scenario(_scenario_off_world_fall_respawns) ## T-042 — flight-model guard: the void past the apron walks home.
 	await _run_scenario(_scenario_water_is_not_ground) ## T-234 — water is not a landing surface: the splash-and-bounce over both lakes, the creek walk-in, the data-driven areas, the dry bridges, no splat on a lake.
+	await _run_scenario(_scenario_updraft_lift) ## T-262 — the thermal column: the lift, the restful hunger, the zero reads, the edge geometry, the rest drop, the untouched neighbors.
+	await _run_scenario(_scenario_updraft_lifecycle) ## T-262 — the pool, the density pin, the 20-minute invariant sweep and the 17-stop floor tour.
+	await _run_scenario(_scenario_updraft_crossing) ## T-262 — spawn to downtown on one bar: the OFF leg, the seeded ON placements, the floor under the real bird.
+	await _run_scenario(_scenario_updraft_perf_budget) ## T-262 — the stream pool's structure, ranges, boxes, shadows, shader reads and the ledger poses' frustum count.
 	await _run_scenario(_scenario_edge_nudge_turns_home) ## T-023 — the prevention layer ahead of the guard: past the apron the course bends home.
 	await _run_scenario(_scenario_hunger_drain)
 	await _run_scenario(_scenario_hunger_game_over)
@@ -30032,4 +30036,1025 @@ func _scenario_mobile_perf_tier() -> void:
 	vp.scaling_3d_scale = prev_scale
 	vp.scaling_3d_mode = prev_mode
 	Engine.max_physics_steps_per_frame = prev_steps
+	_check(S, bad.is_empty(), "; ".join(bad))
+## --- scenarios (T-262 thermals over Ames) -----------------------------------
+
+
+## (T-262) Bang-bang attitude hold around `target` (sine of the nose pitch) —
+## the autoplay pilot's `_hold_nose` ported for the harness scenarios
+## (`updraft_lift`'s nose-pinned legs and the crossing law fly through it).
+func _hold_nose(target: float) -> void:
+	var nose := (-_player.transform.basis.z).y
+	if nose > target + 0.03:
+		Input.action_press("pitch_down")
+	elif nose < target - 0.03:
+		Input.action_press("pitch_up")
+
+
+## (T-262) Bang-bang bank toward a world XZ point — the autoplay's
+## `_steer_toward_point` ported for the crossing law. Like the pilot's, it
+## PRESSES and never releases; the caller releases at its branch top.
+func _steer_toward_point(target_flat: Vector2) -> void:
+	var flat := Vector2(_player.position.x, _player.position.z)
+	var to_target := (target_flat - flat).normalized()
+	var fwd := Vector2(-_player.transform.basis.z.x, -_player.transform.basis.z.z)
+	if fwd.cross(to_target) < 0.0:
+		Input.action_press("turn_left")
+	else:
+		Input.action_press("turn_right")
+
+
+## (T-262) The flight actions every drive loop releases at its branch top —
+## the autoplay's release-all, harness edition.
+func _release_flight_actions() -> void:
+	for action: String in ["flap", "poop", "turn_left", "turn_right", "pitch_up", "pitch_down"]:
+		if Input.is_action_pressed(action):
+			Input.action_release(action)
+
+
+## (T-262) The updraft scenarios' rig: the real world at the harness offset,
+## the bird wired to it (the `water_is_not_ground` pattern), the system's
+## pigeon set so the floor follows the harness bird. Returns the pieces.
+func _updraft_rig() -> Array:
+	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	world.position = AMES_WORLD_OFFSET
+	add_child(world)
+	await get_tree().physics_frame
+	_player.updraft_world = world
+	if world.updrafts != null:
+		world.updrafts.player = _player
+	return [world, world.updrafts]
+
+
+## (T-262) The lift row's frozen-set staging: slot 0 at the leg site, the
+## other eleven in two rings about a manual focus 2.2 km south of the leg
+## area (one at 150 m — the near tier — the rest at 320/500 m — the floor
+## tier), all at fresh 60-90 s lifetimes so no natural death and no floor
+## pass can move a column inside a leg's window. The leg paths stay ~2 km
+## from every birth the floor could ever make, so their lift reads are
+## exactly slot 0's.
+func _updraft_freeze_set(ups: AmesUpdrafts, world: AmesWorld, site: Vector2,
+		focus_local: Vector2) -> void:
+	var ring: Array[Vector2] = [focus_local + Vector2(0.0, -150.0)]
+	for k: int in 6:
+		var ang := TAU * float(k) / 6.0
+		ring.append(focus_local + Vector2(cos(ang), sin(ang)) * 320.0)
+	for k: int in 5:
+		var ang := TAU * (float(k) + 0.5) / 5.0
+		ring.append(focus_local + Vector2(cos(ang), sin(ang)) * 500.0)
+	ups.stage(0, world.to_global(Vector3(site.x, 0.0, site.y)).x,
+			world.to_global(Vector3(site.x, 0.0, site.y)).z)
+	for i: int in mini(ring.size(), 11):
+		var g := world.to_global(Vector3(ring[i].x, 0.0, ring[i].y))
+		ups.stage(i + 1, g.x, g.z)
+
+
+## (T-262) leg a-f rig: the tallest ground-record box in town is the leg
+## site — its roof top is the staged column's base, so the flight paths
+## (base + 30 m and up) stand above every massing object in the leg area.
+func _updraft_leg_site(world: AmesWorld) -> Vector3:
+	var flats := world.updraft_roof_boxes()
+	var best_i := -1
+	var best_top := -INF
+	for i in range(0, flats.size(), 5):
+		if flats[i + 4] > best_top:
+			best_top = flats[i + 4]
+			best_i = i
+	if best_i < 0:
+		return Vector3(1600.0, 0.0, 200.0)
+	return Vector3(flats[best_i], best_top, flats[best_i + 1])
+
+
+## (T-262) the lift row — legs a-g. The harness stages a column through
+## `AmesUpdrafts.stage`, flies the pinned holds with synthetic input, and
+## reads `lift_at` against the area overlap. Everything else in the live set
+## is frozen 2.2 km away (see `_updraft_freeze_set`), so every number here is
+## the staged column's alone.
+func _scenario_updraft_lift() -> void:
+	const S := "updraft_lift"
+	const WINDOW_LO := 60 ## 1.0 s after entry, at the fixed 60 Hz.
+	const WINDOW_HI := 360 ## 6.0 s after entry.
+	const CIRCLE_RADIUS := 8.9 ## The port's circling turn radius — the axis rides inside it.
+	var bad: PackedStringArray = PackedStringArray()
+	var rig := await _updraft_rig()
+	var world: AmesWorld = rig[0]
+	var ups: AmesUpdrafts = rig[1]
+	if ups == null:
+		_check(S, false, "the world built no updraft system")
+		world.queue_free()
+		return
+	ups.set_physics_process(false) ## The harness drives step() itself, on a frozen set.
+	var leg := _updraft_leg_site(world)
+	var focus_local := Vector2(leg.x, leg.z + 2200.0)
+	var focus_global := world.to_global(Vector3(focus_local.x, 0.0, focus_local.y))
+	var axis := world.to_global(leg)
+	_updraft_flap_events = 0
+	if not _player.flapped.is_connected(_count_updraft_flap):
+		_player.flapped.connect(_count_updraft_flap)
+
+	# --- leg a+b: the nose-level circling climb, and the restful hunger ------
+	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
+	var hunger := Hunger.new()
+	hunger.player = _player
+	add_child(hunger)
+	_player.reset_flight(axis + Vector3(CIRCLE_RADIUS, 30.0, 0.0), 0.0)
+	_player.velocity = Vector3(0.0, 0.0, -12.7)
+	var vy_sum := 0.0
+	var fwd_sum := 0.0
+	var samples := 0
+	var stalled_ticks := 0
+	var hunger0: float = hunger.value
+	for i: int in WINDOW_HI:
+		await get_tree().physics_frame
+		ups.step(1.0 / 60.0, focus_global)
+		_release_flight_actions()
+		Input.action_press("turn_left")
+		_hold_nose(0.0)
+		if i >= WINDOW_LO:
+			vy_sum += _player.velocity.y
+			fwd_sum += _player.forward_speed
+			samples += 1
+			if _player.stalled:
+				stalled_ticks += 1
+	Input.action_release("turn_left")
+	var mean_vy := vy_sum / maxf(samples, 1)
+	var mean_fwd := fwd_sum / maxf(samples, 1)
+	var hunger_loss: float = hunger0 - hunger.value
+	var flaps := _updraft_flap_events
+	print("SIM DATA %s: leg a mean vy %.2f m/s (bar >= 4.0), mean fwd %.2f (band 11.5-14.5), stalled %d ticks, flaps %d, hunger lost %.3f (want 1.35)" % [
+			S, mean_vy, mean_fwd, stalled_ticks, flaps, hunger_loss])
+	if mean_vy < 4.0:
+		bad.append("leg a: mean climb %.2f < 4.0 m/s" % mean_vy)
+	if mean_fwd < 11.5 or mean_fwd > 14.5:
+		bad.append("leg a: mean forward %.2f outside 11.5-14.5" % mean_fwd)
+	if stalled_ticks > 0:
+		bad.append("leg a: %d stalled ticks in the window" % stalled_ticks)
+	if flaps != 0:
+		bad.append("leg a: %d flap impulses with no flap input" % flaps)
+	if absf(hunger_loss - 1.35) > 0.01:
+		bad.append("leg b: circling loss %.3f off 1.35 +/- one tick" % hunger_loss)
+	hunger.free()
+
+	# --- leg b: the same 6 s just outside the edge (today's drain) ------------
+	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
+	hunger = Hunger.new()
+	hunger.player = _player
+	add_child(hunger)
+	_player.reset_flight(axis + Vector3(35.0, 30.0, 0.0), 0.0)
+	_player.velocity = Vector3(0.0, 0.0, -12.7)
+	hunger0 = hunger.value
+	for i: int in WINDOW_HI:
+		await get_tree().physics_frame
+		ups.step(1.0 / 60.0, focus_global)
+		_release_flight_actions()
+		_hold_nose(0.0)
+	var edge_loss: float = hunger0 - hunger.value
+	print("SIM DATA %s: leg b edge glide lost %.3f (want 2.70)" % [S, edge_loss])
+	if absf(edge_loss - 2.7) > 0.01:
+		bad.append("leg b: edge-glide loss %.3f off 2.70 +/- one tick" % edge_loss)
+	hunger.free()
+
+	# --- leg b: GROUNDED inside the core keeps today's x0.6, no rest ---------
+	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
+	hunger = Hunger.new()
+	hunger.player = _player
+	add_child(hunger)
+	_player.reset_flight(axis + Vector3(0.0, 0.3, 0.0), 0.0)
+	_player.velocity = Vector3.ZERO
+	await _await_grounded(240)
+	hunger0 = hunger.value
+	for i: int in WINDOW_HI:
+		await get_tree().physics_frame
+		ups.step(1.0 / 60.0, focus_global)
+	var grounded_loss: float = hunger0 - hunger.value
+	print("SIM DATA %s: leg b grounded-in-core lost %.3f (want 1.62)" % [S, grounded_loss])
+	if absf(grounded_loss - 1.62) > 0.01:
+		bad.append("leg b: grounded loss %.3f off 1.62 +/- one tick" % grounded_loss)
+	hunger.free()
+
+	# --- leg c: the zero reads ------------------------------------------------
+	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
+	var zero_off_axis: float = ups.lift_at(axis + Vector3(35.0, 100.0, 0.0))
+	var zero_above_top: float = ups.lift_at(axis + Vector3(0.0, 205.0, 0.0))
+	print("SIM DATA %s: leg c lift_at 35 m off axis %.3f, 5 m above top %.3f" % [
+			S, zero_off_axis, zero_above_top])
+	if zero_off_axis != 0.0:
+		bad.append("leg c: lift_at 35 m off axis = %.3f, want exactly 0.0" % zero_off_axis)
+	if zero_above_top != 0.0:
+		bad.append("leg c: lift_at 5 m above top = %.3f, want exactly 0.0" % zero_above_top)
+
+	# --- leg d: the 3 s glides match their no-column controls to 1 cm --------
+	for glide: Array in [
+		["off_axis", axis + Vector3(35.0, 30.0, 0.0)],
+		["above_top", axis + Vector3(0.0, 210.0, 0.0)],
+	]:
+		var ends: Array[Vector3] = []
+		for columns_on: bool in [true, false]:
+			_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
+			_player.updraft_world = world if columns_on else null
+			_player.reset_flight(glide[1], 0.0)
+			_player.velocity = Vector3(0.0, 0.0, -12.7)
+			for i: int in 180:
+				await get_tree().physics_frame
+				ups.step(1.0 / 60.0, focus_global)
+				_release_flight_actions()
+				_hold_nose(0.0)
+			ends.append(_player.global_position)
+		_player.updraft_world = world
+		var drift: float = ends[0].distance_to(ends[1])
+		print("SIM DATA %s: leg d %s glide drift %.4f m (bar <= 0.01)" % [
+				S, glide[0], drift])
+		if drift > 0.01:
+			bad.append("leg d: %s glide drifted %.4f m from its control" % [glide[0], drift])
+
+	# --- leg e: the area overlap and lift_at agree across the edge -----------
+	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
+	var staged_area: Area3D = null
+	for rec: Dictionary in ups.live_columns():
+		var node: MultiMeshInstance3D = rec["node"]
+		if Vector2(node.position.x, node.position.z).distance_to(Vector2(leg.x, leg.z)) < 1.0:
+			staged_area = rec["area"]
+	if staged_area == null:
+		bad.append("leg e: the staged column's area was not found")
+	else:
+		_player.reset_flight(axis + Vector3(10.0, 100.0, 0.0), 0.0)
+		_player.velocity = Vector3(13.4, 0.0, 0.0)
+		var lifts: PackedFloat32Array = PackedFloat32Array()
+		var overlaps: Array[bool] = []
+		for i: int in 240:
+			await get_tree().physics_frame
+			ups.step(1.0 / 60.0, focus_global)
+			_release_flight_actions()
+			_hold_nose(0.0)
+			lifts.append(ups.lift_at(_player.global_position))
+			overlaps.append(staged_area.overlaps_body(_player))
+		var disagree := 0
+		for t: int in range(3, lifts.size()):
+			var inside := lifts[t] > 0.0 or lifts[t - 1] > 0.0
+			if overlaps[t] != inside:
+				disagree += 1
+		print("SIM DATA %s: leg e edge crossings disagreed on %d of %d ticks" % [
+				S, disagree, lifts.size() - 3])
+		if disagree > 0:
+			bad.append("leg e: %d ticks where the area and lift_at disagreed" % disagree)
+
+	# --- leg f: released at rest never rises, never hangs --------------------
+	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
+	_player.reset_flight(axis + Vector3(0.0, 30.0, 0.0), 0.0)
+	_player.velocity = Vector3.ZERO
+	var release_y := axis.y + 30.0
+	var max_y := -INF
+	var first_vy := 0.0
+	var landed := -1
+	for i: int in 900:
+		await get_tree().physics_frame
+		ups.step(1.0 / 60.0, focus_global)
+		_release_flight_actions()
+		max_y = maxf(max_y, _player.position.y)
+		if i == 0:
+			first_vy = _player.velocity.y
+		if landed < 0 and _player.is_grounded:
+			landed = i
+			break
+	print("SIM DATA %s: leg f rest drop first vy %.2f, max y %.2f (release %.2f), landed tick %d" % [
+			S, first_vy, max_y, release_y, landed])
+	if first_vy >= 0.0:
+		bad.append("leg f: first-tick vertical speed %.2f not negative" % first_vy)
+	if max_y > release_y + 0.001:
+		bad.append("leg f: rose %.3f m above the release height" % (max_y - release_y))
+	if landed < 0 or landed >= 900:
+		bad.append("leg f: never grounded within 15 s")
+
+	# --- leg g: the trigger law, the poop, and the one-reader law ------------
+	var areas_root := world.get_node("UpdraftAreas")
+	for area: Area3D in areas_root.get_children():
+		if area.collision_layer != AmesWorld.UPDRAFT_LAYER:
+			bad.append("leg g: an area rides layer %d, want 256" % area.collision_layer)
+		if area.collision_mask != AmesWorld.PLAYER_LAYER:
+			bad.append("leg g: an area masks %d, want player-only 2" % area.collision_mask)
+		if area.monitorable:
+			bad.append("leg g: an area is monitorable")
+	var drop_ticks: Array[int] = []
+	for columns_on: bool in [true, false]:
+		_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
+		_player.updraft_world = world if columns_on else null
+		_player.reset_flight(axis + Vector3(0.0, 30.0, 0.0), 0.0)
+		_player.velocity = Vector3(0.0, 0.0, -12.7)
+		_dropped.clear()
+		Input.action_press("poop") ## The drop leaves on the FIRST tick, before any motion.
+		await get_tree().physics_frame
+		ups.step(1.0 / 60.0, focus_global)
+		Input.action_release("poop")
+		var poop: Node = _dropped[_dropped.size() - 1] if not _dropped.is_empty() else null
+		if poop == null:
+			bad.append("leg g: no poop released (columns %s)" % columns_on)
+			drop_ticks.append(-1)
+			continue
+		var ticks := -1
+		for i: int in 600:
+			await get_tree().physics_frame
+			ups.step(1.0 / 60.0, focus_global)
+			if not is_instance_valid(poop):
+				ticks = i
+				break
+		drop_ticks.append(ticks)
+	_player.updraft_world = world
+	print("SIM DATA %s: leg g poop resolved in %d ticks (on) vs %d (off)" % [
+			S, drop_ticks[0], drop_ticks[1]])
+	if drop_ticks[0] < 0 or drop_ticks[0] != drop_ticks[1]:
+		bad.append("leg g: poop resolution differs with columns on (%d) and off (%d)"
+				% [drop_ticks[0], drop_ticks[1]])
+	var readers: Array[String] = []
+	var scripts_dir := DirAccess.open("res://scripts")
+	if scripts_dir != null:
+		for file: String in scripts_dir.get_files():
+			if not file.ends_with(".gd"):
+				continue
+			var src := FileAccess.get_file_as_string("res://scripts/" + file)
+			if src.contains("lift_at"):
+				readers.append(file)
+	readers.sort()
+	print("SIM DATA %s: leg g lift_at readers: %s" % [S, ", ".join(readers)])
+	if readers != ["ames_updrafts.gd", "player.gd"]:
+		bad.append("leg g: lift_at read by %s — only player.gd reads it, ames_updrafts.gd defines it"
+				% ", ".join(readers))
+	if _player.flapped.is_connected(_count_updraft_flap):
+		_player.flapped.disconnect(_count_updraft_flap)
+	_player.updraft_world = null
+	_player.off_world_resets = 0
+	world.queue_free()
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-262) leg a's no-flap-input witness — a dedicated counter (never the
+## T-255 burst counter), disconnected when the scenario ends.
+var _updraft_flap_events: int = 0
+
+
+func _count_updraft_flap() -> void:
+	_updraft_flap_events += 1
+
+
+## (T-262) the lifecycle row — the pool pins, the density pin, then the
+## invariant sweep: the world's own updraft tick switched off and
+## `step(1/60, pos)` driven for 20 minutes of game time, the 17-stop tour
+## riding the same loop. The scenario pins invariants — the twelve-column
+## sum, the floor tiers, lifetimes and fades — never an exact sequence.
+func _scenario_updraft_lifecycle() -> void:
+	const S := "updraft_lifecycle"
+	const SWEEP_TICKS := 72000 ## 20 minutes of game time at the fixed 60 Hz.
+	const STOP_TICKS := 720 ## 12 s per tour stop; the tiers are read from 6 s after the jump.
+	var bad: PackedStringArray = PackedStringArray()
+	var rig := await _updraft_rig()
+	var world: AmesWorld = rig[0]
+	var ups: AmesUpdrafts = rig[1]
+	if ups == null:
+		_check(S, false, "the world built no updraft system")
+		world.queue_free()
+		return
+
+	# --- the pool pins ---------------------------------------------------------
+	var counts := ups.family_counts()
+	print("SIM DATA %s: pool %d sites — roof %d, lot %d, pave %d, fill %d" % [
+			S, ups.site_count(), counts["roof"], counts["lot"], counts["pave"], counts["fill"]])
+	if ups.site_count() <= 0:
+		bad.append("the site pool is empty")
+	for family: String in ["roof", "lot", "pave", "fill"]:
+		if int(counts[family]) <= 0:
+			bad.append("pool family %s is empty" % family)
+	var hc := world.to_local(world.home_center())
+	var rect_center := Vector2(hc.x, hc.z)
+	var half := world.home_rect_half()
+	var x0 := rect_center.x - half.x
+	var x1 := rect_center.x + half.x
+	var z0 := rect_center.y - half.y
+	var z1 := rect_center.y + half.y
+	var spawn_local := world.to_local(world.spawn_point)
+	var spawn2 := Vector2(spawn_local.x, spawn_local.z)
+	for site: Dictionary in ups.sites():
+		var p := Vector2(site["x"], site["z"])
+		if world.is_water_surface(world.to_global(Vector3(p.x, 0.0, p.y))):
+			bad.append("a pool site sits on water at %s" % str(p))
+		if world.lunch_canopy_over(p):
+			bad.append("a pool site sits under a tree crown at %s" % str(p))
+		if p.distance_to(spawn2) < AmesUpdrafts.SPAWN_CLEAR_RADIUS:
+			bad.append("a pool site stands inside the spawn-clear radius at %s" % str(p))
+		if p.x < x0 or p.x > x1 or p.y < z0 or p.y > z1:
+			bad.append("a pool site stands outside the engage rectangle at %s" % str(p))
+
+	# --- the density pin (the floor's guarantee) --------------------------------
+	var grid: Dictionary = {}
+	for si: int in ups.sites().size():
+		var s: Dictionary = ups.sites()[si]
+		var key := Vector2i(floori(s["x"] / 250.0), floori(s["z"] / 250.0))
+		if not grid.has(key):
+			grid[key] = []
+		(grid[key] as Array).append(si)
+	var near_misses := 0
+	var mid_misses := 0
+	var far_misses := 0
+	var samples_near := 0
+	var samples_mid := 0
+	var samples_far := 0
+	var sx := x0
+	while sx <= x1:
+		var sz := z0
+		while sz <= z1:
+			var p := Vector2(sx, sz)
+			if world.water_body_at(p).is_empty():
+				samples_near += 1
+				if _updraft_pool_near(grid, ups, p, 250.0, 1) < 1:
+					near_misses += 1
+			sz += 100.0
+		sx += 100.0
+	var mx := x0
+	while mx <= x1:
+		var mz := z0
+		while mz <= z1:
+			var p := Vector2(mx, mz)
+			if world.water_body_at(p).is_empty():
+				samples_mid += 1
+				if _updraft_pool_near(grid, ups, p, 800.0, 3) < 3:
+					mid_misses += 1
+				var edge_d := minf(minf(mx - x0, x1 - mx), minf(mz - z0, z1 - mz))
+				if edge_d >= 800.0:
+					samples_far += 1
+					if _updraft_pool_near(grid, ups, p, 800.0, 6) < 6:
+						far_misses += 1
+			mz += 250.0
+		mx += 250.0
+	print("SIM DATA %s: density — near misses %d/%d samples, mid(800/3) %d/%d, far(>=800 m deep/6) %d/%d" % [
+			S, near_misses, samples_near, mid_misses, samples_mid, far_misses, samples_far])
+	if near_misses > 0:
+		bad.append("density: %d of %d dry samples held no site within 250 m" % [near_misses, samples_near])
+	if mid_misses > 0:
+		bad.append("density: %d of %d samples held fewer than 3 sites within 800 m" % [mid_misses, samples_mid])
+	if far_misses > 0:
+		bad.append("density: %d of %d deep samples held fewer than 6 sites within 800 m" % [far_misses, samples_far])
+	var report: Dictionary = world.last_report
+	if int(report.get("updraft_sites", 0)) != ups.site_count():
+		bad.append("last_report updraft_sites %s != pool %d" % [
+				str(report.get("updraft_sites", 0)), ups.site_count()])
+	if int(report.get("updraft_live", 0)) != AmesUpdrafts.ACTIVE_SLOTS:
+		bad.append("last_report updraft_live %s != 12" % str(report.get("updraft_live", 0)))
+
+	# --- the 17-stop tour --------------------------------------------------------
+	var stops: Array[Vector2] = [
+		Vector2(x0, z0), Vector2(x1, z0), Vector2(x0, z1), Vector2(x1, z1),
+		Vector2(rect_center.x, z0), Vector2(rect_center.x, z1),
+		Vector2(x0, rect_center.y), Vector2(x1, rect_center.y),
+	]
+	stops.append(spawn2)
+	for lot: AmesParking.Lot in world.parking.lots:
+		if lot.in_tailgate:
+			stops.append(lot.center)
+			break
+	for lot: AmesParking.Lot in world.parking.lots:
+		if lot.is_depot:
+			stops.append(lot.center)
+			break
+	var ada_stop := Vector2.INF
+	for entry: Dictionary in AmesDataPack.water():
+		if str(entry.get("kind", "")) != "lake" \
+				or not str(entry.get("name", "")).contains("Ada Hayden"):
+			continue
+		var poly := AmesBaker._pack_points(entry.get("polygon", []))
+		var south := poly[0]
+		var centroid := Vector2.ZERO
+		for q: Vector2 in poly:
+			centroid += q
+		centroid /= float(poly.size())
+		for q: Vector2 in poly:
+			if q.y > south.y:
+				south = q
+		ada_stop = south + (centroid - south).normalized() * 30.0
+	if ada_stop != Vector2.INF:
+		stops.append(ada_stop)
+	var conservatory := _updraft_conservatory_site()
+	if conservatory != Vector2.INF:
+		stops.append(conservatory)
+	var fills: Array[Vector2] = []
+	for site: Dictionary in ups.sites():
+		if site["family"] == "fill":
+			fills.append(Vector2(site["x"], site["z"]))
+	if fills.size() >= 4:
+		for frac: float in [0.2, 0.4, 0.6, 0.8]:
+			var target := Vector2(lerpf(x0, x1, frac), lerpf(z0, z1, 0.5))
+			var best := fills[0]
+			for q: Vector2 in fills:
+				if q.distance_squared_to(target) < best.distance_squared_to(target):
+					best = q
+			stops.append(best)
+	if stops.size() != 17:
+		bad.append("the tour built %d stops, want 17" % stops.size())
+	var water_exceptions := 0
+	for stop: Vector2 in stops:
+		if not world.water_body_at(stop).is_empty():
+			water_exceptions += 1
+	print("SIM DATA %s: tour of %d stops, %d inside polygon water (the recorded exception)" % [
+			S, stops.size(), water_exceptions])
+
+	# --- the sweep: the world tick off, step() driven, the tour riding ----------
+	ups.set_physics_process(false)
+	var live_sites := PackedVector2Array()
+	var live_strs := PackedFloat32Array()
+	var event_i := 0
+	var pending_fade := {} ## probe tick -> Array of [slot, phase] — the fade-law schedule.
+	var death_ticks := {}
+	var fade_bad := 0
+	var natural_deaths := 0
+	var floor_deaths := 0
+	var reuse_faults := 0
+	var tier_faults := 0
+	var spacing_faults := 0
+	var sum_faults := 0
+	var tier_checks := 0
+	for tick: int in SWEEP_TICKS:
+		var stop_i := mini(tick / STOP_TICKS, stops.size() - 1)
+		var stop := stops[stop_i]
+		ups.step(1.0 / 60.0, world.to_global(Vector3(stop.x, 20.0, stop.y)))
+		## The invariants, every tick.
+		var sum := ups.strength_sum()
+		if absf(sum - float(AmesUpdrafts.ACTIVE_SLOTS)) > 0.01:
+			sum_faults += 1
+		live_sites = ups.live_site_array()
+		live_strs = ups.live_strengths()
+		if live_sites.size() < AmesUpdrafts.ACTIVE_SLOTS:
+			sum_faults += 1
+		var min2 := AmesUpdrafts.MIN_SPACING * AmesUpdrafts.MIN_SPACING * 0.9999
+		for a: int in live_sites.size():
+			for b: int in range(a + 1, live_sites.size()):
+				if live_sites[a].distance_squared_to(live_sites[b]) < min2:
+					spacing_faults += 1
+		## The floor tiers, every tick 6 s after each jump.
+		if tick % STOP_TICKS >= 360:
+			var near_n := 0
+			var floor_n := 0
+			for i: int in live_sites.size():
+				if live_strs[i] < 0.5:
+					continue
+				var d := live_sites[i].distance_squared_to(stop)
+				if d <= 250.0 * 250.0:
+					near_n += 1
+				if d <= 800.0 * 800.0:
+					floor_n += 1
+			tier_checks += 1
+			if world.water_body_at(stop).is_empty():
+				if near_n < AmesUpdrafts.NEAR_COUNT or floor_n < AmesUpdrafts.FLOOR_COUNT:
+					tier_faults += 1
+		## The event log: lifetimes, sites, fades.
+		while event_i < ups.events.size():
+			var ev: Dictionary = ups.events[event_i]
+			event_i += 1
+			var kind: String = ev["kind"]
+			var slot: int = ev["slot"]
+			if kind == "death":
+				death_ticks[slot] = tick
+				if ev["reason"] == "natural":
+					natural_deaths += 1
+					if float(ev["age"]) < 59.9 or float(ev["age"]) > 90.5:
+						bad.append("a natural death at %.1f s of life (bar 60-90)" % float(ev["age"]))
+				else:
+					floor_deaths += 1
+			elif kind == "birth":
+				if float(ev["px"]) != 0.0 or float(ev["pz"]) != 0.0:
+					if Vector2(ev["x"], ev["z"]).distance_to(Vector2(ev["px"], ev["pz"])) < 1.0:
+						reuse_faults += 1
+				if not pending_fade.has(tick + 90):
+					pending_fade[tick + 90] = []
+				(pending_fade[tick + 90] as Array).append([slot, 90])
+				if not pending_fade.has(tick + 180):
+					pending_fade[tick + 180] = []
+				(pending_fade[tick + 180] as Array).append([slot, 180])
+			elif kind == "cleared" and ev["reason"] == "fade":
+				if death_ticks.has(slot):
+					var span: int = tick - int(death_ticks[slot])
+					if span < 179 or span > 181:
+						fade_bad += 1
+		## The scheduled fade-in probes.
+		if pending_fade.has(tick):
+			for entry: Array in pending_fade[tick]:
+				var probe := ups.slot_fade_probe(int(entry[0]))
+				if int(entry[1]) == 180:
+					if probe.x < 0.999:
+						fade_bad += 1
+				elif probe.y < 0.0 and absf(probe.x - 0.5) > 0.03:
+					fade_bad += 1
+			pending_fade.erase(tick)
+	if fade_bad > 0:
+		bad.append("%d fade-law probe reads off the 3 s law" % fade_bad)
+	if sum_faults > 0:
+		bad.append("the invariant (12 live, sum 12 +/- 0.01) failed on %d of %d ticks"
+				% [sum_faults, SWEEP_TICKS])
+	if spacing_faults > 0:
+		bad.append("%d live pairs stood closer than MIN_SPACING" % spacing_faults)
+	if reuse_faults > 0:
+		bad.append("%d replacements reused their predecessor's site" % reuse_faults)
+	if tier_faults > 0:
+		bad.append("the floor tiers failed on %d of %d reads" % [tier_faults, tier_checks])
+	print("SIM DATA %s: sweep — natural deaths %d, floor retirements %d, tier reads %d (faults %d), sum faults %d, spacing faults %d, reuse faults %d, fade faults %d" % [
+			S, natural_deaths, floor_deaths, tier_checks, tier_faults,
+			sum_faults, spacing_faults, reuse_faults, fade_bad])
+	if natural_deaths <= 0:
+		bad.append("the 20-minute sweep saw no natural death — the lifetime law is untested")
+	ups.player = null
+	_player.updraft_world = null
+	world.queue_free()
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-262) Pool sites within `radius` of `p`, from the scenario's own hash —
+## the count the density pin reads.
+func _updraft_pool_near(grid: Dictionary, ups: AmesUpdrafts, p: Vector2,
+		radius: float, want: int) -> int:
+	var pool := ups.sites()
+	var cx := floori(p.x / 250.0)
+	var cz := floori(p.y / 250.0)
+	var span := ceili(radius / 250.0)
+	var n := 0
+	var r2 := radius * radius
+	for dx: int in range(-span, span + 1):
+		for dz: int in range(-span, span + 1):
+			for i: int in grid.get(Vector2i(cx + dx, cz + dz), []):
+				var s: Dictionary = pool[i]
+				if Vector2(s["x"], s["z"]).distance_squared_to(p) <= r2:
+					n += 1
+					if n >= want:
+						return n
+	return n
+
+
+## (T-262) The Reiman conservatory's bake position (pack-local XZ) — the
+## tour's landmark stop, read from the committed chunks like the flyover's
+## corridor (never through the world's own code).
+func _updraft_conservatory_site() -> Vector2:
+	for entry: Dictionary in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("chunks", []):
+		var doc: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
+		for b: Dictionary in doc.get("massing", []):
+			if str(b.get("id", "")) == "way/180765068":
+				return Vector2(float(b["p"][0]), float(b["p"][2]))
+	return Vector2.INF
+
+
+## (T-262) the crossing row — the long legs: one OFF flight and seeded ON
+## flights of the real lifecycle, spawn → the nearer downtown favor bench
+## (~2.3 km), starting 80 m up on a full bar. Bars pinned on the owner's
+## restful-soaring pick as stated: ON arrives with >= 20 of 100 AND >= 10
+## more than the off leg — the worst case over the placements, not the mean.
+## The full 16-placement sweep is gated behind SIM_UPDRAFT_SWEEP=1 (the
+## suite's time budget); one seeded placement + the OFF leg assert by
+## default and the sweep's numbers land in the ticket.
+func _scenario_updraft_crossing() -> void:
+	const S := "updraft_crossing"
+	const LEG_FRAMES := 10800 ## 180 s of game time per leg.
+	const ARRIVE_RADIUS := 20.0
+	const BAR_BASE := 35.0
+	const SWEEP_SEEDS := 16
+	var bad: PackedStringArray = PackedStringArray()
+	var rig := await _updraft_rig()
+	var world: AmesWorld = rig[0]
+	var ups: AmesUpdrafts = rig[1]
+	if ups == null:
+		_check(S, false, "the world built no updraft system")
+		world.queue_free()
+		return
+	var spawn_local := world.to_local(world.spawn_point)
+	var spawn2 := Vector2(spawn_local.x, spawn_local.z)
+	var bench := Vector2.INF
+	for zone: AmesPedZones.Zone in world.ped_zones.zones:
+		if zone.id != "downtown_main":
+			continue
+		var best_d := INF
+		for bench_xf: Transform3D in zone.benches:
+			var b := Vector2(bench_xf.origin.x, bench_xf.origin.y)
+			var d := b.distance_squared_to(spawn2)
+			if d < best_d:
+				best_d = d
+				bench = b
+		break
+	if bench == Vector2.INF:
+		_check(S, false, "the downtown_main zone carried no bench")
+		world.queue_free()
+		return
+
+	# --- the clearance bar, recomputed from the bake (the flyover's recompute) -
+	var massing_top := 0.0
+	var route_dir := (bench - spawn2).normalized()
+	for entry: Dictionary in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("chunks", []):
+		var doc: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
+		for family: String in ["massing", "placeholders"]:
+			for b: Dictionary in doc.get(family, []):
+				var px := float(b["p"][0])
+				var pz := float(b["p"][2])
+				var hw := float(b["s"][0]) * 0.5
+				var hd := float(b["s"][2]) * 0.5
+				if px + hw < minf(spawn2.x, bench.x) - 10.0 \
+						or px - hw > maxf(spawn2.x, bench.x) + 10.0:
+					continue
+				if pz + hd < minf(spawn2.y, bench.y) - 24.0 \
+						or pz - hd > maxf(spawn2.y, bench.y) + 24.0:
+					continue
+				massing_top = maxf(massing_top, float(b["p"][1]) + float(b["s"][1]) * 0.5)
+	var bar_y := maxf(BAR_BASE, massing_top + 10.0)
+	print("SIM DATA %s: route %.0f m flat, massing top under the band %.1f m, bar %.1f m" % [
+			S, spawn2.distance_to(bench), massing_top, bar_y])
+
+	# --- the OFF leg (today's flight — no columns) ------------------------------
+	var no_faults: Array[int] = []
+	var off := await _updraft_crossing_leg(world, ups, false, bar_y, bench,
+			spawn2, 0, no_faults)
+	var off_value: float = off["value"]
+	print("SIM DATA %s: OFF %s at %.1f hunger after %.1f s, %d flaps" % [
+			S, "ARRIVED" if off["arrived"] else "STARVED at %.0f m" % off["starve_d"],
+			off_value, off["t"], off["flaps"]])
+
+	# --- the ON legs (the real lifecycle; worst case over the placements) -------
+	var sweep := OS.get_environment("SIM_UPDRAFT_SWEEP") == "1"
+	var seeds: Array[int] = []
+	for i: int in (SWEEP_SEEDS if sweep else 1):
+		seeds.append(1000 + i)
+	var worst := INF
+	var worst_flaps := 0
+	var worst_lead := -INF
+	var arrivals := 0
+	var floor_faults: Array[int] = []
+	var wall0 := Time.get_ticks_msec()
+	for seed_value: int in seeds:
+		var faults: Array[int] = []
+		var on := await _updraft_crossing_leg(world, ups, true, bar_y, bench,
+				spawn2, seed_value, faults)
+		floor_faults.append_array(faults)
+		if on["arrived"]:
+			arrivals += 1
+		worst = minf(worst, on["value"])
+		worst_flaps = maxi(worst_flaps, int(on["flaps"]))
+		worst_lead = minf(worst_lead, on["value"] - off_value)
+		print("SIM DATA %s: ON seed %d %s at %.1f hunger after %.1f s, %d flaps, floor faults %d" % [
+				S, seed_value, "ARRIVED" if on["arrived"] else "STARVED at %.0f m" % on["starve_d"],
+				on["value"], on["t"], on["flaps"], faults.size()])
+	var wall_ms := Time.get_ticks_msec() - wall0
+	print("SIM DATA %s: worst ON %.1f (bar >= 20.0), worst lead over OFF %.1f (bar >= 10.0), arrivals %d/%d, flaps %d, wall %d ms" % [
+			S, worst, worst_lead, arrivals, seeds.size(), worst_flaps, wall_ms])
+	if worst < 20.0:
+		bad.append("worst ON arrival %.1f < 20.0" % worst)
+	if worst_lead < 10.0:
+		bad.append("worst ON lead over OFF %.1f < 10.0" % worst_lead)
+	if arrivals != seeds.size():
+		bad.append("only %d of %d ON placements arrived" % [arrivals, seeds.size()])
+	if floor_faults.size() > 0:
+		bad.append("the floor failed %d of its 30-tick reads under the real bird"
+				% floor_faults.size())
+	ups.player = null
+	_player.updraft_world = null
+	world.queue_free()
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## One crossing leg: the law's five branches through the bang-bang helpers,
+## the fresh Hunger, and the floor sampled every 30 ticks after the first
+## 360. OFF (`cols_on` false) is the same pilot with the columns invisible —
+## no pick, no orbit, hunger at the full airborne rate.
+func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
+		bar_y: float, bench: Vector2, spawn2: Vector2, seed_value: int,
+		floor_faults: Array[int]) -> Dictionary:
+	var delta := 1.0 / 60.0
+	var hunger := Hunger.new()
+	hunger.player = _player
+	add_child(hunger)
+	hunger.reset()
+	if cols_on and ups != null:
+		ups.reseed(seed_value)
+	var dir := (bench - spawn2).normalized()
+	var yaw := rad_to_deg(atan2(-dir.x, -dir.z))
+	_player.reset_flight(world.to_global(Vector3(spawn2.x, 80.0, spawn2.y)), yaw)
+	_player.velocity = -_player.transform.basis.z * 13.6
+	var phase := 0 ## 0 cruise/pick, 1 to_col, 2 orbit.
+	var col_site := Vector2.ZERO
+	var col_trim := false
+	var col_dir := 0
+	var orbit_t := 0.0
+	var flaps := 0
+	var cool := {}
+	var t := 0.0
+	var arrived := false
+	var starve_d := -1.0
+	for frame: int in LEG_FRAMES:
+		await get_tree().physics_frame
+		t += delta
+		_release_flight_actions()
+		if hunger.value <= 0.0:
+			starve_d = Vector2(_player.position.x, _player.position.z).distance_to(bench)
+			break
+		var bird_flat := Vector2(_player.position.x, _player.position.z)
+		if bird_flat.distance_to(bench) <= ARRIVE_RADIUS:
+			arrived = true
+			break
+		## The floor's 30-tick reads under the real bird (ON legs only).
+		if cols_on and ups != null and frame >= 360 and frame % 30 == 0:
+			var sites := ups.live_site_array()
+			var strs := ups.live_strengths()
+			var near_n := 0
+			var floor_n := 0
+			for i: int in sites.size():
+				if strs[i] < 0.5:
+					continue
+				var d := sites[i].distance_squared_to(bird_flat)
+				if d <= 250.0 * 250.0:
+					near_n += 1
+				if d <= 800.0 * 800.0:
+					floor_n += 1
+			if near_n < AmesUpdrafts.NEAR_COUNT or floor_n < AmesUpdrafts.FLOOR_COUNT:
+				floor_faults.append(frame)
+		## The law. Branch 3 (in-core orbit) first.
+		if phase == 2:
+			var rec := _updraft_live_at(ups, col_site)
+			if rec.is_empty():
+				phase = 0
+				cool[col_site] = t + 10.0
+			else:
+				var axis_y: float = world.to_global(Vector3(rec["x"], rec["base"], rec["z"])).y
+				var flat_d := bird_flat.distance_to(col_site)
+				var covers_rest := (_player.position.y - bar_y) * 14.4 * 0.95 \
+						>= bird_flat.distance_to(bench) * 1.15
+				if axis_y + 155.0 - _player.position.y <= 0.0 or flat_d > 45.0 \
+						or orbit_t > 45.0 or covers_rest:
+					phase = 0
+					cool[col_site] = t + 10.0
+				else:
+					orbit_t += delta
+					Input.action_press("turn_left" if col_dir < 0 else "turn_right")
+					_hold_nose(0.1736 if _player.forward_speed > 14.0 else 0.0)
+					continue
+		## Branch 2: take a column when one is worth the detour.
+		if phase == 0 and cols_on and ups != null:
+			var reach := (_player.position.y - bar_y) * 14.4 * 0.95 - 3.0
+			var best_path := INF
+			var best_site := Vector2.INF
+			var best_trim := false
+			for rec: Dictionary in ups.live_columns():
+				var site := Vector2(rec["x"], rec["z"])
+				if float(cool.get(site, -1.0)) > t:
+					continue
+				var axis_y: float = world.to_global(Vector3(rec["x"], rec["base"], rec["z"])).y
+				if axis_y + 155.0 - _player.position.y < 30.0:
+					continue ## Cannot lift the bird 30 m.
+				var flat_d := bird_flat.distance_to(site)
+				if flat_d > reach:
+					continue ## Outside the level-glide reach to the bar.
+				var path := flat_d + site.distance_to(bench)
+				if path > bird_flat.distance_to(bench) + 100.0:
+					continue ## The detour costs more than 100 m of path.
+				if path < best_path:
+					best_path = path
+					best_site = site
+					best_trim = flat_d <= (_player.position.y - bar_y) * 8.53 * 0.9
+			if best_site != Vector2.INF:
+				phase = 1
+				col_site = best_site
+				col_trim = best_trim
+				orbit_t = 0.0
+				var fwd := Vector2(-_player.transform.basis.z.x, -_player.transform.basis.z.z)
+				var to_axis := (col_site - bird_flat).normalized()
+				col_dir = -1 if fwd.cross(to_axis) < 0.0 else 1
+		## Branch 1/2 cruise: fly at the trim toward the objective (a taken
+		## column inside the -5 reach is flown at the trim, a farther one at
+		## the level nose).
+		if phase == 1:
+			var rec := _updraft_live_at(ups, col_site)
+			if rec.is_empty():
+				phase = 0
+				cool[col_site] = t + 10.0
+			else:
+				_steer_toward_point(col_site)
+				_hold_nose(-0.0872 if col_trim else 0.0)
+				if bird_flat.distance_to(col_site) <= 20.0:
+					phase = 2
+					orbit_t = 0.0
+				continue
+		## Branch 4: height on hand covers the rest (+10 %) — glide straight.
+		if (_player.position.y - bar_y) * 14.4 * 0.95 \
+				>= bird_flat.distance_to(bench) * 1.10:
+			_steer_toward_point(bench)
+			_hold_nose(-0.0872)
+		## Branch 5: no column worth it and under B + 15 — the flap branch.
+		elif _player.position.y < bar_y + 15.0:
+			_steer_toward_point(bench)
+			_hold_nose(0.1736)
+			if fmod(t, 0.5) < delta:
+				Input.action_press("flap")
+				flaps += 1
+		## Branch 1: cruise at the fast trim toward the objective.
+		else:
+			_steer_toward_point(bench)
+			_hold_nose(-0.0872)
+	var out := {
+		"arrived": arrived,
+		"value": hunger.value if arrived else 0.0,
+		"starve_d": starve_d,
+		"flaps": flaps,
+		"t": t,
+	}
+	hunger.free()
+	return out
+
+
+## The live-columns record of the column standing on `site` (within 1 m), or
+## an empty Dictionary.
+func _updraft_live_at(ups: AmesUpdrafts, site: Vector2) -> Dictionary:
+	for rec: Dictionary in ups.live_columns():
+		if Vector2(rec["x"], rec["z"]).distance_squared_to(site) < 1.0:
+			return rec
+	return {}
+
+
+## (T-262) the perf/structure row — under Updrafts/ only MultiMeshInstance3D
+## nodes (at most 24, 16 instances each), every node's range and box and
+## shadow law pinned, the system's one physics tick, the shader's own reads,
+## and a frustum read of the stream nodes at the two ledger poses. The
+## r5_cutover_ledger pins re-run green in the same pass — its pose metric
+## walks only Chunks/Chunk_* and its bake metrics only _add_chunk_mm, so the
+## streams cannot move them by construction.
+func _scenario_updraft_perf_budget() -> void:
+	const S := "updraft_perf_budget"
+	var bad: PackedStringArray = PackedStringArray()
+	var rig := await _updraft_rig()
+	var world: AmesWorld = rig[0]
+	var ups: AmesUpdrafts = rig[1]
+	if ups == null:
+		_check(S, false, "the world built no updraft system")
+		world.queue_free()
+		return
+	var root := world.get_node("Updrafts")
+	var streams := root.get_children()
+	if streams.size() > AmesUpdrafts.STREAM_POOL:
+		bad.append("%d stream nodes, want at most %d" % [streams.size(), AmesUpdrafts.STREAM_POOL])
+	var want_aabb := AABB(
+			Vector3(-AmesUpdrafts.EDGE_RADIUS - 6.0, -1.0, -AmesUpdrafts.EDGE_RADIUS - 6.0),
+			Vector3((AmesUpdrafts.EDGE_RADIUS + 6.0) * 2.0,
+					AmesUpdrafts.TOP_HEIGHT + 17.0, (AmesUpdrafts.EDGE_RADIUS + 6.0) * 2.0))
+	var shader_reads := false
+	for node: Node in streams:
+		var stream := node as MultiMeshInstance3D
+		if stream == null:
+			bad.append("%s under Updrafts/ is not a MultiMeshInstance3D" % node.name)
+			continue
+		if stream.multimesh == null or stream.multimesh.instance_count != AmesUpdrafts.STREAM_INSTANCES:
+			bad.append("%s carries %d instances, want 16" % [
+					stream.name, stream.multimesh.instance_count if stream.multimesh != null else -1])
+		if not Game.is_mobile() and stream.visibility_range_end != AmesUpdrafts.RANGE_END:
+			bad.append("%s range end %.0f != %d" % [
+					stream.name, stream.visibility_range_end, int(AmesUpdrafts.RANGE_END)])
+		if stream.custom_aabb.position.x > want_aabb.position.x \
+				or stream.custom_aabb.position.y > want_aabb.position.y \
+				or stream.custom_aabb.position.z > want_aabb.position.z \
+				or stream.custom_aabb.size.x < want_aabb.size.x \
+				or stream.custom_aabb.size.y < want_aabb.size.y \
+				or stream.custom_aabb.size.z < want_aabb.size.z:
+			bad.append("%s custom_aabb does not enclose its column box" % stream.name)
+		if stream.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			bad.append("%s casts shadows" % stream.name)
+		var mat := stream.material_override as ShaderMaterial
+		if mat != null and mat.shader != null:
+			shader_reads = shader_reads \
+					or (mat.shader.code.contains("MODEL_MATRIX[3]")
+							and mat.shader.code.contains("INV_VIEW_MATRIX[3]"))
+	if not shader_reads:
+		bad.append("no stream shader reads MODEL_MATRIX[3] and INV_VIEW_MATRIX[3] — a stream that cannot see its node origin cannot know where its column is")
+	var areas := world.get_node("UpdraftAreas").get_children()
+	if areas.size() > AmesUpdrafts.STREAM_POOL:
+		bad.append("%d trigger areas, want at most %d" % [areas.size(), AmesUpdrafts.STREAM_POOL])
+	if not ups.has_method("_physics_process") or ups.has_method("_process"):
+		bad.append("the system must tick in _physics_process and never in _process")
+
+	## The frustum read at the two ledger poses.
+	var cam := Camera3D.new()
+	cam.fov = 75.0
+	add_child(cam)
+	for pose: Array in [
+		[Vector3(-300.0, 60.0, 60.0), -90.0, -20.0],
+		[Vector3(2700.0, 20.0, -256.0), -90.0, -10.0],
+	]:
+		cam.global_transform = _look_xf(AMES_WORLD_OFFSET + (pose[0] as Vector3),
+				float(pose[1]), float(pose[2]))
+		var planes := cam.get_frustum()
+		var cam_local := world.to_local(cam.global_position)
+		var in_view := 0
+		for node: Node in streams:
+			var stream := node as MultiMeshInstance3D
+			if stream == null or not stream.visible:
+				continue
+			var box := AABB(stream.position + want_aabb.position, want_aabb.size)
+			if box.distance_to(cam_local) > AmesUpdrafts.RANGE_END:
+				continue
+			if _aabb_hits_frustum(box, world, cam.global_position, planes):
+				in_view += 1
+		print("SIM DATA %s: frustum pose (%s) sees %d live columns inside range (<= 12)" % [
+				S, str(pose[0]), in_view])
+		if in_view > AmesUpdrafts.ACTIVE_SLOTS:
+			bad.append("pose (%s) sees %d stream nodes, more than the 12 live slots"
+					% [str(pose[0]), in_view])
+	cam.free()
+	ups.player = null
+	_player.updraft_world = null
+	world.queue_free()
 	_check(S, bad.is_empty(), "; ".join(bad))

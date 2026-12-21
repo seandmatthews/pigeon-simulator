@@ -154,6 +154,12 @@ const FLORA_LAYER := 64
 ## areas' mask, so the pigeon is the sole class they can ever see — the same
 ## one-class pattern T-217 set with the flora layer.
 const WATER_LAYER := 128
+## (T-262) The updraft-trigger physics layer — project.godot's
+## `layer_9="updraft"` (bit 9 = 256) — beside the water layer's own law: one
+## Area3D per live thermal column rides these bits, nothing else carries bit
+## 9 on a mask, and only the bird's layer 2 is on the areas' mask — the
+## pigeon is the sole class the columns can ever see.
+const UPDRAFT_LAYER := 256
 const PLAYER_LAYER := 2
 ## (T-234) The water volumes' vertical span. The TOP face sits just under the
 ## grounded bird's collider crown — the seated sphere spans y 0.045..0.305 at
@@ -320,6 +326,12 @@ var _hero_ids: Dictionary = {}
 ## masses every building as its bounding box). `ground_height` walks them
 ## after the boxes; the ground record's box law is untouched.
 var _ground_polys: Array[Dictionary] = []
+## (T-262) The thermal columns (T-262) — the living updraft system built by
+## the finish slice after water, survival and parking (it reads all three).
+## Null on the base class and on every bare rig; the pigeon's poll branches
+## on it, so an unwired bird sees none of it by construction.
+var updrafts: AmesUpdrafts = null
+
 ## (T-234) The water trigger state, rebuilt with the world. `_water_bodies`
 ## holds one record per pack `water` entry — `{name, kind, poly, rings, segs,
 ## half_width, edges}` in pack-local metres, the queries' data half
@@ -853,6 +865,7 @@ func generate_step_finish() -> void:
 	_add_favor_bench_spots() ## (T-183) The elders' bread spots at their benches.
 	_build_lunch_benches() ## (T-222) The lunch benches + their sitters + crumb spots.
 	_build_parking() ## (T-182) The parking system + the big-lot dressing rows.
+	_build_updrafts() ## (T-262) The thermal columns — the site pool + the slots + the streams.
 	_build_lake_dress() ## (T-185) The LaVerne shore polish: pale edge + reed hint.
 	_build_swans() ## (T-185) Lancelot & Elaine on their lake circuit.
 	_build_reiman_butterflies() ## (T-204) The gardens' butterfly accents over the entrance beds.
@@ -900,6 +913,8 @@ func generate_step_finish() -> void:
 		"parking_lots": parking.lot_count() if parking != null else 0,
 		"parking_curb_runs": parking.curb_run_count() if parking != null else 0,
 		"parking_dressed": parking.dressed_car_count() if parking != null else 0,
+		"updraft_sites": updrafts.site_count() if updrafts != null else 0, ## (T-262) the site pool is live.
+		"updraft_live": updrafts.live_count() if updrafts != null else 0,
 		"lake_pale_quads": _pale_edge_xfs.size(),
 		"lake_reeds": _reed_xfs.size(),
 		"water_areas": _water_areas.size(), ## (T-234) The water triggers are live.
@@ -2109,6 +2124,45 @@ func _build_lunch_crumb_spots() -> void:
 ## The splat/favor stock stays the CarSpawner's T-147 fleet; the dressing is
 ## the "tailgate stock reads full-ish year-round" scenery (events are
 ## R5/T-208's business).
+## (T-262) The thermal columns: the world's "UpdraftAreas" trigger root (the
+## WaterAreas twin) and the AmesUpdrafts system node — named "Updrafts" —
+## whose children are exactly the per-column stream nodes. Built in the
+## finish slice after water, survival and parking: the site pool reads all
+## three (the roof cut over the ground records, the dressed lots, the water
+## and canopy guards).
+func _build_updrafts() -> void:
+	var areas_root := Node3D.new()
+	areas_root.name = "UpdraftAreas"
+	add_child(areas_root)
+	updrafts = AmesUpdrafts.new(self, areas_root)
+	updrafts.name = "Updrafts"
+	add_child(updrafts)
+
+
+## (T-262) The roof-family site feed for the updraft pool: every ground-record
+## box whose shorter side is past 25 m or footprint past 1,500 m² — the
+## baker's own flat-roof cut (GABLE_MAX_MIN_DIM / GABLE_MAX_AREA) — as flat
+## 5-float records in the ground arrays' own layout (x, z, half_w, half_d,
+## top), world-local. Deduped by centre: a box crossing tiles is filed in
+## both tiles' records.
+func updraft_roof_boxes() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var seen := {}
+	for record: Dictionary in _chunks.values():
+		var boxes: PackedFloat32Array = record.get("ground", PackedFloat32Array())
+		for i in range(0, boxes.size(), 5):
+			var hw := boxes[i + 2]
+			var hd := boxes[i + 3]
+			if minf(hw, hd) * 2.0 > AmesBaker.GABLE_MAX_MIN_DIM 					or (hw * 2.0) * (hd * 2.0) > AmesBaker.GABLE_MAX_AREA:
+				var key := Vector2(boxes[i], boxes[i + 1])
+				if seen.has(key):
+					continue
+				seen[key] = true
+				out.append_array(PackedFloat32Array([
+						boxes[i], boxes[i + 1], hw, hd, boxes[i + 4]]))
+	return out
+
+
 func _build_parking() -> void:
 	if traffic_graph == null:
 		return

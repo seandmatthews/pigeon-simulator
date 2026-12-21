@@ -131,6 +131,7 @@ map={
 3d_physics/layer_6="projectile"
 3d_physics/layer_7="flora"
 3d_physics/layer_8="water"
+3d_physics/layer_9="updraft"
 
 [rendering]
 

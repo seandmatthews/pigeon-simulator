@@ -1,6 +1,6 @@
 # T-262 — Thermals over Ames: updrafts that come and go, so a pigeon can cross town on one hunger bar
 
-- **Status:** proposed · **Category:** flight-control · **Ring:** R6 (owner pick 2026-12-20) ·
+- **Status:** doing · **Category:** flight-control · **Ring:** R6 (owner pick 2026-12-20) ·
   **Value (1-5):** 4 · **Risk (1-5):** 3
 - **Depends on:** T-234 (the trigger-layer seam and the bird's per-tick read this ticket
   copies), T-210 (the audit ledger this ticket must leave unmoved), T-215 (the Gate 2

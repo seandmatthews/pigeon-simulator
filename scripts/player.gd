@@ -139,12 +139,36 @@ const COLLISION_SUBSTEP_MOTION := 0.25
 @export var water_hold_limit: float = 2.0 ## Seconds of continuous water contact before the off-world beat fires from the nearest shore — the backstop for a hold, not a graze.
 @export var splash_ring_scene: PackedScene = preload("res://scenes/splash_ring.tscn") ## The one-off ripple the splash leaves on the water.
 
+@export_group("Updraft") ## T-262: the thermal columns — rising air the wing flies through.
+@export var updraft_climb_speed: float = 6.0 ## Vertical wind (m/s) of a full-strength column — the circling bird climbs ≈ 5 m/s on it, a little better than flapping's measured 4.9. (The ticket's pinned starting value; the tuned value is recorded in T-262.)
+
 ## The world whose water the bird reads (T-234). Main wires the resident
 ## Ames world in at the spawn corridor (`_place_pigeon_on_corridor`, the
 ## same Main-only wiring as `respawn_point` — Player has no City reference
 ## of its own); the sim harness sets it directly. null disables the whole
 ## response: the flat rig worlds carry no water areas and never set it.
 var water_world: AmesWorld = null
+
+## (T-262) The world whose thermal columns the bird reads — the twin of
+## `water_world`, wired by Main at the spawn corridor beside it; the sim
+## harness sets it directly. null disables the whole thing: an unwired bird
+## (every flat rig world) polls nothing and flies byte-today.
+var updraft_world: AmesWorld = null
+
+## (T-262) The last poll's column strength the bird stood in (0..1) —
+## Hunger's restful-soaring multiplier reads it, and so do the evidence
+## reads (the state stream's `updraft`, the pilot's lift checks). 0.0 when
+## unwired or in still air; zeroed while grounded (lift is airborne-only).
+var updraft_lift: float = 0.0
+
+## (T-262) Airborne ticks this run spent at strength > 0 — the autoplay
+## DONE line's informational `updraft_ticks`.
+var updraft_ticks: int = 0
+
+## (T-262) This tick's vertical wind inside a column (m/s): the air the
+## wing feels moves UP at `updraft_climb_speed × strength`; the airborne
+## model runs air-relative on it and the wind is added back at the end.
+var _updraft_w: float = 0.0
 
 ## Water touches this run (T-234) — the sim scenario's and the pilot's
 ## machine evidence ("splash counter incremented").
@@ -217,6 +241,8 @@ func reset_flight(pos: Vector3, yaw_deg: float = 0.0) -> void:
 	_touchdown_velocity = Vector3.ZERO
 	forward_speed = 0.0
 	stalled = false
+	updraft_lift = 0.0 ## (T-262) a teleport starts clean; the poll re-reads next tick.
+	_updraft_w = 0.0
 	_air_grace = 2
 	_set_state(State.AIR)
 	pigeon.reset_pose()
@@ -341,9 +367,29 @@ func _splash_bounce() -> void:
 		_set_state(State.AIR) ## The bounce, not a landing.
 
 
+## (T-262) The updraft poll — the twin of the water poll's per-tick shape:
+## one read of the wired world per airborne tick. The strength the bird
+## stands in becomes this tick's vertical wind (the air-relative model in
+## `_apply_flight_forces`), `updraft_lift` records it for Hunger's restful-
+## soaring multiplier and the evidence reads, `updraft_ticks` counts the
+## lifted ticks. Unwired — every flat rig world, columns off — reads zero
+## and touches nothing.
+func _poll_updraft() -> void:
+	if updraft_world == null or updraft_world.updrafts == null:
+		updraft_lift = 0.0
+		_updraft_w = 0.0
+		return
+	var lift := updraft_world.updrafts.lift_at(global_position)
+	updraft_lift = lift
+	_updraft_w = updraft_climb_speed * lift
+	if lift > 0.0:
+		updraft_ticks += 1
+
+
 ## The airborne half of the state machine: the full flight model, or the skid
 ## after a hard touchdown (flight forces + friction, no steering, body levels).
 func _air_physics(delta: float) -> void:
+	_poll_updraft() ## (T-262) the column read — once per airborne tick.
 	var was_on_floor := is_on_floor()
 	if not was_on_floor:
 		_steer(delta)
@@ -477,6 +523,8 @@ var _coo_clock: float = 0.0
 func _waddle(delta: float) -> void:
 	stalled = false
 	forward_speed = 0.0
+	updraft_lift = 0.0 ## (T-262) lift is airborne-only — a grounded bird feels no column, and Hunger's rest multiplier must not read a stale strength.
+	_updraft_w = 0.0
 	## (T-254 r2) The floor-contact push shrank 2.0 -> 0.25: the recovery
 	## equilibrium under this push IS the ground sink (measured 3.7 cm at
 	## -2.0 on both the legacy and the seated collider — the round-2 finding
@@ -684,19 +732,26 @@ func _steer(delta: float) -> void:
 	# is not perfectly commutative at large pitch (the body-right step shifts
 	# measured roll a little when up is far from vertical), but that residual
 	# is MEASURED — the bank controller above closes on it the very next frame.
-	if not stalled and absf(pitch_input) < 0.01 and velocity.length() > stall_speed:
-		var nose := -transform.basis.z
-		var flow := velocity.normalized()
-		var d := nose.dot(flow)
-		if absf(d) < 0.999:  # near-parallel needs no rotation; ANTIparallel is the degenerate 180° slerp — refuse to steer it
-			var target := nose.slerp(flow, clampf(trim_rate * authority * delta, 0.0, 1.0)).normalized()
-			var flat_nose := nose; flat_nose.y = 0.0
-			var flat_target := target; flat_target.y = 0.0
-			if flat_nose.length_squared() > 0.000001 and flat_target.length_squared() > 0.000001:
-				var heading := flat_nose.normalized().signed_angle_to(flat_target.normalized(), Vector3.UP)
-				transform.basis = Basis(Vector3.UP, heading) * transform.basis
-			var pitch_step := asin(clampf(target.y, -1.0, 1.0)) - asin(clampf(nose.y, -1.0, 1.0))
-			rotate_object_local(Vector3.RIGHT, pitch_step)
+	if not stalled and absf(pitch_input) < 0.01:
+		# (T-262) The trim's speed guard and flow read the AIR-relative
+		# velocity: inside a column the nose chases the bird's motion through
+		# the rising air, so "a hands-off dive stays a dive" holds there too —
+		# the handling the owner already knows is unchanged; only the air
+		# moves. Still air: `trim_air` is `velocity` — byte-today.
+		var trim_air := velocity - Vector3.UP * _updraft_w
+		if trim_air.length() > stall_speed:
+			var nose := -transform.basis.z
+			var flow := trim_air.normalized()
+			var d := nose.dot(flow)
+			if absf(d) < 0.999:  # near-parallel needs no rotation; ANTIparallel is the degenerate 180° slerp — refuse to steer it
+				var target := nose.slerp(flow, clampf(trim_rate * authority * delta, 0.0, 1.0)).normalized()
+				var flat_nose := nose; flat_nose.y = 0.0
+				var flat_target := target; flat_target.y = 0.0
+				if flat_nose.length_squared() > 0.000001 and flat_target.length_squared() > 0.000001:
+					var heading := flat_nose.normalized().signed_angle_to(flat_target.normalized(), Vector3.UP)
+					transform.basis = Basis(Vector3.UP, heading) * transform.basis
+				var pitch_step := asin(clampf(target.y, -1.0, 1.0)) - asin(clampf(nose.y, -1.0, 1.0))
+				rotate_object_local(Vector3.RIGHT, pitch_step)
 
 
 ## (T-244) The shared edge test — true when the flat horizontal position sits
@@ -777,10 +832,10 @@ func _apply_flight_forces(delta: float, grounded: bool) -> void:
 	# grounded skid keeps its own friction.
 	var pitch_input := Game.pitch_axis() ## (T-122) The flare gate reads the inverted axis too.
 	if not grounded and pitch_input > 0.0 \
-			and velocity.y < 0.0 and velocity.y > -flare_max_sink:
+			and air.y < 0.0 and air.y > -flare_max_sink: ## (T-262) air-relative descent.
 		var bleed := 1.0 - flare_drag * pitch_input * delta
-		velocity.x *= bleed
-		velocity.z *= bleed
+		air.x *= bleed
+		air.z *= bleed
 	# Velocity direction chases the nose (magnitude preserved — a lerp here would
 	# bleed speed during maneuvers): pitching down converts height into speed,
 	# pulling up converts it back. This is the arcade energy exchange.
@@ -793,13 +848,18 @@ func _apply_flight_forces(delta: float, grounded: bool) -> void:
 	# where a depth key is exactly 0 by construction. The stall machinery
 	# (stall gravity, nose drop, the flap's recovery bite) is untouched; this
 	# only stops the wing from steering a fall it is not carrying.
-	speed = velocity.length()
+	# (T-262) The aligner runs on the AIR-relative velocity: run on the ground
+	# velocity it would drag any added vertical speed back toward a level nose
+	# every tick, so a level-nosed bird would accelerate downhill instead of
+	# rising. In the air frame the nose is the bird's attitude in the rising
+	# air and the wind passes through untouched.
+	speed = air.length()
 	if speed > 0.05:
 		var deficiency := 1.0 - clampf(forward_speed / glide_speed, 0.0, 1.0)
 		var align_rate := velocity_align_rate * lerpf(1.0, mush_align_fraction, deficiency)
-		var dir := (velocity / speed).slerp(-transform.basis.z, clampf(align_rate * delta, 0.0, 1.0)).normalized()
-		velocity = dir * speed
-	velocity = velocity.limit_length(max_speed)
+		var dir := (air / speed).slerp(-transform.basis.z, clampf(align_rate * delta, 0.0, 1.0)).normalized()
+		air = dir * speed
+	velocity = (air + Vector3.UP * _updraft_w).limit_length(max_speed)
 	if grounded:
 		velocity.x = move_toward(velocity.x, 0.0, ground_friction * delta)
 		velocity.z = move_toward(velocity.z, 0.0, ground_friction * delta)
