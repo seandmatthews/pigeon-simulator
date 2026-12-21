@@ -30948,6 +30948,7 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 			var best_path := INF
 			var best_site := Vector2.INF
 			var best_trim := false
+			var best_local := Vector2.INF
 			for rec: Dictionary in ups.live_columns():
 				var g := world.to_global(Vector3(rec["x"], rec["base"], rec["z"]))
 				var site := Vector2(g.x, g.z) ## The pilot's frame is global.
@@ -30966,6 +30967,7 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 					best_path = path
 					best_site = site
 					best_trim = flat_d <= (_player.position.y - bar_y) * 8.53 * 0.9
+					best_local = Vector2(rec["x"], rec["z"])
 			if best_site != Vector2.INF:
 				phase = 1
 				col_site = best_site ## The global frame the pilot steers in.
@@ -30974,7 +30976,7 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 				var fwd := Vector2(-_player.transform.basis.z.x, -_player.transform.basis.z.z)
 				var to_axis := (col_site - bird_flat).normalized()
 				col_dir = -1 if fwd.cross(to_axis) < 0.0 else 1
-				col_site_local = Vector2(rec["x"], rec["z"]) ## The lookup key stays pack-local.
+				col_site_local = best_local ## The lookup key stays pack-local.
 		## Branch 1/2 cruise: fly at the trim toward the objective (a taken
 		## column inside the -5 reach is flown at the trim, a farther one at
 		## the level nose).
