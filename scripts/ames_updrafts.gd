@@ -915,14 +915,15 @@ func _site_free(i: int, exclude: Vector2) -> bool:
 	if exclude != Vector2.INF and p.distance_squared_to(exclude) < 1.0:
 		return false
 	var min2 := MIN_SPACING * MIN_SPACING
+	## Presence, not strength: a newborn's complementary strength is exactly
+	## 0.0 on its birth tick, and the next birth of the same floor pass must
+	## still stand MIN_SPACING from it.
 	for slot: Dictionary in _slots:
 		var col: Column = slot["col"]
-		if col != null and col.strength > 0.0 \
-				and p.distance_squared_to(col.site) < min2:
+		if col != null and p.distance_squared_to(col.site) < min2:
 			return false
 		var dying: Column = slot["out"]
-		if dying != null and dying.strength > 0.0 \
-				and p.distance_squared_to(dying.site) < min2:
+		if dying != null and p.distance_squared_to(dying.site) < min2:
 			return false
 	return true
 

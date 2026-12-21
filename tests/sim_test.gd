@@ -30274,12 +30274,22 @@ func _scenario_updraft_lift() -> void:
 			_player.updraft_world = world if columns_on else null
 			_player.reset_flight(glide[1], 0.0)
 			_player.velocity = Vector3(0.0, 0.0, -12.7)
+			## Both sub-runs wait the SAME physics-frame count after the reset
+## (emission timing is not tick-exact), so the 180-frame comparison
+## window opens on the same flight tick in each.
+			var f0 := Engine.get_physics_frames()
+			while Engine.get_physics_frames() < f0 + 8:
+				await get_tree().physics_frame
+				ups.step(1.0 / 60.0, focus_global)
 			var path := PackedVector3Array()
-			for i: int in 180:
+			var f1 := Engine.get_physics_frames()
+			var guard := 0
+			while Engine.get_physics_frames() < f1 + 180 and guard < 400:
 				await get_tree().physics_frame
 				ups.step(1.0 / 60.0, focus_global)
 				_release_flight_actions()
 				_hold_nose(0.0)
+				guard += 1
 				if columns_on:
 					max_lift = maxf(max_lift, ups.lift_at(_player.global_position))
 				path.append(_player.global_position)
@@ -30287,7 +30297,8 @@ func _scenario_updraft_lift() -> void:
 			paths.append(path)
 			_release_flight_actions() ## Sub-run 1's held nose must not fly sub-run 2's first tick.
 		var first_div := -1
-		for i: int in paths[0].size():
+		var shared := mini(paths[0].size(), paths[1].size())
+		for i: int in shared:
 			if paths[0][i].distance_to(paths[1][i]) > 0.001:
 				first_div = i
 				break
@@ -30897,6 +30908,7 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 	var col_dir := 0
 	var orbit_t := 0.0
 	var flaps := 0
+	var flap_latch := false ## Branch 5 climbs from under B + 15 up to B + 40.
 	var cool := {}
 	var t := 0.0
 	var arrived := false
@@ -30946,7 +30958,7 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 				var covers_rest := (_player.position.y - bar_y) * 14.4 * 0.95 \
 						>= bird_flat.distance_to(bench) * 1.15
 				if axis_y + 155.0 - _player.position.y <= 0.0 or flat_d > 45.0 \
-						or orbit_t > 45.0 or covers_rest:
+						or orbit_t > 45.0 or covers_rest or covered:
 					phase = 0
 					cool[col_site] = t + 10.0
 				else:
@@ -30954,8 +30966,17 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 					Input.action_press("turn_left" if col_dir < 0 else "turn_right")
 					_hold_nose(0.1736 if _player.forward_speed > 14.0 else 0.0)
 					continue
-		## Branch 2: take a column when one is worth the detour.
-		if phase == 0 and cols_on and ups != null:
+		## Branch 4 PREEMPTS the pick: when the height on hand already covers
+## the rest of the leg (+10 %), glide straight — the near-bench floor
+## columns must not chain the pilot into orbiting instead of finishing.
+		var covered := (_player.position.y - bar_y) * 14.4 * 0.95 \
+				>= bird_flat.distance_to(bench) * 1.10
+		if covered:
+			phase = 0
+			flap_latch = false
+		## Branch 2: take a column when one is worth the detour (never when
+		## the leg is already covered).
+		if phase == 0 and cols_on and ups != null and not covered:
 			var reach := (_player.position.y - bar_y) * 14.4 * 0.95 - 3.0
 			var best_path := INF
 			var best_site := Vector2.INF
@@ -31005,12 +31026,15 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 					orbit_t = 0.0
 				continue
 		## Branch 4: height on hand covers the rest (+10 %) — glide straight.
-		if (_player.position.y - bar_y) * 14.4 * 0.95 \
-				>= bird_flat.distance_to(bench) * 1.10:
+		if covered:
 			_steer_toward_point_band(bench, 0.10)
 			_hold_nose(-0.0872)
-		## Branch 5: no column worth it and under B + 15 — the flap branch.
-		elif _player.position.y < bar_y + 15.0:
+		## Branch 5: no column worth it and under B + 15 — the flap branch,
+## LATCHED: once engaged it climbs to B + 40 before cruising again (the
+## entry test re-checked every tick pinned the bird in a 1 m sawtooth at
+## the B + 15 line and the leg crawled).
+		elif flap_latch or _player.position.y < bar_y + 15.0:
+			flap_latch = _player.position.y < bar_y + 40.0
 			_steer_toward_point_band(bench, 0.10)
 			_hold_nose(0.1736)
 			if fmod(t, 0.5) < delta:
