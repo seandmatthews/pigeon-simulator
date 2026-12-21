@@ -41,6 +41,9 @@
   elders with a real margin; one that ignores them is where the build is today. The title
   says "a pigeon", not "a gliding pigeon": a no-flap bird still does not cross every
   placement (*port*, the side table under **Why**).
+- **Near the bird (owner, 2026-12-21 — locked; the near-player floor, decided):** asked
+  whether a column should always be guaranteed nearby, the owner chose "Yeah, let's spawn
+  them near the bird." §2's near tier is the design as written, not a pick.
 
 ## What
 
@@ -214,7 +217,8 @@ Every number below is a repo fact (cited), an agent measurement (named), a *port
   until `MIN_AGE` [15 s] so a fresh near column is never churned. If fewer free sites
   exist inside the radius than the tier asks, take the nearest free ones and
   `push_warning` — the site-density pin in §3 is the guard. [The near tier is the second
-  lever to spend, after height and before lift speed — and an owner pick under Why.]
+  lever to spend, after height and before lift speed — an owner pick under Why, decided
+  2026-12-21: near the bird.]
 - **Boot.** The opening set satisfies both tiers at tick 1 for the spawn point; the other
   slots are drawn across the engage rectangle by the seeded shuffle under the spacing
   rule.
@@ -557,12 +561,12 @@ given; decided on the owner's word and recorded here):
    soaring (half the airborne drain inside a live column, the lift unchanged) or parity
    with today, the owner chose "Restful soaring — Great Idea, let's do that." The rule is
    §1's, its table is above, and the crossing row below is pinned on the pick as stated.
-2. **The near-player floor — still the owner's word.** *One guaranteed column within
-   ~250–300 m at all times* (recommended — spend height and reach before lift speed;
-   without it the worst case is exactly today's flight, +0.0 in both tables). *Or pure
-   scatter* (3 within 800 m), which keeps the sky emptier near the bird and leaves the
-   long legs a coin flip. The ticket is written on the recommended floor; the owner has
-   not spoken to it.
+2. **The near-player floor — DECIDED 2026-12-21: near the bird.** *One guaranteed column
+   within ~250–300 m at all times* (recommended — spend height and reach before lift
+   speed; without it the worst case is exactly today's flight, +0.0 in both tables). *Or
+   pure scatter* (3 within 800 m), which keeps the sky emptier near the bird and leaves
+   the long legs a coin flip. The owner chose "Yeah, let's spawn them near the bird." —
+   the near tier of §2 is the design as written.
 
 **The view from 200 m** (does the town thin out at the column tops? No). The chase
 camera's far plane is the engine default, 4,000 m — `scenes/player.tscn:28-35` sets the
@@ -715,9 +719,9 @@ owner chose churn, and the floor is what keeps churn from starving the route.
 - [ ] Gate 3 (owner): **fly the campus → downtown leg** and judge whether the bar's
   margin reads as a fair reward for reading the sky, not a free ride — circling in a
   stream must read as restful, never as a place to hide
-- [ ] Gate 3 (owner): **rule on the near-player floor** (Owner pick 2 under Why — the
-  promise level was decided 2026-12-21) and say whether the stronger settings recorded
-  under Why are wanted; have the decision recorded here
+- [ ] Gate 3 (owner): **say whether the stronger settings recorded under Why are wanted**
+  (both Owner picks were decided 2026-12-21 — restful soaring, columns near the bird);
+  have the decision recorded here
 
 ## Verification
 
