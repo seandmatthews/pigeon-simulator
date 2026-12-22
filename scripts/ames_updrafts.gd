@@ -130,21 +130,19 @@ varying float v_alpha;
 const bool UPDRAFT_DEBUG_RED = false; // BISECT switch (see vertex).
 
 void vertex() {
-	## The per-puff phase rides the INSTANCE TRANSFORM's X scale (the
-	## transforms are the one MultiMesh channel that reaches every
-	## renderer; the custom-data path measured drawn-but-invisible on the
-	## box). The node basis is identity under its translation-only parent,
-	## so MODEL_MATRIX column 0 IS the instance scale.
-	## The phase rides the instance transform's Z scale: the quad's VERTEX.z
-	## is 0, so a Z scale never distorts the geometry (an X/Y scale squashed
-	## the whole quad into invisible slivers - measured on the box).
+	// The per-puff phase rides the INSTANCE TRANSFORM's Z scale (the
+	// transforms are the one MultiMesh channel that reaches every renderer;
+	// the custom-data path measured drawn-but-invisible on the box). The
+	// quad's VERTEX.z is 0, so a Z scale never distorts the geometry. The
+	// node basis is identity under its translation-only parent, so
+	// MODEL_MATRIX column 2 IS the instance Z scale.
 	float phase = fract(length(MODEL_MATRIX[2].xyz) + seed_phase);
 	float strength = clamp(life_strength, 0.0, 1.0);
 	// One rise loop base -> top: 33.3 s at 6 m/s over 200 m.
 	float p = fract(phase + TIME * rise_speed / column_top);
 	vec3 origin = node_origin; // the column base (per-node; MODEL_MATRIX[3]
 	// carries the same point on a translation-only node and stays the
-// fallback law the headless check pins).
+	// fallback law the headless check pins).
 	float wob = phase * 6.2831853;
 	vec2 drift = vec2(sin(wob + p * 5.1), cos(wob * 1.31 + p * 4.3)) * (0.6 + 4.4 * p);
 	vec3 puff_world = origin + vec3(drift.x, p * column_top, drift.y);
