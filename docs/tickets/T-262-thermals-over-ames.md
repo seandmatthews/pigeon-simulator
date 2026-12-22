@@ -863,13 +863,20 @@ budget** (`.captures/gate1b_run34.log`).
   only 2, `monitorable` false; the in-core dropping resolved in **421 ticks
   with columns on and 421 off**; `lift_at` readers = exactly `ames_updrafts.gd`
   + `player.gd`.
-- **The lifecycle row** (run 30): natural deaths 132 ∈ [60, 90] s, floor
-  retirements 244, tier reads 36000 with **0 faults** (the pre-birth: the
-  effective tier count discounts a column inside its own death window AND
-  plans at the bird's predicted position — focus + velocity × 2 s), sum
-  faults 0, spacing faults 0, reuse faults 0, fade faults 0 over the
-  20-minute sweep + the 17-stop tour. The density pin: **0 misses** in the
-  near leg (4008 dry samples), 0 in the mid (665) and deep-far (312) legs.
+- **The lifecycle row** (run 30; re-run on the round-1 tree, the whole
+  suite's log retained at `.captures/suite_r2.log` — `SIM SUMMARY: 0
+  failure(s)`): natural deaths 132 ∈ [60, 90] s, floor retirements 244,
+  tier reads 36000 with **0 faults** (the pre-birth: the effective tier
+  count discounts a column inside its own death window AND plans at the
+  bird's predicted position — focus + velocity × 2 s), sum faults 0,
+  spacing faults 0, reuse faults 0, fade faults 0, **identity faults 0** —
+  since the round-1 pool-pairing fix every tick of the sweep also asserts
+  each live column holds its OWN stream node and trigger area (distinct
+  from every other live column's) and that its stream is visible; the
+  pre-fix sweep could not carry this pin, which is how the shared-node
+  defect stayed invisible to the suite so long — over the 20-minute sweep
+  + the 17-stop tour. The density pin: **0 misses** in the near leg (4008
+  dry samples), 0 in the mid (665) and deep-far (312) legs.
 - **The crossing row** (run 30, seed 1000; the full sweep under
   `SIM_UPDRAFT_SWEEP=1` recorded below when it landed): OFF **ARRIVED at 10.6
   hunger after 157.3 s on 87 flaps** (the port's 10.1/96; the agent's live
@@ -890,9 +897,9 @@ budget** (`.captures/gate1b_run34.log`).
   404 / 784 pixels** (bar ≥ 200), at 1320 m **draws +1, 39 / 19 pixels**
   (bar ≥ 4), at 1490 m drawn with **0 pixels** (the fade finished before
   the pop), at 1600 m **not drawn** — all four bars ✓ on both columns.
-  The FINAL tree's readback re-run: downtown **1560 / 83 / 0 / 0**, Ada
-  Hayden **1145 / 74 / 0 / 0** pixels at 300 / 1320 / 1490 / 1600 m — the
-  same four verdicts (stills pulled to
+  The committed tree's readback re-run (this round, stills re-pulled):
+  downtown **977 / 60 / 0 / 0**, Ada Hayden **759 / 41 / 0 / 0** pixels
+  at 300 / 1320 / 1490 / 1600 m — the same four verdicts (stills at
   `.captures/review/probe_paint_*.png`).
 - **The crossing sweep, retained output** (the 16 ON legs of the
   `SIM_UPDRAFT_SWEEP=1` run, verbatim from the box log; the run pre-dates
