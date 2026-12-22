@@ -127,7 +127,6 @@ uniform vec3 core_tint : source_color = vec3(0.88, 0.86, 0.81);
 uniform vec3 rim_tint : source_color = vec3(0.56, 0.55, 0.52);
 
 varying float v_alpha;
-const bool UPDRAFT_DEBUG_RED = false; // BISECT switch (see vertex).
 
 void vertex() {
 	// The per-puff phase rides the INSTANCE TRANSFORM's Z scale (the
@@ -166,11 +165,6 @@ void vertex() {
 	float puff_cam_dist = length(INV_VIEW_MATRIX[3].xyz - puff_world);
 	float near_fade = smoothstep(6.0, 12.0, puff_cam_dist);
 	v_alpha = mix(0.55, 0.15, p) * strength * range_fade * near_fade;
-	if (UPDRAFT_DEBUG_RED) {
-		v_alpha = 0.9; // BISECT: paint every quad hard red, no fades.
-		puff_world = origin + vec3(float(InstanceIndex) * 8.0, 30.0, 0.0);
-		size = 30.0;
-	}
 }
 
 void fragment() {
