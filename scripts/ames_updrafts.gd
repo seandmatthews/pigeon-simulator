@@ -625,7 +625,19 @@ func _make_stream(i: int) -> MultiMeshInstance3D:
 	mat.set_shader_parameter("seed_phase", fposmod(float(i) * 0.618034, 1.0))
 	mat.set_shader_parameter("column_top", TOP_HEIGHT)
 	mat.set_shader_parameter("rise_speed", 6.0)
-	node.material_override = mat
+	if OS.get_environment("UPDRAFT_DEBUG_MAT") == "1":
+		## BISECT: a plain unshaded orange 60 m quad per instance — no shader,
+		## no custom data. If THIS paints, the node/mesh/transform pipeline is
+		## sound and the stream shader is the defect.
+		var dbg := StandardMaterial3D.new()
+		dbg.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		dbg.albedo_color = Color(1.0, 0.5, 0.1, 0.9)
+		node.material_override = dbg
+		mm.custom_aabb = AABB(Vector3(-60.0, -10.0, -60.0),
+				Vector3(120.0, 240.0, 120.0))
+		node.custom_aabb = mm.custom_aabb
+	else:
+		node.material_override = mat
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visibility_range_end = _range_end
 	## The column's own box (radius EDGE_RADIUS + the largest puff, base − 1
