@@ -901,6 +901,24 @@ budget** (`.captures/gate1b_run34.log`).
   downtown **977 / 60 / 0 / 0**, Ada Hayden **759 / 41 / 0 / 0** pixels
   at 300 / 1320 / 1490 / 1600 m — the same four verdicts (stills at
   `.captures/review/probe_paint_*.png`).
+- **The in-play stream check** (the pilot session on the box, ~8 min old —
+  well past the slot pool's second handovers): `live_columns` reads the
+  staged column live at strength 1.0 on its own `Stream_0` node with its
+  own `@Area3D` (the call verb's serialized read), and the play stills
+  show natural streams standing past handovers — three trails in one
+  frame on a ~15-minute run (`.captures/review/stream-after-handovers.png`),
+  the staged column's trail against sky at 400 m
+  (`stream-400m-sky.png`), inside the column the view stays clear
+  (`stream-inside.png`), and the far columns rise over the downtown
+  fabric and the Ada Hayden shore (`far-columns-downtown.png`,
+  `far-columns-ada.png`, `overview-multi-stream.png`). A shown/hidden
+  `set_visible` toggle on the live stream node acks both ways; an
+  in-play pixel diff of the pair stayed dominated by the idle bird's own
+  shimmer, so the against-ground paint measurement stands on the probe's
+  readback above, and the honest look limit is recorded: at a
+  ground-level camera in GL Compatibility the town renders flat-white
+  and the pale puffs read faintly against it — the desktop's Forward+
+  look is the owner's Gate 3 read.
 - **The crossing sweep, retained output** (the 16 ON legs of the
   `SIM_UPDRAFT_SWEEP=1` run, verbatim from the box log; the run pre-dates
   the round-1 pool-pairing fix, which changes only WHICH pool nodes a
