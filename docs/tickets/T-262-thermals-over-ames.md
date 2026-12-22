@@ -897,15 +897,16 @@ beside them where the ticket pinned them.
   601-618).
 - **Rendering defects the box caught** (each red-before, green-after):
   (1) `MultiMesh.set_instance_custom` does not exist in 4.7 — the customs
-  go through `set_instance_custom_data`; (2) the streams never painted a
-  pixel until the MultiMesh carried the column box as its OWN
-  `custom_aabb` — the engine instance-culls every puff against the
-  identity-quad AABB the MultiMesh generates; (3) `stage()` read the site's
-  z out of `to_local()`'s Y (height); (4) THE ROOT DEFECT: the stream
-  shader's comments were GDScript-style `##` — invalid GLSL — and the
-  shader never compiled on any renderer (the probe read draws=1 with 0
-  pixels; a red-bisect block also left `InstanceIndex` in the code, a
-  second compile failure); (5) THE ROOT DEFECT OF THE INVISIBLE STREAMS
+  go through `set_instance_custom_data`; (2) the MultiMesh carries the
+  column box as its OWN `custom_aabb` — the shader lifts the billboards up
+  to 200 m above one-metre quads (needed for the cull, though it was not
+  what had kept the streams from painting: (5) was); (3) `stage()` read the
+  site's z out of `to_local()`'s Y (height); (4) a compile break the
+  bisect itself introduced: the stream shader's comments were GDScript-style
+  `##` — invalid GLSL — so the shader did not compile until fixed (the
+  probe read draws=1 with 0 pixels; a red-bisect block also left
+  `InstanceIndex` in the code, a second compile failure); (5) THE ROOT
+  DEFECT OF THE INVISIBLE STREAMS
   (found by the steward's ladder on the box, 2026-12-22, after the branch
   had recorded it as a web-export defect): the MultiMesh's 16 instance
   transforms were NEVER WRITTEN — a MultiMesh allocated in code does not
@@ -947,11 +948,10 @@ beside them where the ticket pinned them.
   flap: `vel.y` positive **~0.4 s** — **6.2× inside/outside** (bar ≥ 2×).
 - **Rendering defects the box caught** (each red-before, green-after):
   (1) `MultiMesh.set_instance_custom` does not exist in 4.7 — the customs go
-  through `set_instance_custom_data`; (2) the streams never painted a pixel
-  until the MultiMesh carried the column box as its OWN `custom_aabb` — the
-  engine instance-culls every puff against the identity-quad AABB the
-  MultiMesh generates, and 16 identity quads generate a 1 m box at the origin
-  (measured: the 150 m still painted nothing before the fix); (3) `stage()`
+  through `set_instance_custom_data`; (2) the MultiMesh carries the column
+  box as its OWN `custom_aabb` (the shader lifts the billboards up to 200 m
+  above one-metre quads) — that was NOT what kept the streams from painting:
+  the unwritten instance transforms were, see (5) in the first list; (3) `stage()`
   read the site's z out of `to_local()`'s Y (height) and the pilot's staging
   ack carried `z = 0.00`.
 - **Gate 2** is the pipeline's run (not run by the agent per the ask); its
