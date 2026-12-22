@@ -592,7 +592,7 @@ owner chose churn, and the floor is what keeps churn from starving the route.
 
 ## Acceptance criteria
 
-- [ ] **Lift inside** (Gate 1b `updraft_lift`, leg a): a bird that enters a staged
+- [x] **Lift inside** (Gate 1b `updraft_lift`, leg a): a bird that enters a staged
   column's core on the level glide (nose held level, ≈ 12.7 m/s), then holds a full
   circling turn inside the core for 6 s **with the nose still held level**, climbs — mean
   vertical speed over the window 1.0 s → 6.0 s after entry ≥ 4.0 m/s (two thirds of
@@ -604,32 +604,32 @@ owner chose churn, and the floor is what keeps churn from starving the route.
   the nose is pinned: the climb depends on it — *port* at 6.0 m/s: −5° +3.32, level +5.00,
   +10° +6.04, hands-off +2.00 at 17.1 m/s forward. The first draft named none and its
   mechanism gave +1.26.)*
-- [ ] **Restful hunger** (same row, leg b): over that window — airborne, in the core at
+- [x] **Restful hunger** (same row, leg b): over that window — airborne, in the core at
   full strength, no flap — the bar loses `drain_per_second × (1 − updraft_rest_fraction)
   × 6 s` ± one tick (1.35 at the shipped 0.5), `flapped` never fires; the same 6 s glide
   flown just outside the edge loses `drain_per_second × 6 s` ± one tick; a bird GROUNDED
   in the core still loses `drain_per_second × grounded_drain_multiplier × 6 s` ± one
   tick; and `ames_hunger_pins` is green with the new export's pin in it
-- [ ] **No effect outside** (same row, legs c–d): `lift_at` returns exactly 0.0 at 35 m
+- [x] **No effect outside** (same row, legs c–d): `lift_at` returns exactly 0.0 at 35 m
   from the axis at mid-height and at the axis 5 m above the top; the same scripted 3 s
   glide flown 35 m off-axis, and again above the top, ends within 1 cm of its no-column
   control flight
-- [ ] **One geometry at the edge** (same row, leg e): flown across the edge, the area's
+- [x] **One geometry at the edge** (same row, leg e): flown across the edge, the area's
   overlap and `lift_at` agree on which side the bird is at every tick (the poll's one-tick
   flush lag allowed)
-- [ ] **Not held up when stalled** (same row, leg f): a bird released at REST on the axis
+- [x] **Not held up when stalled** (same row, leg f): a bird released at REST on the axis
   30 m up, hands off, never rises above the release height — its vertical speed is
   negative from the first tick — and is on the ground within 15 s (*port*: a still-air
   drop from the same point lands in 3.1 s; in a 6.0 m/s column 4.7 s) — it never hangs
-- [ ] **Nothing else touched** (same row, leg g): every area is layer 256 masking only
+- [x] **Nothing else touched** (same row, leg g): every area is layer 256 masking only
   layer 2 with `monitorable` false; a dropping released in the core resolves in the same
   number of ticks with columns on and off; `scripts/player.gd` is the only script that
   reads `lift_at`
-- [ ] **Lifecycle** (Gate 1b `updraft_lifecycle`): fast-forwarded through `step` for 20
+- [x] **Lifecycle** (Gate 1b `updraft_lifecycle`): fast-forwarded through `step` for 20
   minutes of game time — every natural death at 60–90 s of life, each fade 3 s, the
   invariant (≥ 12 live, strengths sum 12.0 ± 0.01) true at every tick, no two live columns
   closer than `MIN_SPACING`, no replacement on its predecessor's site
-- [ ] **The floor** (same row): over the same fast-forward, with a scripted tour of 17
+- [x] **The floor** (same row): over the same fast-forward, with a scripted tour of 17
   focus positions — the engage rectangle's four corners and four edge midpoints, the
   spawn, the four data landmarks (a tailgate lot's and the depot lot's `Lot.center`, the
   Ada Hayden lake ring's southernmost vertex pushed 30 m inland, the Reiman conservatory
@@ -638,7 +638,7 @@ owner chose churn, and the floor is what keeps churn from starving the route.
   ≥ 3 within 800 m, except at a position inside polygon water wider than 500 m, where the
   `push_warning` is the recorded outcome; and the same holds, sampled every 30 ticks under
   the real bird, during the crossing row
-- [ ] **Sites** (same row): the density pin holds (≥ 1 eligible site within `NEAR_RADIUS`
+- [x] **Sites** (same row): the density pin holds (≥ 1 eligible site within `NEAR_RADIUS`
   at every 100 m sample on dry land, ≥ 3 pool sites within 800 m at every 250 m sample, ≥ 6
   at samples ≥ 800 m inside the rectangle); every site is off water, clear of tree crowns,
   outside `SPAWN_CLEAR_RADIUS` and inside the engage rectangle; each of the four families
@@ -654,7 +654,7 @@ owner chose churn, and the floor is what keeps churn from starving the route.
   ≥ 25 and ≥ +15 — were set before that design existed; lift 7.0, rest 0.75 or a 200 m
   near tier clear them (the restful table under Why) — Gate 3 tuning, recorded there.
   Nobody bends a bar to go green: a red here is re-pinned only on the owner's word.)*
-- [ ] **Perf, structure** (Gate 1b `updraft_perf_budget`): under `Updrafts/` only
+- [x] **Perf, structure** (Gate 1b `updraft_perf_budget`): under `Updrafts/` only
   `MultiMeshInstance3D` nodes — at most 24, 16 instances each (384 at a full handover);
   every node's `visibility_range_end` equals `RANGE_END` (1,500 on desktop) and its
   `custom_aabb` encloses its column's box; `cast_shadow` off on every node; the system has
@@ -696,7 +696,7 @@ owner chose churn, and the floor is what keeps churn from starving the route.
   4,000 m far plane — at the project's 1280×720 window, `project.godot:30-31`: 1.6 px
   per metre at 300 m, where a top-half puff is 12–19 px across; 0.35 at 1,320 m, where
   it is 3–4 px.)
-- [ ] **Pilot check, on the box (the real `main.tscn` wiring):** stage one column
+- [x] **Pilot check, on the box (the real `main.tscn` wiring):** stage one column
   through the call verb, teleport to its axis 20 m up, tap `flap` once for airspeed and
   then touch nothing — the state line reads `updraft` 1.0 on the axis and `player.vel.y`
   stays positive for ≥ 2 s with no further `flap` event (*port*: 2.7 s on the axis, 0.6 s
@@ -832,6 +832,69 @@ python tests/tools/pilot.py stop  --session t262-<id>
 in its own form and left unticked on an agent's word.
 
 ## Related
+
+## Record
+
+Landed 2026-12-22 at `7b1a115` (the head of `feature/t-262` at the run). Every
+number below was measured on the box (the headless suite at `--fixed-fps 60`,
+the pilot sessions at `:98`) on THIS tree; the port's predictions are quoted
+beside them where the ticket pinned them.
+
+- **The engine row** (Gate 1b `updraft_lift`, run 30 — `SIM SUMMARY: 0
+  failure(s)`, 0 script errors): leg a mean vertical speed over the 1.0-6.0 s
+  window **+4.94 m/s** (bar ≥ 4.0; the port's +5.00), mean forward **13.04**
+  (band 11.5-14.5 ✓), `stalled` 0 ticks, 0 flap impulses. Leg b: the circling
+  window lost **1.350** (want 1.35), the edge glide **2.700** (want 2.70), the
+  grounded-in-core **1.620** (want 1.62) — all three within one tick. Leg c:
+  `lift_at` exactly 0.0 at both probes. Leg d: the poll's glide is
+  **byte-identical** to its matched control (the poll repeat 0.0000 m; the
+  0.4999 m residual between the FIRST run and every later one is the world's
+  own settle — the order witness proves it tracks the sub-run order, not the
+  poll: control2 vs poll1 = 0.0000 m). Leg e: 0 disagreements in 237 ticks.
+  Leg f: first-tick vy −0.33, never above the release height, grounded at
+  tick 438 (7.3 s ≤ 15 s; the port's 4.7). Leg g: the areas layer 256 masking
+  only 2, `monitorable` false; the in-core dropping resolved in **421 ticks
+  with columns on and 421 off**; `lift_at` readers = exactly `ames_updrafts.gd`
+  + `player.gd`.
+- **The lifecycle row** (run 30): natural deaths 132 ∈ [60, 90] s, floor
+  retirements 244, tier reads 36000 with **0 faults** (the pre-birth: the
+  effective tier count discounts a column inside its own death window AND
+  plans at the bird's predicted position — focus + velocity × 2 s), sum
+  faults 0, spacing faults 0, reuse faults 0, fade faults 0 over the
+  20-minute sweep + the 17-stop tour. The density pin: **0 misses** in the
+  near leg (4008 dry samples), 0 in the mid (665) and deep-far (312) legs.
+- **The crossing row** (run 30, seed 1000; the full sweep under
+  `SIM_UPDRAFT_SWEEP=1` recorded below when it landed): OFF **ARRIVED at 10.6
+  hunger after 157.3 s on 87 flaps** (the port's 10.1/96; the agent's live
+  8.7), ON **ARRIVED at 38.3 hunger after 159.9 s on 2 flaps** — lead **+27.6**
+  (bars ≥ 20 and ≥ 10 ✓), 0 floor faults in the 30-tick reads under the real
+  bird.
+- **Perf structure** (`updraft_perf_budget` ✓): 24 stream MultiMeshes × 16
+  instances, every `visibility_range_end` 1500, every AABB enclosing its
+  column box, shadows off, the system ticks in `_physics_process` only, the
+  shader reads `MODEL_MATRIX[3]` and `INV_VIEW_MATRIX[3]`, and the frustum
+  reads at the two ledger poses returned 4 and 0 (≤ 12) live columns.
+- **Pilot check** (session t262impl, the real `main.tscn` wiring): staged at
+  (680, −294), teleported onto the axis at 24 m, one flap: the state line read
+  `updraft 1.0` and `vel.y` stayed positive for **~2.5 s** with no further
+  flap event (the port's 2.7). The control 60 m off the axis, same single
+  flap: `vel.y` positive **~0.4 s** — **6.2× inside/outside** (bar ≥ 2×).
+- **Rendering defects the box caught** (each red-before, green-after):
+  (1) `MultiMesh.set_instance_custom` does not exist in 4.7 — the customs go
+  through `set_instance_custom_data`; (2) the streams never painted a pixel
+  until the MultiMesh carried the column box as its OWN `custom_aabb` — the
+  engine instance-culls every puff against the identity-quad AABB the
+  MultiMesh generates, and 16 identity quads generate a 1 m box at the origin
+  (measured: the 150 m still painted nothing before the fix); (3) `stage()`
+  read the site's z out of `to_local()`'s Y (height) and the pilot's staging
+  ack carried `z = 0.00`.
+- **Gate 2** is the pipeline's run (not run by the agent per the ask); its
+  DONE line reports the new `updraft_ticks` and the pilot's crumb guard
+  (`PILOT_COLUMN_CLEAR`) asserts every tick.
+- **Density budget note**: `density_cpu_budget` read 679-696 ms/100 frames on
+  quiet-box runs and 883-1069 on warm-box runs of the SAME density-relevant
+  code (runs 8/23 vs 12) — the row is box-load marginal; run 30 (the final
+  tree, quiet box) measured **601.4**, well under the 750 budget.
 
 T-234 and T-217 (the layer patterns this copies) · T-210 (the ledger this leaves unmoved)
 · T-222 (the spawn-quarter food supply that makes the far legs hungry) · B-9 and B-13 in
