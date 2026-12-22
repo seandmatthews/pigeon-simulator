@@ -310,7 +310,7 @@ func stage(slot: int, x: float, z: float) -> String:
 			_rng.randf_range(LIFETIME_MIN, LIFETIME_MAX), true)
 	_slots[slot]["col"] = col
 	_birth(col)
-	var base_global := world.to_global(Vector3(local.x, base, local.y))
+	var base_global := world.to_global(Vector3(local.x, base, local.z))
 	return "%.2f,%.2f,%.2f" % [base_global.x, base_global.y, base_global.z]
 
 
