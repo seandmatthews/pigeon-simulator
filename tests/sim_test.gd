@@ -106,6 +106,22 @@ const MUSH_MIN_VY_BAR := -2.0 ## Most-negative vy (m/s) the window must reach.
 ## Set SIM_DEBUG=1 to print per-scenario trajectory samples.
 var _debug: bool = OS.get_environment("SIM_DEBUG") == "1"
 
+## (T-262) The per-tick sampler leg d reads: the harness root's own physics
+## tick runs BEFORE its children (the player included), so a sample here is
+## the bird's exact position at a tick boundary — how many physics ticks
+## an awaited emission carried cannot skew the comparison.
+var _tick_sample_from: int = -1
+var _tick_sample_to: int = -1
+var _tick_samples: Array[Vector3] = []
+
+
+func _physics_process(_delta: float) -> void:
+	if _tick_sample_from < 0:
+		return
+	var f := Engine.get_physics_frames()
+	if f >= _tick_sample_from and f < _tick_sample_to:
+		_tick_samples.append(_player.global_position)
+
 var _player: Player
 var _city: City
 var _ground: StaticBody3D ## The flat test-world floor — poop splat scenarios assert hits on it.
