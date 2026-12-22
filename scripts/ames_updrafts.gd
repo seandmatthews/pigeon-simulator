@@ -135,7 +135,10 @@ void vertex() {
 	## renderer; the custom-data path measured drawn-but-invisible on the
 	## box). The node basis is identity under its translation-only parent,
 	## so MODEL_MATRIX column 0 IS the instance scale.
-	float phase = fract(length(MODEL_MATRIX[0].xyz) + seed_phase);
+	## The phase rides the instance transform's Z scale: the quad's VERTEX.z
+	## is 0, so a Z scale never distorts the geometry (an X/Y scale squashed
+	## the whole quad into invisible slivers - measured on the box).
+	float phase = fract(length(MODEL_MATRIX[2].xyz) + seed_phase);
 	float strength = clamp(life_strength, 0.0, 1.0);
 	// One rise loop base -> top: 33.3 s at 6 m/s over 200 m.
 	float p = fract(phase + TIME * rise_speed / column_top);
@@ -877,7 +880,7 @@ func _birth(col: Column) -> void:
 	## The phase rides the instance transform's X scale (see the shader).
 	for k: int in STREAM_INSTANCES:
 		col.stream.multimesh.set_instance_transform(k, Transform3D(
-				Basis.from_scale(Vector3(maxf(phases[k], 0.001), 1.0, 1.0)),
+				Basis.from_scale(Vector3(1.0, 1.0, maxf(phases[k], 0.001))),
 				Vector3.ZERO))
 	(col.stream.material_override as ShaderMaterial).set_shader_parameter(
 			"life_strength", col.strength)
