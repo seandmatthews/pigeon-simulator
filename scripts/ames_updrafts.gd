@@ -839,6 +839,8 @@ func _birth(col: Column) -> void:
 	_birth_serial += 1
 	col.birth_serial = _birth_serial
 	_write_stream(col)
+	(col.stream.material_override as ShaderMaterial).set_shader_parameter(
+			"life_strength", col.strength)
 
 
 ## Writes a column's 16 instance customs (phase in .x, life strength in .w) —
@@ -870,9 +872,13 @@ func _update_strengths(slot_i: int) -> void:
 		col.strength = clampf(col.age / FADE_SECONDS, 0.0, 1.0)
 	if col.stream != null and absf(col.strength - col.written_strength) > 0.002:
 		_write_stream(col)
+		(col.stream.material_override as ShaderMaterial).set_shader_parameter(
+				"life_strength", col.strength)
 	if dying != null and dying.stream != null \
 			and absf(dying.strength - dying.written_strength) > 0.002:
 		_write_stream(dying)
+		(dying.stream.material_override as ShaderMaterial).set_shader_parameter(
+				"life_strength", dying.strength)
 
 
 ## A column leaves its pools: the area stops watching, the stream hides.
