@@ -113,6 +113,9 @@ var _debug: bool = OS.get_environment("SIM_DEBUG") == "1"
 var _tick_sample_from: int = -1
 var _tick_sample_to: int = -1
 var _tick_samples: Array[Vector3] = []
+var _tick_velocities: Array[Vector3] = []
+var _tick_winds: Array[Vector3] = []
+var _tick_paths: Array = [] ## [vels0, winds0, vels1, winds1] of the running leg-d pair
 
 
 func _physics_process(_delta: float) -> void:
@@ -121,6 +124,8 @@ func _physics_process(_delta: float) -> void:
 	var f := Engine.get_physics_frames()
 	if f >= _tick_sample_from and f < _tick_sample_to:
 		_tick_samples.append(_player.global_position)
+		_tick_velocities.append(_player.velocity)
+		_tick_winds.append(Vector3(0.0, _player.get("_updraft_w"), 0.0))
 
 var _player: Player
 var _city: City
@@ -30298,6 +30303,9 @@ func _scenario_updraft_lift() -> void:
 			## drift read compares matched ticks, not matched emissions.
 			var f0 := Engine.get_physics_frames()
 			_tick_samples.clear()
+			_tick_velocities.clear()
+			_tick_winds.clear()
+			_tick_paths.clear()
 			_tick_sample_from = int(f0) + 8
 			_tick_sample_to = _tick_sample_from + 180
 			while Engine.get_physics_frames() < _tick_sample_to:
@@ -30310,6 +30318,8 @@ func _scenario_updraft_lift() -> void:
 			_tick_sample_from = -1
 			var path: Array[Vector3] = []
 			path.append_array(_tick_samples)
+			_tick_paths.append(_tick_velocities.duplicate())
+			_tick_paths.append(_tick_winds.duplicate())
 			ends.append(_player.global_position)
 			paths.append(path)
 			_release_flight_actions() ## Sub-run 1's held nose must not fly sub-run 2's first tick.
@@ -30319,6 +30329,18 @@ func _scenario_updraft_lift() -> void:
 			if paths[0][i].distance_to(paths[1][i]) > 0.001:
 				first_div = i
 				break
+		var vdiv := -1
+		var vshared: int = mini(_tick_paths[0].size(), _tick_paths[2].size())
+		for i: int in vshared:
+			if (_tick_paths[0][i] as Vector3).distance_to(_tick_paths[2][i] as Vector3) > 0.001:
+				vdiv = i
+				break
+		if vdiv >= 0:
+			print("SIM DATA %s: leg d %s velocity divergence at sample %d: control (%.4f, %.4f, %.4f) poll (%.4f, %.4f, %.4f), poll wind %.4f" % [
+					S, glide[0], vdiv,
+					(_tick_paths[0][vdiv] as Vector3).x, (_tick_paths[0][vdiv] as Vector3).y, (_tick_paths[0][vdiv] as Vector3).z,
+					(_tick_paths[2][vdiv] as Vector3).x, (_tick_paths[2][vdiv] as Vector3).y, (_tick_paths[2][vdiv] as Vector3).z,
+					(_tick_paths[3][vdiv] as Vector3).y])
 		print("SIM DATA %s: leg d %s max lift read %.4f, first divergence frame %d, p0[0] (%.4f, %.4f, %.4f), p1[0] (%.4f, %.4f, %.4f), p0[1] (%.4f, %.4f, %.4f), p1[1] (%.4f, %.4f, %.4f)" % [
 				S, glide[0], max_lift, first_div,
 				paths[0][0].x, paths[0][0].y, paths[0][0].z,
@@ -30982,13 +31004,26 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 				var flat_d := bird_flat.distance_to(col_site)
 				var covers_rest := (_player.position.y - bar_y) * 14.4 * 0.95 \
 						>= bird_flat.distance_to(bench) * 1.15
-				if axis_y + 155.0 - _player.position.y <= 0.0 or flat_d > 45.0 \
+				if axis_y + 155.0 - _player.position.y <= 0.0 \
 						or orbit_t > 45.0 or covers_rest or covered:
 					phase = 0
 					cool[col_site] = t + 10.0
+				elif flat_d > AmesUpdrafts.EDGE_RADIUS + 2.0:
+					## Drifted past the lift: re-evaluate without penalty, and
+					## flip the tangent hand - a wrong-handed orbit spirals
+					## out and this is where it learns.
+					phase = 0
+					col_dir = -col_dir
 				else:
 					orbit_t += delta
-					Input.action_press("turn_left" if col_dir < 0 else "turn_right")
+					## Ride a tangent point beside the bird: steering at it keeps
+					## the circle CENTERED on the axis (a plain full-bank turn
+					## centers the circle a radius to the side and the orbit
+					## wanders into the fade, climbing at half the lift).
+					var off := (bird_flat - col_site).normalized()
+					var tangent := col_site + off.rotated(
+							(float(col_dir) * -1.0) * PI * 0.5) * 10.0
+					_steer_toward_point(tangent)
 					_hold_nose(0.1736 if _player.forward_speed > 14.0 else 0.0)
 					continue
 		## the leg is already covered).
