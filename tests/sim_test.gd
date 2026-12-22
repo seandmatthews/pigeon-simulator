@@ -31001,8 +31001,8 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 			if near_n < AmesUpdrafts.NEAR_COUNT or floor_n < AmesUpdrafts.FLOOR_COUNT:
 				floor_faults.append(frame)
 				if floor_faults.size() <= 5:
-					print("SIM DATA %s: floor fault at frame %d: near %d, floor %d" % [
-							S, frame, near_n, floor_n])
+					print("SIM DATA cross: floor fault at frame %d: near %d, floor %d" % [
+							frame, near_n, floor_n])
 		if frame % 600 == 0:
 			print("SIM DATA %s trace t=%.0f pos=(%.0f, %.0f, %.0f) speed=%.1f vy=%.1f hunger=%.0f phase=%d%s" % [
 					"cross", t, _player.position.x, _player.position.y, _player.position.z,
