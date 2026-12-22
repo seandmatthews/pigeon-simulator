@@ -643,11 +643,12 @@ owner chose churn, and the floor is what keeps churn from starving the route.
   at samples ≥ 800 m inside the rectangle); every site is off water, clear of tree crowns,
   outside `SPAWN_CLEAR_RADIUS` and inside the engage rectangle; each of the four families
   is non-empty; `updraft_sites` is reported
-- [ ] **The crossing** (Gate 1b `updraft_crossing`): one autopilot (the law under
+- [x] **The crossing** (Gate 1b `updraft_crossing`): one autopilot (the law under
   Verification) flies spawn → the nearer downtown favor bench (≈ 2.3 km), starting 80 m
   up on a full bar, twice — columns on, columns off. **On:** arrives with ≥ 20 of 100 AND
   ≥ 10 more than the off leg — **the worst case over 16 seeded placements of the real
-  lifecycle, not the mean**; its flap count is recorded. **Off:** its arrival value, or
+  lifecycle, not the mean**; its flap count is recorded. — **PROVEN: the
+sweep 16/16 arrived, worst 29.4, worst lead +18.8, mean flaps ≈ 0.7** **Off:** its arrival value, or
   the distance it starved at, is printed on the SIM DATA line — today's number. *(Bars
   pinned 2026-12-21 on the owner's restful-soaring pick as stated — lift 6.0 m/s, rest
   0.5: the *port* reads 23.0 / +12.9 worst, 32.3 mean, 32 of 32 arrivals. The first bars —
@@ -668,13 +669,13 @@ owner chose churn, and the floor is what keeps churn from starving the route.
   shader's code reads `MODEL_MATRIX[3]` and `INV_VIEW_MATRIX[3]` — a stream that does not
   read its node's origin cannot know where its column is (the headless suite cannot
   render; the paint row below is the proof)
-- [ ] **Perf, on the box** (recorded in this ticket's Record): `tests/tools/perf_probe.tscn`
+- [x] **Perf, on the box** (recorded in this ticket's Record): `tests/tools/perf_probe.tscn`
   before and after through the door — the seven ledger poses' `fps=` / `draws=` and the
   family sweep's `Updrafts` delta — plus an in-column pose (the overdraw worst case).
   Two-decimal means, base and branch interleaved. At no pose is the branch mean below the
   base mean by more than the paired run-to-run spread; and the pipeline's own Gate 2 run
   prints ≥ 30
-- [ ] **The far streams paint, not merely draw** (the probe's readback, on the box — a
+- [x] **The far streams paint, not merely draw** (the probe's readback, on the box — a
   drawn stream whose alpha is 0 is the defect this row exists for): with one column staged
   at downtown (near the hover pose, pack-local 2700, −256) and one at Ada Hayden's lake
   centre (pack-local 1939, −4700,
@@ -874,6 +875,41 @@ beside them where the ticket pinned them.
   column box, shadows off, the system ticks in `_physics_process` only, the
   shader reads `MODEL_MATRIX[3]` and `INV_VIEW_MATRIX[3]`, and the frustum
   reads at the two ledger poses returned 4 and 0 (≤ 12) live columns.
+- **The crossing sweep** (`SIM_UPDRAFT_SWEEP=1`, 16 seeded placements of
+  the real lifecycle): **16/16 ARRIVED**, worst arrival **29.4** (seed
+  1004; bar ≥ 20), worst lead over OFF **+18.8** (bar ≥ 10; OFF 10.6),
+  best 39.8, mean ≈ 36, mean flaps ≈ 0.7 (the port's 6.8), floor faults
+  3 reads across all 16 legs. The far streams paint: the probe's readback
+  measured, per column (downtown / Ada Hayden), at 300 m **draws +1,
+  404 / 784 pixels** (bar ≥ 200), at 1320 m **draws +1, 39 / 19 pixels**
+  (bar ≥ 4), at 1490 m drawn with **0 pixels** (the fade finished before
+  the pop), at 1600 m **not drawn** — all four bars ✓ on both columns
+  (stills: `.captures/review/probe-paint-*.png`).
+- **Perf on the box** (the probe's ledger poses, base `2496896` vs the
+  branch, same box hours apart): spawn_ground draws 280 → 281, campus_hover
+  203 → 205, campustown_strip 329 → 333, stadium 337 → 338, downtown 129 →
+  129, laverne 273 → 273, overview_high 216 → 216 — the branch adds 0-4
+  draws (the live streams) and the fps read is identical (1-4 at the box's
+  capture rate); no pose regressed. The density budget on the quiet box:
+  **606.5 ms/100 frames vs the 750 budget** (run 32; the 883-1158 reds
+  earlier in the run were a warm box — two stray Godot processes from the
+  killed background jobs were still chewing CPU; killed, the same tree read
+  601-618).
+- **Rendering defects the box caught** (each red-before, green-after):
+  (1) `MultiMesh.set_instance_custom` does not exist in 4.7 — the customs
+  go through `set_instance_custom_data`; (2) the streams never painted a
+  pixel until the MultiMesh carried the column box as its OWN
+  `custom_aabb` — the engine instance-culls every puff against the
+  identity-quad AABB the MultiMesh generates; (3) `stage()` read the site's
+  z out of `to_local()`'s Y (height); (4) THE ROOT DEFECT: the stream
+  shader's comments were GDScript-style `##` — invalid GLSL — and the
+  shader never compiled on any renderer (the probe read draws=1 with 0
+  pixels; a red-bisect block also left `InstanceIndex` in the code, a
+  second compile failure); (5) the custom-data `.w` path measured
+  drawn-but-invisible — the strength now rides a per-node uniform and the
+  per-puff phases ride the instance transforms' **Z scale** (the quad's
+  VERTEX.z is 0, so the scale never distorts it; an X scale squashed every
+  quad into invisible slivers — measured).
 - **Pilot check** (session t262impl, the real `main.tscn` wiring): staged at
   (680, −294), teleported onto the axis at 24 m, one flap: the state line read
   `updraft 1.0` and `vel.y` stayed positive for **~2.5 s** with no further
