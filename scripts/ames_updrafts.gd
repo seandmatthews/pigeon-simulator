@@ -817,7 +817,7 @@ func _write_stream(col: Column) -> void:
 	var mm := col.stream.multimesh
 	var phases: PackedFloat32Array = col.stream.get_meta("phases")
 	for i: int in STREAM_INSTANCES:
-		mm.set_instance_custom(i, Color(phases[i], 0.0, 0.0, col.strength))
+		mm.set_instance_custom_data(i, Color(phases[i], 0.0, 0.0, col.strength))
 	col.written_strength = col.strength
 
 
