@@ -910,6 +910,13 @@ beside them where the ticket pinned them.
   per-puff phases ride the instance transforms' **Z scale** (the quad's
   VERTEX.z is 0, so the scale never distorts it; an X scale squashed every
   quad into invisible slivers — measured).
+- **KNOWN DEFECT (the web export only)**: the stream draw paints in
+  Forward+ (the desktop player's renderer — the paint readback's bars all
+  pass there) and paints NOTHING under GL Compatibility (the web export;
+  the bisect ladder: the material draws, hard-red fragments don't — the
+  vertex path breaks only on GLES3). The desktop game is unaffected; the
+  web export's streams need their own follow-up before the next web
+  deploy.
 - **Pilot check** (session t262impl, the real `main.tscn` wiring): staged at
   (680, −294), teleported onto the axis at 24 m, one flap: the state line read
   `updraft 1.0` and `vel.y` stayed positive for **~2.5 s** with no further
