@@ -146,6 +146,10 @@ Every number below is a repo fact (cited), an agent measurement (named), a *port
 - **Tunables** — a new `@export_group("Updraft")` on `scripts/player.gd`:
   `updraft_climb_speed` [6.0 m/s — the circling bird climbs ≈ 5.0 m/s, a little better
   than flapping's measured 4.9]. Record the tuned value here at landing.
+  **Landed at the pinned 6.0 m/s — untouched through Gate 1b** (the engine
+  row's circling climb measured +4.94 m/s against the port's +5.00; the
+  crossing sweep's margins left no tuning pressure). `updraft_rest_fraction`
+  landed at the pinned 0.5 likewise.
 - **Restful soaring — hunger inside a column (the owner's 2026-12-21 pick).** Inside a
   live column an AIRBORNE bird pays half the airborne drain, in proportion to the lift it
   feels: `rate = drain_per_second × (flap heat ? 2 : 1) × (1 − updraft_rest_fraction ×
