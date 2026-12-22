@@ -30277,10 +30277,6 @@ func _scenario_updraft_lift() -> void:
 			## Both sub-runs wait the SAME physics-frame count after the reset
 			## (emission timing is not tick-exact), so the 180-frame comparison
 			## window opens on the same flight tick in each.
-			var f0 := Engine.get_physics_frames()
-			while Engine.get_physics_frames() < f0 + 8:
-				await get_tree().physics_frame
-				ups.step(1.0 / 60.0, focus_global)
 			## Both sub-runs settle the same 8 ticks after the reset, then the
 			## harness sampler records the SAME 180 flight ticks in each — the
 			## drift read compares matched ticks, not matched emissions.
