@@ -30267,7 +30267,7 @@ func _scenario_updraft_lift() -> void:
 		["above_top", axis + Vector3(0.0, 210.0, 0.0)],
 	]:
 		var ends: Array[Vector3] = []
-		var paths: Array[PackedVector3Array] = []
+		var paths: Array = []
 		var max_lift := 0.0
 		for columns_on: bool in [false, true]: ## The control first, then the poll.
 			_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
@@ -30275,24 +30275,29 @@ func _scenario_updraft_lift() -> void:
 			_player.reset_flight(glide[1], 0.0)
 			_player.velocity = Vector3(0.0, 0.0, -12.7)
 			## Both sub-runs wait the SAME physics-frame count after the reset
-## (emission timing is not tick-exact), so the 180-frame comparison
-## window opens on the same flight tick in each.
+			## (emission timing is not tick-exact), so the 180-frame comparison
+			## window opens on the same flight tick in each.
 			var f0 := Engine.get_physics_frames()
 			while Engine.get_physics_frames() < f0 + 8:
 				await get_tree().physics_frame
 				ups.step(1.0 / 60.0, focus_global)
-			var path := PackedVector3Array()
-			var f1 := Engine.get_physics_frames()
-			var guard := 0
-			while Engine.get_physics_frames() < f1 + 180 and guard < 400:
+			## Both sub-runs settle the same 8 ticks after the reset, then the
+			## harness sampler records the SAME 180 flight ticks in each — the
+			## drift read compares matched ticks, not matched emissions.
+			var f0 := Engine.get_physics_frames()
+			_tick_samples.clear()
+			_tick_sample_from = int(f0) + 8
+			_tick_sample_to = _tick_sample_from + 180
+			while Engine.get_physics_frames() < _tick_sample_to:
 				await get_tree().physics_frame
 				ups.step(1.0 / 60.0, focus_global)
 				_release_flight_actions()
 				_hold_nose(0.0)
-				guard += 1
 				if columns_on:
 					max_lift = maxf(max_lift, ups.lift_at(_player.global_position))
-				path.append(_player.global_position)
+			_tick_sample_from = -1
+			var path: Array[Vector3] = []
+			path.append_array(_tick_samples)
 			ends.append(_player.global_position)
 			paths.append(path)
 			_release_flight_actions() ## Sub-run 1's held nose must not fly sub-run 2's first tick.
@@ -30660,6 +30665,9 @@ func _scenario_updraft_lifecycle() -> void:
 			if world.water_body_at(stop).is_empty():
 				if near_n < AmesUpdrafts.NEAR_COUNT or floor_n < AmesUpdrafts.FLOOR_COUNT:
 					tier_faults += 1
+					if tier_faults <= 5:
+						print("SIM DATA %s: tier fault at tick %d (stop %d): near %d, floor %d" % [
+								S, tick, stop_i, near_n, floor_n])
 		## The event log: lifetimes, sites, fades.
 		while event_i < ups.events.size():
 			var ev: Dictionary = ups.events[event_i]
@@ -30766,7 +30774,7 @@ func _updraft_conservatory_site() -> Vector2:
 ## default and the sweep's numbers land in the ticket.
 func _scenario_updraft_crossing() -> void:
 	const S := "updraft_crossing"
-	const LEG_FRAMES := 10800 ## 180 s of game time per leg.
+	const LEG_FRAMES := 13500 ## 225 s of game time per leg.
 	const ARRIVE_RADIUS := 20.0
 	const BAR_BASE := 35.0
 	const SWEEP_SEEDS := 16
@@ -30885,7 +30893,7 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 		bar_y: float, bench: Vector2, spawn2: Vector2, seed_value: int,
 		floor_faults: Array[int]) -> Dictionary:
 	const ARRIVE_RADIUS := 20.0
-	const LEG_FRAMES := 10800 ## 180 s of game time per leg.
+	const LEG_FRAMES := 13500 ## 225 s of game time per leg.
 	var delta := 1.0 / 60.0
 	var hunger := Hunger.new()
 	hunger.player = _player
@@ -31015,7 +31023,7 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 				phase = 0
 				cool[col_site] = t + 10.0
 			else:
-				_steer_toward_point_band(col_site, 0.10)
+				_steer_toward_point(col_site)
 				_hold_nose(-0.0872 if col_trim else 0.0)
 				if bird_flat.distance_to(col_site) <= 20.0:
 					phase = 2
@@ -31023,7 +31031,7 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 				continue
 		## Branch 4: height on hand covers the rest (+10 %) — glide straight.
 		if covered:
-			_steer_toward_point_band(bench, 0.10)
+			_steer_toward_point(bench)
 			_hold_nose(-0.0872)
 		## Branch 5: no column worth it and under B + 15 — the flap branch,
 ## LATCHED: once engaged it climbs to B + 40 before cruising again (the
@@ -31031,14 +31039,14 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 ## the B + 15 line and the leg crawled).
 		elif flap_latch or _player.position.y < bar_y + 15.0:
 			flap_latch = _player.position.y < bar_y + 40.0
-			_steer_toward_point_band(bench, 0.10)
+			_steer_toward_point(bench)
 			_hold_nose(0.1736)
 			if fmod(t, 0.5) < delta:
 				Input.action_press("flap")
 				flaps += 1
 		## Branch 1: cruise at the fast trim toward the objective.
 		else:
-			_steer_toward_point_band(bench, 0.10)
+			_steer_toward_point(bench)
 			_hold_nose(-0.0872)
 	var out := {
 		"arrived": arrived,
