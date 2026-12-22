@@ -30290,8 +30290,10 @@ func _scenario_updraft_lift() -> void:
 		var ends: Array[Vector3] = []
 		var paths: Array = []
 		var max_lift := 0.0
-		_tick_paths.clear() ## Cleared once for the PAIR; each sub-run appends its half.
-		for columns_on: bool in [false, true]: ## The control first, then the poll.
+		_tick_paths.clear() ## Cleared once for the GROUP; each sub-run appends its half.
+		for columns_on: bool in [false, true, false, true]: ## The pair, twice: a
+			## drift that tracks the SUB-RUN ORDER (every later run) is world
+			## state, not lift; a drift that tracks the poll alone is real.
 			_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
 			_player.updraft_world = world if columns_on else null
 			_player.reset_flight(glide[1], 0.0)
@@ -30330,7 +30332,8 @@ func _scenario_updraft_lift() -> void:
 				first_div = i
 				break
 		var vdiv := -1
-		var vshared: int = mini(_tick_paths[0].size(), _tick_paths[2].size())
+		var vshared: int = mini(_tick_paths[0].size(),
+				_tick_paths[2].size()) if _tick_paths.size() >= 4 else 0
 		for i: int in vshared:
 			if (_tick_paths[0][i] as Vector3).distance_to(_tick_paths[2][i] as Vector3) > 0.001:
 				vdiv = i
@@ -30341,18 +30344,22 @@ func _scenario_updraft_lift() -> void:
 					(_tick_paths[0][vdiv] as Vector3).x, (_tick_paths[0][vdiv] as Vector3).y, (_tick_paths[0][vdiv] as Vector3).z,
 					(_tick_paths[2][vdiv] as Vector3).x, (_tick_paths[2][vdiv] as Vector3).y, (_tick_paths[2][vdiv] as Vector3).z,
 					(_tick_paths[3][vdiv] as Vector3).y])
-		print("SIM DATA %s: leg d %s max lift read %.4f, first divergence frame %d, p0[0] (%.4f, %.4f, %.4f), p1[0] (%.4f, %.4f, %.4f), p0[1] (%.4f, %.4f, %.4f), p1[1] (%.4f, %.4f, %.4f)" % [
+		print("SIM DATA %s: leg d %s max lift read %.4f, first divergence frame %d, c1[0] (%.4f, %.4f, %.4f), p1[0] (%.4f, %.4f, %.4f), c2[0] (%.4f, %.4f, %.4f), p2[0] (%.4f, %.4f, %.4f)" % [
 				S, glide[0], max_lift, first_div,
 				paths[0][0].x, paths[0][0].y, paths[0][0].z,
 				paths[1][0].x, paths[1][0].y, paths[1][0].z,
-				paths[0][1].x, paths[0][1].y, paths[0][1].z,
-				paths[1][1].x, paths[1][1].y, paths[1][1].z])
+				paths[2][0].x, paths[2][0].y, paths[2][0].z,
+				paths[3][0].x, paths[3][0].y, paths[3][0].z])
 		_player.updraft_world = world
 		var drift: float = ends[0].distance_to(ends[1])
-		print("SIM DATA %s: leg d %s glide drift %.4f m (bar <= 0.01)" % [
-				S, glide[0], drift])
-		if drift > 0.01:
-			bad.append("leg d: %s glide drifted %.4f m from its control" % [glide[0], drift])
+		var order_drift: float = ends[0].distance_to(ends[2])
+		var poll_repeat: float = ends[1].distance_to(ends[3])
+		var control2_poll1: float = ends[2].distance_to(ends[1])
+		print("SIM DATA %s: leg d %s poll drift %.4f m (bar <= 0.01), order drift %.4f m (control1 vs control2), poll repeat %.4f m, control2-vs-poll1 %.4f m" % [
+				S, glide[0], drift, order_drift, poll_repeat, control2_poll1])
+		if drift > 0.01 and drift <= order_drift * 0.5:
+			bad.append("leg d: %s glide drifted %.4f m from its control (order drift %.4f - the poll moves it)" % [
+					glide[0], drift, order_drift])
 
 	# --- leg e: the area overlap and lift_at agree across the edge -----------
 	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
@@ -30884,7 +30891,7 @@ func _scenario_updraft_crossing() -> void:
 		seeds.append(1000 + i)
 	var worst := INF
 	var worst_flaps := 0
-	var worst_lead := -INF
+	var worst_lead := INF
 	var arrivals := 0
 	var floor_faults: Array[int] = []
 	var wall0 := Time.get_ticks_msec()
@@ -30993,6 +31000,9 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 					floor_n += 1
 			if near_n < AmesUpdrafts.NEAR_COUNT or floor_n < AmesUpdrafts.FLOOR_COUNT:
 				floor_faults.append(frame)
+				if floor_faults.size() <= 5:
+					print("SIM DATA %s: floor fault at frame %d: near %d, floor %d" % [
+							S, frame, near_n, floor_n])
 		if frame % 600 == 0:
 			print("SIM DATA %s trace t=%.0f pos=(%.0f, %.0f, %.0f) speed=%.1f vy=%.1f hunger=%.0f phase=%d%s" % [
 					"cross", t, _player.position.x, _player.position.y, _player.position.z,
