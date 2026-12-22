@@ -129,14 +129,10 @@ uniform vec3 rim_tint : source_color = vec3(0.56, 0.55, 0.52);
 varying float v_alpha;
 
 void vertex() {
-	// The per-puff phase rides the INSTANCE TRANSFORM's translation-z (the
-	// transforms are the one MultiMesh channel that reaches every renderer;
-	// the custom-data path measured drawn-but-invisible on the box). The
-	// instance shift lands in MODEL_MATRIX[3].z on top of the column base's
-	// z, and the vertex subtraction below removes it again, so the geometry
-	// lands exactly on the billboard.
-	float inst_z = MODEL_MATRIX[3].z - node_origin.z;
-	float phase = fract(inst_z + seed_phase);
+	// The per-puff phase rides INSTANCE_CUSTOM.x (the GLES3 scene shader
+	// unpacks the custom halves per the engine source; the transforms stay
+	// identity so both renderers place the instances identically).
+	float phase = fract(INSTANCE_CUSTOM.x + seed_phase);
 	float strength = clamp(life_strength, 0.0, 1.0);
 	// One rise loop base -> top: 33.3 s at 6 m/s over 200 m.
 	float p = fract(phase + TIME * rise_speed / column_top);
@@ -156,9 +152,8 @@ void vertex() {
 	right2 = normalize(right2);
 	vec3 world_pos = puff_world
 			+ vec3(right2.x * VERTEX.x, VERTEX.y, right2.y * VERTEX.x) * size;
-	// Translation-only node with a phase-shifted instance: model space ==
-	// world space minus the origin minus the instance's z shift.
-	VERTEX = world_pos - origin - vec3(0.0, 0.0, inst_z);
+	// Translation-only node: model space == world space minus the origin.
+	VERTEX = world_pos - origin;
 	// The fade BEFORE the cull, on a world-space distance to the node ORIGIN.
 	float cam_origin_dist = length(INV_VIEW_MATRIX[3].xyz - origin);
 	float range_fade = 1.0 - smoothstep(range_end - %f, range_end - %f, cam_origin_dist);
@@ -873,8 +868,8 @@ func _birth(col: Column) -> void:
 	_write_stream(col)
 	## The phase rides the instance transform's X scale (see the shader).
 	for k: int in STREAM_INSTANCES:
-		col.stream.multimesh.set_instance_transform(k, Transform3D(
-				Basis.identity, Vector3(0.0, 0.0, phases[k])))
+		col.stream.multimesh.set_instance_custom_data(k, Color(
+				phases[k], 0.0, 0.0, 1.0))
 	(col.stream.material_override as ShaderMaterial).set_shader_parameter(
 			"life_strength", col.strength)
 
