@@ -622,6 +622,12 @@ func _make_stream(i: int) -> MultiMeshInstance3D:
 	node.custom_aabb = AABB(
 			Vector3(-EDGE_RADIUS - 6.0, -1.0, -EDGE_RADIUS - 6.0),
 			Vector3((EDGE_RADIUS + 6.0) * 2.0, TOP_HEIGHT + 17.0, (EDGE_RADIUS + 6.0) * 2.0))
+	## The MULTIMESH needs the same box: the engine culls each INSTANCE
+	## against the MultiMesh's own AABB, and 16 identity-transform quads
+	## generate a 1 m box at the origin - every puff (up to 200 m above it)
+	## was instance-culled and the streams never painted a pixel (measured
+	## on the box: the 150 m still showed nothing).
+	mm.custom_aabb = node.custom_aabb
 	node.visible = false
 	add_child(node)
 	return node
