@@ -118,10 +118,9 @@ uniform float range_end = 1500.0;
 uniform float seed_phase = 0.0;
 uniform float column_top = 200.0;
 uniform float rise_speed = 6.0;
-// The column's base in WORLD space and its life strength, fed per node:
-// the paint probe measured drawn-but-invisible streams when both rode
-// INSTANCE_CUSTOM (.w) and MODEL_MATRIX[3] on the box's renderer.
-uniform vec3 node_origin = vec3(0.0);
+// The column's life strength, fed per node (measured on the box 2026-12-22:
+// both this and INSTANCE_CUSTOM.x reach the fragment under GL Compatibility
+// and Forward+ alike — the streams' invisibility was never the channel).
 uniform float life_strength = 1.0;
 uniform vec3 core_tint : source_color = vec3(0.88, 0.86, 0.81);
 uniform vec3 rim_tint : source_color = vec3(0.56, 0.55, 0.52);
@@ -136,9 +135,14 @@ void vertex() {
 	float strength = clamp(life_strength, 0.0, 1.0);
 	// One rise loop base -> top: 33.3 s at 6 m/s over 200 m.
 	float p = fract(phase + TIME * rise_speed / column_top);
-	vec3 origin = node_origin; // the column base (per-node; MODEL_MATRIX[3]
-	// carries the same point on a translation-only node and stays the
-	// fallback law the headless check pins).
+	// The column base in WORLD space: the node's own origin, read off the
+	// matrix the renderer builds (the instance transforms are WRITTEN
+	// identity at the pool build, so this is the node and nothing else). It
+	// is right for the boot columns too — they are born before the node is
+	// in the tree, where a script-side global_position read errors and
+	// hands back the origin (a per-node uniform fed there faded every boot
+	// column past 1.4 km from the world origin to nothing).
+	vec3 origin = MODEL_MATRIX[3].xyz;
 	float wob = phase * 6.2831853;
 	vec2 drift = vec2(sin(wob + p * 5.1), cos(wob * 1.31 + p * 4.3)) * (0.6 + 4.4 * p);
 	vec3 puff_world = origin + vec3(drift.x, p * column_top, drift.y);
@@ -621,6 +625,19 @@ func _make_stream(i: int) -> MultiMeshInstance3D:
 	mm.mesh = _quad
 	mm.instance_count = STREAM_INSTANCES
 	mm.visible_instance_count = STREAM_INSTANCES
+	## (T-262, the invisible streams' root defect, measured on the box
+	## 2026-12-22) The instance transforms are WRITTEN here, identity. A
+	## MultiMesh allocated in code does not hand identity transforms to a
+	## real renderer: every draw folds whatever the buffer holds into
+	## MODEL_MATRIX, the shader's own VERTEX lands off-screen, and the
+	## stream draws (draws +1) and paints nothing — under GL Compatibility
+	## AND Forward+. Headless reads identity back whatever the buffer holds
+	## (`get_instance_transform`), so no headless row can see it; the paint
+	## readback does: 0 pixels unwritten, 932 / 59 pixels at 300 / 1,320 m
+	## written (GL Compatibility, the Intel GPU). The billboards are placed
+	## by the shader, so the transforms stay identity for the node's life.
+	for k: int in STREAM_INSTANCES:
+		mm.set_instance_transform(k, Transform3D())
 	node.multimesh = mm
 	var mat := ShaderMaterial.new()
 	mat.shader = _shader
@@ -628,22 +645,7 @@ func _make_stream(i: int) -> MultiMeshInstance3D:
 	mat.set_shader_parameter("seed_phase", fposmod(float(i) * 0.618034, 1.0))
 	mat.set_shader_parameter("column_top", TOP_HEIGHT)
 	mat.set_shader_parameter("rise_speed", 6.0)
-	if OS.get_environment("UPDRAFT_DEBUG_MAT") == "1":
-		## BISECT: a plain unshaded orange 60 m quad per instance — no shader,
-		## no custom data. If THIS paints, the node/mesh/transform pipeline is
-		## sound and the stream shader is the defect.
-		var dbg := StandardMaterial3D.new()
-		dbg.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		dbg.albedo_color = Color(1.0, 0.5, 0.1, 0.9)
-		node.material_override = dbg
-		var dbg_mesh := QuadMesh.new()
-		dbg_mesh.size = Vector2(60.0, 60.0)
-		mm.mesh = dbg_mesh
-		mm.custom_aabb = AABB(Vector3(-60.0, -60.0, -60.0),
-				Vector3(120.0, 120.0, 120.0))
-		node.custom_aabb = mm.custom_aabb
-	else:
-		node.material_override = mat
+	node.material_override = mat
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visibility_range_end = _range_end
 	## The column's own box (radius EDGE_RADIUS + the largest puff, base − 1
@@ -652,11 +654,9 @@ func _make_stream(i: int) -> MultiMeshInstance3D:
 	node.custom_aabb = AABB(
 			Vector3(-EDGE_RADIUS - 6.0, -1.0, -EDGE_RADIUS - 6.0),
 			Vector3((EDGE_RADIUS + 6.0) * 2.0, TOP_HEIGHT + 17.0, (EDGE_RADIUS + 6.0) * 2.0))
-	## The MULTIMESH needs the same box: the engine culls each INSTANCE
-	## against the MultiMesh's own AABB, and 16 identity-transform quads
-	## generate a 1 m box at the origin - every puff (up to 200 m above it)
-	## was instance-culled and the streams never painted a pixel (measured
-	## on the box: the 150 m still showed nothing).
+	## The MULTIMESH needs the same box: the shader lifts the billboards up
+	## to TOP_HEIGHT above 16 one-metre quads, so the box the engine culls
+	## the instances by must be the column's, not the quads' own.
 	mm.custom_aabb = node.custom_aabb
 	node.visible = false
 	add_child(node)
@@ -855,7 +855,6 @@ func _birth(col: Column) -> void:
 	var mat := col.stream.material_override as ShaderMaterial
 	mat.set_shader_parameter("seed_phase",
 			fposmod(_rng.randf() + float(_stream_serial) * 0.38197, 1.0))
-	mat.set_shader_parameter("node_origin", col.stream.global_position)
 	mat.set_shader_parameter("life_strength", col.strength)
 	_stream_serial += 1
 	var phases := PackedFloat32Array()

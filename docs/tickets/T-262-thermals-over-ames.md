@@ -905,18 +905,41 @@ beside them where the ticket pinned them.
   shader's comments were GDScript-style `##` — invalid GLSL — and the
   shader never compiled on any renderer (the probe read draws=1 with 0
   pixels; a red-bisect block also left `InstanceIndex` in the code, a
-  second compile failure); (5) the custom-data `.w` path measured
-  drawn-but-invisible — the strength now rides a per-node uniform and the
-  per-puff phases ride the instance transforms' **Z scale** (the quad's
-  VERTEX.z is 0, so the scale never distorts it; an X scale squashed every
-  quad into invisible slivers — measured).
-- **KNOWN DEFECT (the web export only)**: the stream draw paints in
-  Forward+ (the desktop player's renderer — the paint readback's bars all
-  pass there) and paints NOTHING under GL Compatibility (the web export;
-  the bisect ladder: the material draws, hard-red fragments don't — the
-  vertex path breaks only on GLES3). The desktop game is unaffected; the
-  web export's streams need their own follow-up before the next web
-  deploy.
+  second compile failure); (5) THE ROOT DEFECT OF THE INVISIBLE STREAMS
+  (found by the steward's ladder on the box, 2026-12-22, after the branch
+  had recorded it as a web-export defect): the MultiMesh's 16 instance
+  transforms were NEVER WRITTEN — a MultiMesh allocated in code does not
+  hand identity transforms to a real renderer, every draw folded what the
+  buffer held into `MODEL_MATRIX`, and the shader-placed billboards landed
+  off-screen: draws +1, 0 pixels, under GL Compatibility AND Forward+
+  alike. Headless reads identity back whatever the buffer holds
+  (`get_instance_transform`), so no suite row could see it. The ladder ran
+  each construct alone under GL Compatibility on the Intel GPU and every
+  one painted — `INSTANCE_CUSTOM.x` (2,780 px at 300 m), a per-node
+  uniform, the billboard math, the fades — so the earlier readings ("the
+  custom-data path is drawn-but-invisible", "an X scale squashes the
+  quads") were this one defect seen through transforms that had been
+  written, wrongly shaped. FIXED: the pool build writes identity
+  transforms, and the shader reads the column base off `MODEL_MATRIX[3]`
+  again — the per-node `node_origin` uniform it had moved to was fed from
+  `global_position` at the boot births, which run before the node is in
+  the tree: 12 errors at every boot (one per boot column) and every boot
+  column past ~1.4 km from the world origin faded to nothing. Measured
+  after the fix, no
+  hooks, GL Compatibility on the box: **954 / 61 / 0 / 0 pixels at 300 /
+  1,320 / 1,490 / 1,600 m** over downtown, 723 / 43 / 0 / 0 over Ada
+  Hayden (the third and fourth are the range fade), 0 errors in the log;
+  the same fixed tree under Forward+ on llvmpipe reads 1,590 / 86 and
+  998 / 70, and the suite on it is 203 / 203.
+- **No renderer-specific defect stands.** The "web export only" note this
+  Record carried was withdrawn with (5): its "paints in Forward+, never
+  under GL Compatibility" was two readings of the same unwritten
+  transforms, taken on a bare probe run (Forward+ on llvmpipe) and in a
+  Compatibility pilot session. One probe trap stays worth knowing: a bare
+  `perf_probe.tscn` run on the gate box renders Forward+ on llvmpipe
+  software Vulkan, NOT the Intel GPU's GL — pass
+  `--rendering-method gl_compatibility --rendering-driver opengl3` to
+  read what pilot sessions, Gate 2 and the web export actually draw.
 - **Pilot check** (session t262impl, the real `main.tscn` wiring): staged at
   (680, −294), teleported onto the axis at 24 m, one flap: the state line read
   `updraft 1.0` and `vel.y` stayed positive for **~2.5 s** with no further
