@@ -202,8 +202,8 @@ func _paint_readback() -> void:
 		for dist: float in PAINT_DISTANCES:
 			_cam.global_position = Vector3(axis.x - dist, axis.y + 100.0, axis.z)
 			_cam.rotation = Vector3(0.0, deg_to_rad(-90.0), 0.0) ## Face east (+x).
-			var draws_shown := _settle_draws()
 			target.visible = true
+			var draws_shown := await _settle_draws()
 			var img_shown := await _grab()
 			var pixels := 0
 			if img_shown != null:
@@ -211,17 +211,17 @@ func _paint_readback() -> void:
 				await RenderingServer.frame_post_draw
 				var img_hidden := get_viewport().get_texture().get_image()
 				pixels = _diff_top_half(img_shown, img_hidden, axis)
+			var draws_hidden := await _settle_draws_hidden(target)
 			target.visible = true
 			print("PERF paint=%s dist=%d draws=%d pixels=%d" % [
-					paint["name"], int(dist), draws_shown - _settle_draws_hidden(target), pixels])
+					paint["name"], int(dist), draws_shown - draws_hidden, pixels])
 
 
 ## Mean draws over settled frames with the stream HIDDEN (the shown mean was
 ## taken by _settle_draws before the toggle).
 func _settle_draws_hidden(target: MultiMeshInstance3D) -> int:
 	target.visible = false
-	var draws := _settle_draws()
-	return draws
+	return await _settle_draws()
 
 
 ## Settle 40 frames, return the mean of the last 10 draw counts.
