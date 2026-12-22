@@ -177,6 +177,7 @@ class Column:
 	var s0 := 1.0 ## Strength at the tick death started (the fade-out's start).
 	var die_age := 0.0 ## Seconds since death started (the dying twin's clock).
 	var written_strength := -1.0 ## Last value written into the stream customs.
+	var birth_serial := -1 ## Global birth order — the fade probe's identity.
 	var area: Area3D = null
 	var stream: MultiMeshInstance3D = null
 
@@ -211,6 +212,7 @@ var _rect_half := Vector2.ZERO
 var _focus := Vector3.ZERO ## Last step() focus (the bird or the spawn).
 var _floor_clock := 0.0
 var _stream_serial := 0 ## Offsets stream phases across rebirths of a slot.
+var _birth_serial := 0 ## Global birth order for the fade probe's identity.
 
 const SITE_CELL := 250.0
 
@@ -392,14 +394,17 @@ func live_count() -> int:
 	return n
 
 
-## A slot's (main strength, dying twin's seconds-since-death) — the fade-law
-## probe the lifecycle row samples.
-func slot_fade_probe(slot: int) -> Vector2:
+## A slot's (main strength, dying twin's seconds-since-death, main birth
+## serial) — the fade-law probe the lifecycle row samples; the serial
+## lets it tell a re-handover of the same slot from the column it
+## scheduled.
+func slot_fade_probe(slot: int) -> Vector3:
 	var s := _slots[slot]
 	var col: Column = s["col"]
 	var dying: Column = s["out"]
-	return Vector2(col.strength if col != null else -1.0,
-			dying.die_age if dying != null else -1.0)
+	return Vector3(col.strength if col != null else -1.0,
+			dying.die_age if dying != null else -1.0,
+			col.birth_serial if col != null else -1.0)
 
 
 ## The pool (the `updraft_sites` report read): {x, z, base, family} each.
@@ -742,7 +747,22 @@ func _fix_tier(focus: Vector2, radius: float, count: int) -> void:
 				worst = col
 		if worst == null:
 			return
-		var site := _pick_site(_tier_candidates(focus, radius), worst.site)
+		## A NEAR birth lands where the bird WILL be: the pick prefers the
+		## candidate nearest focus + velocity x 2 s, so a flying bird's
+		## replacement ramps up where it still covers the tier (a plain
+		## inside-radius birth let a 20 m/s bird outrun the 1.5 s fade).
+		var prefer := focus
+		if radius == NEAR_RADIUS and player != null \
+				and is_instance_valid(player):
+			var vel := player.velocity
+			var vflat := Vector2(vel.x, vel.z)
+			if vflat.length() > 5.0:
+				var local_vel: Vector3 = world.to_local(player.global_position)
+				prefer = focus + vflat.normalized() * mini(vflat.length() * 2.0,
+						radius * 0.8)
+			prefer = focus + (prefer - focus) * 1.0 ## Clamp inside the radius.
+			prefer = _clamp_to_radius(focus, prefer, radius)
+		site = _pick_site_near(_tier_candidates(focus, radius), worst.site, prefer)
 		if site == Vector2.INF:
 			## Fewer free sites inside the radius than the tier asks: take the
 			## nearest free one and say so — the site-density pin is the guard.
@@ -817,6 +837,8 @@ func _birth(col: Column) -> void:
 	for k: int in STREAM_INSTANCES:
 		phases[k] = _rng.randf()
 	col.stream.set_meta("phases", phases)
+	_birth_serial += 1
+	col.birth_serial = _birth_serial
 	_write_stream(col)
 
 
@@ -935,6 +957,34 @@ func _site_free(i: int, exclude: Vector2) -> bool:
 		if dying != null and p.distance_squared_to(dying.site) < min2:
 			return false
 	return true
+
+
+## The free candidate nearest `prefer` — the floor's near-tier births land
+## where the flying bird is headed; Vector2.INF when the list is empty.
+func _pick_site_near(candidates: Array, exclude: Vector2,
+		prefer: Vector2) -> Vector2:
+	if candidates.is_empty():
+		return Vector2.INF
+	var best := Vector2.INF
+	var best_d := INF
+	for i: int in candidates:
+		if not _site_free(i, exclude):
+			continue
+		var s: Dictionary = _sites[i]
+		var p := Vector2(s["x"], s["z"])
+		var d := p.distance_squared_to(prefer)
+		if d < best_d:
+			best_d = d
+			best = p
+	return best
+
+
+## Clamps `p` to within `radius` of `focus`.
+func _clamp_to_radius(focus: Vector2, p: Vector2, radius: float) -> Vector2:
+	var off := p - focus
+	if off.length() > radius:
+		return focus + off.normalized() * radius
+	return p
 
 
 ## The seeded shuffle (Fisher–Yates over a COPY of the candidates) picks the
@@ -1079,6 +1129,7 @@ func _log_event(kind: String, col: Column, reason: String, prev: Vector2) -> voi
 		"px": prev.x,
 		"pz": prev.y,
 		"age": col.age if col != null else 0.0,
+		"serial": col.birth_serial if col != null else -1,
 		"reason": reason,
 	})
 	while events.size() > 256:

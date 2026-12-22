@@ -30727,12 +30727,15 @@ func _scenario_updraft_lifecycle() -> void:
 				if float(ev["px"]) != 0.0 or float(ev["pz"]) != 0.0:
 					if Vector2(ev["x"], ev["z"]).distance_to(Vector2(ev["px"], ev["pz"])) < 1.0:
 						reuse_faults += 1
+				## The probe rides the column's BIRTH SERIAL: a slot that
+				## re-handovered between scheduling and sampling reads a
+				## different column and is skipped, not faulted.
 				if not pending_fade.has(tick + 90):
 					pending_fade[tick + 90] = []
-				(pending_fade[tick + 90] as Array).append([slot, 90])
+				(pending_fade[tick + 90] as Array).append([slot, 90, int(ev["serial"])])
 				if not pending_fade.has(tick + 180):
 					pending_fade[tick + 180] = []
-				(pending_fade[tick + 180] as Array).append([slot, 180])
+				(pending_fade[tick + 180] as Array).append([slot, 180, int(ev["serial"])])
 			elif kind == "cleared" and ev["reason"] == "fade":
 				if death_ticks.has(slot):
 					var span: int = tick - int(death_ticks[slot])
@@ -30744,6 +30747,8 @@ func _scenario_updraft_lifecycle() -> void:
 		if pending_fade.has(tick):
 			for entry: Array in pending_fade[tick]:
 				var probe := ups.slot_fade_probe(int(entry[0]))
+				if int(probe.z) != int(entry[2]):
+					continue ## The slot re-handovered — not this column.
 				if int(entry[1]) == 180:
 					if probe.x < 0.999:
 						fade_bad += 1
