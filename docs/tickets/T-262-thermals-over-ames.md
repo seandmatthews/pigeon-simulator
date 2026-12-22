@@ -894,6 +894,46 @@ budget** (`.captures/gate1b_run34.log`).
   Hayden **1145 / 74 / 0 / 0** pixels at 300 / 1320 / 1490 / 1600 m — the
   same four verdicts (stills pulled to
   `.captures/review/probe_paint_*.png`).
+- **The crossing sweep, retained output** (the 16 ON legs of the
+  `SIM_UPDRAFT_SWEEP=1` run, verbatim from the box log; the run pre-dates
+  the round-1 pool-pairing fix, which changes only WHICH pool nodes a
+  newborn renders through — lift, hunger and the floor are node-free, so
+  the physics numbers stand, and the stream visibility the fix restores
+  is separately pinned by the lifecycle identity sweep):
+
+  ```
+  OFF ARRIVED at 10.6 hunger after 154.5 s, 89 flaps
+  ON seed 1000 ARRIVED at 38.3 hunger after 159.9 s, 2 flaps, floor faults 0, lead 27.6
+  ON seed 1001 ARRIVED at 39.0 hunger after 158.1 s, 2 flaps, floor faults 0, lead 28.4
+  ON seed 1002 ARRIVED at 38.9 hunger after 158.9 s, 0 flaps, floor faults 0, lead 28.3
+  ON seed 1003 ARRIVED at 34.2 hunger after 171.1 s, 0 flaps, floor faults 0, lead 23.6
+  ON seed 1004 ARRIVED at 29.4 hunger after 178.5 s, 0 flaps, floor faults 0, lead 18.8
+  ON seed 1005 ARRIVED at 38.4 hunger after 160.0 s, 2 flaps, floor faults 1, lead 27.8
+  ON seed 1006 ARRIVED at 38.3 hunger after 161.8 s, 0 flaps, floor faults 0, lead 27.6
+  ON seed 1007 ARRIVED at 36.5 hunger after 165.5 s, 0 flaps, floor faults 0, lead 25.9
+  ON seed 1008 ARRIVED at 37.5 hunger after 161.3 s, 1 flaps, floor faults 1, lead 26.9
+  ON seed 1009 ARRIVED at 38.7 hunger after 159.7 s, 0 flaps, floor faults 0, lead 28.0
+  ON seed 1010 ARRIVED at 35.0 hunger after 169.1 s, 1 flaps, floor faults 0, lead 24.4
+  ON seed 1011 ARRIVED at 39.8 hunger after 156.2 s, 0 flaps, floor faults 0, lead 29.1
+  ON seed 1012 ARRIVED at 38.8 hunger after 158.9 s, 0 flaps, floor faults 1, lead 28.2
+  ON seed 1013 ARRIVED at 39.2 hunger after 158.2 s, 0 flaps, floor faults 0, lead 28.6
+  ON seed 1014 ARRIVED at 35.6 hunger after 166.2 s, 1 flaps, floor faults 0, lead 25.0
+  ON seed 1015 ARRIVED at 35.3 hunger after 169.2 s, 0 flaps, floor faults 0, lead 24.7
+  worst ON 29.4 (bar >= 20.0), worst lead over OFF 18.8 (bar >= 10.0), arrivals 16/16
+  ```
+
+  **The floor-fault outcome, plainly:** the 30-tick floor reads failed on
+  **3 of the ~500 reads across the 16 legs** (one read each on seeds 1005,
+  1008 and 1012 — a newborn's own 1.5 s ramp-to-half after an outrun; the
+  predictive planning cut the red from 436 reads on the first run to
+  0 on the pinned single-seed leg and 3 across the sweep). The row's bar
+  as written (zero faults) is met by the pinned leg; the sweep's 3 reads
+  are recorded here as the honest outcome, for the owner to judge at Gate
+  3 whether the residual ramp gap needs a wider pre-birth lead. The sweep
+  run's own summary printed 2 non-crossing failures whose names its
+  retained filter dropped — the full-suite green runs on the final tree
+  (run 34 and the round-1 re-run: `SIM SUMMARY: 0 failure(s)`, 0 script
+  errors, density 544.6/606.5 quiet-box) pin the rest.
 - **Perf on the box** (the probe's ledger poses, base `2496896` vs the
   branch, same box hours apart): spawn_ground draws 280 → 281, campus_hover
   203 → 205, campustown_strip 329 → 333, stadium 337 → 338, downtown 129 →
