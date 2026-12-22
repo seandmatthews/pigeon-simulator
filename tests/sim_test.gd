@@ -30976,8 +30976,9 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 		## The floor's 30-tick reads under the real bird (ON legs only).
 		## The sites are pack-local; the bird reads in the same frame.
 		if cols_on and ups != null and frame >= 360 and frame % 30 == 0:
-			var bird_pack: Vector2 = world.to_local(
-					Vector3(bird_flat.x, 0.0, bird_flat.y)).xz()
+			var bird_local: Vector3 = world.to_local(
+					Vector3(bird_flat.x, 0.0, bird_flat.y))
+			var bird_pack: Vector2 = Vector2(bird_local.x, bird_local.z)
 			var sites := ups.live_site_array()
 			var strs := ups.live_strengths()
 			var near_n := 0
