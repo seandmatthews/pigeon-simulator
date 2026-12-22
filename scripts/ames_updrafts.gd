@@ -129,7 +129,12 @@ uniform vec3 rim_tint : source_color = vec3(0.56, 0.55, 0.52);
 varying float v_alpha;
 
 void vertex() {
-	float phase = fract(INSTANCE_CUSTOM.x + seed_phase);
+	## The per-puff phase rides the INSTANCE TRANSFORM's X scale (the
+	## transforms are the one MultiMesh channel that reaches every
+	## renderer; the custom-data path measured drawn-but-invisible on the
+	## box). The node basis is identity under its translation-only parent,
+	## so MODEL_MATRIX column 0 IS the instance scale.
+	float phase = fract(length(MODEL_MATRIX[0].xyz) + seed_phase);
 	float strength = clamp(life_strength, 0.0, 1.0);
 	// One rise loop base -> top: 33.3 s at 6 m/s over 200 m.
 	float p = fract(phase + TIME * rise_speed / column_top);
@@ -863,17 +868,20 @@ func _birth(col: Column) -> void:
 	_birth_serial += 1
 	col.birth_serial = _birth_serial
 	_write_stream(col)
+	## The phase rides the instance transform's X scale (see the shader).
+	for k: int in STREAM_INSTANCES:
+		col.stream.multimesh.set_instance_transform(k, Transform3D(
+				Basis.from_scale(Vector3(maxf(phases[k], 0.001), 1.0, 1.0)),
+				Vector3.ZERO))
 	(col.stream.material_override as ShaderMaterial).set_shader_parameter(
 			"life_strength", col.strength)
 
 
-## Writes a column's 16 instance customs (phase in .x, life strength in .w) —
-## at a birth, and at a fade step when the strength has moved a visible step.
+## Writes a column's fade state — the strength uniform per node (the
+## phases ride the instance transforms, written once at birth).
 func _write_stream(col: Column) -> void:
-	var mm := col.stream.multimesh
-	var phases: PackedFloat32Array = col.stream.get_meta("phases")
-	for i: int in STREAM_INSTANCES:
-		mm.set_instance_custom_data(i, Color(phases[i], 0.0, 0.0, col.strength))
+	(col.stream.material_override as ShaderMaterial).set_shader_parameter(
+			"life_strength", col.strength)
 	col.written_strength = col.strength
 
 
