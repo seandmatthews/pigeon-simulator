@@ -633,8 +633,11 @@ func _make_stream(i: int) -> MultiMeshInstance3D:
 		dbg.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		dbg.albedo_color = Color(1.0, 0.5, 0.1, 0.9)
 		node.material_override = dbg
-		mm.custom_aabb = AABB(Vector3(-60.0, -10.0, -60.0),
-				Vector3(120.0, 240.0, 120.0))
+		var dbg_mesh := QuadMesh.new()
+		dbg_mesh.size = Vector2(60.0, 60.0)
+		mm.mesh = dbg_mesh
+		mm.custom_aabb = AABB(Vector3(-60.0, -60.0, -60.0),
+				Vector3(120.0, 120.0, 120.0))
 		node.custom_aabb = mm.custom_aabb
 	else:
 		node.material_override = mat
