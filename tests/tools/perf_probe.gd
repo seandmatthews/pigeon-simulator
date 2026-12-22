@@ -38,6 +38,10 @@ func _ready() -> void:
 	add_child(_cam)
 	await get_tree().physics_frame
 	await get_tree().process_frame
+	if OS.get_environment("PERF_PROBE_PAINT_ONLY") == "1":
+		await _paint_readback()
+		get_tree().quit()
+		return
 	for pose: Array in POSES:
 		await _measure_pose(String(pose[0]), pose[1], float(pose[2]))
 	await _ground_bisect()
@@ -207,6 +211,11 @@ func _paint_readback() -> void:
 			var img_shown := await _grab()
 			var pixels := 0
 			if img_shown != null:
+				if dist == 300.0 or dist == 1320.0:
+					var dir := ProjectSettings.globalize_path("res://.captures")
+					DirAccess.make_dir_recursive_absolute(dir)
+					img_shown.save_png("%s/probe_paint_%s_%d.png" % [dir,
+							paint["name"], int(dist)])
 				target.visible = false
 				await RenderingServer.frame_post_draw
 				var img_hidden := get_viewport().get_texture().get_image()
