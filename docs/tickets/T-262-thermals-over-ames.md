@@ -821,11 +821,15 @@ python tests/tools/pilot.py wait  --session t262-<id> --scene Menu
 python tests/tools/pilot.py send  --session t262-<id> '{"key":"Space"}'
 python tests/tools/pilot.py wait  --session t262-<id> --scene Main
 # one column a few hundred metres from the spawn (e.g. 300 m east of it) — the ack's result is "x,base_y,z" in globals
-python tests/tools/pilot.py send  --session t262-<id> '{"dev":"call","node":"/root/Main/City/updrafts","method":"stage","args":[0,<x>,<z>]}'
-python tests/tools/pilot.py send  --session t262-<id> '{"dev":"teleport","x":<p.x>,"y":<p.y+20>,"z":<p.z>}'
-python tests/tools/pilot.py state --session t262-<id>      # on the axis: updraft 1.0
-python tests/tools/pilot.py send  --session t262-<id> '{"action":"flap","frames":2}'
-python tests/tools/pilot.py state --session t262-<id>      # vel.y > 0 for ≥ 2 s, no new flap event
+python tests/tools/pilot.py send  --session t262-<id> '{"dev":"call","node":"/root/Main/City/Updrafts","method":"stage","args":[0,<x>,<z>]}'
+# teleport + the one flap QUEUED IN ONE send (two JSON lines in one command
+# file, consumed oldest-first): on this ssh path a separate flap call lands
+# ~0.70 s after arrival, by which time the bird has sunk to about -4.6 m/s at
+# 13 m/s forward and crossed the core in ~0.55 s — under the ≥ 2 s bar; queued
+# together the same leg reads 2.70 s of rise
+python tests/tools/pilot.py send  --session t262-<id> '{"dev":"teleport","x":<p.x>,"y":<p.y+20>,"z":<p.z>}
+{"action":"flap","frames":2}'
+python tests/tools/pilot.py state --session t262-<id>      # on the axis: updraft 1.0, vel.y > 0 for ≥ 2 s, no new flap event
 python tests/tools/pilot.py events --session t262-<id> --tail 20
 # the control: the same teleport + one flap 60 m off the axis; then the stills —
 # 400 m south of it at 60 m up facing it, and 150 m above it looking down
@@ -901,13 +905,18 @@ budget** (`.captures/gate1b_run34.log`).
   downtown **977 / 60 / 0 / 0**, Ada Hayden **759 / 41 / 0 / 0** pixels
   at 300 / 1320 / 1490 / 1600 m — the same four verdicts (stills at
   `.captures/review/probe_paint_*.png`).
-- **The in-play stream check** (the pilot session on the box, ~8 min old —
-  well past the slot pool's second handovers): `live_columns` reads the
-  staged column live at strength 1.0 on its own `Stream_0` node with its
-  own `@Area3D` (the call verb's serialized read), and the play stills
-  show natural streams standing past handovers — three trails in one
-  frame on a ~15-minute run (`.captures/review/stream-after-handovers.png`),
-  the staged column's trail against sky at 400 m
+- **The in-play stream check** (the pilot session on the box, hunger
+  locked, ~7.3 min in — well past the slot pool's second handovers):
+  `live_columns` reads the staged column live at strength 1.0 on its own
+  `Stream_0` node with its own `@Area3D` (the call verb's serialized
+  read), and the play stills show natural streams standing past
+  handovers — four-plus vertical trails in one frame from 340 m up
+  along the horizon at session t ≈ 437 s
+  (`.captures/review/streams-trails-aged.png` — faint on the raw frame,
+  unmistakable under a ×12 sky-band amplify, the amplified check kept at
+  `.captures/checks/trails-aged-amp.png`; a second frame 5 s later,
+  `streams-trails-aged-b.png`, shows the same chains drifted), the
+  staged column's trail against sky at 400 m
   (`stream-400m-sky.png`), inside the column the view stays clear
   (`stream-inside.png`), and the far columns rise over the downtown
   fabric and the Ada Hayden shore (`far-columns-downtown.png`,
@@ -918,7 +927,11 @@ budget** (`.captures/gate1b_run34.log`).
   readback above, and the honest look limit is recorded: at a
   ground-level camera in GL Compatibility the town renders flat-white
   and the pale puffs read faintly against it — the desktop's Forward+
-  look is the owner's Gate 3 read.
+  look is the owner's Gate 3 read. (Round-2 correction: an earlier
+  citation here claimed three trails in a ground-level frame,
+  `stream-after-handovers.png` — that still shows no trail at all; the
+  frame is withdrawn and the claim now cites the amplified aged-session
+  stills above.)
 - **The crossing sweep, retained output** (the 16 ON legs of the
   `SIM_UPDRAFT_SWEEP=1` run, verbatim from the box log; the run pre-dates
   the round-1 pool-pairing fix, which changes only WHICH pool nodes a
