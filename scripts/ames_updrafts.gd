@@ -714,7 +714,17 @@ func _handover(slot_i: int, old: Column) -> void:
 ## slot cap and the natural-death-at-its-lifetime law both hold by
 ## construction.
 func _floor_pass() -> void:
+	## The tiers read at the bird's PREDICTED position (focus + velocity x
+	## 2 s) when it is flying: a 20 m/s bird otherwise outruns every near
+	## column and the replacement's own 1.5 s ramp leaves the tier reading
+	## short for ~2 s. Planning ahead births the replacement where the bird
+	## will be, so the ramp completes before the old coverage lapses.
 	var focus := _focus_local()
+	if player != null and is_instance_valid(player):
+		var vel := player.velocity
+		var vflat := Vector2(vel.x, vel.z)
+		if vflat.length() > 5.0:
+			focus += vflat.normalized() * mini(vflat.length() * 2.0, 200.0)
 	## A tier column within a fade window of its natural death counts as
 	## gone NOW: the pass pre-births its replacement, the complementary
 	## fade bridges the death, and the tier never reads short.
@@ -747,22 +757,11 @@ func _fix_tier(focus: Vector2, radius: float, count: int) -> void:
 				worst = col
 		if worst == null:
 			return
-		## A NEAR birth lands where the bird WILL be: the pick prefers the
-		## candidate nearest focus + velocity x 2 s, so a flying bird's
-		## replacement ramps up where it still covers the tier (a plain
-		## inside-radius birth let a 20 m/s bird outrun the 1.5 s fade).
-		var prefer := focus
-		if radius == NEAR_RADIUS and player != null \
-				and is_instance_valid(player):
-			var vel := player.velocity
-			var vflat := Vector2(vel.x, vel.z)
-			if vflat.length() > 5.0:
-				var local_vel: Vector3 = world.to_local(player.global_position)
-				prefer = focus + vflat.normalized() * mini(vflat.length() * 2.0,
-						radius * 0.8)
-			prefer = focus + (prefer - focus) * 1.0 ## Clamp inside the radius.
-			prefer = _clamp_to_radius(focus, prefer, radius)
-		var site := _pick_site_near(_tier_candidates(focus, radius), worst.site, prefer)
+		## A NEAR birth lands where the bird WILL be — the pass already
+		## plans at the predicted focus — so the replacement ramps up on
+		## the bird's line of flight and the tier never reads short.
+		var site := _pick_site_near(_tier_candidates(focus, radius), worst.site,
+				focus)
 		if site == Vector2.INF:
 			## Fewer free sites inside the radius than the tier asks: take the
 			## nearest free one and say so — the site-density pin is the guard.
@@ -977,14 +976,6 @@ func _pick_site_near(candidates: Array, exclude: Vector2,
 			best_d = d
 			best = p
 	return best
-
-
-## Clamps `p` to within `radius` of `focus`.
-func _clamp_to_radius(focus: Vector2, p: Vector2, radius: float) -> Vector2:
-	var off := p - focus
-	if off.length() > radius:
-		return focus + off.normalized() * radius
-	return p
 
 
 ## The seeded shuffle (Fisher–Yates over a COPY of the candidates) picks the
