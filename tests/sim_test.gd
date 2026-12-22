@@ -30924,6 +30924,11 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 		if bird_flat.distance_to(bench) <= ARRIVE_RADIUS:
 			arrived = true
 			break
+		## Branch 4's read, computed once per tick: when the height on hand
+		## already covers the rest of the leg (+10 %), glide straight — it
+		## preempts the pick, the orbit and the flap branch alike.
+		var covered := (_player.position.y - bar_y) * 14.4 * 0.95 \
+				>= bird_flat.distance_to(bench) * 1.10
 		## The floor's 30-tick reads under the real bird (ON legs only).
 		if cols_on and ups != null and frame >= 360 and frame % 30 == 0:
 			var sites := ups.live_site_array()
@@ -30966,15 +30971,6 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 					Input.action_press("turn_left" if col_dir < 0 else "turn_right")
 					_hold_nose(0.1736 if _player.forward_speed > 14.0 else 0.0)
 					continue
-		## Branch 4 PREEMPTS the pick: when the height on hand already covers
-## the rest of the leg (+10 %), glide straight — the near-bench floor
-## columns must not chain the pilot into orbiting instead of finishing.
-		var covered := (_player.position.y - bar_y) * 14.4 * 0.95 \
-				>= bird_flat.distance_to(bench) * 1.10
-		if covered:
-			phase = 0
-			flap_latch = false
-		## Branch 2: take a column when one is worth the detour (never when
 		## the leg is already covered).
 		if phase == 0 and cols_on and ups != null and not covered:
 			var reach := (_player.position.y - bar_y) * 14.4 * 0.95 - 3.0
