@@ -1016,6 +1016,27 @@ func _tier_count_excluding(focus: Vector2, radius: float, excluded: Column) -> i
 	return n
 
 
+## `_tier_count` with a column whose natural death lands inside a fade
+## window (age + FADE_SECONDS ≥ lifetime, solo in its slot) already
+## discounted — the floor pre-births its replacement so the handover's
+## complementary fade bridges the death without a short tick.
+func _tier_count_effective(focus: Vector2, radius: float) -> int:
+	var n := 0
+	var r2 := radius * radius
+	for slot: Dictionary in _slots:
+		var col: Column = slot["col"]
+		if col != null and col.strength >= 0.5 \
+				and col.site.distance_squared_to(focus) <= r2:
+			if slot["out"] == null and col.age + FADE_SECONDS >= col.lifetime:
+				continue ## About to die naturally — the floor pre-births.
+			n += 1
+		var dying: Column = slot["out"]
+		if dying != null and dying.strength >= 0.5 \
+				and dying.site.distance_squared_to(focus) <= r2:
+			n += 1
+	return n
+
+
 ## Count of live columns of strength ≥ 0.5 within the radius of the focus.
 func _tier_count(focus: Vector2, radius: float) -> int:
 	var n := 0
