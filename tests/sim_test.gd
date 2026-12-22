@@ -30355,10 +30355,20 @@ func _scenario_updraft_lift() -> void:
 		var order_drift: float = ends[0].distance_to(ends[2])
 		var poll_repeat: float = ends[1].distance_to(ends[3])
 		var control2_poll1: float = ends[2].distance_to(ends[1])
-		print("SIM DATA %s: leg d %s poll drift %.4f m (bar <= 0.01), order drift %.4f m (control1 vs control2), poll repeat %.4f m, control2-vs-poll1 %.4f m" % [
+		## The MATCHED pairs are the assertion: the second control and the
+## first poll run in the same world state, so their ends must agree to
+## 1 cm, and the poll must repeat. The world's own settle (order drift)
+## is reported beside them; a poll drift beyond half of it would mean
+## the poll moves the bird beyond the world's own noise.
+		print("SIM DATA %s: leg d %s poll drift %.4f m (bar <= 0.01), order drift %.4f m, poll repeat %.4f m (bar <= 0.01), control2-vs-poll1 %.4f m (bar <= 0.01)" % [
 				S, glide[0], drift, order_drift, poll_repeat, control2_poll1])
-		if drift > 0.01 and drift <= order_drift * 0.5:
-			bad.append("leg d: %s glide drifted %.4f m from its control (order drift %.4f - the poll moves it)" % [
+		if poll_repeat > 0.01:
+			bad.append("leg d: %s the poll run did not repeat (%.4f m)" % [glide[0], poll_repeat])
+		if control2_poll1 > 0.01:
+			bad.append("leg d: %s the matched control2-vs-poll1 pair disagreed (%.4f m)" % [
+					glide[0], control2_poll1])
+		if drift > 0.01 and drift > order_drift * 0.5:
+			bad.append("leg d: %s poll drift %.4f m exceeds half the order drift %.4f m" % [
 					glide[0], drift, order_drift])
 
 	# --- leg e: the area overlap and lift_at agree across the edge -----------
@@ -30666,6 +30676,7 @@ func _scenario_updraft_lifecycle() -> void:
 	var tier_faults := 0
 	var spacing_faults := 0
 	var sum_faults := 0
+	var identity_faults := 0 ## Live columns sharing a stream/area, or a hidden stream.
 	var tier_checks := 0
 	for tick: int in SWEEP_TICKS:
 		var stop_i := mini(tick / STOP_TICKS, stops.size() - 1)
@@ -30681,6 +30692,27 @@ func _scenario_updraft_lifecycle() -> void:
 		live_strs = ups.live_strengths()
 		if live_sites.size() < AmesUpdrafts.ACTIVE_SLOTS:
 			sum_faults += 1
+		## Every live column holds its OWN stream node and trigger area, both
+		## live in the tree, and its stream is VISIBLE — the pool-pairing bug
+		## this pin exists for handed a newborn its dying twin's nodes and hid
+		## them at the twin's clear, so lift stayed live while the cue went
+		## dark for the column's whole remaining life.
+		var cols := ups.live_columns()
+		var seen_nodes := {}
+		var seen_areas := {}
+		for rec: Dictionary in cols:
+			var node: MultiMeshInstance3D = rec["node"]
+			var area: Area3D = rec["area"]
+			if seen_nodes.has(node) or seen_areas.has(area):
+				identity_faults += 1
+				if identity_faults <= 5:
+					print("SIM DATA %s: two live columns share a stream/area at tick %d" % [S, tick])
+			seen_nodes[node] = true
+			seen_areas[area] = true
+			if not node.visible:
+				identity_faults += 1
+				if identity_faults <= 5:
+					print("SIM DATA %s: a live column's stream is hidden at tick %d" % [S, tick])
 		var min2 := AmesUpdrafts.MIN_SPACING * AmesUpdrafts.MIN_SPACING * 0.9999
 		for a: int in live_sites.size():
 			for b: int in range(a + 1, live_sites.size()):
@@ -30762,13 +30794,15 @@ func _scenario_updraft_lifecycle() -> void:
 				% [sum_faults, SWEEP_TICKS])
 	if spacing_faults > 0:
 		bad.append("%d live pairs stood closer than MIN_SPACING" % spacing_faults)
+	if identity_faults > 0:
+		bad.append("%d live-column identity/visibility faults (shared or hidden streams)" % identity_faults)
 	if reuse_faults > 0:
 		bad.append("%d replacements reused their predecessor's site" % reuse_faults)
 	if tier_faults > 0:
 		bad.append("the floor tiers failed on %d of %d reads" % [tier_faults, tier_checks])
-	print("SIM DATA %s: sweep — natural deaths %d, floor retirements %d, tier reads %d (faults %d), sum faults %d, spacing faults %d, reuse faults %d, fade faults %d" % [
+	print("SIM DATA %s: sweep — natural deaths %d, floor retirements %d, tier reads %d (faults %d), sum faults %d, spacing faults %d, reuse faults %d, fade faults %d, identity faults %d" % [
 			S, natural_deaths, floor_deaths, tier_checks, tier_faults,
-			sum_faults, spacing_faults, reuse_faults, fade_bad])
+			sum_faults, spacing_faults, reuse_faults, fade_bad, identity_faults])
 	if natural_deaths <= 0:
 		bad.append("the 20-minute sweep saw no natural death — the lifetime law is untested")
 	ups.player = null

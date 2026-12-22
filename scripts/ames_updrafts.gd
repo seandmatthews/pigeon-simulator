@@ -192,6 +192,7 @@ class Column:
 	var die_age := 0.0 ## Seconds since death started (the dying twin's clock).
 	var written_strength := -1.0 ## Last value written into the stream customs.
 	var birth_serial := -1 ## Global birth order — the fade probe's identity.
+	var pool_idx := -1 ## The stream/area pool slot this column holds.
 	var area: Area3D = null
 	var stream: MultiMeshInstance3D = null
 
@@ -840,6 +841,7 @@ func _replacement_site(old: Column) -> Vector2:
 ## its stream's phases and writes its instance customs once.
 func _birth(col: Column) -> void:
 	var idx := _pool_index(col.slot)
+	col.pool_idx = idx
 	col.area = _areas[idx]
 	col.stream = _streams[idx]
 	col.area.position = Vector3(col.site.x, col.base_y + TOP_HEIGHT * 0.5, col.site.y)
@@ -1138,11 +1140,18 @@ func _tier_count(focus: Vector2, radius: float) -> int:
 	return n
 
 
-## The stream/area pool slot a column's slot borrows: a slot's dying twin
-## holds pool slot i, its newborn the paired i + ACTIVE_SLOTS; with no twin
-## dying, the pool slot i is free.
+## The stream/area pool slot a newborn borrows: the FREE half of its slot's
+## pair {i, i + ACTIVE_SLOTS} — the half its dying twin does not hold. A
+## naive out-dominant rule kept handing the newborn the SAME node as the
+## dying twin from the slot's second handover on (the solo survivor stays
+## on i + ACTIVE_SLOTS while the twin dies holding it), leaving the new
+## column with no stream and no trigger for its whole life — measured in
+## play: after ~2 min none of the twelve live columns showed a stream.
 func _pool_index(slot_i: int) -> int:
-	return slot_i + ACTIVE_SLOTS if _slots[slot_i]["out"] != null else slot_i
+	var dying: Column = _slots[slot_i]["out"]
+	if dying != null and dying.pool_idx >= 0:
+		return slot_i + ACTIVE_SLOTS if dying.pool_idx == slot_i else slot_i
+	return slot_i
 
 
 func _log_event(kind: String, col: Column, reason: String, prev: Vector2) -> void:
