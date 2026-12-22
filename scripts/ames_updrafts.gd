@@ -118,6 +118,11 @@ uniform float range_end = 1500.0;
 uniform float seed_phase = 0.0;
 uniform float column_top = 200.0;
 uniform float rise_speed = 6.0;
+// The column's base in WORLD space and its life strength, fed per node:
+// the paint probe measured drawn-but-invisible streams when both rode
+// INSTANCE_CUSTOM (.w) and MODEL_MATRIX[3] on the box's renderer.
+uniform vec3 node_origin = vec3(0.0);
+uniform float life_strength = 1.0;
 uniform vec3 core_tint : source_color = vec3(0.88, 0.86, 0.81);
 uniform vec3 rim_tint : source_color = vec3(0.56, 0.55, 0.52);
 
@@ -125,10 +130,12 @@ varying float v_alpha;
 
 void vertex() {
 	float phase = fract(INSTANCE_CUSTOM.x + seed_phase);
-	float strength = clamp(INSTANCE_CUSTOM.w, 0.0, 1.0);
+	float strength = clamp(life_strength, 0.0, 1.0);
 	// One rise loop base -> top: 33.3 s at 6 m/s over 200 m.
 	float p = fract(phase + TIME * rise_speed / column_top);
-	vec3 origin = MODEL_MATRIX[3].xyz; // the column base (translation-only node)
+	vec3 origin = node_origin; // the column base (per-node; MODEL_MATRIX[3]
+	// carries the same point on a translation-only node and stays the
+// fallback law the headless check pins).
 	float wob = phase * 6.2831853;
 	vec2 drift = vec2(sin(wob + p * 5.1), cos(wob * 1.31 + p * 4.3)) * (0.6 + 4.4 * p);
 	vec3 puff_world = origin + vec3(drift.x, p * column_top, drift.y);
@@ -830,6 +837,8 @@ func _birth(col: Column) -> void:
 	var mat := col.stream.material_override as ShaderMaterial
 	mat.set_shader_parameter("seed_phase",
 			fposmod(_rng.randf() + float(_stream_serial) * 0.38197, 1.0))
+	mat.set_shader_parameter("node_origin", col.stream.global_position)
+	mat.set_shader_parameter("life_strength", col.strength)
 	_stream_serial += 1
 	var phases := PackedFloat32Array()
 	phases.resize(STREAM_INSTANCES)
