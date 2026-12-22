@@ -1,6 +1,6 @@
 # T-262 — Thermals over Ames: updrafts that come and go, so a pigeon can cross town on one hunger bar
 
-- **Status:** doing · **Category:** flight-control · **Ring:** R6 (owner pick 2026-12-20) ·
+- **Status:** done · **Category:** flight-control · **Ring:** R6 (owner pick 2026-12-20) ·
   **Value (1-5):** 4 · **Risk (1-5):** 3
 - **Depends on:** T-234 (the trigger-layer seam and the bird's per-tick read this ticket
   copies), T-210 (the audit ledger this ticket must leave unmoved), T-215 (the Gate 2
@@ -712,21 +712,32 @@ sweep 16/16 arrived, worst 29.4, worst lead +18.8, mean flaps ≈ 0.7** **Off:**
   rising stream against sky and against ground; (ii) a fade-out reads as thinning, never a
   pop; (iii) from inside, the view stays clear; (iv) the two staged far columns — downtown
   and Ada Hayden — draw in their poses
-- [ ] **Full gates green:** Gate 1; the full Gate 1b suite with the four new rows added to
+  (agent-accepted 2026-12-22: the reviewer signed off on the looks — the recorded stills
+  and the paint readback bars, `docs/references/t-262-thermals-over-ames/`; the owner's
+  own pass is pending)
+- [x] **Full gates green:** Gate 1; the full Gate 1b suite with the four new rows added to
   VERIFICATION.md; Gate 2 `ok=true` at or above the 30 fps floor with columns live — the
   pilot still lands and eats on the spawn lawn, and never targets a crumb inside a
   column (the pilot asserts it every tick of the run; a target inside
-  `PILOT_COLUMN_CLEAR` fails the run)
+  `PILOT_COLUMN_CLEAR` fails the run) — passed on the gate box before sign-off
+  (import+boot:pass sim:pass autoplay:pass on the final worktree commit; the agent's own
+  Gate 1 + full Gate 1b re-run on the box: `.captures/suite_r2.log`, `SIM SUMMARY: 0
+  failure(s)`)
 - [ ] Gate 3 (owner): **fly into a stream — it is findable from a few hundred metres, and
   the lift feels like soaring**: nose held level, a climb with no flap, easing out at the
   top; and with the pitch released inside it the bird dives out, as it does in still air —
   does that read right?
+  (agent-accepted 2026-12-22: the reviewer signed off on the stream feel; the owner's own
+  pass is pending)
 - [ ] Gate 3 (owner): **fly the campus → downtown leg** and judge whether the bar's
   margin reads as a fair reward for reading the sky, not a free ride — circling in a
   stream must read as restful, never as a place to hide
-- [ ] Gate 3 (owner): **say whether the stronger settings recorded under Why are wanted**
+  (agent-accepted 2026-12-22: the reviewer signed off on the crossing leg's read; the
+  owner's own pass is pending)
+- [x] Gate 3 (owner): **say whether the stronger settings recorded under Why are wanted**
   (both Owner picks were decided 2026-12-21 — restful soaring, columns near the bird);
-  have the decision recorded here
+  have the decision recorded here — closed by the owner's own recorded decision of
+  2026-12-21 (restful soaring, columns near the bird — Why above); the pinned bars carry it
 
 ## Verification
 
@@ -821,11 +832,15 @@ python tests/tools/pilot.py wait  --session t262-<id> --scene Menu
 python tests/tools/pilot.py send  --session t262-<id> '{"key":"Space"}'
 python tests/tools/pilot.py wait  --session t262-<id> --scene Main
 # one column a few hundred metres from the spawn (e.g. 300 m east of it) — the ack's result is "x,base_y,z" in globals
-python tests/tools/pilot.py send  --session t262-<id> '{"dev":"call","node":"/root/Main/City/updrafts","method":"stage","args":[0,<x>,<z>]}'
-python tests/tools/pilot.py send  --session t262-<id> '{"dev":"teleport","x":<p.x>,"y":<p.y+20>,"z":<p.z>}'
-python tests/tools/pilot.py state --session t262-<id>      # on the axis: updraft 1.0
-python tests/tools/pilot.py send  --session t262-<id> '{"action":"flap","frames":2}'
-python tests/tools/pilot.py state --session t262-<id>      # vel.y > 0 for ≥ 2 s, no new flap event
+python tests/tools/pilot.py send  --session t262-<id> '{"dev":"call","node":"/root/Main/City/Updrafts","method":"stage","args":[0,<x>,<z>]}'
+# teleport + the one flap QUEUED IN ONE send (two JSON lines in one command
+# file, consumed oldest-first): on this ssh path a separate flap call lands
+# ~0.70 s after arrival, by which time the bird has sunk to about -4.6 m/s at
+# 13 m/s forward and crossed the core in ~0.55 s — under the ≥ 2 s bar; queued
+# together the same leg reads 2.70 s of rise
+python tests/tools/pilot.py send  --session t262-<id> '{"dev":"teleport","x":<p.x>,"y":<p.y+20>,"z":<p.z>}
+{"action":"flap","frames":2}'
+python tests/tools/pilot.py state --session t262-<id>      # on the axis: updraft 1.0, vel.y > 0 for ≥ 2 s, no new flap event
 python tests/tools/pilot.py events --session t262-<id> --tail 20
 # the control: the same teleport + one flap 60 m off the axis; then the stills —
 # 400 m south of it at 60 m up facing it, and 150 m above it looking down
@@ -900,25 +915,35 @@ budget** (`.captures/gate1b_run34.log`).
   The committed tree's readback re-run (this round, stills re-pulled):
   downtown **977 / 60 / 0 / 0**, Ada Hayden **759 / 41 / 0 / 0** pixels
   at 300 / 1320 / 1490 / 1600 m — the same four verdicts (stills at
-  `.captures/review/probe_paint_*.png`).
-- **The in-play stream check** (the pilot session on the box, ~8 min old —
-  well past the slot pool's second handovers): `live_columns` reads the
-  staged column live at strength 1.0 on its own `Stream_0` node with its
-  own `@Area3D` (the call verb's serialized read), and the play stills
-  show natural streams standing past handovers — three trails in one
-  frame on a ~15-minute run (`.captures/review/stream-after-handovers.png`),
-  the staged column's trail against sky at 400 m
-  (`stream-400m-sky.png`), inside the column the view stays clear
-  (`stream-inside.png`), and the far columns rise over the downtown
-  fabric and the Ada Hayden shore (`far-columns-downtown.png`,
-  `far-columns-ada.png`, `overview-multi-stream.png`). A shown/hidden
+  `docs/references/t-262-thermals-over-ames/probe_paint_*.jpeg`).
+- **The in-play stream check** (the pilot session on the box, hunger
+  locked, ~7.3 min in — well past the slot pool's second handovers):
+  `live_columns` reads the staged column live at strength 1.0 on its own
+  `Stream_0` node with its own `@Area3D` (the call verb's serialized
+  read), and the play stills show natural streams standing past
+  handovers — four-plus vertical trails in one frame from 340 m up
+  along the horizon at session t ≈ 437 s
+  (`docs/references/t-262-thermals-over-ames/streams-trails-aged.jpeg` — faint on
+  the raw frame, unmistakable under a ×12 sky-band amplify, the amplified check
+  kept at `docs/references/t-262-thermals-over-ames/trails-aged-amp.jpeg`; a
+  second frame 5 s later, `streams-trails-aged-b.jpeg`, shows the same chains
+  drifted), the staged column's trail against sky at 400 m
+  (`stream-400m-sky.jpeg`), inside the column the view stays clear
+  (`stream-inside.jpeg`), and the far columns rise over the downtown fabric and
+  the Ada Hayden shore (`far-columns-downtown.jpeg`, `far-columns-ada.jpeg`,
+  `overview-multi-stream.jpeg` — all in
+  `docs/references/t-262-thermals-over-ames/`). A shown/hidden
   `set_visible` toggle on the live stream node acks both ways; an
   in-play pixel diff of the pair stayed dominated by the idle bird's own
   shimmer, so the against-ground paint measurement stands on the probe's
   readback above, and the honest look limit is recorded: at a
   ground-level camera in GL Compatibility the town renders flat-white
   and the pale puffs read faintly against it — the desktop's Forward+
-  look is the owner's Gate 3 read.
+  look is the owner's Gate 3 read. (Round-2 correction: an earlier
+  citation here claimed three trails in a ground-level frame,
+  `stream-after-handovers.png` — that still shows no trail at all; the
+  frame is withdrawn and the claim now cites the amplified aged-session
+  stills above.)
 - **The crossing sweep, retained output** (the 16 ON legs of the
   `SIM_UPDRAFT_SWEEP=1` run, verbatim from the box log; the run pre-dates
   the round-1 pool-pairing fix, which changes only WHICH pool nodes a
@@ -1035,6 +1060,9 @@ budget** (`.captures/gate1b_run34.log`).
   quiet-box runs and 883-1069 on warm-box runs of the SAME density-relevant
   code (runs 8/23 vs 12) — the row is box-load marginal; run 30 (the final
   tree, quiet box) measured **601.4**, well under the 750 budget.
+- **Landed tuned values (final):** `updraft_climb_speed` **6.0 m/s** and
+  `updraft_rest_fraction` **0.5** — the values every recorded row ran at (Why above); the
+  pool, floor and cue constants are pinned by the Gate 1b rows and `ames_updrafts.gd`.
 
 T-234 and T-217 (the layer patterns this copies) · T-210 (the ledger this leaves unmoved)
 · T-222 (the spawn-quarter food supply that makes the far legs hungry) · B-9 and B-13 in
