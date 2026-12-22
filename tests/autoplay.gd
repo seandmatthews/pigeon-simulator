@@ -68,6 +68,13 @@ const AMES_APPROACH: float = 110.0
 const AMES_LAND_RING: float = 28.0
 ## Grounded waddle budget per touchdown (s) before the pilot flaps back out.
 const AMES_WADDLE_SECONDS: float = 7.0
+## (T-262) The committed-glide guard: `_ames_ground_crumb` never targets a
+## crumb whose ground spot stands a live thermal column's axis within this
+## radius — a column ON the approach leg holds the glide up past the whole
+## run window (the port measured the leg never landing inside a column's
+## 30 m edge, at every bearing). The pilot asserts its target clears it
+## every tick; a target inside the clear fails the run.
+const PILOT_COLUMN_CLEAR: float = 60.0
 
 var _game: Node
 var _player: Player
@@ -111,6 +118,7 @@ var _pre_tourists: int = 0
 var _pre_cars: int = 0
 var _screen_labels_ok: bool = false
 var _restart_ok: bool = false
+var _col_guard_faults: int = 0 ## (T-262) Ticks the working crumb sat inside PILOT_COLUMN_CLEAR — a nonzero count fails the run.
 
 
 func _ready() -> void:
@@ -213,13 +221,17 @@ func _finish() -> void:
 	sfx_bits.sort()
 	var audio_ok: bool = Sfx.ambience_playing \
 			and int(Sfx.played_counts.get("flap", 0)) >= 1
-	var ok: bool = alive and _restart_ok and audio_ok
+	var ok: bool = alive and _restart_ok and audio_ok and _col_guard_faults == 0
+	## (T-262) The pilot's lift evidence and the column-guard health ride the
+	## DONE line: updraft_ticks is informational (how much of the run the
+	## pilot spent lifted); colguard must be 0 (a target inside the clear
+	## fails the run via ok).
 	## (T-176) The Ames loop must CLOSE: the run proves the survival circle —
 	## fly, land, waddle, EAT — not just flight. `eaten >= 1` is the gate.
 	var loop_ok: bool = not _ames or eaten >= 1
 	var poses := _poses_seen.keys()
 	poses.sort()
-	print("AUTOPLAY DONE ok=%s world=%s crumb_target=%d loop_ok=%s t=%.1f fps=%.0f player=(%.1f, %.1f, %.1f) speed=%.2f hunger=%.0f eaten=%d splats=%d tourists=%d panics=%d honks=%d fell_outs=%d shares=%d relocations=%d score=%d high=%d restart=%s run_score=%d run_tourists=%d run_cars=%d poses=%s effects=%d shake_peak=%.2f sfx=%s ambience=%s" % [
+	print("AUTOPLAY DONE ok=%s world=%s crumb_target=%d loop_ok=%s t=%.1f fps=%.0f player=(%.1f, %.1f, %.1f) speed=%.2f hunger=%.0f eaten=%d splats=%d tourists=%d panics=%d honks=%d fell_outs=%d shares=%d relocations=%d score=%d high=%d restart=%s run_score=%d run_tourists=%d run_cars=%d poses=%s effects=%d shake_peak=%.2f sfx=%s ambience=%s updraft_ticks=%d colguard=%d" % [
 			ok, "ames" if _ames else "windrow",
 			_spawner.target_count if _spawner != null and is_instance_valid(_spawner) else -1, loop_ok,
 			_elapsed, fps, where.x, where.y, where.z,
@@ -227,7 +239,8 @@ func _finish() -> void:
 			tourists, panics, honks, fell_outs, shares, relocations, Game.score, Game.high_score,
 			_restart_ok, _pre_score, _pre_tourists, _pre_cars, ",".join(poses),
 			_max_live_effects, _peak_trauma,
-			",".join(sfx_bits), Sfx.ambience_playing])
+			",".join(sfx_bits), Sfx.ambience_playing,
+			_player.updraft_ticks if alive else 0, _col_guard_faults])
 	get_tree().quit(0 if ok and loop_ok else 1)
 
 
@@ -655,6 +668,15 @@ func _drive_ames(t: float, delta: float) -> void:
 	if target != _ames_target:
 		_ames_target = target
 		_touchdown_at = -1.0 ## A fresh crumb re-arms the waddle budget.
+	## (T-262) The pilot asserts its target every tick of the run: a working
+	## crumb inside PILOT_COLUMN_CLEAR of a live column fails the run
+	## (colguard > 0 gates ok in _finish). A null target is always clean.
+	if target != null:
+		var ames := _game.city as AmesWorld
+		if ames != null and ames.updrafts != null \
+				and ames.updrafts.axis_within(target.global_position.x,
+				target.global_position.z, PILOT_COLUMN_CLEAR):
+			_col_guard_faults += 1
 	if _player.is_grounded:
 		_drive_ames_ground(t, delta)
 	else:
@@ -673,6 +695,12 @@ func _ames_ground_crumb() -> BreadCrumb:
 		return null
 	var best: BreadCrumb = null
 	var best_d := INF
+	var clear_best: BreadCrumb = null
+	var clear_best_d := INF
+	var updrafts: AmesUpdrafts = null
+	var ames := city as AmesWorld
+	if ames != null and ames.updrafts != null:
+		updrafts = ames.updrafts
 	for crumb in _spawner.living_crumbs():
 		if crumb.spot_index < 0 or crumb.spot_index >= city.bread_spot_kinds.size():
 			continue
@@ -682,7 +710,16 @@ func _ames_ground_crumb() -> BreadCrumb:
 		if d < best_d:
 			best_d = d
 			best = crumb
-	return best
+		## (T-262) A crumb under a live column never sees the committed glide
+		## land — skip it; when the guard empties the list, fall back to the
+		## nearest crumb so the loop still has a target.
+		if updrafts != null and updrafts.axis_within(crumb.global_position.x,
+				crumb.global_position.z, PILOT_COLUMN_CLEAR):
+			continue
+		if d < clear_best_d:
+			clear_best_d = d
+			clear_best = crumb
+	return clear_best if clear_best != null else best
 
 
 ## Grounded leg: waddle toward the target crumb (home when none — the T-005

@@ -301,7 +301,8 @@ docs/           DESIGN.md and tickets/
   1 `world` · 2 `player` · 3 `npc` · 4 `vehicle` · 5 `pickup` · 6 `projectile` ·
   7 `flora` (T-217 tree collision — trunks/crowns are solid to the bird only;
   no citizen mask carries it) · 8 `water` (T-234 — the water bodies' trigger
-  areas: a trigger layer nothing collides with, seen by the bird alone)
+  areas: a trigger layer nothing collides with, seen by the bird alone) ·
+  9 `updraft` (T-262 — thermal columns, a trigger the bird alone sees)
 
 ### Scenes
 - New entity → new scene + its script (`scenes/tourist.tscn` + `scripts/tourist.gd`).

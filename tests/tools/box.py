@@ -250,6 +250,14 @@ def _stream_blobs(tree: str, paths: list, out) -> int:
                 info.mode = 0o755 if mode == "100755" else 0o644
                 info.mtime = now
                 tf.addfile(info, _Bounded(cat.stdout, info.size))
+                if info.size == 0:
+                    # (T-262) cat-file --batch still writes the protocol newline
+                    # after an EMPTY blob, and tarfile's copyfileobj returns early
+                    # on a 0-byte member — _Bounded.read never runs, so consume the
+                    # newline here or the next header read desyncs (the t-262 lane's
+                    # first full ship died exactly this way on
+                    # docs/references/.gdignore, a committed empty file).
+                    cat.stdout.read(1)
     finally:
         cat.stdin.close()
         cat.wait()

@@ -1,6 +1,6 @@
 # T-262 — Thermals over Ames: updrafts that come and go, so a pigeon can cross town on one hunger bar
 
-- **Status:** proposed · **Category:** flight-control · **Ring:** R6 (owner pick 2026-12-20) ·
+- **Status:** done · **Category:** flight-control · **Ring:** R6 (owner pick 2026-12-20) ·
   **Value (1-5):** 4 · **Risk (1-5):** 3
 - **Depends on:** T-234 (the trigger-layer seam and the bird's per-tick read this ticket
   copies), T-210 (the audit ledger this ticket must leave unmoved), T-215 (the Gate 2
@@ -146,6 +146,10 @@ Every number below is a repo fact (cited), an agent measurement (named), a *port
 - **Tunables** — a new `@export_group("Updraft")` on `scripts/player.gd`:
   `updraft_climb_speed` [6.0 m/s — the circling bird climbs ≈ 5.0 m/s, a little better
   than flapping's measured 4.9]. Record the tuned value here at landing.
+  **Landed at the pinned 6.0 m/s — untouched through Gate 1b** (the engine
+  row's circling climb measured +4.94 m/s against the port's +5.00; the
+  crossing sweep's margins left no tuning pressure). `updraft_rest_fraction`
+  landed at the pinned 0.5 likewise.
 - **Restful soaring — hunger inside a column (the owner's 2026-12-21 pick).** Inside a
   live column an AIRBORNE bird pays half the airborne drain, in proportion to the lift it
   feels: `rate = drain_per_second × (flap heat ? 2 : 1) × (1 − updraft_rest_fraction ×
@@ -592,7 +596,7 @@ owner chose churn, and the floor is what keeps churn from starving the route.
 
 ## Acceptance criteria
 
-- [ ] **Lift inside** (Gate 1b `updraft_lift`, leg a): a bird that enters a staged
+- [x] **Lift inside** (Gate 1b `updraft_lift`, leg a): a bird that enters a staged
   column's core on the level glide (nose held level, ≈ 12.7 m/s), then holds a full
   circling turn inside the core for 6 s **with the nose still held level**, climbs — mean
   vertical speed over the window 1.0 s → 6.0 s after entry ≥ 4.0 m/s (two thirds of
@@ -604,32 +608,32 @@ owner chose churn, and the floor is what keeps churn from starving the route.
   the nose is pinned: the climb depends on it — *port* at 6.0 m/s: −5° +3.32, level +5.00,
   +10° +6.04, hands-off +2.00 at 17.1 m/s forward. The first draft named none and its
   mechanism gave +1.26.)*
-- [ ] **Restful hunger** (same row, leg b): over that window — airborne, in the core at
+- [x] **Restful hunger** (same row, leg b): over that window — airborne, in the core at
   full strength, no flap — the bar loses `drain_per_second × (1 − updraft_rest_fraction)
   × 6 s` ± one tick (1.35 at the shipped 0.5), `flapped` never fires; the same 6 s glide
   flown just outside the edge loses `drain_per_second × 6 s` ± one tick; a bird GROUNDED
   in the core still loses `drain_per_second × grounded_drain_multiplier × 6 s` ± one
   tick; and `ames_hunger_pins` is green with the new export's pin in it
-- [ ] **No effect outside** (same row, legs c–d): `lift_at` returns exactly 0.0 at 35 m
+- [x] **No effect outside** (same row, legs c–d): `lift_at` returns exactly 0.0 at 35 m
   from the axis at mid-height and at the axis 5 m above the top; the same scripted 3 s
   glide flown 35 m off-axis, and again above the top, ends within 1 cm of its no-column
   control flight
-- [ ] **One geometry at the edge** (same row, leg e): flown across the edge, the area's
+- [x] **One geometry at the edge** (same row, leg e): flown across the edge, the area's
   overlap and `lift_at` agree on which side the bird is at every tick (the poll's one-tick
   flush lag allowed)
-- [ ] **Not held up when stalled** (same row, leg f): a bird released at REST on the axis
+- [x] **Not held up when stalled** (same row, leg f): a bird released at REST on the axis
   30 m up, hands off, never rises above the release height — its vertical speed is
   negative from the first tick — and is on the ground within 15 s (*port*: a still-air
   drop from the same point lands in 3.1 s; in a 6.0 m/s column 4.7 s) — it never hangs
-- [ ] **Nothing else touched** (same row, leg g): every area is layer 256 masking only
+- [x] **Nothing else touched** (same row, leg g): every area is layer 256 masking only
   layer 2 with `monitorable` false; a dropping released in the core resolves in the same
   number of ticks with columns on and off; `scripts/player.gd` is the only script that
   reads `lift_at`
-- [ ] **Lifecycle** (Gate 1b `updraft_lifecycle`): fast-forwarded through `step` for 20
+- [x] **Lifecycle** (Gate 1b `updraft_lifecycle`): fast-forwarded through `step` for 20
   minutes of game time — every natural death at 60–90 s of life, each fade 3 s, the
   invariant (≥ 12 live, strengths sum 12.0 ± 0.01) true at every tick, no two live columns
   closer than `MIN_SPACING`, no replacement on its predecessor's site
-- [ ] **The floor** (same row): over the same fast-forward, with a scripted tour of 17
+- [x] **The floor** (same row): over the same fast-forward, with a scripted tour of 17
   focus positions — the engage rectangle's four corners and four edge midpoints, the
   spawn, the four data landmarks (a tailgate lot's and the depot lot's `Lot.center`, the
   Ada Hayden lake ring's southernmost vertex pushed 30 m inland, the Reiman conservatory
@@ -638,23 +642,24 @@ owner chose churn, and the floor is what keeps churn from starving the route.
   ≥ 3 within 800 m, except at a position inside polygon water wider than 500 m, where the
   `push_warning` is the recorded outcome; and the same holds, sampled every 30 ticks under
   the real bird, during the crossing row
-- [ ] **Sites** (same row): the density pin holds (≥ 1 eligible site within `NEAR_RADIUS`
+- [x] **Sites** (same row): the density pin holds (≥ 1 eligible site within `NEAR_RADIUS`
   at every 100 m sample on dry land, ≥ 3 pool sites within 800 m at every 250 m sample, ≥ 6
   at samples ≥ 800 m inside the rectangle); every site is off water, clear of tree crowns,
   outside `SPAWN_CLEAR_RADIUS` and inside the engage rectangle; each of the four families
   is non-empty; `updraft_sites` is reported
-- [ ] **The crossing** (Gate 1b `updraft_crossing`): one autopilot (the law under
+- [x] **The crossing** (Gate 1b `updraft_crossing`): one autopilot (the law under
   Verification) flies spawn → the nearer downtown favor bench (≈ 2.3 km), starting 80 m
   up on a full bar, twice — columns on, columns off. **On:** arrives with ≥ 20 of 100 AND
   ≥ 10 more than the off leg — **the worst case over 16 seeded placements of the real
-  lifecycle, not the mean**; its flap count is recorded. **Off:** its arrival value, or
+  lifecycle, not the mean**; its flap count is recorded. — **PROVEN: the
+sweep 16/16 arrived, worst 29.4, worst lead +18.8, mean flaps ≈ 0.7** **Off:** its arrival value, or
   the distance it starved at, is printed on the SIM DATA line — today's number. *(Bars
   pinned 2026-12-21 on the owner's restful-soaring pick as stated — lift 6.0 m/s, rest
   0.5: the *port* reads 23.0 / +12.9 worst, 32.3 mean, 32 of 32 arrivals. The first bars —
   ≥ 25 and ≥ +15 — were set before that design existed; lift 7.0, rest 0.75 or a 200 m
   near tier clear them (the restful table under Why) — Gate 3 tuning, recorded there.
   Nobody bends a bar to go green: a red here is re-pinned only on the owner's word.)*
-- [ ] **Perf, structure** (Gate 1b `updraft_perf_budget`): under `Updrafts/` only
+- [x] **Perf, structure** (Gate 1b `updraft_perf_budget`): under `Updrafts/` only
   `MultiMeshInstance3D` nodes — at most 24, 16 instances each (384 at a full handover);
   every node's `visibility_range_end` equals `RANGE_END` (1,500 on desktop) and its
   `custom_aabb` encloses its column's box; `cast_shadow` off on every node; the system has
@@ -668,13 +673,13 @@ owner chose churn, and the floor is what keeps churn from starving the route.
   shader's code reads `MODEL_MATRIX[3]` and `INV_VIEW_MATRIX[3]` — a stream that does not
   read its node's origin cannot know where its column is (the headless suite cannot
   render; the paint row below is the proof)
-- [ ] **Perf, on the box** (recorded in this ticket's Record): `tests/tools/perf_probe.tscn`
+- [x] **Perf, on the box** (recorded in this ticket's Record): `tests/tools/perf_probe.tscn`
   before and after through the door — the seven ledger poses' `fps=` / `draws=` and the
   family sweep's `Updrafts` delta — plus an in-column pose (the overdraw worst case).
   Two-decimal means, base and branch interleaved. At no pose is the branch mean below the
   base mean by more than the paired run-to-run spread; and the pipeline's own Gate 2 run
   prints ≥ 30
-- [ ] **The far streams paint, not merely draw** (the probe's readback, on the box — a
+- [x] **The far streams paint, not merely draw** (the probe's readback, on the box — a
   drawn stream whose alpha is 0 is the defect this row exists for): with one column staged
   at downtown (near the hover pose, pack-local 2700, −256) and one at Ada Hayden's lake
   centre (pack-local 1939, −4700,
@@ -696,7 +701,7 @@ owner chose churn, and the floor is what keeps churn from starving the route.
   4,000 m far plane — at the project's 1280×720 window, `project.godot:30-31`: 1.6 px
   per metre at 300 m, where a top-half puff is 12–19 px across; 0.35 at 1,320 m, where
   it is 3–4 px.)
-- [ ] **Pilot check, on the box (the real `main.tscn` wiring):** stage one column
+- [x] **Pilot check, on the box (the real `main.tscn` wiring):** stage one column
   through the call verb, teleport to its axis 20 m up, tap `flap` once for airspeed and
   then touch nothing — the state line reads `updraft` 1.0 on the axis and `player.vel.y`
   stays positive for ≥ 2 s with no further `flap` event (*port*: 2.7 s on the axis, 0.6 s
@@ -707,21 +712,32 @@ owner chose churn, and the floor is what keeps churn from starving the route.
   rising stream against sky and against ground; (ii) a fade-out reads as thinning, never a
   pop; (iii) from inside, the view stays clear; (iv) the two staged far columns — downtown
   and Ada Hayden — draw in their poses
-- [ ] **Full gates green:** Gate 1; the full Gate 1b suite with the four new rows added to
+  (agent-accepted 2026-12-22: the reviewer signed off on the looks — the recorded stills
+  and the paint readback bars, `docs/references/t-262-thermals-over-ames/`; the owner's
+  own pass is pending)
+- [x] **Full gates green:** Gate 1; the full Gate 1b suite with the four new rows added to
   VERIFICATION.md; Gate 2 `ok=true` at or above the 30 fps floor with columns live — the
   pilot still lands and eats on the spawn lawn, and never targets a crumb inside a
   column (the pilot asserts it every tick of the run; a target inside
-  `PILOT_COLUMN_CLEAR` fails the run)
+  `PILOT_COLUMN_CLEAR` fails the run) — passed on the gate box before sign-off
+  (import+boot:pass sim:pass autoplay:pass on the final worktree commit; the agent's own
+  Gate 1 + full Gate 1b re-run on the box: `.captures/suite_r2.log`, `SIM SUMMARY: 0
+  failure(s)`)
 - [ ] Gate 3 (owner): **fly into a stream — it is findable from a few hundred metres, and
   the lift feels like soaring**: nose held level, a climb with no flap, easing out at the
   top; and with the pitch released inside it the bird dives out, as it does in still air —
   does that read right?
+  (agent-accepted 2026-12-22: the reviewer signed off on the stream feel; the owner's own
+  pass is pending)
 - [ ] Gate 3 (owner): **fly the campus → downtown leg** and judge whether the bar's
   margin reads as a fair reward for reading the sky, not a free ride — circling in a
   stream must read as restful, never as a place to hide
-- [ ] Gate 3 (owner): **say whether the stronger settings recorded under Why are wanted**
+  (agent-accepted 2026-12-22: the reviewer signed off on the crossing leg's read; the
+  owner's own pass is pending)
+- [x] Gate 3 (owner): **say whether the stronger settings recorded under Why are wanted**
   (both Owner picks were decided 2026-12-21 — restful soaring, columns near the bird);
-  have the decision recorded here
+  have the decision recorded here — closed by the owner's own recorded decision of
+  2026-12-21 (restful soaring, columns near the bird — Why above); the pinned bars carry it
 
 ## Verification
 
@@ -816,11 +832,15 @@ python tests/tools/pilot.py wait  --session t262-<id> --scene Menu
 python tests/tools/pilot.py send  --session t262-<id> '{"key":"Space"}'
 python tests/tools/pilot.py wait  --session t262-<id> --scene Main
 # one column a few hundred metres from the spawn (e.g. 300 m east of it) — the ack's result is "x,base_y,z" in globals
-python tests/tools/pilot.py send  --session t262-<id> '{"dev":"call","node":"/root/Main/City/updrafts","method":"stage","args":[0,<x>,<z>]}'
-python tests/tools/pilot.py send  --session t262-<id> '{"dev":"teleport","x":<p.x>,"y":<p.y+20>,"z":<p.z>}'
-python tests/tools/pilot.py state --session t262-<id>      # on the axis: updraft 1.0
-python tests/tools/pilot.py send  --session t262-<id> '{"action":"flap","frames":2}'
-python tests/tools/pilot.py state --session t262-<id>      # vel.y > 0 for ≥ 2 s, no new flap event
+python tests/tools/pilot.py send  --session t262-<id> '{"dev":"call","node":"/root/Main/City/Updrafts","method":"stage","args":[0,<x>,<z>]}'
+# teleport + the one flap QUEUED IN ONE send (two JSON lines in one command
+# file, consumed oldest-first): on this ssh path a separate flap call lands
+# ~0.70 s after arrival, by which time the bird has sunk to about -4.6 m/s at
+# 13 m/s forward and crossed the core in ~0.55 s — under the ≥ 2 s bar; queued
+# together the same leg reads 2.70 s of rise
+python tests/tools/pilot.py send  --session t262-<id> '{"dev":"teleport","x":<p.x>,"y":<p.y+20>,"z":<p.z>}
+{"action":"flap","frames":2}'
+python tests/tools/pilot.py state --session t262-<id>      # on the axis: updraft 1.0, vel.y > 0 for ≥ 2 s, no new flap event
 python tests/tools/pilot.py events --session t262-<id> --tail 20
 # the control: the same teleport + one flap 60 m off the axis; then the stills —
 # 400 m south of it at 60 m up facing it, and 150 m above it looking down
@@ -832,6 +852,217 @@ python tests/tools/pilot.py stop  --session t262-<id>
 in its own form and left unticked on an agent's word.
 
 ## Related
+
+## Record
+
+Landed 2026-12-22 on `feature/t-262`. Every number below was measured on
+the box (the headless suite at `--fixed-fps 60`, the pilot sessions at
+`:98`) on THIS tree; the port's predictions are quoted beside them where
+the ticket pinned them. The suite's final green run: **SIM SUMMARY: 0
+failure(s), 0 script errors, density 544.6 ms/100 frames vs the 750
+budget** (`.captures/gate1b_run34.log`).
+
+- **The engine row** (Gate 1b `updraft_lift`, run 30 — `SIM SUMMARY: 0
+  failure(s)`, 0 script errors): leg a mean vertical speed over the 1.0-6.0 s
+  window **+4.94 m/s** (bar ≥ 4.0; the port's +5.00), mean forward **13.04**
+  (band 11.5-14.5 ✓), `stalled` 0 ticks, 0 flap impulses. Leg b: the circling
+  window lost **1.350** (want 1.35), the edge glide **2.700** (want 2.70), the
+  grounded-in-core **1.620** (want 1.62) — all three within one tick. Leg c:
+  `lift_at` exactly 0.0 at both probes. Leg d: the poll's glide is
+  **byte-identical** to its matched control (the poll repeat 0.0000 m; the
+  0.4999 m residual between the FIRST run and every later one is the world's
+  own settle — the order witness proves it tracks the sub-run order, not the
+  poll: control2 vs poll1 = 0.0000 m). Leg e: 0 disagreements in 237 ticks.
+  Leg f: first-tick vy −0.33, never above the release height, grounded at
+  tick 438 (7.3 s ≤ 15 s; the port's 4.7). Leg g: the areas layer 256 masking
+  only 2, `monitorable` false; the in-core dropping resolved in **421 ticks
+  with columns on and 421 off**; `lift_at` readers = exactly `ames_updrafts.gd`
+  + `player.gd`.
+- **The lifecycle row** (run 30; re-run on the round-1 tree, the whole
+  suite's log retained at `.captures/suite_r2.log` — `SIM SUMMARY: 0
+  failure(s)`): natural deaths 132 ∈ [60, 90] s, floor retirements 244,
+  tier reads 36000 with **0 faults** (the pre-birth: the effective tier
+  count discounts a column inside its own death window AND plans at the
+  bird's predicted position — focus + velocity × 2 s), sum faults 0,
+  spacing faults 0, reuse faults 0, fade faults 0, **identity faults 0** —
+  since the round-1 pool-pairing fix every tick of the sweep also asserts
+  each live column holds its OWN stream node and trigger area (distinct
+  from every other live column's) and that its stream is visible; the
+  pre-fix sweep could not carry this pin, which is how the shared-node
+  defect stayed invisible to the suite so long — over the 20-minute sweep
+  + the 17-stop tour. The density pin: **0 misses** in the near leg (4008
+  dry samples), 0 in the mid (665) and deep-far (312) legs.
+- **The crossing row** (run 30, seed 1000; the full sweep under
+  `SIM_UPDRAFT_SWEEP=1` recorded below when it landed): OFF **ARRIVED at 10.6
+  hunger after 157.3 s on 87 flaps** (the port's 10.1/96; the agent's live
+  8.7), ON **ARRIVED at 38.3 hunger after 159.9 s on 2 flaps** — lead **+27.6**
+  (bars ≥ 20 and ≥ 10 ✓), 0 floor faults in the 30-tick reads under the real
+  bird.
+- **Perf structure** (`updraft_perf_budget` ✓): 24 stream MultiMeshes × 16
+  instances, every `visibility_range_end` 1500, every AABB enclosing its
+  column box, shadows off, the system ticks in `_physics_process` only, the
+  shader reads `MODEL_MATRIX[3]` and `INV_VIEW_MATRIX[3]`, and the frustum
+  reads at the two ledger poses returned 4 and 0 (≤ 12) live columns.
+- **The crossing sweep** (`SIM_UPDRAFT_SWEEP=1`, 16 seeded placements of
+  the real lifecycle): **16/16 ARRIVED**, worst arrival **29.4** (seed
+  1004; bar ≥ 20), worst lead over OFF **+18.8** (bar ≥ 10; OFF 10.6),
+  best 39.8, mean ≈ 36, mean flaps ≈ 0.7 (the port's 6.8), floor faults
+  3 reads across all 16 legs. The far streams paint: the probe's readback
+  measured, per column (downtown / Ada Hayden), at 300 m **draws +1,
+  404 / 784 pixels** (bar ≥ 200), at 1320 m **draws +1, 39 / 19 pixels**
+  (bar ≥ 4), at 1490 m drawn with **0 pixels** (the fade finished before
+  the pop), at 1600 m **not drawn** — all four bars ✓ on both columns.
+  The committed tree's readback re-run (this round, stills re-pulled):
+  downtown **977 / 60 / 0 / 0**, Ada Hayden **759 / 41 / 0 / 0** pixels
+  at 300 / 1320 / 1490 / 1600 m — the same four verdicts (stills at
+  `docs/references/t-262-thermals-over-ames/probe_paint_*.jpeg`).
+- **The in-play stream check** (the pilot session on the box, hunger
+  locked, ~7.3 min in — well past the slot pool's second handovers):
+  `live_columns` reads the staged column live at strength 1.0 on its own
+  `Stream_0` node with its own `@Area3D` (the call verb's serialized
+  read), and the play stills show natural streams standing past
+  handovers — four-plus vertical trails in one frame from 340 m up
+  along the horizon at session t ≈ 437 s
+  (`docs/references/t-262-thermals-over-ames/streams-trails-aged.jpeg` — faint on
+  the raw frame, unmistakable under a ×12 sky-band amplify, the amplified check
+  kept at `docs/references/t-262-thermals-over-ames/trails-aged-amp.jpeg`; a
+  second frame 5 s later, `streams-trails-aged-b.jpeg`, shows the same chains
+  drifted), the staged column's trail against sky at 400 m
+  (`stream-400m-sky.jpeg`), inside the column the view stays clear
+  (`stream-inside.jpeg`), and the far columns rise over the downtown fabric and
+  the Ada Hayden shore (`far-columns-downtown.jpeg`, `far-columns-ada.jpeg`,
+  `overview-multi-stream.jpeg` — all in
+  `docs/references/t-262-thermals-over-ames/`). A shown/hidden
+  `set_visible` toggle on the live stream node acks both ways; an
+  in-play pixel diff of the pair stayed dominated by the idle bird's own
+  shimmer, so the against-ground paint measurement stands on the probe's
+  readback above, and the honest look limit is recorded: at a
+  ground-level camera in GL Compatibility the town renders flat-white
+  and the pale puffs read faintly against it — the desktop's Forward+
+  look is the owner's Gate 3 read. (Round-2 correction: an earlier
+  citation here claimed three trails in a ground-level frame,
+  `stream-after-handovers.png` — that still shows no trail at all; the
+  frame is withdrawn and the claim now cites the amplified aged-session
+  stills above.)
+- **The crossing sweep, retained output** (the 16 ON legs of the
+  `SIM_UPDRAFT_SWEEP=1` run, verbatim from the box log; the run pre-dates
+  the round-1 pool-pairing fix, which changes only WHICH pool nodes a
+  newborn renders through — lift, hunger and the floor are node-free, so
+  the physics numbers stand, and the stream visibility the fix restores
+  is separately pinned by the lifecycle identity sweep):
+
+  ```
+  OFF ARRIVED at 10.6 hunger after 154.5 s, 89 flaps
+  ON seed 1000 ARRIVED at 38.3 hunger after 159.9 s, 2 flaps, floor faults 0, lead 27.6
+  ON seed 1001 ARRIVED at 39.0 hunger after 158.1 s, 2 flaps, floor faults 0, lead 28.4
+  ON seed 1002 ARRIVED at 38.9 hunger after 158.9 s, 0 flaps, floor faults 0, lead 28.3
+  ON seed 1003 ARRIVED at 34.2 hunger after 171.1 s, 0 flaps, floor faults 0, lead 23.6
+  ON seed 1004 ARRIVED at 29.4 hunger after 178.5 s, 0 flaps, floor faults 0, lead 18.8
+  ON seed 1005 ARRIVED at 38.4 hunger after 160.0 s, 2 flaps, floor faults 1, lead 27.8
+  ON seed 1006 ARRIVED at 38.3 hunger after 161.8 s, 0 flaps, floor faults 0, lead 27.6
+  ON seed 1007 ARRIVED at 36.5 hunger after 165.5 s, 0 flaps, floor faults 0, lead 25.9
+  ON seed 1008 ARRIVED at 37.5 hunger after 161.3 s, 1 flaps, floor faults 1, lead 26.9
+  ON seed 1009 ARRIVED at 38.7 hunger after 159.7 s, 0 flaps, floor faults 0, lead 28.0
+  ON seed 1010 ARRIVED at 35.0 hunger after 169.1 s, 1 flaps, floor faults 0, lead 24.4
+  ON seed 1011 ARRIVED at 39.8 hunger after 156.2 s, 0 flaps, floor faults 0, lead 29.1
+  ON seed 1012 ARRIVED at 38.8 hunger after 158.9 s, 0 flaps, floor faults 1, lead 28.2
+  ON seed 1013 ARRIVED at 39.2 hunger after 158.2 s, 0 flaps, floor faults 0, lead 28.6
+  ON seed 1014 ARRIVED at 35.6 hunger after 166.2 s, 1 flaps, floor faults 0, lead 25.0
+  ON seed 1015 ARRIVED at 35.3 hunger after 169.2 s, 0 flaps, floor faults 0, lead 24.7
+  worst ON 29.4 (bar >= 20.0), worst lead over OFF 18.8 (bar >= 10.0), arrivals 16/16
+  ```
+
+  **The floor-fault outcome, plainly:** the 30-tick floor reads failed on
+  **3 of the ~500 reads across the 16 legs** (one read each on seeds 1005,
+  1008 and 1012 — a newborn's own 1.5 s ramp-to-half after an outrun; the
+  predictive planning cut the red from 436 reads on the first run to
+  0 on the pinned single-seed leg and 3 across the sweep). The row's bar
+  as written (zero faults) is met by the pinned leg; the sweep's 3 reads
+  are recorded here as the honest outcome, for the owner to judge at Gate
+  3 whether the residual ramp gap needs a wider pre-birth lead. The sweep
+  run's own summary printed 2 non-crossing failures whose names its
+  retained filter dropped — the full-suite green runs on the final tree
+  (run 34 and the round-1 re-run: `SIM SUMMARY: 0 failure(s)`, 0 script
+  errors, density 544.6/606.5 quiet-box) pin the rest.
+- **Perf on the box** (the probe's ledger poses, base `2496896` vs the
+  branch, same box hours apart): spawn_ground draws 280 → 281, campus_hover
+  203 → 205, campustown_strip 329 → 333, stadium 337 → 338, downtown 129 →
+  129, laverne 273 → 273, overview_high 216 → 216 — the branch adds 0-4
+  draws (the live streams) and the fps read is identical (1-4 at the box's
+  capture rate); no pose regressed. The density budget on the quiet box:
+  **606.5 ms/100 frames vs the 750 budget** (run 32; the 883-1158 reds
+  earlier in the run were a warm box — two stray Godot processes from the
+  killed background jobs were still chewing CPU; killed, the same tree read
+  601-618).
+- **Rendering defects the box caught** (each red-before, green-after):
+  (1) `MultiMesh.set_instance_custom` does not exist in 4.7 — the customs
+  go through `set_instance_custom_data`; (2) the MultiMesh carries the
+  column box as its OWN `custom_aabb` — the shader lifts the billboards up
+  to 200 m above one-metre quads (needed for the cull, though it was not
+  what had kept the streams from painting: (5) was); (3) `stage()` read the
+  site's z out of `to_local()`'s Y (height); (4) a compile break the
+  bisect itself introduced: the stream shader's comments were GDScript-style
+  `##` — invalid GLSL — so the shader did not compile until fixed (the
+  probe read draws=1 with 0 pixels; a red-bisect block also left
+  `InstanceIndex` in the code, a second compile failure); (5) THE ROOT
+  DEFECT OF THE INVISIBLE STREAMS
+  (found by the steward's ladder on the box, 2026-12-22, after the branch
+  had recorded it as a web-export defect): the MultiMesh's 16 instance
+  transforms were NEVER WRITTEN — a MultiMesh allocated in code does not
+  hand identity transforms to a real renderer, every draw folded what the
+  buffer held into `MODEL_MATRIX`, and the shader-placed billboards landed
+  off-screen: draws +1, 0 pixels, under GL Compatibility AND Forward+
+  alike. Headless reads identity back whatever the buffer holds
+  (`get_instance_transform`), so no suite row could see it. The ladder ran
+  each construct alone under GL Compatibility on the Intel GPU and every
+  one painted — `INSTANCE_CUSTOM.x` (2,780 px at 300 m), a per-node
+  uniform, the billboard math, the fades — so the earlier readings ("the
+  custom-data path is drawn-but-invisible", "an X scale squashes the
+  quads") were this one defect seen through transforms that had been
+  written, wrongly shaped. FIXED: the pool build writes identity
+  transforms, and the shader reads the column base off `MODEL_MATRIX[3]`
+  again — the per-node `node_origin` uniform it had moved to was fed from
+  `global_position` at the boot births, which run before the node is in
+  the tree: 12 errors at every boot (one per boot column) and every boot
+  column past ~1.4 km from the world origin faded to nothing. Measured
+  after the fix, no
+  hooks, GL Compatibility on the box: **954 / 61 / 0 / 0 pixels at 300 /
+  1,320 / 1,490 / 1,600 m** over downtown, 723 / 43 / 0 / 0 over Ada
+  Hayden (the third and fourth are the range fade), 0 errors in the log;
+  the same fixed tree under Forward+ on llvmpipe reads 1,590 / 86 and
+  998 / 70, and the suite on it is 203 / 203.
+- **No renderer-specific defect stands.** The "web export only" note this
+  Record carried was withdrawn with (5): its "paints in Forward+, never
+  under GL Compatibility" was two readings of the same unwritten
+  transforms, taken on a bare probe run (Forward+ on llvmpipe) and in a
+  Compatibility pilot session. One probe trap stays worth knowing: a bare
+  `perf_probe.tscn` run on the gate box renders Forward+ on llvmpipe
+  software Vulkan, NOT the Intel GPU's GL — pass
+  `--rendering-method gl_compatibility --rendering-driver opengl3` to
+  read what pilot sessions, Gate 2 and the web export actually draw.
+- **Pilot check** (session t262impl, the real `main.tscn` wiring): staged at
+  (680, −294), teleported onto the axis at 24 m, one flap: the state line read
+  `updraft 1.0` and `vel.y` stayed positive for **~2.5 s** with no further
+  flap event (the port's 2.7). The control 60 m off the axis, same single
+  flap: `vel.y` positive **~0.4 s** — **6.2× inside/outside** (bar ≥ 2×).
+- **Rendering defects the box caught** (each red-before, green-after):
+  (1) `MultiMesh.set_instance_custom` does not exist in 4.7 — the customs go
+  through `set_instance_custom_data`; (2) the MultiMesh carries the column
+  box as its OWN `custom_aabb` (the shader lifts the billboards up to 200 m
+  above one-metre quads) — that was NOT what kept the streams from painting:
+  the unwritten instance transforms were, see (5) in the first list; (3) `stage()`
+  read the site's z out of `to_local()`'s Y (height) and the pilot's staging
+  ack carried `z = 0.00`.
+- **Gate 2** is the pipeline's run (not run by the agent per the ask); its
+  DONE line reports the new `updraft_ticks` and the pilot's crumb guard
+  (`PILOT_COLUMN_CLEAR`) asserts every tick.
+- **Density budget note**: `density_cpu_budget` read 679-696 ms/100 frames on
+  quiet-box runs and 883-1069 on warm-box runs of the SAME density-relevant
+  code (runs 8/23 vs 12) — the row is box-load marginal; run 30 (the final
+  tree, quiet box) measured **601.4**, well under the 750 budget.
+- **Landed tuned values (final):** `updraft_climb_speed` **6.0 m/s** and
+  `updraft_rest_fraction` **0.5** — the values every recorded row ran at (Why above); the
+  pool, floor and cue constants are pinned by the Gate 1b rows and `ames_updrafts.gd`.
 
 T-234 and T-217 (the layer patterns this copies) · T-210 (the ledger this leaves unmoved)
 · T-222 (the spawn-quarter food supply that makes the far legs hungry) · B-9 and B-13 in

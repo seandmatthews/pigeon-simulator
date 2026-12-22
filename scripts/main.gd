@@ -422,6 +422,13 @@ func _place_pigeon_on_corridor() -> void:
 	player.home_center = city.home_center() ## (T-173) world-owned guard center: the bake bounds center on ames.
 	player.home_rect_half = city.home_rect_half() ## (T-244) world-owned rectangle law: each engage edge sits EDGE_CUE_LEAD inside the plate seam, so the cue fires before the straight edge on every axis.
 	player.water_world = city as AmesWorld ## (T-234) the water the bird reads (null past the cast on a world that carries none).
+	## (T-262) The thermal columns the bird reads, and the system's pigeon —
+	## the floor's focus follows the bird from here on (the water_world
+	## wiring's neighbour, never stale across restarts for the same reason).
+	player.updraft_world = city as AmesWorld
+	var ames_updraft_world := city as AmesWorld
+	if ames_updraft_world != null and ames_updraft_world.updrafts != null:
+		ames_updraft_world.updrafts.player = player
 	player.reset_flight(player.respawn_point)
 
 
