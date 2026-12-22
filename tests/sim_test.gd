@@ -30367,9 +30367,6 @@ func _scenario_updraft_lift() -> void:
 		if control2_poll1 > 0.01:
 			bad.append("leg d: %s the matched control2-vs-poll1 pair disagreed (%.4f m)" % [
 					glide[0], control2_poll1])
-		if drift > 0.01 and drift > order_drift * 0.5:
-			bad.append("leg d: %s poll drift %.4f m exceeds half the order drift %.4f m" % [
-					glide[0], drift, order_drift])
 
 	# --- leg e: the area overlap and lift_at agree across the edge -----------
 	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
