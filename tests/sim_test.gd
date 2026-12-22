@@ -30290,6 +30290,7 @@ func _scenario_updraft_lift() -> void:
 		var ends: Array[Vector3] = []
 		var paths: Array = []
 		var max_lift := 0.0
+		_tick_paths.clear() ## Cleared once for the PAIR; each sub-run appends its half.
 		for columns_on: bool in [false, true]: ## The control first, then the poll.
 			_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
 			_player.updraft_world = world if columns_on else null
@@ -30305,7 +30306,6 @@ func _scenario_updraft_lift() -> void:
 			_tick_samples.clear()
 			_tick_velocities.clear()
 			_tick_winds.clear()
-			_tick_paths.clear()
 			_tick_sample_from = int(f0) + 8
 			_tick_sample_to = _tick_sample_from + 180
 			while Engine.get_physics_frames() < _tick_sample_to:
@@ -30895,12 +30895,14 @@ func _scenario_updraft_crossing() -> void:
 		floor_faults.append_array(faults)
 		if on["arrived"]:
 			arrivals += 1
-		worst = minf(worst, on["value"])
+		var on_value: float = on["value"]
+		var lead: float = on_value - off_value
+		worst = minf(worst, on_value)
 		worst_flaps = maxi(worst_flaps, int(on["flaps"]))
-		worst_lead = minf(worst_lead, on["value"] - off_value)
-		print("SIM DATA %s: ON seed %d %s at %.1f hunger after %.1f s, %d flaps, floor faults %d" % [
+		worst_lead = minf(worst_lead, lead)
+		print("SIM DATA %s: ON seed %d %s at %.1f hunger after %.1f s, %d flaps, floor faults %d, lead %.1f (off %.1f)" % [
 				S, seed_value, "ARRIVED" if on["arrived"] else "STARVED at %.0f m" % on["starve_d"],
-				on["value"], on["t"], on["flaps"], faults.size()])
+				on_value, on["t"], on["flaps"], faults.size(), lead, off_value])
 	var wall_ms := Time.get_ticks_msec() - wall0
 	print("SIM DATA %s: worst ON %.1f (bar >= 20.0), worst lead over OFF %.1f (bar >= 10.0), arrivals %d/%d, flaps %d, wall %d ms" % [
 			S, worst, worst_lead, arrivals, seeds.size(), worst_flaps, wall_ms])
@@ -30972,7 +30974,10 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 		var covered := (_player.position.y - bar_y) * 14.4 * 0.95 \
 				>= bird_flat.distance_to(bench) * 1.10
 		## The floor's 30-tick reads under the real bird (ON legs only).
+		## The sites are pack-local; the bird reads in the same frame.
 		if cols_on and ups != null and frame >= 360 and frame % 30 == 0:
+			var bird_pack: Vector2 = world.to_local(
+					Vector3(bird_flat.x, 0.0, bird_flat.y)).xz()
 			var sites := ups.live_site_array()
 			var strs := ups.live_strengths()
 			var near_n := 0
@@ -30980,7 +30985,7 @@ func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 			for i: int in sites.size():
 				if strs[i] < 0.5:
 					continue
-				var d := sites[i].distance_squared_to(bird_flat)
+				var d := sites[i].distance_squared_to(bird_pack)
 				if d <= 250.0 * 250.0:
 					near_n += 1
 				if d <= 800.0 * 800.0:
