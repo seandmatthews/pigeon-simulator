@@ -704,10 +704,13 @@ func _handover(slot_i: int, old: Column) -> void:
 ## construction.
 func _floor_pass() -> void:
 	var focus := _focus_local()
-	var near_n := _tier_count(focus, NEAR_RADIUS)
+	## A tier column within a fade window of its natural death counts as
+	## gone NOW: the pass pre-births its replacement, the complementary
+	## fade bridges the death, and the tier never reads short.
+	var near_n := _tier_count_effective(focus, NEAR_RADIUS)
 	if near_n < NEAR_COUNT:
 		_fix_tier(focus, NEAR_RADIUS, mini(NEAR_COUNT - near_n, 3))
-	var floor_n := _tier_count(focus, FLOOR_RADIUS)
+	var floor_n := _tier_count_effective(focus, FLOOR_RADIUS)
 	if floor_n < FLOOR_COUNT:
 		_fix_tier(focus, FLOOR_RADIUS, mini(FLOOR_COUNT - floor_n, 3))
 
