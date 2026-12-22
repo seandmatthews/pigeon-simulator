@@ -1027,8 +1027,12 @@ func _tier_count_effective(focus: Vector2, radius: float) -> int:
 		var col: Column = slot["col"]
 		if col != null and col.strength >= 0.5 \
 				and col.site.distance_squared_to(focus) <= r2:
-			if slot["out"] == null and col.age + FADE_SECONDS >= col.lifetime:
-				continue ## About to die naturally — the floor pre-births.
+			## About to die naturally within the newborn's own ramp (3 s fade
+			## + 1.5 s to half strength) — counted as gone NOW, so the floor
+			## pre-births and the death is bridged with margin.
+			if slot["out"] == null \
+					and col.age + FADE_SECONDS + FADE_SECONDS * 0.5 >= col.lifetime:
+				continue
 			n += 1
 		var dying: Column = slot["out"]
 		if dying != null and dying.strength >= 0.5 \
