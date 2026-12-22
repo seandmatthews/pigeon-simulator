@@ -762,7 +762,7 @@ func _fix_tier(focus: Vector2, radius: float, count: int) -> void:
 						radius * 0.8)
 			prefer = focus + (prefer - focus) * 1.0 ## Clamp inside the radius.
 			prefer = _clamp_to_radius(focus, prefer, radius)
-		site = _pick_site_near(_tier_candidates(focus, radius), worst.site, prefer)
+		var site := _pick_site_near(_tier_candidates(focus, radius), worst.site, prefer)
 		if site == Vector2.INF:
 			## Fewer free sites inside the radius than the tier asks: take the
 			## nearest free one and say so — the site-density pin is the guard.
