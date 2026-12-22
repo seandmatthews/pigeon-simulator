@@ -836,10 +836,12 @@ in its own form and left unticked on an agent's word.
 
 ## Record
 
-Landed 2026-12-22 at `7b1a115` (the head of `feature/t-262` at the run). Every
-number below was measured on the box (the headless suite at `--fixed-fps 60`,
-the pilot sessions at `:98`) on THIS tree; the port's predictions are quoted
-beside them where the ticket pinned them.
+Landed 2026-12-22 on `feature/t-262`. Every number below was measured on
+the box (the headless suite at `--fixed-fps 60`, the pilot sessions at
+`:98`) on THIS tree; the port's predictions are quoted beside them where
+the ticket pinned them. The suite's final green run: **SIM SUMMARY: 0
+failure(s), 0 script errors, density 544.6 ms/100 frames vs the 750
+budget** (`.captures/gate1b_run34.log`).
 
 - **The engine row** (Gate 1b `updraft_lift`, run 30 — `SIM SUMMARY: 0
   failure(s)`, 0 script errors): leg a mean vertical speed over the 1.0-6.0 s
@@ -883,8 +885,11 @@ beside them where the ticket pinned them.
   measured, per column (downtown / Ada Hayden), at 300 m **draws +1,
   404 / 784 pixels** (bar ≥ 200), at 1320 m **draws +1, 39 / 19 pixels**
   (bar ≥ 4), at 1490 m drawn with **0 pixels** (the fade finished before
-  the pop), at 1600 m **not drawn** — all four bars ✓ on both columns
-  (stills: `.captures/review/probe-paint-*.png`).
+  the pop), at 1600 m **not drawn** — all four bars ✓ on both columns.
+  The FINAL tree's readback re-run: downtown **1560 / 83 / 0 / 0**, Ada
+  Hayden **1145 / 74 / 0 / 0** pixels at 300 / 1320 / 1490 / 1600 m — the
+  same four verdicts (stills pulled to
+  `.captures/review/probe_paint_*.png`).
 - **Perf on the box** (the probe's ledger poses, base `2496896` vs the
   branch, same box hours apart): spawn_ground draws 280 → 281, campus_hover
   203 → 205, campustown_strip 329 → 333, stadium 337 → 338, downtown 129 →
