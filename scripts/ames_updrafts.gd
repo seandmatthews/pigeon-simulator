@@ -127,6 +127,7 @@ uniform vec3 core_tint : source_color = vec3(0.88, 0.86, 0.81);
 uniform vec3 rim_tint : source_color = vec3(0.56, 0.55, 0.52);
 
 varying float v_alpha;
+const bool UPDRAFT_DEBUG_FRAGMENT = true; // BISECT: hard red fragments.
 
 void vertex() {
 	// The per-puff phase rides INSTANCE_CUSTOM.x (the GLES3 scene shader
@@ -168,6 +169,10 @@ void fragment() {
 	float r = length(UV - vec2(0.5)) * 2.0;
 	ALBEDO = mix(core_tint.rgb, rim_tint.rgb, clamp(r, 0.0, 1.0));
 	ALPHA = v_alpha * (1.0 - smoothstep(0.45, 0.98, r));
+	if (UPDRAFT_DEBUG_FRAGMENT) {
+		ALBEDO = vec3(1.0, 0.0, 0.0); // BISECT: hard red, full alpha.
+		ALPHA = 0.9;
+	}
 }
 " % [RANGE_FADE_SPAN, RANGE_FADE_EARLY]
 
