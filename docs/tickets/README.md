@@ -635,4 +635,4 @@ passed **204 PASS / 0 FAIL / 0 SCRIPT ERROR**, and Web `index.pck` dropped from
 | T-266 | [Desktop spatial bucketing for Intersections, Parking & CafeVisuals](T-266-desktop-spatial-bucketing.md) | code-optimization | 5 | 2 | done |
 | T-267 | [Decimate PeopleRig / SitBake crowd meshes (~14.4k tris/person → ~2k tris/person)](T-267-people-mesh-decimation.md) | code-optimization | 5 | 2 | done |
 | T-268 | [Occluder audit & mobile/web skip](T-268-occluder-audit.md) | code-optimization | 3 | 1 | done |
-| T-269 | [Web export slimming & Caddy HTTP compression handoff](T-269-web-export-and-compression.md) | platform | 5 | 1 | done (owner Caddy compression follow-up documented) |
+| T-269 | [Web export slimming & Caddy HTTP compression handoff](T-269-web-export-and-compression.md) | platform | 5 | 1 | done |

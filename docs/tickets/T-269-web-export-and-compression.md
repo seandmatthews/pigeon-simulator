@@ -1,6 +1,6 @@
 # T-269 — Web export slimming & Caddy HTTP compression handoff
 
-- **Status:** done (owner Caddy compression follow-up documented) · **Category:** platform · **Value (1-5):** 5 · **Risk (1-5):** 1
+- **Status:** done · **Category:** platform · **Value (1-5):** 5 · **Risk (1-5):** 1
 - **Depends on:** T-223, T-226
 - **Refs:** `export_presets.cfg`, `docs/tickets/T-223-web-mobile-spike.md` §2.
 
@@ -26,4 +26,9 @@
 
 - Expanded `export_presets.cfg` `exclude_filter` to exclude non-autoload tests, tools, docs, and streamed chunk JSONs (`tests/capture_recorder.gd` preserved).
 - Verified Web export on the basement box: `index.pck` dropped from **22.3 MB → 7.6 MB** raw (**-66%**), `SharedArrayBuffer` count = `0`, zero export errors.
-- **Owner-side server follow-up (outside this repo):** add `encode zstd br gzip` inside the `games.matthews.mx` Caddy vhost block in `/home/sean/media-stack/media-stack.nix` and run `nixos-rebuild switch` to compress `index.wasm` (38 MB → ~9.6 MB) and `index.pck` (7.6 MB → ~2.4 MB) on the wire (~12 MB total first load).
+- **Server compression live on `games.matthews.mx` (2026-12-23):** updated `/home/sean/media-stack/Caddyfile` and `/home/sean/media-stack/gen-stack.py` (backup at `Caddyfile.bak`) with `@compressible path *.wasm *.pck *.js *.json *.html *.css *.svg` → `encode @compressible { zstd; gzip; match { status 2xx } }` + `file_server { precompressed zstd br gzip }` and reloaded Caddy (`v2.11.9`, which provides dynamic `zstd` and `gzip`). Live measured wire sizes on `/pigeon-simulator/testing/`:
+  - `index.wasm`: `39.51 MB → 10.04 MB zstd / 10.60 MB gzip`
+  - `index.pck`: `7.84 MB → 3.21 MB zstd / 3.26 MB gzip`
+  - `index.js`: `0.28 MB → 0.07 MB`
+  - `chunks/chunk_0_0.json`: `45.6 KB → 7.6 KB zstd / 7.3 KB gzip`
+  - Total initial boot wire download: **~13.5 MB zstd / ~14.1 MB gzip** (including the 25 spawn-ring chunks), down from **60.3 MB** raw (**4.5× reduction**).
