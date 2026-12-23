@@ -5,7 +5,7 @@ extends Node
 ## the stand clip to a fixed frame (the idle look-around would add pose-phase
 ## noise) and measures the bird's SCREEN share by unprojecting every CPU-skinned
 ## vertex through the game's own camera. Then re-runs the same measurement with
-## the LEGACY (pre-T-254) constants forced back in — model 2.23x, ground pivot
+## the LEGACY (pre-T-254) constants forced back in — the 5.07x bird, ground pivot
 ## 0.6, ground arm 3.5 — so the new and the old share come out of the SAME code
 ## path, same pose, same frame. The law under test: on-screen share is
 ## size/distance, so scaling the bird AND the rig metres by one factor keeps it.
@@ -13,6 +13,7 @@ extends Node
 ## Run as a SCENE (a bare --script SceneTree has no autoloads):
 ##   godot --headless --path . --fixed-fps 60 res://tests/tools/screen_share_probe.tscn
 
+const LEGACY_SCALE := 2.23 / 0.44 ## The pre-T-254 bird against today's, which is modelled at real size.
 const SETTLE_TICKS := 240 ## 4 s: the framing lerp (rate 4/s) is fully converged.
 
 var _player: CharacterBody3D
@@ -66,7 +67,7 @@ func _run() -> void:
 	print("SHARE new-rig ground stand share=%.2f%% of viewport height (bbox %s)" % [
 			new_share * 100.0, _bbox_px])
 	## The legacy rig: the T-229-era constants, forced back in.
-	(_visual.get_node("Model") as Node3D).scale = Vector3.ONE * 2.23
+	(_visual.get_node("Model") as Node3D).scale = Vector3.ONE * LEGACY_SCALE
 	_player.chase_camera.pivot_height_ground = 0.6
 	_player.chase_camera.arm_length_ground = 3.5
 	for _i in SETTLE_TICKS:
@@ -86,15 +87,15 @@ func _run() -> void:
 	## position_rate shadows the short arm and shrinks the bird on screen;
 	## these legs are the machine measure the criterion's "at cruise" half
 	## rides on.
-	var new_dive: float = await _flight_leg(vp, 0.44, 0.276, 1.283, 1.144, 45.6,
+	var new_dive: float = await _flight_leg(vp, 1.0, 0.276, 1.283, 1.144, 45.6,
 			28.8, -33.0)
-	var legacy_dive: float = await _flight_leg(vp, 2.23, 1.4, 6.5, 5.8, 12.0,
+	var legacy_dive: float = await _flight_leg(vp, LEGACY_SCALE, 1.4, 6.5, 5.8, 12.0,
 			28.8, -33.0)
 	print("SHARE flight dive share new=%.2f%% legacy=%.2f%% ratio=%.3f (criterion: within 0.10 of 1.0)" % [
 			new_dive * 100.0, legacy_dive * 100.0, new_dive / legacy_dive])
-	var new_glide: float = await _flight_leg(vp, 0.44, 0.276, 1.283, 1.144, 45.6,
+	var new_glide: float = await _flight_leg(vp, 1.0, 0.276, 1.283, 1.144, 45.6,
 			11.8, -10.0)
-	var legacy_glide: float = await _flight_leg(vp, 2.23, 1.4, 6.5, 5.8, 12.0,
+	var legacy_glide: float = await _flight_leg(vp, LEGACY_SCALE, 1.4, 6.5, 5.8, 12.0,
 			11.8, -10.0)
 	print("SHARE flight glide share new=%.2f%% legacy=%.2f%% ratio=%.3f (criterion: within 0.10 of 1.0)" % [
 			new_glide * 100.0, legacy_glide * 100.0, new_glide / legacy_glide])

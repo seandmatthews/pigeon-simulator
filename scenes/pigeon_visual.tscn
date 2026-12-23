@@ -2,13 +2,12 @@
 
 [ext_resource type="Script" path="res://scripts/pigeon_visual.gd" id="1_bird"]
 
-[ext_resource type="PackedScene" path="res://assets/models/muteassets_pigeon/pigeon.glb" id="2_real"]
+[ext_resource type="PackedScene" path="res://assets/models/pigeon/pigeon.glb" id="2_real"]
 
 [node name="Pigeon" type="Node3D"]
 script = ExtResource("1_bird")
 
 [node name="Model" parent="." instance=ExtResource("2_real")]
-scale = Vector3(0.44, 0.44, 0.44)
 
 [node name="HeadPivot" type="Node3D" parent="."]
 
