@@ -598,9 +598,9 @@ measurement wire.
 | -- | ------ | -------- | ----- | ---- | ------ |
 | T-223 | [Web-mobile spike: every lever to a phone-workable build, measured — device detection, a streamed map, and the full download census](T-223-web-mobile-spike.md) | platform (spike) | 5 | 1 | done (owner build-order pick open) |
 | T-224 | [The bird hunt: find / import / animate a better pigeon from the internet](T-224-bird-hunt-spike.md) | visual-design (spike) | 5 | 3 | done (2026-11-29: 30+ screened, 8 rendered in-engine; **owner picked MuteAssets $2.99**) |
-| T-225 | [Sub-slice the city_visuals boot phase: the one 3.6 s frame becomes N paintable slices](T-225-boot-slice.md) | platform | 4 | 2 | proposed |
+| T-225 | [Sub-slice the city_visuals boot phase: the one 3.6 s frame becomes N paintable slices](T-225-boot-slice.md) | platform | 4 | 2 | done |
 | T-226 | [The adaptive shell: the site knows phone from desktop and serves each the right build](T-226-adaptive-web-shell.md) | platform | 4 | 2 | proposed |
-| T-228 | [The streamed map: boot the spawn region, fetch chunks as you fly](T-228-streamed-map.md) | platform | 5 | 4 | proposed |
+| T-228 | [The streamed map: boot the spawn region, fetch chunks as you fly](T-228-streamed-map.md) | platform | 5 | 4 | done (Gate 3 browser flight open) |
 | T-229 | [The MuteAssets pigeon swap: the $2.99 bird becomes the player pigeon](T-229-muteassets-pigeon-swap.md) | visual-design | 5 | 3 | done (Gate 3 open: the owner flies the new bird) |
 
 **The spike's findings (2026-11-28):** first load 82.0 MiB wire; the bird's
@@ -615,3 +615,24 @@ sucks"), so T-224 became the bird-hunt spike — 30+ screened, 8 rendered
 in-engine — and the owner picked **MuteAssets "Low Poly Birds" ($2.99)**:
 T-229 carried the swap and landed with the census's texture law (the diet +
 ETC2 fix) on the new bird — done, Gate 3 open.
+
+## Performance pass — mobile 30 fps & PC headroom (owner-directed 2026-12-23)
+
+Following the initial mobile 30 fps tier (`6e0ebbd`) and T-262 thermals, a full
+re-review identified remaining GPU, CPU, geometry, boot, and delivery levers
+across both mobile WebGL2 and desktop PC. Existing tickets **T-225** and
+**T-228** landed alongside T-263…T-269. **Measured on the Intel HD 530 basement
+gate box (2026-12-23):** Gate 2 jumped from **29–30 fps → 58 fps** (60 Hz
+ceiling), `density_cpu_budget` dropped to **473.2 ms** (budget 750), Gate 1b
+passed **204 PASS / 0 FAIL / 0 SCRIPT ERROR**, and Web `index.pck` dropped from
+**22.3 MB → 7.6 MB** raw (`0` `SharedArrayBuffer` matches).
+
+| ID | Ticket | Category | Value | Risk | Status |
+| -- | ------ | -------- | ----- | ---- | ------ |
+| T-263 | [Universal & mobile render quick wins: 2-tri flat quads, shadow PCF, tree backface culling, far clip, updraft & material trims](T-263-render-quick-wins.md) | code-optimization | 5 | 1 | done |
+| T-264 | [CPU & physics trims: far-car physics LOD, crosswalk scan gate, blinker dirty-check & player ray cache](T-264-cpu-physics-trims.md) | code-optimization | 5 | 2 | done |
+| T-265 | [Mobile dynamic 3D resolution governor (30 fps floor)](T-265-mobile-fps-governor.md) | platform | 4 | 1 | done |
+| T-266 | [Desktop spatial bucketing for Intersections, Parking & CafeVisuals](T-266-desktop-spatial-bucketing.md) | code-optimization | 5 | 2 | done |
+| T-267 | [Decimate PeopleRig / SitBake crowd meshes (~14.4k tris/person → ~2k tris/person)](T-267-people-mesh-decimation.md) | code-optimization | 5 | 2 | done |
+| T-268 | [Occluder audit & mobile/web skip](T-268-occluder-audit.md) | code-optimization | 3 | 1 | done |
+| T-269 | [Web export slimming & Caddy HTTP compression handoff](T-269-web-export-and-compression.md) | platform | 5 | 1 | done (owner Caddy compression follow-up documented) |

@@ -207,9 +207,14 @@ const TREE_RANGE_END := 950.0
 const TREE_RANGE_FADE := 150.0
 const LUNCH_SITTER_RANGE_END := 350.0
 const LUNCH_SITTER_RANGE_FADE := 50.0
+## (T-266) Spatial bucketing cell sizes & horizons for Intersections and Parking
+## (desktop + mobile alike, culling unseen far-town corners and lots).
+const INTERSECTION_CELL := 512.0
+const INTERSECTION_RANGE := 750.0
+const PARKING_CELL := 512.0
+const PARKING_RANGE := 950.0
 ## Mobile performance tier distances & spatial cell sizes (active only when
-## `Game.is_mobile()` is true — desktop keeps the full 1800 m ranges and
-## un-bucketed node names so all desktop gates remain byte-identical).
+## `Game.is_mobile()` is true).
 const MOBILE_MASSING_RANGE_END := 750.0
 const MOBILE_MASSING_RANGE_FADE := 100.0
 const MOBILE_DRESS_RANGE_END := 420.0
@@ -566,13 +571,55 @@ var campus_plaques: Array[Dictionary] = []
 ## dims, so the walk happens where the JSON is in hand.
 var _fabric_row_slots: Array[Dictionary] = []
 
+@onready var _matte_vc_mat: StandardMaterial3D = _make_vertex_color_material()
 @onready var _box_mesh: BoxMesh = _make_box_mesh()
+@onready var _flat_quad_mesh: ArrayMesh = _make_flat_quad_mesh() ## (T-263) 2-tri top quad for flat ribbons/paint.
 @onready var _tri_mesh: ArrayMesh = _make_tri_mesh()
 @onready var _water_mesh: ArrayMesh = _make_water_mesh() ## (T-235) the lakes' own material.
 @onready var _prism_mesh: ArrayMesh = _make_prism_mesh() ## (T-206) gable roofs.
 ## (T-207) The tree material BEFORE the meshes — the meshes' surfaces grab it.
-@onready var _tree_material: ShaderMaterial = _make_tree_material()
+@onready var _tree_material: Material = _make_tree_material()
 @onready var _tree_meshes: Dictionary = _make_tree_meshes() ## (T-207) archetype name → crown+trunk mesh.
+## (T-225) Shared quantized CylinderShape3D cache for tree colliders (cuts
+## 14,378 unique shape objects down to ~150 shared resources within 2.5 cm).
+var _tree_cyl_cache: Dictionary = {}
+## (T-225) Incremental chunk-build cursor for sliced boot.
+var _chunk_build_idx: int = 0
+var _boot_chunks_queue: Array = []
+
+## (T-228) Progressive chunk streaming on Web: desktop stays 100% resident
+## (`stream_override = -1` auto-enables on `OS.has_feature("web")`).
+## Set `stream_override = 1` in tests to exercise the streamed window headlessly.
+static var stream_override: int = -1
+const STREAM_BOOT_RADIUS_TILES := 2 ## 5x5 spawn campus ring (~25 chunks).
+const STREAM_PREFETCH_RADIUS_TILES := 3 ## 768 m prefetch ring around focus + lead.
+const STREAM_MAX_CONCURRENT_HTTP := 6
+const STREAM_MOUNTS_PER_FRAME := 2
+var _manifest_by_tile: Dictionary = {} ## Vector2i -> manifest entry Dictionary.
+var _stream_mounted: Dictionary = {} ## Vector2i -> true
+var _stream_inflight: Dictionary = {} ## Vector2i -> true
+var _stream_pending_tiles: Array[Vector2i] = []
+var _stream_ready_queue: Array[Dictionary] = [] ## {entry, text}
+var _stream_http_pool: Array[HTTPRequest] = []
+var _stream_http_busy: Array[bool] = []
+var _stream_base_url: String = ""
+var _stream_sha_failures: int = 0
+var _stream_player: Node3D = null
+var _stream_scan_clock: float = 0.0
+
+
+static func is_streamed() -> bool:
+	if stream_override >= 0:
+		return stream_override != 0
+	return OS.has_feature("web")
+
+
+func stream_sha_failures() -> int:
+	return _stream_sha_failures
+
+
+func set_stream_player(p: Node3D) -> void:
+	_stream_player = p
 
 
 ## The world id this class serves (the `Game.world` value that selects it).
@@ -842,13 +889,259 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	_build_static_root()
 	_build_ground_plate()
 	_chunks_root = _make_chunks_root()
+	_chunk_build_idx = 0
+	_manifest_by_tile = {}
+	_stream_mounted = {}
+	_stream_inflight = {}
+	_stream_pending_tiles = []
+	_stream_ready_queue = []
+	_stream_sha_failures = 0
+	_stream_scan_clock = 0.0
+	for entry: Dictionary in _manifest.get("chunks", []):
+		var t := Vector2i(int(entry["cx"]), int(entry["cz"]))
+		_manifest_by_tile[t] = entry
+	if is_streamed():
+		_boot_chunks_queue = _spawn_region_entries()
+	else:
+		_boot_chunks_queue = _manifest.get("chunks", [])
 	return true
 
 
-## Slice 2 of 3 — "buildings": every chunk of the bake becomes its node family.
+## (T-228) Spawn tile in chunk coordinates (from the Campanile POI anchor).
+func _spawn_tile() -> Vector2i:
+	for poi: Dictionary in AmesDataPack.landmarks():
+		if str(poi.get("id", "")) == CAMPANILE_POI_ID:
+			var pos: Array = poi.get("position", [0.0, 0.0])
+			return _tile_of_local(Vector3(float(pos[0]), 0.0, float(pos[1])))
+	return Vector2i.ZERO
+
+
+## (T-228) Manifest entries inside the initial spawn-campus ring, nearest first.
+func _spawn_region_entries() -> Array:
+	var center := _spawn_tile()
+	var out: Array = []
+	for dz in range(-STREAM_BOOT_RADIUS_TILES, STREAM_BOOT_RADIUS_TILES + 1):
+		for dx in range(-STREAM_BOOT_RADIUS_TILES, STREAM_BOOT_RADIUS_TILES + 1):
+			var t := Vector2i(center.x + dx, center.y + dz)
+			if _manifest_by_tile.has(t):
+				out.append(_manifest_by_tile[t])
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var da := Vector2i(int(a["cx"]), int(a["cz"])) - center
+		var db := Vector2i(int(b["cx"]), int(b["cz"])) - center
+		return da.length_squared() < db.length_squared())
+	return out
+
+
+## Slice 2 of 3 — "buildings": every chunk of the bake (or the spawn region in
+## T-228 streamed mode) becomes its node family.
 func generate_step_blocks() -> void:
-	for entry: Dictionary in _manifest.get("chunks", []):
-		_build_chunk(entry)
+	while _chunk_build_idx < _boot_chunks_queue.size():
+		_build_chunk(_boot_chunks_queue[_chunk_build_idx])
+		_chunk_build_idx += 1
+
+
+## (T-225) Time-budgeted chunk-build slice for stepped boot: builds chunks from
+## `_chunk_build_idx` until `budget_ms` elapses (at least one chunk per call).
+## Returns true while more chunks remain.
+func generate_step_blocks_slice(budget_ms: int = 90) -> bool:
+	var t0 := Time.get_ticks_msec()
+	while _chunk_build_idx < _boot_chunks_queue.size():
+		_build_chunk(_boot_chunks_queue[_chunk_build_idx])
+		_chunk_build_idx += 1
+		if Time.get_ticks_msec() - t0 >= budget_ms:
+			break
+	return _chunk_build_idx < _boot_chunks_queue.size()
+
+
+## (T-228) Async spawn-region bootstrap for Web streaming: fetches missing
+## spawn-ring chunks from `./chunks/` over HTTP (or reads local files when
+## present), verifies SHA-256, and mounts them with progress callbacks.
+func stream_boot_spawn_chunks(progress_cb: Callable = Callable()) -> void:
+	var total := _boot_chunks_queue.size()
+	if total == 0:
+		return
+	_ensure_stream_http_pool()
+	var done := 0
+	var queue_idx := 0
+	var local_mode := not OS.has_feature("web")
+	while done < total:
+		if not is_inside_tree():
+			return
+		## Launch fetches or local reads up to concurrency cap.
+		while queue_idx < total:
+			var entry: Dictionary = _boot_chunks_queue[queue_idx]
+			var tile := Vector2i(int(entry["cx"]), int(entry["cz"]))
+			var local_path := CHUNKS_DIR.path_join(str(entry["file"]))
+			if local_mode or FileAccess.file_exists(local_path):
+				_build_chunk(entry)
+				queue_idx += 1
+				done += 1
+				if progress_cb.is_valid():
+					progress_cb.call(float(done) / float(total))
+				break ## Yield a paint frame between local slices.
+			if not _start_http_fetch(entry, tile):
+				break
+			queue_idx += 1
+		## Mount any completed HTTP responses.
+		var mounted_now := 0
+		while not _stream_ready_queue.is_empty() and mounted_now < 4:
+			var item: Dictionary = _stream_ready_queue.pop_front()
+			if not item.get("failed", false):
+				_build_chunk_from_text(item["entry"], item["text"])
+			done += 1
+			mounted_now += 1
+			if progress_cb.is_valid():
+				progress_cb.call(float(done) / float(total))
+		if done < total:
+			await get_tree().process_frame
+	_chunk_build_idx = total
+
+
+func _ensure_stream_http_pool() -> void:
+	if not _stream_http_pool.is_empty():
+		return
+	if OS.has_feature("web"):
+		var url: Variant = JavaScriptBridge.eval("new URL('chunks/', window.location.href).href", true)
+		_stream_base_url = str(url) if url != null else "chunks/"
+	for i in STREAM_MAX_CONCURRENT_HTTP:
+		var req := HTTPRequest.new()
+		req.name = "StreamHTTP_%d" % i
+		add_child(req)
+		_stream_http_pool.append(req)
+		_stream_http_busy.append(false)
+
+
+func _start_http_fetch(entry: Dictionary, tile: Vector2i) -> bool:
+	if _stream_mounted.has(tile) or _stream_inflight.has(tile):
+		return true
+	var slot := -1
+	for i in _stream_http_busy.size():
+		if not _stream_http_busy[i]:
+			slot = i
+			break
+	if slot < 0:
+		return false
+	_stream_http_busy[slot] = true
+	_stream_inflight[tile] = true
+	var req := _stream_http_pool[slot]
+	var url := _stream_base_url + str(entry["file"])
+	var on_done := func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+		_stream_http_busy[slot] = false
+		_stream_inflight.erase(tile)
+		if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+			_stream_ready_queue.append({
+				"entry": entry,
+				"text": body.get_string_from_utf8(),
+				"failed": false,
+			})
+		else:
+			push_error("AmesWorld: stream fetch failed for %s (res=%d http=%d)" % [url, result, code])
+			_stream_ready_queue.append({"entry": entry, "text": "", "failed": true})
+	req.request_completed.connect(on_done, CONNECT_ONE_SHOT)
+	var err := req.request(url)
+	if err != OK:
+		_stream_http_busy[slot] = false
+		_stream_inflight.erase(tile)
+		push_error("AmesWorld: HTTPRequest.request failed for %s (err=%d)" % [url, err])
+		_stream_ready_queue.append({"entry": entry, "text": "", "failed": true})
+	return true
+
+
+## (T-228) Flight-approach streaming tick: enqueues unmounted chunks within
+## STREAM_PREFETCH_RADIUS_TILES of the bird plus its velocity lead and mounts
+## up to `max_mounts` chunks per call (hitch-free). Also callable directly from
+## Gate 1b `ames_window_budget` with arbitrary coordinates.
+func stream_update_for_pos(local_pos: Vector3, local_vel: Vector3 = Vector3.ZERO,
+		max_mounts: int = STREAM_MOUNTS_PER_FRAME) -> int:
+	if not is_streamed() or _manifest_by_tile.is_empty():
+		return 0
+	var lead := Vector3(local_vel.x, 0.0, local_vel.z) * 12.0
+	if lead.length() > 512.0:
+		lead = lead.normalized() * 512.0
+	var focus_tiles: Array[Vector2i] = [_tile_of_local(local_pos)]
+	var lead_tile := _tile_of_local(local_pos + lead)
+	if lead_tile != focus_tiles[0]:
+		focus_tiles.append(lead_tile)
+	var needed: Array[Vector2i] = []
+	var seen := {}
+	for ft: Vector2i in focus_tiles:
+		for dz in range(-STREAM_PREFETCH_RADIUS_TILES, STREAM_PREFETCH_RADIUS_TILES + 1):
+			for dx in range(-STREAM_PREFETCH_RADIUS_TILES, STREAM_PREFETCH_RADIUS_TILES + 1):
+				var t := Vector2i(ft.x + dx, ft.y + dz)
+				if seen.has(t) or _stream_mounted.has(t) or _stream_inflight.has(t) \
+						or not _manifest_by_tile.has(t):
+					continue
+				seen[t] = true
+				needed.append(t)
+	var origin_t := focus_tiles[0]
+	needed.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return (a - origin_t).length_squared() < (b - origin_t).length_squared())
+	var mounted := 0
+	var use_http := OS.has_feature("web")
+	if use_http:
+		_ensure_stream_http_pool()
+	for t: Vector2i in needed:
+		var entry: Dictionary = _manifest_by_tile[t]
+		var local_path := CHUNKS_DIR.path_join(str(entry["file"]))
+		if not use_http or FileAccess.file_exists(local_path):
+			if mounted < max_mounts:
+				if _build_chunk(entry):
+					mounted += 1
+		else:
+			if not _start_http_fetch(entry, t):
+				break
+	while not _stream_ready_queue.is_empty() and mounted < max_mounts:
+		var item: Dictionary = _stream_ready_queue.pop_front()
+		if not item.get("failed", false):
+			if _build_chunk_from_text(item["entry"], item["text"]):
+				mounted += 1
+	return mounted
+
+
+## (T-228) Public entry for tests to verify SHA-256 rejection of corrupted chunks.
+func mount_chunk_from_text_checked(entry: Dictionary, text: String) -> bool:
+	return _build_chunk_from_text(entry, text)
+
+
+## (T-225) Number of mechanical sub-slices inside `generate_step_finish()`.
+func finish_slice_count() -> int:
+	return 8
+
+
+## (T-225) Runs one mechanical sub-slice (0..7) of `generate_step_finish()`.
+## Sync boot runs 0..7 sequentially in `generate_step_finish()` — identical order.
+func generate_step_finish_slice(slice_idx: int) -> void:
+	match slice_idx:
+		0:
+			_build_water() ## (T-234) First — the survival build's ground-spot guard reads the water queries.
+		1:
+			_build_survival()
+		2:
+			_build_traffic_graph()
+		3:
+			_build_intersection_furniture() ## (T-180) The pinned corners' paint/signs/signals.
+			_build_ped_zones() ## (T-181) The pedestrian zones + their bench furniture.
+			_add_favor_bench_spots() ## (T-183) The elders' bread spots at their benches.
+			_build_lunch_benches() ## (T-222) The lunch benches + their sitters + crumb spots.
+		4:
+			_build_parking() ## (T-182) The parking system + the big-lot dressing rows.
+		5:
+			_build_updrafts() ## (T-262) The thermal columns — the site pool + the slots + the streams.
+		6:
+			_build_lake_dress() ## (T-185) The LaVerne shore polish: pale edge + reed hint.
+			_build_swans() ## (T-185) Lancelot & Elaine on their lake circuit.
+			_build_reiman_butterflies() ## (T-204) The gardens' butterfly accents over the entrance beds.
+			_build_campus_lawn() ## (T-187) The lawn slab, the crossing axes' ribbons, the fountain.
+			_build_lot_asphalt() ## (T-249) Every dressed lot's asphalt — one flat family.
+			_build_tailgate_lots() ## (T-191) The Iowa State Center stall-marking hint + the T-208 dress.
+			_build_downtown_fabric() ## (T-192) The Main Street cornices + the maroon furniture + the blade seeds.
+			_build_rail_corridor() ## (T-194) The depot rides its chunk; this is the corridor dress: crossbucks, fence, the coal drag.
+		7:
+			_build_venue_signs() ## (T-198) The Tier-1 venue names on their street walls.
+			_build_venue_signs_tiers() ## (T-199) Tiers 2–3 + the mourned ghost plaques.
+			_build_street_blades() ## (T-200) The spine street-name blades at the pinned corners.
+			_build_campus_plaques() ## (T-201) The campus + civic name plaques on the heroes.
+			_finalize_finish_report()
 
 
 ## Slice 3 of 3 — "visuals" analog: the survival re-base (T-176 — spawn,
@@ -857,27 +1150,11 @@ func generate_step_blocks() -> void:
 ## the `regenerated` emission close the build exactly as the parent's slice
 ## does.
 func generate_step_finish() -> void:
-	_build_water() ## (T-234) First — the survival build's ground-spot guard reads the water queries.
-	_build_survival()
-	_build_traffic_graph()
-	_build_intersection_furniture() ## (T-180) The pinned corners' paint/signs/signals.
-	_build_ped_zones() ## (T-181) The pedestrian zones + their bench furniture.
-	_add_favor_bench_spots() ## (T-183) The elders' bread spots at their benches.
-	_build_lunch_benches() ## (T-222) The lunch benches + their sitters + crumb spots.
-	_build_parking() ## (T-182) The parking system + the big-lot dressing rows.
-	_build_updrafts() ## (T-262) The thermal columns — the site pool + the slots + the streams.
-	_build_lake_dress() ## (T-185) The LaVerne shore polish: pale edge + reed hint.
-	_build_swans() ## (T-185) Lancelot & Elaine on their lake circuit.
-	_build_reiman_butterflies() ## (T-204) The gardens' butterfly accents over the entrance beds.
-	_build_campus_lawn() ## (T-187) The lawn slab, the crossing axes' ribbons, the fountain.
-	_build_lot_asphalt() ## (T-249) Every dressed lot's asphalt — one flat family.
-	_build_tailgate_lots() ## (T-191) The Iowa State Center stall-marking hint + the T-208 dress.
-	_build_downtown_fabric() ## (T-192) The Main Street cornices + the maroon furniture + the blade seeds.
-	_build_rail_corridor() ## (T-194) The depot rides its chunk; this is the corridor dress: crossbucks, fence, the coal drag.
-	_build_venue_signs() ## (T-198) The Tier-1 venue names on their street walls.
-	_build_venue_signs_tiers() ## (T-199) Tiers 2–3 + the mourned ghost plaques.
-	_build_street_blades() ## (T-200) The spine street-name blades at the pinned corners.
-	_build_campus_plaques() ## (T-201) The campus + civic name plaques on the heroes.
+	for i in finish_slice_count():
+		generate_step_finish_slice(i)
+
+
+func _finalize_finish_report() -> void:
 	var pinned := 0
 	var signalized := 0
 	if traffic_graph != null:
@@ -1069,7 +1346,15 @@ var _lot_body_xfs: Array[Transform3D] = []
 var _lot_cabin_xfs: Array[Transform3D] = []
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if is_streamed() and _stream_player != null and is_instance_valid(_stream_player):
+		_stream_scan_clock += delta
+		if _stream_scan_clock >= 0.25 or not _stream_ready_queue.is_empty():
+			_stream_scan_clock = 0.0
+			var vel := Vector3.ZERO
+			if _stream_player is CharacterBody3D:
+				vel = (_stream_player as CharacterBody3D).velocity
+			stream_update_for_pos(to_local(_stream_player.global_position), vel)
 	if _lamp_mm == null:
 		return
 	var phase := TrafficControl.signal_phase()
@@ -1276,34 +1561,25 @@ func _spawn_corner_visuals(paint: Array[Transform3D],
 	root.name = "Intersections"
 	add_child(root)
 	var mobile := Game.is_mobile()
-	if mobile:
-		_spawn_bucketed_family(root, "CrosswalkPaint", paint, COLOR_CROSSWALK,
-				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE)
-		_spawn_bucketed_family(root, "StopLines", stop_lines, COLOR_CROSSWALK,
-				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE)
-		_spawn_bucketed_family(root, "SignPosts", posts, COLOR_SIGN_POST,
-				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE)
-		_spawn_bucketed_family(root, "StopFaces", red_bars, COLOR_STOP_SIGN,
-				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE)
-		_spawn_bucketed_family(root, "StopBorders", border_bars, COLOR_SIGN_WHITE,
-				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE)
-		_spawn_bucketed_family(root, "Plaques", plaques, COLOR_SIGN_WHITE,
-				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE)
-		_spawn_corner_legends(root, legends, true)
-		_spawn_bucketed_family(root, "Masts", masts, COLOR_MAST,
-				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE)
-		_spawn_bucketed_family(root, "Heads", heads, COLOR_HEAD,
-				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE)
-	else:
-		_spawn_corner_family(root, "CrosswalkPaint", paint, COLOR_CROSSWALK, 0.0, 0.0, false)
-		_spawn_corner_family(root, "StopLines", stop_lines, COLOR_CROSSWALK, 0.0, 0.0, false)
-		_spawn_corner_family(root, "SignPosts", posts, COLOR_SIGN_POST, 0.0, 0.0, false)
-		_spawn_corner_family(root, "StopFaces", red_bars, COLOR_STOP_SIGN, 0.0, 0.0, false)
-		_spawn_corner_family(root, "StopBorders", border_bars, COLOR_SIGN_WHITE, 0.0, 0.0, false)
-		_spawn_corner_family(root, "Plaques", plaques, COLOR_SIGN_WHITE, 0.0, 0.0, false)
-		_spawn_corner_legends(root, legends, false)
-		_spawn_corner_family(root, "Masts", masts, COLOR_MAST, 0.0, 0.0, false)
-		_spawn_corner_family(root, "Heads", heads, COLOR_HEAD, 0.0, 0.0, false)
+	var icell := MOBILE_INTERSECTION_CELL if mobile else INTERSECTION_CELL
+	var irange := MOBILE_INTERSECTION_RANGE if mobile else INTERSECTION_RANGE
+	_spawn_bucketed_family(root, "CrosswalkPaint", paint, COLOR_CROSSWALK,
+			icell, irange, [], _flat_quad_mesh)
+	_spawn_bucketed_family(root, "StopLines", stop_lines, COLOR_CROSSWALK,
+			icell, irange, [], _flat_quad_mesh)
+	_spawn_bucketed_family(root, "SignPosts", posts, COLOR_SIGN_POST,
+			icell, irange)
+	_spawn_bucketed_family(root, "StopFaces", red_bars, COLOR_STOP_SIGN,
+			icell, irange)
+	_spawn_bucketed_family(root, "StopBorders", border_bars, COLOR_SIGN_WHITE,
+			icell, irange)
+	_spawn_bucketed_family(root, "Plaques", plaques, COLOR_SIGN_WHITE,
+			icell, irange)
+	_spawn_corner_legends(root, legends, icell, irange)
+	_spawn_bucketed_family(root, "Masts", masts, COLOR_MAST,
+			icell, irange)
+	_spawn_bucketed_family(root, "Heads", heads, COLOR_HEAD,
+			icell, irange)
 	var lamp_mm := _new_multimesh(lamps.size())
 	for i in lamps.size():
 		lamp_mm.set_instance_transform(i, lamps[i])
@@ -1321,12 +1597,14 @@ func _spawn_corner_visuals(paint: Array[Transform3D],
 ## One colored corner family: a MultiMeshInstance3D of the given transforms.
 func _spawn_corner_family(root: Node3D, node_name: String,
 		xfs: Array[Transform3D], color: Color, range_end: float = 0.0,
-		range_fade: float = 0.0, cast_shadow: bool = true) -> void:
+		range_fade: float = 0.0, cast_shadow: bool = true,
+		mesh: Mesh = null) -> void:
 	if xfs.is_empty():
 		return
-	var mm := _new_multimesh(xfs.size())
+	var mm := _new_multimesh(xfs.size(), mesh)
+	var fix_winding := mesh == _flat_quad_mesh
 	for i in xfs.size():
-		mm.set_instance_transform(i, xfs[i])
+		mm.set_instance_transform(i, _ensure_positive_det(xfs[i]) if fix_winding else xfs[i])
 		mm.set_instance_color(i, color)
 	var node := MultiMeshInstance3D.new()
 	node.name = node_name
@@ -1359,12 +1637,13 @@ func _spawn_bucketed_family(root: Node3D, base_name: String,
 	for cell: Vector2i in cells:
 		var idxs: Array = cells[cell]
 		var mm := _new_multimesh(idxs.size(), mesh)
+		var fix_winding := mesh == _flat_quad_mesh
 		var lo := Vector3(INF, INF, INF)
 		var hi := Vector3(-INF, -INF, -INF)
 		for k in idxs.size():
 			var idx: int = idxs[k]
 			var xf: Transform3D = xfs[idx]
-			mm.set_instance_transform(k, xf)
+			mm.set_instance_transform(k, _ensure_positive_det(xf) if fix_winding else xf)
 			mm.set_instance_color(k, palette[idx % palette.size()] if use_palette else color)
 			lo = lo.min(xf.origin)
 			hi = hi.max(xf.origin)
@@ -1383,7 +1662,8 @@ func _spawn_bucketed_family(root: Node3D, base_name: String,
 ## cutting out, and culled on the back: a sign read from behind is the
 ## octagon's own red, not a mirrored word.
 func _spawn_corner_legends(root: Node3D, legends: Array[Transform3D],
-		bucketed: bool = false) -> void:
+		cell_size: float = INTERSECTION_CELL,
+		range_end: float = INTERSECTION_RANGE) -> void:
 	if legends.is_empty():
 		return
 	var quad := QuadMesh.new()
@@ -1394,19 +1674,8 @@ func _spawn_corner_legends(root: Node3D, legends: Array[Transform3D],
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_BACK
 	quad.material = mat
-	if bucketed:
-		_spawn_bucketed_family(root, "StopLegends", legends, Color.WHITE,
-				MOBILE_INTERSECTION_CELL, MOBILE_INTERSECTION_RANGE, [], quad)
-		return
-	var mm := _new_multimesh(legends.size(), quad)
-	for i in legends.size():
-		mm.set_instance_transform(i, legends[i])
-		mm.set_instance_color(i, Color.WHITE)
-	var node := MultiMeshInstance3D.new()
-	node.name = "StopLegends"
-	node.multimesh = mm
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(node)
+	_spawn_bucketed_family(root, "StopLegends", legends, Color.WHITE,
+			cell_size, range_end, [], quad)
 
 
 ## --- T-181 pedestrian zones -------------------------------------------------
@@ -2184,16 +2453,13 @@ func _build_parking() -> void:
 	var root := Node3D.new()
 	root.name = "Parking"
 	add_child(root)
-	if Game.is_mobile():
-		_spawn_bucketed_family(root, "LotBodies", bodies, Color.WHITE,
-				MOBILE_PARKING_CELL, MOBILE_PARKING_RANGE, Car.BODY_PALETTE)
-		_spawn_bucketed_family(root, "LotCabins", cabins, Color.WHITE,
-				MOBILE_PARKING_CELL, MOBILE_PARKING_RANGE, Car.BODY_PALETTE)
-	else:
-		var body_aabb := _queue_aabb(bodies)
-		var cabin_aabb := _queue_aabb(cabins)
-		_spawn_lot_family(root, "LotBodies", bodies, body_aabb)
-		_spawn_lot_family(root, "LotCabins", cabins, cabin_aabb)
+	var mobile := Game.is_mobile()
+	var pcell := MOBILE_PARKING_CELL if mobile else PARKING_CELL
+	var prange := MOBILE_PARKING_RANGE if mobile else PARKING_RANGE
+	_spawn_bucketed_family(root, "LotBodies", bodies, Color.WHITE,
+			pcell, prange, Car.BODY_PALETTE)
+	_spawn_bucketed_family(root, "LotCabins", cabins, Color.WHITE,
+			pcell, prange, Car.BODY_PALETTE)
 	_build_lot_car_colliders(root) ## (T-243) the lot cars stop the bird.
 	_spawn_depot_buses(root) ## (T-241) the depot lots' bus row.
 
@@ -2370,9 +2636,9 @@ func _build_lake_dress() -> void:
 	root.name = "Lake"
 	add_child(root)
 	var pale_aabb := _queue_aabb(pale)
-	var mm := _new_multimesh(pale.size())
+	var mm := _new_multimesh(pale.size(), _flat_quad_mesh)
 	for i: int in pale.size():
-		mm.set_instance_transform(i, pale[i])
+		mm.set_instance_transform(i, _ensure_positive_det(pale[i]))
 		mm.set_instance_color(i, COLOR_PALE_EDGE)
 	mm.custom_aabb = pale_aabb
 	var node := MultiMeshInstance3D.new()
@@ -3258,23 +3524,36 @@ func _build_ground_plate() -> void:
 ## center (visibility ranges and the custom AABBs measure from it), all
 ## geometry chunk-local. The file's SHA-256 must match the manifest before it
 ## renders — a corrupted bake refuses the chunk loudly, never silently.
-func _build_chunk(entry: Dictionary) -> void:
+func _build_chunk(entry: Dictionary) -> bool:
 	var tile := Vector2i(int(entry["cx"]), int(entry["cz"]))
+	if _stream_mounted.has(tile):
+		return false
 	var path := CHUNKS_DIR.path_join(str(entry["file"]))
 	var text := FileAccess.get_file_as_string(path)
 	if text.is_empty():
 		push_error("AmesWorld: cannot read %s — chunk skipped" % path)
-		return
+		return false
+	return _build_chunk_from_text(entry, text)
+
+
+func _build_chunk_from_text(entry: Dictionary, text: String) -> bool:
+	var tile := Vector2i(int(entry["cx"]), int(entry["cz"]))
+	if _stream_mounted.has(tile):
+		return false
+	var path := CHUNKS_DIR.path_join(str(entry["file"]))
 	var sha := _sha256(text.to_utf8_buffer())
 	if sha != str(entry["sha256"]):
+		_stream_sha_failures += 1
 		push_error("AmesWorld: %s sha mismatch (%s != %s) — chunk skipped"
 				% [path, sha, entry["sha256"]])
-		return
+		return false
 	var parsed: Variant = JSON.parse_string(text)
 	if not (parsed is Dictionary):
+		_stream_sha_failures += 1
 		push_error("AmesWorld: %s is not a chunk document — chunk skipped" % path)
-		return
+		return false
 	var chunk: Dictionary = parsed
+	_stream_mounted[tile] = true
 	var center := _tile_center(tile)
 	var chunk_root := Node3D.new()
 	chunk_root.name = "Chunk_%d_%d" % [tile.x, tile.y]
@@ -3342,6 +3621,7 @@ func _build_chunk(entry: Dictionary) -> void:
 	_build_reiman_hero(chunk_root, chunk, center, chunk_body) ## (T-204) the gardens conservatory rides its carrier chunk.
 	_build_cyride_hero(chunk_root, chunk, center, chunk_body) ## (T-241) the CyRide depot rides its carrier chunk.
 	_collect_fabric_row_slots(chunk) ## (T-192) the frontage-row walk, while the doc is in hand.
+	return true
 
 
 ## One vertex-color unit-box MultiMesh from the chunk's massing entries
@@ -3359,18 +3639,27 @@ func _massing_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 	if count == 0:
 		return null
 	var mm := _new_multimesh(count)
-	var i := 0
+	var buf := PackedFloat32Array()
+	buf.resize(count * 16)
+	var off := 0
 	for m: Dictionary in massing:
 		if _is_hero_massing(m):
 			continue
 		var p: Array = m["p"]
 		var s: Array = m["s"]
 		var c: Array = m["c"]
-		mm.set_instance_transform(i, Transform3D(
-				Basis.from_scale(Vector3(s[0], s[1], s[2])),
-				Vector3(p[0], p[1], p[2]) - center))
-		mm.set_instance_color(i, Color(c[0], c[1], c[2]))
-		i += 1
+		buf[off] = float(s[0])
+		buf[off + 3] = float(p[0]) - center.x
+		buf[off + 5] = float(s[1])
+		buf[off + 7] = float(p[1]) - center.y
+		buf[off + 10] = float(s[2])
+		buf[off + 11] = float(p[2]) - center.z
+		buf[off + 12] = float(c[0])
+		buf[off + 13] = float(c[1])
+		buf[off + 14] = float(c[2])
+		buf[off + 15] = 1.0
+		off += 16
+	mm.buffer = buf
 	return mm
 
 
@@ -3477,15 +3766,26 @@ func _dress_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 	if kept.is_empty():
 		return null
 	var mm := _new_multimesh(kept.size())
+	var buf := PackedFloat32Array()
+	buf.resize(kept.size() * 16)
+	var off := 0
 	for k: int in kept.size():
 		var e: Dictionary = dress[kept[k]]
 		var p: Array = e["p"]
 		var s: Array = e["s"]
 		var c: Array = e["c"]
-		mm.set_instance_transform(k, Transform3D(
-				Basis.from_scale(Vector3(float(s[0]), float(s[1]), float(s[2]))),
-				Vector3(float(p[0]), float(p[1]), float(p[2])) - center))
-		mm.set_instance_color(k, Color(float(c[0]), float(c[1]), float(c[2])))
+		buf[off] = float(s[0])
+		buf[off + 3] = float(p[0]) - center.x
+		buf[off + 5] = float(s[1])
+		buf[off + 7] = float(p[1]) - center.y
+		buf[off + 10] = float(s[2])
+		buf[off + 11] = float(p[2]) - center.z
+		buf[off + 12] = float(c[0])
+		buf[off + 13] = float(c[1])
+		buf[off + 14] = float(c[2])
+		buf[off + 15] = 1.0
+		off += 16
+	mm.buffer = buf
 	return mm
 
 
@@ -3578,20 +3878,33 @@ func _build_tree_colliders(chunk: Dictionary, chunk_root: Node3D,
 				float(spec["trunk_r"]) * radial]))
 		_tree_crowns[tile] = crowns
 		var trunk := CollisionShape3D.new()
-		var trunk_cyl := CylinderShape3D.new()
-		trunk_cyl.radius = float(spec["trunk_r"]) * radial
-		trunk_cyl.height = float(spec["trunk_h"]) * float(s[1])
-		trunk.shape = trunk_cyl
-		trunk.position = base + Vector3(0.0, trunk_cyl.height * 0.5, 0.0)
+		var trunk_h := float(spec["trunk_h"]) * float(s[1])
+		trunk.shape = _shared_tree_cyl(float(spec["trunk_r"]) * radial, trunk_h)
+		trunk.position = base + Vector3(0.0, trunk_h * 0.5, 0.0)
 		body.add_child(trunk)
 		var crown := CollisionShape3D.new()
-		var crown_cyl := CylinderShape3D.new()
-		crown_cyl.radius = float(spec["crown_rxz"]) * radial
-		crown_cyl.height = float(spec["crown_ry"]) * 2.0 * float(s[1])
-		crown.shape = crown_cyl
+		var crown_h := float(spec["crown_ry"]) * 2.0 * float(s[1])
+		crown.shape = _shared_tree_cyl(float(spec["crown_rxz"]) * radial, crown_h)
 		crown.position = base \
 				+ Vector3(0.0, float(spec["crown_cy"]) * float(s[1]), 0.0)
 		body.add_child(crown)
+
+
+## (T-225) Returns a shared CylinderShape3D quantized to 5 cm (≤2.5 cm error,
+## well inside `ames_tree_collision`'s 10 cm tolerance) so 14,378 tree shapes
+## share ~150 resources instead of allocating 14,378 unique physics shapes.
+func _shared_tree_cyl(radius: float, height: float) -> CylinderShape3D:
+	var rq := maxf(0.05, snappedf(radius, 0.05))
+	var hq := maxf(0.05, snappedf(height, 0.05))
+	var key := Vector2i(roundi(rq * 100.0), roundi(hq * 100.0))
+	var cached: CylinderShape3D = _tree_cyl_cache.get(key)
+	if cached != null:
+		return cached
+	var cyl := CylinderShape3D.new()
+	cyl.radius = rq
+	cyl.height = hq
+	_tree_cyl_cache[key] = cyl
+	return cyl
 
 
 ## One vertex-color unit-box MultiMesh of every baked ground rectangle —
@@ -3610,12 +3923,34 @@ func _flats_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 			entries.append([q["q"], q.get("c", flat_color)])
 	if entries.is_empty():
 		return null
-	var mm := _new_multimesh(entries.size())
+	var mm := _new_multimesh(entries.size(), _flat_quad_mesh)
+	var buf := PackedFloat32Array()
+	buf.resize(entries.size() * 16)
+	var off := 0
 	for i in entries.size():
 		var e: Array = entries[i]
-		mm.set_instance_transform(i, _flat_quad_box_xf(e[0], center))
+		var xf := _ensure_positive_det(_flat_quad_box_xf(e[0], center))
+		var b := xf.basis
+		var o := xf.origin
 		var c: Array = e[1]
-		mm.set_instance_color(i, Color(c[0], c[1], c[2]))
+		buf[off] = b.x.x
+		buf[off + 1] = b.y.x
+		buf[off + 2] = b.z.x
+		buf[off + 3] = o.x
+		buf[off + 4] = b.x.y
+		buf[off + 5] = b.y.y
+		buf[off + 6] = b.z.y
+		buf[off + 7] = o.y
+		buf[off + 8] = b.x.z
+		buf[off + 9] = b.y.z
+		buf[off + 10] = b.z.z
+		buf[off + 11] = o.z
+		buf[off + 12] = float(c[0])
+		buf[off + 13] = float(c[1])
+		buf[off + 14] = float(c[2])
+		buf[off + 15] = 1.0
+		off += 16
+	mm.buffer = buf
 	return mm
 
 
@@ -3671,6 +4006,10 @@ func _tri_xf(v: Array, center: Vector3) -> Transform3D:
 ## outlines are skipped with their boxes: the superseded bbox must not
 ## occlude for a silhouette that no longer fills it.
 func _build_chunk_occluder(chunk_root: Node3D, chunk: Dictionary, center: Vector3) -> void:
+	## (T-268) Mobile and WebGL2 single-threaded WASM do not use CPU software
+	## occlusion culling — skip building ~161k unused occluder triangles at boot.
+	if Game.is_mobile() or Game.is_web():
+		return
 	var outlines: Array = chunk.get("occluders", [])
 	var massing: Array = chunk.get("massing", [])
 	if outlines.is_empty():
@@ -4007,9 +4346,9 @@ func _build_campus_ribbons(root: Node3D, lawn: Dictionary) -> void:
 	campus_ribbon_xfs = xfs
 	if xfs.is_empty():
 		return
-	var mm := _new_multimesh(xfs.size())
+	var mm := _new_multimesh(xfs.size(), _flat_quad_mesh)
 	for i in xfs.size():
-		mm.set_instance_transform(i, xfs[i])
+		mm.set_instance_transform(i, _ensure_positive_det(xfs[i]))
 		mm.set_instance_color(i, COLOR_CAMPUS_PATH)
 	mm.custom_aabb = _queue_aabb(xfs)
 	var node := MultiMeshInstance3D.new()
@@ -6763,9 +7102,9 @@ func _build_lot_markings(root: Node3D, lots: Array[PackedVector2Array],
 	lot_marking_xfs = xfs
 	if xfs.is_empty():
 		return
-	var mm := _new_multimesh(xfs.size())
+	var mm := _new_multimesh(xfs.size(), _flat_quad_mesh)
 	for i in xfs.size():
-		mm.set_instance_transform(i, xfs[i])
+		mm.set_instance_transform(i, _ensure_positive_det(xfs[i]))
 		mm.set_instance_color(i, LOT_MARKING)
 	var mm_lo := Vector3(union.position.x, 0.0, union.position.y) - Vector3.ONE * 4.0
 	var mm_size := Vector3(union.size.x, 0.0, union.size.y) + Vector3.ONE * 8.0
@@ -9858,8 +10197,37 @@ func _cq_truck_parts() -> int:
 func _make_box_mesh() -> BoxMesh:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3.ONE
-	mesh.material = _make_vertex_color_material()
+	mesh.material = _matte_vc_mat
 	return mesh
+
+
+## (T-263) Unit 1x1 top-face quad at local y = +0.5 (single-sided +Y normal,
+## CW front-facing from above). Drop-in replacement for `_box_mesh` on thin
+## flat ribbons/paint strips (2 tris instead of 12 — 6x vertex reduction) at
+## the exact same top-surface height.
+func _make_flat_quad_mesh() -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([
+		Vector3(-0.5, 0.5, -0.5), Vector3(0.5, 0.5, -0.5), Vector3(0.5, 0.5, 0.5),
+		Vector3(-0.5, 0.5, -0.5), Vector3(0.5, 0.5, 0.5), Vector3(-0.5, 0.5, 0.5),
+	])
+	arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([
+		Vector3.UP, Vector3.UP, Vector3.UP,
+		Vector3.UP, Vector3.UP, Vector3.UP,
+	])
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, _matte_vc_mat)
+	return mesh
+
+
+## Ensures a symmetric flat-quad transform has positive determinant so the
+## single-sided upward quad stays front-facing (+Y) regardless of polyline order.
+static func _ensure_positive_det(xf: Transform3D) -> Transform3D:
+	if xf.basis.determinant() < 0.0:
+		return Transform3D(Basis(-xf.basis.x, xf.basis.y, xf.basis.z), xf.origin)
+	return xf
 
 
 ## One unit right triangle; instances map it onto each baked triangle.
@@ -9950,7 +10318,7 @@ func _make_prism_mesh() -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	## Single-sided (the engine default): the winding above is the audit's
 	## law, and this makes it the renderer's too.
-	mesh.surface_set_material(0, _make_vertex_color_material())
+	mesh.surface_set_material(0, _matte_vc_mat)
 	return mesh
 
 
@@ -10027,10 +10395,12 @@ func _make_tree_mesh(spec: Dictionary) -> ArrayMesh:
 			var b := row_base[r] + (0 if r == 0 else s1)
 			var c := row_base[r + 1] + (0 if r + 1 == rings else s)
 			var d := row_base[r + 1] + (0 if r + 1 == rings else s1)
-			## Two triangles per quad (the pole rows collapse to a fan — the
-			## duplicated pole corners index the same vertex); double-sided
-			## material, winding never culls.
-			idx.append_array([a, b, d, a, d, c])
+			## Outward CW front-faces (Godot front face = clockwise seen from outside),
+			## skipping the degenerate zero-area cap triangles at both poles (T-263).
+			if r > 0:
+				idx.append_array([a, d, b])
+			if r < rings - 1:
+				idx.append_array([a, c, d])
 	## Trunk hint: a hexagonal prism from the plate top up through the crown
 	## bottom (the trunk top hides inside the crown, the base sits at the
 	## plate). Sway weight 0 — the trunk stays rigid.
@@ -10074,7 +10444,6 @@ func _make_tree_mesh(spec: Dictionary) -> ArrayMesh:
 ## instance scale carries the amplitude (taller canopies travel further).
 const TREE_SWAY_SHADER_CODE := "
 shader_type spatial;
-render_mode cull_disabled;
 
 uniform float sway_amp = 0.16;
 uniform float sway_speed = 1.2;
@@ -10099,7 +10468,14 @@ void fragment() {
 "
 
 
-func _make_tree_material() -> ShaderMaterial:
+func _make_tree_material() -> Material:
+	if Game.is_mobile():
+		## (T-263) Mobile skips per-vertex trig sway across 7,189 crowns.
+		var static_mat := StandardMaterial3D.new()
+		static_mat.vertex_color_use_as_albedo = true
+		static_mat.roughness = 1.0
+		static_mat.metallic_specular = 0.0
+		return static_mat
 	var sh := Shader.new()
 	sh.code = TREE_SWAY_SHADER_CODE
 	var mat := ShaderMaterial.new()

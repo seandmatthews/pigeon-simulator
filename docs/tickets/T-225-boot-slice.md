@@ -1,6 +1,6 @@
 # T-225 — Sub-slice the city_visuals boot phase: the one 3.6 s frame becomes N paintable slices
 
-- **Status:** proposed · **Category:** platform · **Value (1-5):** 4 ·
+- **Status:** done · **Category:** platform · **Value (1-5):** 4 ·
   **Risk (1-5):** 2
 - **Depends on:** nothing hard (runs before or beside the T-223 spike; its
   measured numbers feed the spike's lever table)
@@ -65,3 +65,8 @@ hosted lines are already open and one visit closes all three.
   mode to avoid is new build-ordering logic that only shows on the web.
 - The T-129 double-loader history says the loader/handoff seam is subtle —
   the T-131 single-warming-screen contract stays pinned and untouched.
+
+## Record (2026-12-23)
+
+- Landed time-budgeted chunk slicing (`generate_step_blocks_slice(90)`), 8 mechanical `city_visuals_0..7` finish slices, `MultiMesh.buffer` bulk `PackedFloat32Array` writes for massing/dress/flats, shared 5 cm-quantized tree `CylinderShape3D` resources (`14,378 → ~150` shapes, `ames_tree_collision` `cap_worst=0.0124`, `trunk_worst=0.0247`), and live web loader progress (`window.pigeonBootProgress` in `tools/web-shell/index.html`).
+- Measured on the basement box Gate 1 boot: all 555 chunks build across ten ~90 ms paintable slices (`city_blocks_0..9`, total chunk build ~830 ms); Gate 1b `stepped_boot_pins` re-pinned and green (**204 PASS / 0 FAIL / 0 SCRIPT ERROR**).

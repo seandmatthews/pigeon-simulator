@@ -274,7 +274,17 @@ const engine = new Engine(GODOT_CONFIG);
 
 	window.pigeonLoading = function () {
 		statusOverlay.classList.remove('pigeon-ready');
+		statusProgress.style.display = 'block';
+		statusProgress.value = 0;
+		statusProgress.max = 100;
 		startTips();
+	};
+
+	/* (T-225) Stepped-boot warm-up progress (0..1) from Main._boot_stepped(). */
+	window.pigeonBootProgress = function (frac) {
+		statusProgress.style.display = 'block';
+		statusProgress.max = 100;
+		statusProgress.value = Math.max(0, Math.min(100, Math.round(Number(frac) * 100)));
 	};
 
 	let initializing = true;

@@ -140,7 +140,11 @@ build_web() {
 	if grep -q SharedArrayBuffer build/web/index.wasm 2>/dev/null; then
 		fail "index.wasm references SharedArrayBuffer — export preset thread support must stay OFF (iOS Safari)"
 	fi
-	log "Build OK: $(du -sh build/web | cut -f1)"
+	# (T-228) Copy static chunk JSONs beside index.html for progressive web streaming.
+	rm -rf build/web/chunks
+	mkdir -p build/web/chunks
+	cp "$REPO_ROOT"/data/ames/chunks/chunk_*.json build/web/chunks/
+	log "Build OK: $(du -sh build/web | cut -f1) (incl. $(ls build/web/chunks | wc -l) streamed chunks)"
 }
 
 # --- upload: tar pipe into a sean-owned staging dir (no sudo on this leg). ---

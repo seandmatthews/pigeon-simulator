@@ -393,6 +393,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_edge_cue_engages_before_seam) ## T-244 — instanced-Main like its sibling: the cue rectangle law + the fly-out-before-the-seam behavior on all four axes.
 	await _run_scenario(_scenario_world_edge_fog_pins) ## T-244 — the seam-swallow fog law over the real main scene's Environment (bare instantiation, nothing builds).
 	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
+	await _run_scenario(_scenario_ames_window_budget) ## T-228 — progressive chunk streaming: spawn-ring boot, flight-approach mounts, SHA-256 refusal, desktop resident unchanged.
 	await _run_scenario(_scenario_dead_scenario_gate) ## T-257 — the dead-scenario selftest; LAST because it blocks the tree on the nested leaf run.
 	print("SIM SUMMARY: %d failure(s)" % _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
@@ -8024,12 +8025,16 @@ func _scenario_ames_intersections() -> void:
 	var relief_ok := reds.size() > 0 and borders.size() > 0
 	if relief_ok:
 		relief_ok = _xf_basis_len(reds[0], 2) - _xf_basis_len(borders[0], 2) > 0.05
-	## The instance-node sync (the T-069 pin): every queue feeds its node.
+	## The instance-node sync (the T-069 pin): every queue feeds its node(s)
+	## (T-266: spatially bucketed `Family_x_z` or monolithic `Family`).
 	var sync_ok := true
+	var inter_root := _city.get_node_or_null("Intersections")
 	for family: String in ["CrosswalkPaint", "StopLines", "SignPosts", "StopFaces",
 			"StopBorders", "Plaques", "StopLegends", "Masts", "Heads", "SignalLamps"]:
-		var node := _city.get_node_or_null("Intersections/" + family) \
-				as MultiMeshInstance3D
+		var found := _family_mm_nodes(inter_root, family)
+		var total_inst := 0
+		for n: MultiMeshInstance3D in found:
+			total_inst += n.multimesh.instance_count
 		var stored := 0
 		match family:
 			"CrosswalkPaint": stored = paint.size()
@@ -8042,8 +8047,7 @@ func _scenario_ames_intersections() -> void:
 			"Masts": stored = masts.size()
 			"Heads": stored = heads.size()
 			"SignalLamps": stored = lamps.size()
-		if node == null or node.multimesh == null \
-				or node.multimesh.instance_count != stored:
+		if found.is_empty() or total_inst != stored:
 			sync_ok = false
 	## Visual-only: no physics anywhere under the corner dress.
 	var body_free := _city.get_node_or_null("Intersections") != null \
@@ -8360,14 +8364,18 @@ func _scenario_stop_sign_legend() -> void:
 	var plaques: Array[Transform3D] = world._corner_plaque_xfs
 	var stop_lines: Array[Transform3D] = world._corner_stop_line_xfs
 
-	# --- 1. one instanced family: a textured quad ---------------------------
-	var node := world.get_node_or_null("Intersections/StopLegends") as MultiMeshInstance3D
-	if node == null or node.multimesh == null:
+	# --- 1. instanced family (bucketed per T-266): a textured quad ----------
+	var legend_nodes := _family_mm_nodes(world.get_node_or_null("Intersections"), "StopLegends")
+	if legend_nodes.is_empty():
 		bad.append("no Intersections/StopLegends MultiMesh - the octagons are blank")
 	else:
-		if legends.is_empty() or node.multimesh.instance_count != legends.size():
+		var legend_total := 0
+		for ln: MultiMeshInstance3D in legend_nodes:
+			legend_total += ln.multimesh.instance_count
+		if legends.is_empty() or legend_total != legends.size():
 			bad.append("instance count %d != the legend queue %d" % [
-					node.multimesh.instance_count, legends.size()])
+					legend_total, legends.size()])
+		var node: MultiMeshInstance3D = legend_nodes[0]
 		if not (node.multimesh.mesh is QuadMesh):
 			bad.append("the legend mesh is not a quad")
 		else:
@@ -8918,11 +8926,17 @@ func _scenario_ames_parking_census() -> void:
 			and int(parking.dressed_car_count()) == kept_total \
 			and kept_total == 8739 and int(parking.dressed_tailgate()) == 3147 \
 			and gap_total > 0 and gap_total < kept_total
-	var body_mm := _city.get_node_or_null("Parking/LotBodies") as MultiMeshInstance3D
-	var cabin_mm := _city.get_node_or_null("Parking/LotCabins") as MultiMeshInstance3D
-	dress_ok = dress_ok and body_mm != null and cabin_mm != null \
-			and body_mm.multimesh.instance_count == kept_total \
-			and cabin_mm.multimesh.instance_count == kept_total
+	var park_root := _city.get_node_or_null("Parking")
+	var body_nodes := _family_mm_nodes(park_root, "LotBodies")
+	var cabin_nodes := _family_mm_nodes(park_root, "LotCabins")
+	var body_count := 0
+	for bn: MultiMeshInstance3D in body_nodes:
+		body_count += bn.multimesh.instance_count
+	var cabin_count := 0
+	for cn: MultiMeshInstance3D in cabin_nodes:
+		cabin_count += cn.multimesh.instance_count
+	dress_ok = dress_ok and not body_nodes.is_empty() and not cabin_nodes.is_empty() \
+			and body_count == kept_total and cabin_count == kept_total
 	## (d1) The downtown leg: the live fleet on the census curbs — the pigeon
 	## parked over Main Street, the spawner re-targets the parked fleet onto
 	## curb-marked runs ONLY (no dressed lot is within the staging reach) and
@@ -13568,12 +13582,14 @@ func _scenario_tailgate_dressing_pins() -> void:
 				break
 
 	## --- H. the ADDITIVE LAW — the T-182 stock unchanged by the dress -----------
-	var body_mm := world.get_node_or_null("Parking/LotBodies") as MultiMeshInstance3D
-	if body_mm == null \
-			or body_mm.multimesh.instance_count != world.parking.dressed_car_count():
+	var body_nodes := _family_mm_nodes(world.get_node_or_null("Parking"), "LotBodies")
+	var body_count := 0
+	for bn: MultiMeshInstance3D in body_nodes:
+		body_count += bn.multimesh.instance_count
+	if body_nodes.is_empty() or body_count != world.parking.dressed_car_count():
 		bad.append("the parking stock moved: the LotBodies MM %d no longer mounts " +
 				"exactly the parking system's %d stalls" % [
-				body_mm.multimesh.instance_count if body_mm != null else -1,
+				body_count if not body_nodes.is_empty() else -1,
 				world.parking.dressed_car_count()])
 
 	print("SIM DATA %s: lots=%d near=%d mid=%d far=%d dressed=%d/%d tents=%d rvs=%d tables=%d flags=%d canopy c/g/w=%d/%d/%d cleared=%d" % [
@@ -22504,7 +22520,7 @@ func _scenario_cafe_sitters_on_the_rig() -> void:
 	for key in ["sit_body", "sit_legs", "sit_head", "sit_hair_cap"]: ## (T-164) `sit_hair` → `sit_hair_cap` — still one instance per sitter.
 		var mm := spawner.visual(key)
 		keys_ok = keys_ok and mm != null and mm.multimesh != null \
-				and mm.multimesh.instance_count == total
+				and spawner.visual_instance_count(key) == total
 	var stamped_ok := true
 	for key in ["sit_body", "sit_legs", "sit_head"]:
 		var mm := spawner.visual(key)
@@ -22621,7 +22637,7 @@ func _scenario_hair_caps_round_the_skull() -> void:
 		total += spawner.sitter_count(i)
 	var cap_mm := spawner.visual("sit_hair_cap")
 	var cafe_keys_ok := cap_mm != null and cap_mm.multimesh != null \
-			and cap_mm.multimesh.instance_count == total \
+			and spawner.visual_instance_count("sit_hair_cap") == total \
 			and spawner.visual("sit_hair") == null
 	var cafe_mesh: Mesh = cap_mm.multimesh.mesh
 	var cafe_shape := _cap_shape_ok(cafe_mesh)
@@ -23238,18 +23254,30 @@ func _scenario_stepped_boot_pins() -> void:
 		if _boot_finished_fires > 0:
 			booted = true
 			break
-	var want_phases: Array[String] = [
-		"city_ground", "city_blocks", "city_visuals",
+	## (T-225) Stepped boot sub-slices city_blocks_0..N and city_visuals_0..4
+	## between city_ground and spawn_cars..spawn_cafes.
+	var names_ok := booted and not stepped.boot_trace.is_empty()
+	var trace := ""
+	var phase_names: Array[String] = []
+	for entry: Dictionary in stepped.boot_trace:
+		var pname := String(entry.name)
+		phase_names.append(pname)
+		names_ok = names_ok and int(entry.ms) >= 0
+		trace += "%s=%d " % [pname, entry.ms]
+	var block_slices := 0
+	var vis_slices := 0
+	for pname: String in phase_names:
+		if pname.begins_with("city_blocks_"):
+			block_slices += 1
+		elif pname.begins_with("city_visuals_"):
+			vis_slices += 1
+	var tail_want: Array[String] = [
 		"spawn_cars", "spawn_tourists", "spawn_bread", "spawn_elders", "spawn_cafes",
 	]
-	var names_ok: bool = booted and stepped.boot_trace.size() == want_phases.size()
-	var trace := ""
-	if names_ok:
-		for i in want_phases.size():
-			var entry: Dictionary = stepped.boot_trace[i]
-			names_ok = names_ok and String(entry.name) == want_phases[i] \
-					and int(entry.ms) >= 0
-			trace += "%s=%d " % [entry.name, entry.ms]
+	names_ok = names_ok and phase_names.size() >= 1 + 1 + 8 + tail_want.size() \
+			and phase_names[0] == "city_ground" \
+			and block_slices >= 1 and vis_slices == 8 \
+			and phase_names.slice(phase_names.size() - tail_want.size()) == tail_want
 	## (T-183 re-pin) The zone-crowd wants read through the harness's ONE law:
 	## tourists = the tourist-klass caps (T-181's clusters, unchanged), elders
 	## = the elder caps plus the FAVOR benches (downtown's two — additive).
@@ -29970,20 +29998,36 @@ func _scenario_mobile_perf_tier() -> void:
 	if not desk.mobile_diet_applied.is_empty():
 		bad.append("desktop applied mobile_diet")
 	var desk_world := desk.city as AmesWorld
-	for path_name: String in ["Intersections/CrosswalkPaint", "Parking/LotBodies",
-			"ParkingLots/LotFlats", "StadiumLots/LotMarkings"]:
+	for pair: Array in [
+		["Intersections", "CrosswalkPaint"],
+		["Parking", "LotBodies"],
+	]:
+		var bnodes := _family_mm_nodes(desk_world.get_node_or_null(pair[0]), pair[1])
+		if bnodes.size() < 2:
+			bad.append("desktop %s/%s not spatially bucketed (%d)" % [pair[0], pair[1], bnodes.size()])
+		for bn: MultiMeshInstance3D in bnodes:
+			if bn.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				bad.append("desktop %s/%s should have cast_shadow=OFF" % [pair[0], bn.name])
+				break
+	for path_name: String in ["ParkingLots/LotFlats", "StadiumLots/LotMarkings"]:
 		var gi := desk_world.get_node_or_null(path_name) as GeometryInstance3D
 		if gi == null or gi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 			bad.append("desktop %s should have cast_shadow=OFF" % path_name)
+	var desk_cam := desk.player.get_node("ChaseCamera/SpringArm3D/Camera3D") as Camera3D
+	if not is_equal_approx(desk_cam.far, 2500.0):
+		bad.append("desktop cam.far %.0f != 2500" % desk_cam.far)
 	var ribbon_ok := false
 	for ch in desk_world.get_node("Chunks").get_children():
-		var rib := ch.get_node_or_null("Ribbons") as GeometryInstance3D
+		var rib := ch.get_node_or_null("Ribbons") as MultiMeshInstance3D
 		if rib != null:
+			var rverts: PackedVector3Array = rib.multimesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			var tri_count: int = rverts.size() / 3
 			ribbon_ok = rib.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF \
-					and is_equal_approx(rib.visibility_range_end, AmesWorld.FLAT_RANGE_END)
+					and is_equal_approx(rib.visibility_range_end, AmesWorld.FLAT_RANGE_END) \
+					and tri_count == 2
 			break
 	if not ribbon_ok:
-		bad.append("desktop chunk Ribbons missing shadow-off or FLAT_RANGE_END")
+		bad.append("desktop chunk Ribbons missing shadow-off, FLAT_RANGE_END, or 2-tri flat quad")
 	var sign_node := desk_world.get_node("StreetBlades").find_children("*", "SignText", true, false)
 	if sign_node.is_empty():
 		bad.append("no SignText found under StreetBlades")
@@ -30040,6 +30084,28 @@ func _scenario_mobile_perf_tier() -> void:
 				cafe_buckets += 1
 	if cafe_buckets < 1:
 		bad.append("mobile CafeVisuals not spatially bucketed (buckets=%d)" % cafe_buckets)
+	## (T-268) Mobile skips unused chunk ArrayOccluder3D construction.
+	var mob_occluders := mob_world.get_node("Chunks").find_children("*", "OccluderInstance3D", true, false).size()
+	if mob_occluders != 0:
+		bad.append("mobile built %d unused OccluderInstance3D nodes" % mob_occluders)
+	## (T-265) Dynamic 3D resolution governor: down-step to floor, shadow shed, then recovery.
+	var start_scale := vp.scaling_3d_scale
+	mob.step_mobile_fps_governor(22.0)
+	if not (vp.scaling_3d_scale < start_scale):
+		bad.append("governor did not lower scale on 22 fps (%.2f)" % vp.scaling_3d_scale)
+	for _k in 6:
+		mob.step_mobile_fps_governor(20.0)
+	if not is_equal_approx(vp.scaling_3d_scale, mob.mobile_governor_floor_scale) or mob_sun.shadow_enabled:
+		bad.append("governor failed floor/shadow-shed (scale=%.2f shadow=%s)" % [
+				vp.scaling_3d_scale, str(mob_sun.shadow_enabled)])
+	mob.step_mobile_fps_governor(50.0)
+	mob.step_mobile_fps_governor(50.0)
+	if not mob_sun.shadow_enabled:
+		bad.append("governor did not restore shadows after 2 high-fps windows")
+	mob.step_mobile_fps_governor(50.0)
+	mob.step_mobile_fps_governor(50.0)
+	if not (vp.scaling_3d_scale > mob.mobile_governor_floor_scale):
+		bad.append("governor did not step scale back up after recovery")
 	## Confirm the shared scene template Environment was NOT mutated by mobile.
 	var check_tmpl: MainGame = MAIN_SCENE.instantiate()
 	var tmpl_env := (check_tmpl.get_node("WorldEnvironment") as WorldEnvironment).environment
@@ -30057,6 +30123,88 @@ func _scenario_mobile_perf_tier() -> void:
 	vp.scaling_3d_scale = prev_scale
 	vp.scaling_3d_mode = prev_mode
 	Engine.max_physics_steps_per_frame = prev_steps
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-266) Returns all MultiMeshInstance3D nodes under `parent` matching either
+## the exact `family` name or its spatially-bucketed `family_x_z` siblings.
+func _family_mm_nodes(parent: Node, family: String) -> Array[MultiMeshInstance3D]:
+	var out: Array[MultiMeshInstance3D] = []
+	if parent == null:
+		return out
+	var prefix := family + "_"
+	for ch in parent.get_children():
+		if ch is MultiMeshInstance3D and (ch as MultiMeshInstance3D).multimesh != null:
+			var n := String(ch.name)
+			if n == family or n.begins_with(prefix):
+				out.append(ch as MultiMeshInstance3D)
+	return out
+
+
+## (T-228) Progressive chunk streaming window law:
+## (1) desktop native stays 100% resident (all manifest chunks mounted at boot);
+## (2) streamed mode (`stream_override = 1`) boots only the spawn campus ring
+##     (<= 64 chunks), answers `ground_height()` at spawn, streams in distant
+##     districts on flight approach (downtown, stadium, Reiman, Ada Hayden), and
+##     refuses corrupted chunks loudly via SHA-256 verification.
+func _scenario_ames_window_budget() -> void:
+	const S := "ames_window_budget"
+	var bad := PackedStringArray()
+	var prev_override := AmesWorld.stream_override
+	## Desktop resident identity unchanged.
+	AmesWorld.stream_override = -1
+	if AmesWorld.is_streamed():
+		bad.append("desktop native reported streamed")
+	var desk_metrics: Dictionary = (_city as AmesWorld).render_metrics()
+	if int(desk_metrics["chunk_count"]) < 500:
+		bad.append("desktop chunk_count=%d unexpectedly low" % int(desk_metrics["chunk_count"]))
+
+	## Streamed mode boot: spawn ring only.
+	AmesWorld.stream_override = 1
+	var sw: AmesWorld = AMES_WORLD_SCENE.instantiate() as AmesWorld
+	sw.position = Vector3(-9500.0, 0.0, 9500.0)
+	add_child(sw)
+	await _wait_frames(2)
+	var boot_chunks := int(sw.render_metrics()["chunk_count"])
+	if boot_chunks < 9 or boot_chunks > 64:
+		bad.append("streamed boot mounted %d chunks (want 9..64)" % boot_chunks)
+	if sw.bread_spots.is_empty():
+		bad.append("streamed boot left bread_spots empty")
+	## Campustown/Central Campus ground works right at boot.
+	var spawn_h := sw.ground_height(sw.spawn_point)
+	if spawn_h < 0.0 or spawn_h > 1.0:
+		bad.append("streamed spawn ground_height=%.2f" % spawn_h)
+	## Simulate flying to Downtown, Stadium, Reiman Gardens, and Ada Hayden.
+	var targets: Array[Vector3] = [
+		Vector3(2800.0, 30.0, -250.0), ## Downtown
+		Vector3(850.0, 30.0, 1450.0),  ## Jack Trice Stadium
+		Vector3(900.0, 30.0, 1950.0),  ## Reiman Gardens
+		Vector3(1450.0, 30.0, -4500.0),## Ada Hayden
+	]
+	for tgt: Vector3 in targets:
+		var before_c := int(sw.render_metrics()["chunk_count"])
+		sw.stream_update_for_pos(tgt, Vector3.ZERO, 64)
+		var after_c := int(sw.render_metrics()["chunk_count"])
+		if after_c <= before_c:
+			bad.append("approach to %s mounted no new chunks (%d)" % [str(tgt), after_c])
+	## Corrupted chunk payload must be rejected by SHA-256 check.
+	var manifest := AmesBaker.read_manifest(AmesWorld.CHUNKS_DIR)
+	var unmounted_entry: Dictionary = {}
+	for e: Dictionary in manifest.get("chunks", []):
+		var t := Vector2i(int(e["cx"]), int(e["cz"]))
+		if not sw._stream_mounted.has(t):
+			unmounted_entry = e
+			break
+	if unmounted_entry.is_empty():
+		bad.append("no unmounted chunk left for SHA corruption probe")
+	else:
+		var fails_before := sw.stream_sha_failures()
+		var ok := sw.mount_chunk_from_text_checked(unmounted_entry, "{\"corrupt\":true}")
+		if ok or sw.stream_sha_failures() != fails_before + 1:
+			bad.append("corrupted chunk was not rejected by SHA-256 check")
+
+	sw.free()
+	AmesWorld.stream_override = prev_override
 	_check(S, bad.is_empty(), "; ".join(bad))
 ## --- scenarios (T-262 thermals over Ames) -----------------------------------
 

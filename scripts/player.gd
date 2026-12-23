@@ -223,10 +223,14 @@ var _time_since_poof: float = 10.0 ## Seconds since the last feather poof — th
 var _touchdown_velocity: Vector3 = Vector3.ZERO ## Velocity of the first floor contact in flight — the landing juice reads this, not the skid's leftovers (T-013).
 var _air_grace: int = 0 ## Frames after a teleport where is_on_floor() is stale and must not trigger a landing.
 var _water_time: float = 0.0 ## (T-234) Seconds of continuous water-area contact — the hold backstop's clock; resets on the first dry frame.
+## (T-264) Pre-allocated substep ground-approach ray — zero per-tick allocations.
+var _substep_ray: PhysicsRayQueryParameters3D = null
 
 
 func _ready() -> void:
 	flapped.connect(pigeon.trigger_flap) ## Every real flap impulse plays a wing beat (T-011).
+	_substep_ray = PhysicsRayQueryParameters3D.new()
+	_substep_ray.exclude = [get_rid()]
 
 
 ## Hard-reset position, orientation and motion (sim harness, later restart flow).
@@ -443,10 +447,13 @@ func _move_substepped(delta: float) -> void:
 		move_and_slide()
 		return
 	var space := get_world_3d().direct_space_state
-	var ray := PhysicsRayQueryParameters3D.create(global_position,
-			global_position + velocity * delta + Vector3(0.0, -0.5, 0.0),
-			collision_mask, [get_rid()])
-	if space.intersect_ray(ray).is_empty():
+	if _substep_ray == null:
+		_substep_ray = PhysicsRayQueryParameters3D.new()
+		_substep_ray.exclude = [get_rid()]
+	_substep_ray.from = global_position
+	_substep_ray.to = global_position + velocity * delta + Vector3(0.0, -0.5, 0.0)
+	_substep_ray.collision_mask = collision_mask
+	if space.intersect_ray(_substep_ray).is_empty():
 		move_and_slide()
 		return
 	var sub := ceili(motion / COLLISION_SUBSTEP_MOTION)

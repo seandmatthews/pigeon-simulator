@@ -186,6 +186,30 @@ func _ready() -> void:
 ## --- the build (all geometry in code — scenes stay translation-only) --------
 
 
+## (T-263) Shared material cache keyed by (albedo, roughness, lit, emission) so
+## the 260+ street blades, plaques, boxes and poles reuse materials for better
+## GL Compatibility batching and fewer boot allocations.
+static var _material_cache: Dictionary = {}
+
+
+static func _shared_material(color: Color, roughness: float, lit: bool,
+		emission_energy: float) -> StandardMaterial3D:
+	var key := "%08x_%d_%d_%d" % [color.to_rgba32(), roundi(roughness * 100.0),
+			1 if lit else 0, roundi(emission_energy * 100.0)]
+	var cached: StandardMaterial3D = _material_cache.get(key)
+	if cached != null:
+		return cached
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = roughness
+	if lit:
+		mat.emission_enabled = true
+		mat.emission = color
+		mat.emission_energy_multiplier = emission_energy
+	_material_cache[key] = mat
+	return mat
+
+
 func _build() -> void:
 	var spec: Dictionary = SPEC[typology]
 	var body_col: Color = body_color if body_color.a > 0.0 else spec["body_color"]
@@ -194,13 +218,7 @@ func _build() -> void:
 	match lit_mode:
 		1: lit = false
 		2: lit = true
-	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = body_col
-	body_mat.roughness = 0.6
-	if lit:
-		body_mat.emission_enabled = true
-		body_mat.emission = body_col
-		body_mat.emission_energy_multiplier = spec["emission"]
+	var body_mat := _shared_material(body_col, 0.6, lit, float(spec["emission"]))
 	var size: Vector3 = spec["body"] if body_scale == Vector3.ZERO else body_scale
 	var body_range := _body_visibility_range()
 	match typology:
@@ -223,8 +241,7 @@ func _build() -> void:
 			cap_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			cap_inst.visibility_range_end = body_range
 			add_child(cap_inst)
-			var arm_mat := StandardMaterial3D.new()
-			arm_mat.albedo_color = Color(0.16, 0.16, 0.17)
+			var arm_mat := _shared_material(Color(0.16, 0.16, 0.17), 1.0, false, 0.0)
 			for y: float in [-0.65, 0.65]:
 				_box_part("Bracket", Vector3(size.x, 0.06, 0.30),
 						Vector3(0.0, y, -size.z * 0.5 - 0.15), arm_mat, body_range)
@@ -234,9 +251,7 @@ func _build() -> void:
 			pole.top_radius = POLE_RADIUS
 			pole.bottom_radius = POLE_RADIUS
 			pole.height = POLE_HEIGHT
-			var pole_mat := StandardMaterial3D.new()
-			pole_mat.albedo_color = Color(0.10, 0.10, 0.11)
-			pole_mat.roughness = 0.7
+			var pole_mat := _shared_material(Color(0.10, 0.10, 0.11), 0.7, false, 0.0)
 			pole.material = pole_mat
 			var pole_inst := MeshInstance3D.new()
 			pole_inst.name = "Pole"

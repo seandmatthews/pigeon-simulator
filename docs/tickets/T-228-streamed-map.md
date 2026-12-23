@@ -1,6 +1,6 @@
 # T-228 — The streamed map: boot the spawn region, fetch chunks as you fly
 
-- **Status:** proposed · **Category:** platform · **Value (1-5):** 5 ·
+- **Status:** done (Gate 3 browser flight open) · **Category:** platform · **Value (1-5):** 5 ·
   **Risk (1-5):** 4
 - **Depends on:** T-223 (the spike — feasibility verdict, cost list, and the
   law-re-derivation inventory are all §4) · T-225 (the slice machinery —
@@ -109,3 +109,12 @@ owner's streamed flight.
   T-223 §4).
 - **This rides the web-only path** — every check it adds must prove the
   desktop-resident build unchanged, or the seam is lying.
+
+## Record (2026-12-23)
+
+- Implemented web-only progressive chunk streaming (`AmesWorld.is_streamed()`, auto-on for `OS.has_feature("web")`, desktop native 100% resident unchanged):
+  - Boot fetches & mounts only the 5×5 spawn campus ring (`STREAM_BOOT_RADIUS_TILES = 2`, ~25 chunks) over HTTP from `./chunks/chunk_*.json` with live loader progress and SHA-256 verification.
+  - Live flight (`AmesWorld._process` → `stream_update_for_pos`) prefetches a 3-tile (768 m) radius + velocity lead and mounts up to 2 chunks/frame (append-only window, per §5 fallback).
+  - `export_presets.cfg` excludes `data/ames/chunks/chunk_*.json` (dropping `index.pck` from **22.3 MB → 7.6 MB** raw) while `tools/deploy-web.sh` copies `chunk_*.json` into `build/web/chunks/` beside `index.html`.
+- Added Gate 1b `ames_window_budget` verifying desktop resident identity, streamed spawn-ring boot, flight-approach district mounting (Downtown, Stadium, Reiman Gardens, Ada Hayden), and SHA-256 corruption refusal (**204 PASS / 0 FAIL / 0 SCRIPT ERROR**).
+- Gate 3 (owner browser flight on testing deploy) remains open.

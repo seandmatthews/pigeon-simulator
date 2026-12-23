@@ -105,6 +105,13 @@ const HOME_NOTE_SECONDS := 2.5 ## (T-087, folded from T-100) Game-time seconds t
 @export var mobile_fog_begin: float = 700.0
 @export var mobile_fog_end: float = 1100.0
 @export var mobile_reticle_hz: float = 15.0
+## (T-265) Dynamic 3D resolution governor on mobile: steps `scaling_3d_scale`
+## down (and sheds shadows as a last resort) if rolling FPS dips below 28,
+## and restores sharply when above 42. Inactive on desktop and fixed-fps rigs.
+@export var mobile_governor_enabled: bool = true
+@export var mobile_governor_floor_scale: float = 0.45
+@export var mobile_governor_low_fps: float = 28.0
+@export var mobile_governor_high_fps: float = 42.0
 
 ## (T-129) One entry per finished boot phase: {name: String, ms: int} — the
 ## machine-readable record behind the ms-per-phase trace line. The boot prints
@@ -228,6 +235,15 @@ var _last_bread_target: BreadCrumb = null
 ## the first bread frame and across restart_run's reset, so the eat→re-aim
 ## moment (memory freed but the latch set) still counts as a change.
 var _drew_bread_target: bool = false
+## (T-265) Mobile dynamic 3D resolution governor state.
+var _gov_active: bool = false
+var _gov_elapsed: float = 0.0
+var _gov_frames: int = 0
+var _gov_scale: float = 0.75
+var _gov_boot_scale: float = 0.75
+var _gov_low_streak: int = 0
+var _gov_high_streak: int = 0
+var _gov_shadows_shed: bool = false
 
 
 func _ready() -> void:
@@ -340,29 +356,97 @@ func _boot_stepped() -> void:
 	_apply_mobile_diet() ## Mobile performance tier (no-op on desktop).
 	player.process_mode = Node.PROCESS_MODE_DISABLED ## The pigeon hangs frozen while the world builds under it.
 	_boot_run_phase("city_ground", func() -> void: city.generate_step_ground())
+	_signal_web_progress(0.05)
 	await _boot_paint()
-	_boot_run_phase("city_blocks", city.generate_step_blocks)
-	await _boot_paint()
-	_boot_run_phase("city_visuals", city.generate_step_finish)
-	await _boot_paint()
+	if not is_inside_tree():
+		return
+	if city.has_method("is_streamed") and city.call("is_streamed") and OS.has_feature("web"):
+		## (T-228) Web streaming mode: fetch & mount the spawn campus ring over
+		## HTTP; remaining chunks stream on approach as the pigeon flies.
+		var t_stream := Time.get_ticks_msec()
+		await city.call("stream_boot_spawn_chunks",
+				func(f: float) -> void: _signal_web_progress(0.05 + 0.55 * f))
+		if not is_inside_tree():
+			return
+		var ms_stream := Time.get_ticks_msec() - t_stream
+		boot_trace.append({"name": "city_blocks_0", "ms": ms_stream})
+		print("BOOT phase=city_blocks_0 ms=%d (streamed)" % ms_stream)
+		await _boot_paint()
+		if not is_inside_tree():
+			return
+	elif city.has_method("generate_step_blocks_slice"):
+		## (T-225) Sub-slice chunk construction into ~90 ms paintable batches
+		## so WASM/mobile browsers paint live loader progress instead of freezing.
+		var batch := 0
+		var more := true
+		while more:
+			var slice_name := "city_blocks_%d" % batch
+			var t_slice := Time.get_ticks_msec()
+			more = city.call("generate_step_blocks_slice", 90)
+			var ms_slice := Time.get_ticks_msec() - t_slice
+			boot_trace.append({"name": slice_name, "ms": ms_slice})
+			print("BOOT phase=%s ms=%d" % [slice_name, ms_slice])
+			batch += 1
+			var block_frac := clampf(float(batch) / 14.0, 0.0, 1.0)
+			_signal_web_progress(0.05 + 0.55 * block_frac)
+			await _boot_paint()
+			if not is_inside_tree():
+				return
+	else:
+		_boot_run_phase("city_blocks", city.generate_step_blocks)
+		_signal_web_progress(0.60)
+		await _boot_paint()
+		if not is_inside_tree():
+			return
+	if city.has_method("finish_slice_count"):
+		var n_fin: int = city.call("finish_slice_count")
+		for fi in n_fin:
+			var idx := fi
+			_boot_run_phase("city_visuals_%d" % idx,
+					func() -> void: city.call("generate_step_finish_slice", idx))
+			_signal_web_progress(0.60 + 0.25 * float(idx + 1) / float(n_fin))
+			await _boot_paint()
+			if not is_inside_tree():
+				return
+	else:
+		_boot_run_phase("city_visuals", city.generate_step_finish)
+		_signal_web_progress(0.85)
+		await _boot_paint()
+		if not is_inside_tree():
+			return
 	_place_pigeon_on_corridor() ## (T-178 round 1) The bands anchor on the pigeon, not the scene default.
 	## Spawner batches — cars first (their populate anchors the tailgate crumbs
 	## the bread batch's survivor pass must find — the load-bearing order from
 	## bread_spawner.gd's T-114 note), then tourists, bread, elders, cafes.
 	_boot_run_phase("spawn_cars", car_spawner.populate)
+	_signal_web_progress(0.88)
 	await _boot_paint()
+	if not is_inside_tree():
+		return
 	_boot_run_phase("spawn_tourists", tourist_spawner.populate)
+	_signal_web_progress(0.91)
 	await _boot_paint()
+	if not is_inside_tree():
+		return
 	_boot_run_phase("spawn_bread", bread_spawner.populate)
+	_signal_web_progress(0.94)
 	await _boot_paint()
+	if not is_inside_tree():
+		return
 	_boot_run_phase("spawn_elders", elder_spawner.populate)
+	_signal_web_progress(0.97)
 	await _boot_paint()
+	if not is_inside_tree():
+		return
 	_boot_run_phase("spawn_cafes", cafe_spawner.populate)
 	## (T-181) The crosswalk yield's senses re-read AFTER the zone crowd
 	## exists — the tourists populate after the cars, and the T-180 band
 	## yield must watch them (the MU corner's Lincoln Way crossing).
 	car_spawner.refresh_watched()
+	_signal_web_progress(1.0)
 	await _boot_paint() ## The first warm frame: a fully built world on screen.
+	if not is_inside_tree():
+		return
 	_finish_boot()
 	player.process_mode = Node.PROCESS_MODE_INHERIT ## The world stands under it — the pigeon flies.
 	print("BOOT phase=total ms=%d phases=%d" % [
@@ -427,8 +511,10 @@ func _place_pigeon_on_corridor() -> void:
 	## wiring's neighbour, never stale across restarts for the same reason).
 	player.updraft_world = city as AmesWorld
 	var ames_updraft_world := city as AmesWorld
-	if ames_updraft_world != null and ames_updraft_world.updrafts != null:
-		ames_updraft_world.updrafts.player = player
+	if ames_updraft_world != null:
+		ames_updraft_world.set_stream_player(player) ## (T-228)
+		if ames_updraft_world.updrafts != null:
+			ames_updraft_world.updrafts.player = player
 	player.reset_flight(player.respawn_point)
 
 
@@ -448,6 +534,9 @@ func _apply_web_diet() -> void:
 	if not web_diet_enabled or not Game.is_web():
 		return
 	RenderingServer.directional_shadow_atlas_set_size(web_shadow_atlas_size, true)
+	if not Game.is_mobile():
+		RenderingServer.directional_soft_shadow_filter_set_quality(
+				RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
 	var sun := get_node_or_null("Sun") as DirectionalLight3D
 	if sun != null and not Game.is_mobile():
 		## Desktop web halves shadow pass count (4 splits → 2) with negligible
@@ -481,6 +570,8 @@ func _apply_mobile_diet() -> void:
 	vp.scaling_3d_scale = render_scale
 	Engine.max_physics_steps_per_frame = web_max_physics_steps
 	RenderingServer.directional_shadow_atlas_set_size(mobile_shadow_atlas_size, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(
+			RenderingServer.SHADOW_QUALITY_HARD)
 	var sun := get_node_or_null("Sun") as DirectionalLight3D
 	if sun != null:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -507,9 +598,66 @@ func _apply_mobile_diet() -> void:
 		"fog_end": mobile_fog_end,
 		"reticle_hz": mobile_reticle_hz,
 	}
+	_gov_active = mobile_governor_enabled
+	_gov_scale = render_scale
+	_gov_boot_scale = render_scale
+	_gov_elapsed = 0.0
+	_gov_frames = 0
+	_gov_low_streak = 0
+	_gov_high_streak = 0
+	_gov_shadows_shed = false
 	print("BOOT mobile_diet: scale=%.2f (dpr=%.2f) shadow=ortho/%d/%.0fm far=%.0f fog=%.0f..%.0f" % [
 			render_scale, dpr, mobile_shadow_atlas_size, mobile_shadow_distance,
 			mobile_camera_far, mobile_fog_begin, mobile_fog_end])
+
+
+## (T-265) One 1 Hz governor step on mobile: drops 3D render scale toward
+## `mobile_governor_floor_scale` (and sheds directional shadows as a last resort
+## after two consecutive <26 fps windows) to hold a 30 fps floor, stepping back
+## up with 2-window hysteresis when headroom exceeds `mobile_governor_high_fps`.
+func step_mobile_fps_governor(avg_fps: float) -> void:
+	if not _gov_active:
+		return
+	var vp := get_viewport()
+	if avg_fps < mobile_governor_low_fps:
+		_gov_high_streak = 0
+		_gov_low_streak += 1
+		if _gov_scale > mobile_governor_floor_scale + 0.001:
+			_gov_scale = maxf(mobile_governor_floor_scale, _gov_scale - 0.05)
+			if vp != null:
+				vp.scaling_3d_scale = _gov_scale
+			_gov_low_streak = 0
+		elif avg_fps < mobile_governor_low_fps - 2.0 and _gov_low_streak >= 2 \
+				and not _gov_shadows_shed:
+			var sun := get_node_or_null("Sun") as DirectionalLight3D
+			if sun != null:
+				sun.shadow_enabled = false
+			_gov_shadows_shed = true
+			_gov_low_streak = 0
+	elif avg_fps > mobile_governor_high_fps:
+		_gov_low_streak = 0
+		_gov_high_streak += 1
+		if _gov_high_streak >= 2:
+			_gov_high_streak = 0
+			if _gov_shadows_shed:
+				var sun := get_node_or_null("Sun") as DirectionalLight3D
+				if sun != null:
+					sun.shadow_enabled = true
+				_gov_shadows_shed = false
+			elif _gov_scale < _gov_boot_scale - 0.001:
+				_gov_scale = minf(_gov_boot_scale, _gov_scale + 0.05)
+				if vp != null:
+					vp.scaling_3d_scale = _gov_scale
+	else:
+		_gov_low_streak = 0
+		_gov_high_streak = 0
+
+
+## (T-225) Feed sliced-boot progress (0..1) to the web shell progress bar.
+func _signal_web_progress(frac: float) -> void:
+	if not OS.has_feature("web"):
+		return
+	JavaScriptBridge.eval("window.pigeonBootProgress && window.pigeonBootProgress(%.3f);" % clampf(frac, 0.0, 1.0), true)
 
 
 ## (T-129, leg 2) Tell the web export shell the game is warm: the loader holds
@@ -574,6 +722,16 @@ func _process(delta: float) -> void:
 		if _favor_note_left <= 0.0:
 			_favor_note_left = 0.0
 			_show_favor(Game.favor, 0) ## Back to the rest text, no tint.
+	if _gov_active and delta > 0.0 and delta < 0.25 \
+			and player.process_mode != Node.PROCESS_MODE_DISABLED \
+			and not get_tree().paused:
+		_gov_elapsed += delta
+		_gov_frames += 1
+		if _gov_elapsed >= 1.0:
+			var avg_fps := float(_gov_frames) / _gov_elapsed
+			_gov_elapsed = 0.0
+			_gov_frames = 0
+			step_mobile_fps_governor(avg_fps)
 
 
 ## The HUD pulse (T-013): a combo escalation bumps the score line up a size —

@@ -367,6 +367,19 @@ var _cached_crosswalk_blocked := false
 ## `_nearest_car_gap(_pass_target)` sampled at the scan tick.
 var _cached_pass_gap := INF
 
+## (T-264) Far-car physics LOD: unobstructed cars beyond this flat distance from
+## the player throttle `move_and_slide()` to every 3rd tick (20 Hz) and advance
+## kinematically on skipped ticks. Near cars and bare-rig tests (`player == null`)
+## stay full 60 Hz.
+const FAR_LOD_DIST := 110.0
+const FAR_LOD_DIST_MOBILE := 75.0
+const FAR_LOD_PHYSICS_INTERVAL := 3
+var _far_lod_tick: int = 0
+var _blink_left_shown: bool = false
+var _blink_right_shown: bool = false
+var _blink_initialized: bool = false
+static var _blinker_seats_cache: Dictionary = {}
+
 @onready var _body_mesh: MeshInstance3D = $Visual/Body
 @onready var _flag_pole: MeshInstance3D = $Visual/FlagPole
 @onready var _flag_banner: MeshInstance3D = $Visual/FlagBanner
@@ -405,6 +418,7 @@ func _ready() -> void:
 	for mi: Node in $Visual.find_children("*", "GeometryInstance3D", true, false):
 		(mi as GeometryInstance3D).visibility_range_end = vis_range
 	_scan_phase = get_instance_id() % SCAN_INTERVAL ## Decision-batch stagger.
+	_far_lod_tick = get_instance_id() % FAR_LOD_PHYSICS_INTERVAL
 	_fleet.append(self)
 
 
@@ -490,7 +504,15 @@ func _drive(delta: float) -> void:
 		_scan_phase = 0
 		_refresh_block()
 		_cached_blocker_dist = _blocker_distance()
-		_cached_crosswalk_blocked = _crosswalk_blocked(_current_entry())
+		var scan_entry := _current_entry()
+		## (T-264) Crosswalk sweep only matters near/at the stop line — skip the
+		## ~124-dot-product band scan while mid-block far from the corner.
+		if not scan_entry.is_empty() and (bool(scan_entry.get("registered", false))
+				or bool(scan_entry.get("committed", false))
+				or _entry_along(scan_entry) < 25.0):
+			_cached_crosswalk_blocked = _crosswalk_blocked(scan_entry)
+		else:
+			_cached_crosswalk_blocked = false
 		_cached_pass_gap = _nearest_car_gap(_pass_target) if _passing else INF
 	## The wedge watchdog measures LAST frame's displacement (cheap, honest).
 	var moved := Vector2(global_position.x - _prev_pos.x,
@@ -629,7 +651,23 @@ func _drive(delta: float) -> void:
 	velocity.x = fwd.x * hspeed
 	velocity.z = fwd.z * hspeed
 	velocity.y = -2.0 ## Stay glued to the asphalt.
-	move_and_slide()
+	var use_far_lod := false
+	if player != null and is_instance_valid(player) and not _passing \
+			and _cached_blocker_dist == INF:
+		var dx := global_position.x - player.global_position.x
+		var dz := global_position.z - player.global_position.z
+		var lod_r := FAR_LOD_DIST_MOBILE if Game.is_mobile() else FAR_LOD_DIST
+		if dx * dx + dz * dz > lod_r * lod_r:
+			use_far_lod = true
+	if use_far_lod:
+		_far_lod_tick = (_far_lod_tick + 1) % FAR_LOD_PHYSICS_INTERVAL
+		if _far_lod_tick == 0:
+			move_and_slide()
+		elif hspeed > 0.01:
+			global_position.x += velocity.x * delta
+			global_position.z += velocity.z * delta
+	else:
+		move_and_slide()
 	_update_pass(delta)
 	_apply_blinker_meshes()
 
@@ -716,6 +754,7 @@ func _protocol_speed(entry: Dictionary, hspeed: float, target_speed: float) -> V
 		var cap := sqrt(2.0 * brake_decel * maxf(0.0, along - STOP_MARGIN))
 		if hspeed <= full_stop_speed and along <= 1.0 and along >= -3.0:
 			entry.registered = true
+			_cached_crosswalk_blocked = _crosswalk_blocked(entry)
 			traffic.register_arrival(self, entry.node, _entry_axis(entry), entry.turn)
 		return Vector2(minf(target_speed, cap), cap <= 0.0)
 	## Committed and rolling the box: a late-entering body re-holds the car
@@ -1124,13 +1163,19 @@ func _apply_blinker_meshes() -> void:
 
 
 ## One lamp pass: `side`'s pair takes `lit`, the other pair goes dark.
+## (T-264) Dirty-checked so steady-state driving skips 4 RenderingServer writes/tick.
 func _set_blinker_lamps(side: int, lit: bool) -> void:
 	var left := lit and side < 0
 	var right := lit and side > 0
-	_blink_fl.visible = left
-	_blink_rl.visible = left
-	_blink_fr.visible = right
-	_blink_rr.visible = right
+	if not _blink_initialized or left != _blink_left_shown:
+		_blink_fl.visible = left
+		_blink_rl.visible = left
+		_blink_left_shown = left
+	if not _blink_initialized or right != _blink_right_shown:
+		_blink_fr.visible = right
+		_blink_rr.visible = right
+		_blink_right_shown = right
+	_blink_initialized = true
 
 
 ## (T-168) The `car_blinker` dev verb's entry (CaptureRecorder dispatches it;
@@ -1164,11 +1209,19 @@ func _seat_blinkers() -> void:
 	if lens == null:
 		push_warning("Car: BlinkFL mesh is not a BoxMesh — blinker seat derivation skipped")
 		return
+	var nodes: Array[MeshInstance3D] = [_blink_fl, _blink_fr, _blink_rl, _blink_rr]
+	var cache_key := "%s:%s" % [str(_body_mesh.mesh.get_rid()), str(lens.size)]
+	if _blinker_seats_cache.has(cache_key):
+		var cached: Array = _blinker_seats_cache[cache_key]
+		for i in nodes.size():
+			if cached[i] != null:
+				nodes[i].position = cached[i]
+		return
 	var arrays := _body_mesh.mesh.surface_get_arrays(0)
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var nodes: Array[MeshInstance3D] = [_blink_fl, _blink_fr, _blink_rl, _blink_rr]
 	var half_height := lens.size.y * 0.5
+	var derived: Array = [null, null, null, null]
 	for i in nodes.size():
 		var seed_point := BLINKER_SEEDS[i]
 		var hit := Vector3.ZERO
@@ -1189,7 +1242,10 @@ func _seat_blinkers() -> void:
 			continue
 		if normal.dot(seed_point - hit) < 0.0:
 			normal = -normal
-		nodes[i].position = hit + normal * (half_height - BLINKER_SINK)
+		var pos := hit + normal * (half_height - BLINKER_SINK)
+		nodes[i].position = pos
+		derived[i] = pos
+	_blinker_seats_cache[cache_key] = derived
 
 
 ## Closest point on the triangle abc to p (Ericson, Real-Time Collision

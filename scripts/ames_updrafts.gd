@@ -99,8 +99,9 @@ const RANGE_END := 1500.0
 ## so the fade is done before either cull reading pops the node.
 const RANGE_FADE_SPAN := 200.0
 const RANGE_FADE_EARLY := 20.0
-## Puffs per column (instances per stream MultiMesh).
+## Puffs per column (instances per stream MultiMesh; halved on mobile for fill rate, T-263).
 const STREAM_INSTANCES := 16
+const MOBILE_STREAM_INSTANCES := 8
 ## Pool of stream nodes / areas: one per slot plus the handover twin.
 const STREAM_POOL := 24
 
@@ -112,7 +113,7 @@ const STREAM_POOL := 24
 ## if one ever does, `MAIN_CAM_INV_VIEW_MATRIX` is the matrix to read.
 const STREAM_SHADER := "
 shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_disabled, unshaded, specular_disabled;
+render_mode blend_mix, depth_draw_never, unshaded, specular_disabled;
 
 uniform float range_end = 1500.0;
 uniform float seed_phase = 0.0;
@@ -170,6 +171,9 @@ void vertex() {
 
 void fragment() {
 	float r = length(UV - vec2(0.5)) * 2.0;
+	if (r > 0.98) {
+		discard;
+	}
 	ALBEDO = mix(core_tint.rgb, rim_tint.rgb, clamp(r, 0.0, 1.0));
 	ALPHA = v_alpha * (1.0 - smoothstep(0.45, 0.98, r));
 }
@@ -218,6 +222,8 @@ var _areas: Array[Area3D] = []
 var _areas_root: Node3D
 var _shader: Shader
 var _quad: QuadMesh
+var _area_shape: CylinderShape3D
+var _stream_instances: int = STREAM_INSTANCES
 var _sites: Array[Dictionary] = [] ## {x, z, base, family}
 var _site_cells: Dictionary = {} ## Spatial hash of pool indices, 250 m cells.
 var _range_end := RANGE_END
@@ -235,7 +241,9 @@ const SITE_CELL := 250.0
 func _init(owning_world: AmesWorld, areas_root: Node3D) -> void:
 	world = owning_world
 	_areas_root = areas_root
-	_range_end = AmesWorld.MOBILE_FLAT_RANGE_END if Game.is_mobile() else RANGE_END
+	var mobile := Game.is_mobile()
+	_range_end = AmesWorld.MOBILE_FLAT_RANGE_END if mobile else RANGE_END
+	_stream_instances = MOBILE_STREAM_INSTANCES if mobile else STREAM_INSTANCES
 	_rng.seed = world.seed_value
 	_focus = world.spawn_point
 	_build_sites()
@@ -603,6 +611,9 @@ func _build_pools() -> void:
 	_shader.code = STREAM_SHADER
 	_quad = QuadMesh.new()
 	_quad.size = Vector2(1.0, 1.0)
+	_area_shape = CylinderShape3D.new()
+	_area_shape.radius = EDGE_RADIUS
+	_area_shape.height = TOP_HEIGHT
 	_streams.clear()
 	_areas.clear()
 	for i: int in STREAM_POOL:
@@ -624,8 +635,8 @@ func _make_stream(i: int) -> MultiMeshInstance3D:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
 	mm.mesh = _quad
-	mm.instance_count = STREAM_INSTANCES
-	mm.visible_instance_count = STREAM_INSTANCES
+	mm.instance_count = _stream_instances
+	mm.visible_instance_count = _stream_instances
 	## (T-262, the invisible streams' root defect, measured on the box
 	## 2026-12-22) The instance transforms are WRITTEN here, identity. A
 	## MultiMesh allocated in code does not hand identity transforms to a
@@ -637,7 +648,7 @@ func _make_stream(i: int) -> MultiMeshInstance3D:
 	## readback does: 0 pixels unwritten, 932 / 59 pixels at 300 / 1,320 m
 	## written (GL Compatibility, the Intel GPU). The billboards are placed
 	## by the shader, so the transforms stay identity for the node's life.
-	for k: int in STREAM_INSTANCES:
+	for k: int in _stream_instances:
 		mm.set_instance_transform(k, Transform3D())
 	node.multimesh = mm
 	var mat := ShaderMaterial.new()
@@ -675,10 +686,7 @@ func _make_area() -> Area3D:
 	area.monitorable = false
 	area.monitoring = false
 	var shape := CollisionShape3D.new()
-	var cyl := CylinderShape3D.new()
-	cyl.radius = EDGE_RADIUS
-	cyl.height = TOP_HEIGHT
-	shape.shape = cyl
+	shape.shape = _area_shape
 	area.add_child(shape)
 	_areas_root.add_child(area)
 	return area
@@ -860,19 +868,17 @@ func _birth(col: Column) -> void:
 	mat.set_shader_parameter("life_strength", col.strength)
 	_stream_serial += 1
 	var phases := PackedFloat32Array()
-	phases.resize(STREAM_INSTANCES)
-	for k: int in STREAM_INSTANCES:
+	phases.resize(_stream_instances)
+	for k: int in _stream_instances:
 		phases[k] = _rng.randf()
 	col.stream.set_meta("phases", phases)
 	_birth_serial += 1
 	col.birth_serial = _birth_serial
 	_write_stream(col)
-	## The phase rides the instance transform's X scale (see the shader).
-	for k: int in STREAM_INSTANCES:
+	## The phase rides the instance custom data (see the shader).
+	for k: int in _stream_instances:
 		col.stream.multimesh.set_instance_custom_data(k, Color(
 				phases[k], 0.0, 0.0, 1.0))
-	(col.stream.material_override as ShaderMaterial).set_shader_parameter(
-			"life_strength", col.strength)
 
 
 ## Writes a column's fade state — the strength uniform per node (the
@@ -902,13 +908,9 @@ func _update_strengths(slot_i: int) -> void:
 		col.strength = clampf(col.age / FADE_SECONDS, 0.0, 1.0)
 	if col.stream != null and absf(col.strength - col.written_strength) > 0.002:
 		_write_stream(col)
-		(col.stream.material_override as ShaderMaterial).set_shader_parameter(
-				"life_strength", col.strength)
 	if dying != null and dying.stream != null \
 			and absf(dying.strength - dying.written_strength) > 0.002:
 		_write_stream(dying)
-		(dying.stream.material_override as ShaderMaterial).set_shader_parameter(
-				"life_strength", dying.strength)
 
 
 ## A column leaves its pools: the area stops watching, the stream hides.

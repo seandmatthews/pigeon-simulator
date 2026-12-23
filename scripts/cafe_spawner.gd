@@ -156,7 +156,30 @@ func shirt_color(spot_index: int, seat: int) -> Color:
 func visual(key: String) -> MultiMeshInstance3D:
 	if not is_instance_valid(visuals_root):
 		return null
-	return visuals_root.get_node_or_null(key.to_pascal_case()) as MultiMeshInstance3D
+	var base := key.to_pascal_case()
+	var exact := visuals_root.get_node_or_null(base) as MultiMeshInstance3D
+	if exact != null:
+		return exact
+	var prefix := base + "_"
+	for ch in visuals_root.get_children():
+		if ch is MultiMeshInstance3D and String(ch.name).begins_with(prefix):
+			return ch as MultiMeshInstance3D
+	return null
+
+
+## (T-266) Total MultiMesh instance count across all spatial buckets for `key`.
+func visual_instance_count(key: String) -> int:
+	if not is_instance_valid(visuals_root):
+		return 0
+	var base := key.to_pascal_case()
+	var prefix := base + "_"
+	var total := 0
+	for ch in visuals_root.get_children():
+		if ch is MultiMeshInstance3D and (ch as MultiMeshInstance3D).multimesh != null:
+			var n := String(ch.name)
+			if n == base or n.begins_with(prefix):
+				total += (ch as MultiMeshInstance3D).multimesh.instance_count
+	return total
 
 
 ## The per-instance color queued for one MultiMesh instance — the exact value
@@ -310,11 +333,17 @@ func _queue_mm(queues: Dictionary, key: String, xf: Transform3D, color: Color = 
 ## eliminates ~630k shadow tris across Ames). On mobile, instances are spatially
 ## bucketed into 512 m cells with a 380 m visibility range so distant cafes
 ## across town are frustum/distance culled.
+## (T-266) Spatial bucketing for CafeVisuals on both desktop and mobile so
+## distant cafes across town are frustum/distance culled.
+const CAFE_CELL := 256.0
+const CAFE_RANGE := 350.0
 const MOBILE_CAFE_CELL := 256.0
 const MOBILE_CAFE_RANGE := 180.0
 
 func _spawn_visuals(queues: Dictionary) -> void:
 	var mobile := Game.is_mobile()
+	var cell_size := MOBILE_CAFE_CELL if mobile else CAFE_CELL
+	var range_end := MOBILE_CAFE_RANGE if mobile else CAFE_RANGE
 	for key: String in queues:
 		var data: Dictionary = queues[key]
 		var xfs: Array = data.xfs
@@ -322,27 +351,10 @@ func _spawn_visuals(queues: Dictionary) -> void:
 		var use_colors: bool = SHIRT_KEYS.has(key)
 		var mesh: Mesh = _visual_mesh(key)
 		var casts_shadow: bool = (key == "table_top") and not mobile
-		if not mobile:
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.use_colors = use_colors
-			mm.mesh = mesh
-			mm.instance_count = xfs.size()
-			for i in xfs.size():
-				mm.set_instance_transform(i, xfs[i])
-				if use_colors:
-					mm.set_instance_color(i, colors[i])
-			var node := MultiMeshInstance3D.new()
-			node.name = key.to_pascal_case()
-			node.multimesh = mm
-			if not casts_shadow:
-				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			visuals_root.add_child(node)
-			continue
 		var cells: Dictionary = {}
 		for i in xfs.size():
 			var o: Vector3 = (xfs[i] as Transform3D).origin
-			var cell := Vector2i(floori(o.x / MOBILE_CAFE_CELL), floori(o.z / MOBILE_CAFE_CELL))
+			var cell := Vector2i(floori(o.x / cell_size), floori(o.z / cell_size))
 			if not cells.has(cell):
 				cells[cell] = []
 			(cells[cell] as Array).append(i)
@@ -367,8 +379,9 @@ func _spawn_visuals(queues: Dictionary) -> void:
 			var node := MultiMeshInstance3D.new()
 			node.name = "%s_%d_%d" % [key.to_pascal_case(), cell.x, cell.y]
 			node.multimesh = mm
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			node.visibility_range_end = MOBILE_CAFE_RANGE
+			if not casts_shadow:
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.visibility_range_end = range_end
 			visuals_root.add_child(node)
 
 
