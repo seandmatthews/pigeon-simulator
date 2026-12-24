@@ -1,8 +1,8 @@
 # T-298 — Train & wildlife CPU/draw-call trims (`AmesTrain`, `Swan`, `Butterfly`)
 
-- **Status:** proposed · **Category:** code-optimization · **Value (1-5):** 3 · **Risk (1-5):** 1
+- **Status:** doing · **Category:** code-optimization · **Value (1-5):** 3 · **Risk (1-5):** 1
 - **Depends on:** T-185, T-194, T-204, T-263
-- **Refs:** `scripts/ames_train.gd` (`_apply_state`, `_point_at`), `scripts/swan.gd`, `scripts/butterfly.gd`.
+- **Refs:** `scripts/ames_train.gd` (`_apply_state`, `_seek`, `_out_of_range`), `scripts/swan.gd`, `scripts/butterfly.gd`, `scripts/butterfly_swarm.gd`, `scripts/mesh_kit.gd`, `scripts/ames_world.gd`.
 
 ## Why
 
@@ -24,12 +24,28 @@ Three ambient world entities spend disproportionate CPU and draw calls even when
 
 ## Acceptance criteria
 
-- [ ] `AmesTrain._apply_state()` allocates zero Dictionaries per tick and walks `_seg_lens` monotonically instead of 32 linear scans from index 0
-- [ ] `AmesTrain` `Consist` has bounded shadow/visibility cost (does not cast shadow map draws from across the map)
-- [ ] `Swan` and `Butterfly` share meshes/materials, reduce combined draw calls by **≥ 60%**, carry `visibility_range_end`, and skip animation updates when far from the player
-- [ ] All rail/train, Lake LaVerne swan, and Reiman Gardens butterfly Gate 1b scenarios pass unchanged
+- [x] `AmesTrain._apply_state()` allocates zero Dictionaries per tick and walks `_seg_lens` monotonically instead of 32 linear scans from index 0
+- [x] `AmesTrain` `Consist` has bounded shadow/visibility cost (does not cast shadow map draws from across the map) — per-tick `custom_aabb` follows the consist (~222×12×111 m instead of the 5 km route), `_node` hides and skips uploads past camera range (1,300 m mobile / 2,600 m desktop), and shadows are off on mobile
+- [x] `Swan` and `Butterfly` share meshes/materials, reduce combined draw calls by **≥ 60%**, carry `visibility_range_end`, and skip animation updates when far from the player — **70 → 9 draw calls (-87%)**: 6 for two swans (1 shared material, 3 shared meshes) + 3 `MultiMeshInstance3D`s for eight butterflies (`ButterflySwarm`, 1 shared material); camera distance gating skips poses past 2× draw horizon (never headless)
+- [x] All rail/train, Lake LaVerne swan, and Reiman Gardens butterfly Gate 1b scenarios pass unchanged — `laverne_swans_present`, `rail_dressing_pins`, `reiman_gardens_dims`, and new `wildlife_train_trims` all pass
 - [ ] Gate 1 + Gate 1b + Gate 2 green on the basement box
 
 ## Verification
 
 Run Gate 1 + Gate 1b (`tests/sim_test.tscn`) + Gate 2 (`tests/autoplay.tscn`) via `python tests/tools/box.py godot`.
+
+## Record (2026-12-24)
+
+**Shared primitive baker (`scripts/mesh_kit.gd`).** `MeshKit.bake(parts, roughness)` merges primitive meshes into one vertex-coloured `ArrayMesh` surface (converting authored sRGB colours to linear and transforming normals by the inverse-transpose basis) and shares one `StandardMaterial3D` per roughness value.
+
+**`AmesTrain` (`scripts/ames_train.gd`).** Precomputes cumulative route lengths (`PackedFloat64Array`), segment unit directions (`PackedVector3Array`), and tail-to-nose part order (`_arc_order`). `_seek(s)` walks forward monotonically into `_pt`/`_dir` with zero `Dictionary` allocations. `_apply_state()` hides `_node` and skips MultiMesh uploads when the camera is past `UPLOAD_RANGE_MOBILE` (1,300 m) / `UPLOAD_RANGE_DESKTOP` (2,600 m), updates `_mm.custom_aabb` to tightly hug the active consist each anchored tick, and disables shadows on mobile.
+
+**`Swan` (`scripts/swan.gd`).** Ten static body primitives (hull, tail, bill, knob, 5 neck beads, head) bake into one shared `_body_mesh`, and each wing shell bakes into one shared mesh on the existing live `wing_l`/`wing_r` pivots — **22 → 6 draw calls**, one shared material, `visibility_range_end` 220 m mobile / 350 m desktop, pose skipped past 2× range.
+
+**`Butterfly` + `ButterflySwarm` (`scripts/butterfly.gd`, `scripts/butterfly_swarm.gd`, `scripts/ames_world.gd`).** Keeps the 8 `Butterfly` nodes under `ReimanButterflies` with zero physics bodies, writing transforms into 3 shared `MultiMeshInstance3D`s (`Bodies`, `WingsL`, `WingsR`) under `ReimanButterflyMeshes` — **48 → 3 draw calls**, 24 → 1 material, `visibility_range_end` 80 m mobile / 120 m desktop, pose skipped past 2× range.
+
+**Gate 1b row (`wildlife_train_trims`):**
+- 853 train route seeks across the traversal match the old linear walk with **0 misses**; mid-traverse cull box measures `[221.8, 12.0, 111.2] m` centred on the consist.
+- Swans = 6 draws sharing 3 meshes and 1 material (baked body spans within 4 mm SphereMesh chord offset of the 10-primitive union); butterflies = 3 MultiMesh draws sharing 1 material; total **9 draws** (down from 70, **-87%**).
+
+**Not measured:** per-frame GPU/CPU milliseconds in isolation on mobile hardware; Gate 3 visual spot-check of baked swans/butterflies.

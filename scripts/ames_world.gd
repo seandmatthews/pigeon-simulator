@@ -9414,10 +9414,14 @@ func _reiman_boxes(c: Vector2) -> Array[Dictionary]:
 ## entrance beds east of the conservatory — a fixed ring, phases spread by
 ## fraction (zero RNG), parented under `ReimanButterflies/`. The scope guard
 ## lives in `butterfly.gd`: no colliders, no bread, no citizen machinery.
+## (T-298) They draw through `ButterflySwarm` — three shared MultiMeshes under
+## a sibling root — each node writing its slot's transforms.
 func _build_reiman_butterflies() -> void:
 	var root := Node3D.new()
 	root.name = "ReimanButterflies"
 	add_child(root)
+	var swarm := ButterflySwarm.new(BUTTERFLY_COUNT)
+	add_child(swarm)
 	butterflies = []
 	for k: int in BUTTERFLY_COUNT:
 		var a := TAU * float(k) / float(BUTTERFLY_COUNT)
@@ -9430,6 +9434,8 @@ func _build_reiman_butterflies() -> void:
 		bfly.home = home
 		bfly.phase = float(k) / float(BUTTERFLY_COUNT)
 		bfly.flap_phase = fposmod(float(k) * 0.137, 1.0) ## Desynced, still deterministic.
+		bfly.swarm = swarm
+		bfly.slot = k
 		root.add_child(bfly)
 		butterflies.append({
 			"node": bfly, "home": home, "phase": bfly.phase,

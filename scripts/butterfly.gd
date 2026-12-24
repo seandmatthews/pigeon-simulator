@@ -12,6 +12,12 @@ extends Node3D
 ## carries nothing the T-165 gait law touches — no imported clips, no
 ## AnimationPlayer, no citizen machinery.
 ##
+## (T-298) The node carries no meshes: it works out its pose and writes the
+## slot's three transforms into the swarm's shared MultiMeshes
+## (`ButterflySwarm`) — eight accents in three draw calls, where each drew
+## six of its own. The pose (a pure function of the clock) is skipped while
+## the camera is far past the draw range, never on a headless run.
+##
 ## The scope guard is structural, the swan's law verbatim: the butterfly owns
 ## NO physics body and NO area — collision_layer stays 0, the pigeon flies
 ## through it, a dropping falls past it. Not perchable, not splat-able, not
@@ -41,6 +47,15 @@ const BOB_AMP := 0.12
 const FLAP_RATE := 11.0
 const FLAP_AMP := 1.05 ## rad — near-vertical stroke tips.
 
+## The wing pivots' seat: off the body's flank, a touch forward.
+const PIVOT_X := 0.014
+const PIVOT_Z := -0.02
+
+## (T-298) The pose runs until the camera is this far out — twice the swarm's
+## draw range — and asks where the camera is every few frames.
+const POSE_RANGE_MULT := 2.0
+const CAMERA_CHECK_FRAMES := 20
+
 ## Start offset around the wander circle and the clocks, as fractions [0, 1).
 @export var phase: float = 0.0
 ## The flap/idle clock offset — the eight never shiver in sync.
@@ -51,23 +66,38 @@ const FLAP_AMP := 1.05 ## rad — near-vertical stroke tips.
 ## tree; the wander circles it.
 var home: Vector3 = Vector3.ZERO
 
-## The live wing pivots (the gate samples nothing on them — the count and
-## the no-collision law are the whole contract — but the flap drives them).
-var wing_l: Node3D
-var wing_r: Node3D
+## (T-298) Where this butterfly draws: the swarm's three MultiMeshes and its
+## slot in them. Set by the world before the node enters the tree; a node
+## without a swarm poses and draws nothing.
+var swarm: ButterflySwarm = null
+var slot: int = -1
 
 var _clock: float = 0.0
 
+## (T-298) The camera, read every CAMERA_CHECK_FRAMES; null on a headless run
+## or a rig without one, where the butterfly always poses.
+var _camera: Camera3D = null
+var _frames_to_camera_check: int = 0
+var _pose_range: float = 0.0
+
 
 func _ready() -> void:
-	_build_visual()
 	var a := TAU * fposmod(phase, 1.0)
 	position = home + Vector3(cos(a) * WANDER_RADIUS, 0.0, sin(a) * WANDER_RADIUS)
 	_clock = TAU * fposmod(flap_phase, 1.0) / TAU
+	_pose_range = POSE_RANGE_MULT * (swarm.vis_range() if swarm != null else ButterflySwarm.VIS_RANGE_DESKTOP)
+	_pose()
 
 
 func _process(delta: float) -> void:
 	_clock += delta
+	if _far_from_camera():
+		return ## The clock goes on; the pose waits for the butterfly to be in sight.
+	_pose()
+
+
+## The pose at the clock's current value, written to the node and the swarm.
+func _pose() -> void:
 	## The drift circle around the home bed.
 	var a := TAU * fposmod(phase, 1.0) + TAU * WANDER_RATE * _clock
 	position = home + Vector3(
@@ -76,72 +106,30 @@ func _process(delta: float) -> void:
 			sin(a) * WANDER_RADIUS)
 	## Face along the drift.
 	rotation.y = atan2(-cos(a), -sin(a))
+	if swarm == null or slot < 0:
+		return
 	## The flap: mirrored z-rock on the two pivots.
 	var flap := sin(_clock * TAU * FLAP_RATE) * FLAP_AMP
-	wing_l.rotation = Vector3(0.0, 0.0, flap)
-	wing_r.rotation = Vector3(0.0, 0.0, -flap)
+	swarm.write(slot, transform, transform * _wing_xf(1.0, flap), transform * _wing_xf(-1.0, flap))
 
 
-## --- the primitive rig (the nature/13 accent read) -------------------------
+## One wing pivot's transform in the butterfly's frame: seated at the flank,
+## rocked by the flap (the left wing up is the right wing down).
+func _wing_xf(side: float, flap: float) -> Transform3D:
+	return Transform3D(Basis.IDENTITY, Vector3(PIVOT_X * side, 0.0, PIVOT_Z)) \
+			* Transform3D(Basis(Vector3.BACK, flap * side), Vector3.ZERO)
 
 
-func _build_visual() -> void:
-	var wing := StandardMaterial3D.new()
-	wing.albedo_color = COLOR_WING
-	wing.roughness = 0.8
-	var edge := StandardMaterial3D.new()
-	edge.albedo_color = COLOR_WING_EDGE
-	edge.roughness = 0.8
-	var body := StandardMaterial3D.new()
-	body.albedo_color = COLOR_BODY
-	body.roughness = 0.8
-	_body_part(body, BODY_SIZE, Vector3.ZERO) ## Caber.
-	_body_part(body, Vector3(0.02, 0.02, 0.03), Vector3(0.0, 0.012, -0.085)) ## Head.
-	wing_l = _wing_pivot(wing, edge, 1.0)
-	wing_r = _wing_pivot(wing, edge, -1.0)
-
-
-## One body part: a scaled box at `pos` (the caber and the head bead).
-func _body_part(mat: StandardMaterial3D, size: Vector3, pos: Vector3) -> void:
-	var part := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = mat
-	part.mesh = mesh
-	part.position = pos
-	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	part.visibility_range_end = 80.0 if Game.is_mobile() else 120.0
-	add_child(part)
-
-
-## One wing: a pivot at the body's flank (`side` ±1) carrying a forewing quad
-## (the amber face) and a narrow edge band behind it, both double-sided.
-func _wing_pivot(wing_mat: StandardMaterial3D, edge_mat: StandardMaterial3D,
-		side: float) -> Node3D:
-	var pivot := Node3D.new()
-	pivot.position = Vector3(0.014 * side, 0.0, -0.02)
-	add_child(pivot)
-	var face := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = WING_SIZE
-	quad.orientation = PlaneMesh.FACE_Z ## The card faces ±Z; the flap rocks it.
-	quad.material = wing_mat
-	var vis_range := 80.0 if Game.is_mobile() else 120.0
-	face.mesh = quad
-	face.position = Vector3(0.0, 0.0, 0.055 * side)
-	face.rotation = Vector3(0.0, 0.0, -0.12 * side) ## The resting backward sweep.
-	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	face.visibility_range_end = vis_range
-	pivot.add_child(face)
-	var tip := MeshInstance3D.new()
-	var band := QuadMesh.new()
-	band.size = Vector2(WING_SIZE.x, WING_SIZE.y * 0.22)
-	band.orientation = PlaneMesh.FACE_Z
-	band.material = edge_mat
-	tip.mesh = band
-	tip.position = Vector3(0.0, 0.0, 0.055 * side + 0.004 * side)
-	tip.rotation = Vector3(0.0, 0.0, -0.12 * side)
-	tip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	tip.visibility_range_end = vis_range
-	pivot.add_child(tip)
-	return pivot
+## (T-298) TRUE when the camera is past the pose range. Never on a headless
+## run, and never without a camera: there nothing is drawn, and the harness
+## reads the rig, so the butterfly always poses.
+func _far_from_camera() -> bool:
+	if DisplayServer.get_name() == "headless":
+		return false
+	_frames_to_camera_check -= 1
+	if _frames_to_camera_check <= 0:
+		_frames_to_camera_check = CAMERA_CHECK_FRAMES
+		_camera = get_viewport().get_camera_3d() if is_inside_tree() else null
+	return _camera != null \
+			and _camera.global_position.distance_squared_to(global_position) \
+					> _pose_range * _pose_range

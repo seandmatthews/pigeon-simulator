@@ -271,6 +271,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_rail_dressing_pins) ## T-194 — the rail corridor: the depot's 1:1 slot swap (the corrected track-face canopy), the crossbuck set at the 9 at-grade crossings, the right-of-way fence lines, the coal drag's chained route + loop schedule + livery, and the no-traffic-gating probe (a real car crosses the straddled consist).
 	await _run_scenario(_scenario_elevator_cluster_dims) ## T-195 — the SE grain-elevator cluster: the 1:1 slot swap (the styled silo bank + headhouse + bins + leg tower), the 30–40 m band assertion (the honesty pin), the composition + closed palette vs the Iowa refs, the walk-parity ground record, the live seams.
 	await _run_scenario(_scenario_reiman_gardens_dims) ## T-204 — the south-gate set piece: the QA-split conservatory at its whole 59 × 88 dims with the Hughes glasshouse a NAMED 465 m² volume inside, the wing-roof massing, the canopy at the recorded estimate, 8 ambient butterflies (≤ 12), the placed plaque slot, the playable roof/ridge/walk reads.
+	await _run_scenario(_scenario_wildlife_train_trims) ## T-298 — the train's cursor seek is the old walk exactly and its cull box follows it; the swans and butterflies draw in nine shared calls where they drew seventy, their geometry what it was.
 	await _run_scenario(_scenario_r3_cutover_swap_set) ## T-196 — the R3 cutover: the ring's swap set complete (every hero ticket's slot swapped, zero orphan placeholders at hero positions), the supersede identity against the ring table, the honest LOD0 remainder intact.
 	await _run_scenario(_scenario_sign_text_legibility) ## T-197 — the sign capability: typology scenes at their pinned dims and letter heights, faces on the bundled OFL font at cap-true pixel sizes, the legibility budget locked per typology.
 	await _run_scenario(_scenario_credits_screen_content) ## T-197 — the credits screen: the three attribution classes (OSM, photos, font) live on the title screen.
@@ -31347,6 +31348,192 @@ func _slow_guard_ok(world: AmesWorld, parking: AmesParking, runs: Array,
 ## — 2026-12-24. The pin keeps about 1.5x the box read: any one of those
 ## costs coming back trips it, a busy box does not. The gate box is the bar.
 const PARKING_BUDGET_MS := 250.0
+
+
+## (T-298) The train and the two ambient rigs, each held to what it replaced.
+##   A. THE TRAIN — `_seek`'s cursor walk answers the old linear walk exactly
+##      (point and direction, as floats) along the whole route and at every
+##      box's own arc across a traverse; the allocating walk is gone; on an
+##      anchored tick the consist is shown and its cull box sits round it,
+##      not round the 5 km route; before the first pass it is hidden.
+##   B. THE SWANS — three meshes a bird (a baked body, two baked shells on
+##      the live pivots), all six shared between the two swans through one
+##      material; the baked body spans exactly what the ten primitives did.
+##   C. THE BUTTERFLIES — eight `Butterfly` nodes with no mesh, drawing
+##      through three shared MultiMeshes of eight instances at the parts'
+##      former visibility range; they still move.
+##   D. THE COUNT — six swan draws and three butterfly draws where the rigs
+##      drew seventy (22 + 48): the ticket's 60% is 28.
+##   Headless, nothing is ever gated as far: the harness reads these rigs.
+func _scenario_wildlife_train_trims() -> void:
+	const S := "wildlife_train_trims"
+	var world := _city as AmesWorld
+	var bad := PackedStringArray()
+	var train: AmesTrain = world.train
+	if train == null:
+		_check(S, false, "no train on the resident world")
+		return
+	## --- A: the train ---------------------------------------------------------
+	if train.has_method("_point_at"):
+		bad.append("the train still answers route points through the allocating walk")
+	var seek_misses := 0
+	var seeks := 0
+	var s := 0.0
+	while s <= train.route_length() + 1.0:
+		train._seek(s)
+		var want := _slow_route_point(train, s)
+		if train._pt != want["p"] or train._dir != want["dir"]:
+			seek_misses += 1
+		seeks += 1
+		s += 7.3
+	for t: float in [train.RUN_START_DELAY_S, train.RUN_START_DELAY_S + 1.0,
+			train.RUN_START_DELAY_S + train.traverse_time() * 0.5,
+			train.RUN_START_DELAY_S + train.traverse_time() - 1.0,
+			train.RUN_START_DELAY_S + train.RUN_PERIOD_S + 3.0]:
+		var nose := float(train.state_at(t)["nose_arc"])
+		train._seek_at = 0
+		for k: int in train._arc_order.size():
+			var i: int = train._arc_order[k]
+			var arc := nose - float(train.part_schedule[i]["off"])
+			train._seek(arc)
+			var want := _slow_route_point(train, arc)
+			if train._pt != want["p"] or train._dir != want["dir"]:
+				seek_misses += 1
+			seeks += 1
+	if seek_misses > 0:
+		bad.append("%d of %d route seeks differ from the linear walk" % [seek_misses, seeks])
+	var kids := train.get_children()
+	var box := AABB()
+	if kids.size() != 1 or not (kids[0] is MultiMeshInstance3D):
+		bad.append("the train carries %d children, want the one Consist draw node" % kids.size())
+	else:
+		var node := kids[0] as MultiMeshInstance3D
+		if node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+			bad.append("the consist does not cast its shadow on the desktop tier")
+		train.clock = train.RUN_START_DELAY_S + train.traverse_time() * 0.5
+		train._apply()
+		var mm := node.multimesh
+		box = mm.custom_aabb
+		train._seek(float(train.state_at(train.clock)["nose_arc"]))
+		if not node.visible or not train.visible:
+			bad.append("mid-traverse on a headless run the consist is not shown (schedule %s, node %s)" % [
+					train.visible, node.visible])
+		elif box.get_center().distance_to(train._pt) > 300.0 or box.size.x > 320.0 \
+				or box.size.z > 320.0 or box.size.y > 40.0:
+			bad.append("the cull box does not follow the consist: centre %.0f m from the nose, size %s" % [
+					box.get_center().distance_to(train._pt), box.size])
+		train.clock = 10.0 ## Before the first pass.
+		train._apply()
+		if node.visible or train.visible:
+			bad.append("before the first pass the consist is shown")
+	## --- B: the swans ---------------------------------------------------------
+	var swan_draws := 0
+	var swan_meshes: Array[Mesh] = []
+	var swan_materials: Array[Material] = []
+	for swan: Swan in world.swans:
+		var parts: Array[Node] = swan.find_children("*", "MeshInstance3D", true, false)
+		swan_draws += parts.size()
+		if parts.size() != 3:
+			bad.append("%s draws %d parts, want 3 (the baked body and two shells)" % [swan.name, parts.size()])
+		if swan.wing_l == null or swan.wing_r == null \
+				or swan.wing_l.get_child_count() != 1 or swan.wing_r.get_child_count() != 1:
+			bad.append("%s's wing pivots are not two live nodes of one shell each" % swan.name)
+		if swan._far_from_camera():
+			bad.append("%s is gated as far from the camera on a headless run" % swan.name)
+		for part: Node in parts:
+			var mesh := (part as MeshInstance3D).mesh
+			swan_meshes.append(mesh)
+			if mesh != null and (mesh as ArrayMesh).get_surface_count() == 1:
+				swan_materials.append((mesh as ArrayMesh).surface_get_material(0))
+			else:
+				bad.append("%s carries a mesh without exactly one surface" % part.name)
+	for a: int in swan_meshes.size():
+		for b: int in swan_meshes.size():
+			if a != b and is_same(swan_meshes[a], swan_meshes[b]) and absi(a - b) != 3:
+				bad.append("two different parts of one swan share a mesh (slots %d and %d)" % [a, b])
+	if swan_meshes.size() != 6:
+		bad.append("the two swans carry %d meshes between them, want 6" % swan_meshes.size())
+	elif not is_same(swan_meshes[0], swan_meshes[3]) or not is_same(swan_meshes[1], swan_meshes[4]) \
+			or not is_same(swan_meshes[2], swan_meshes[5]):
+		bad.append("the two swans do not share their three meshes")
+	for m: int in swan_materials.size():
+		if not is_same(swan_materials[0], swan_materials[m]):
+			bad.append("the swans draw through more than one material")
+	var body_aabb: AABB = (swan_meshes[0] as Mesh).get_aabb()
+	## The ten primitives' union: the hull (±0.26 wide, y 0..0.44, ±0.6 long),
+	## the tail back to 0.77, the second neck bead forward to −0.63, the head
+	## up to 0.95. Low-poly SphereMesh (16×8) vertices sit on the inscribed
+	## chords (~4 mm inside the analytic sphere radii), so allow 1 cm slack.
+	var want_body := AABB(Vector3(-0.26, 0.0, -0.63), Vector3(0.52, 0.95, 1.40))
+	if body_aabb.position.distance_to(want_body.position) > 0.01 \
+			or body_aabb.size.distance_to(want_body.size) > 0.01:
+		bad.append("the baked swan body spans %s, want the ten primitives' %s" % [body_aabb, want_body])
+	## --- C: the butterflies ---------------------------------------------------
+	var broot := world.get_node_or_null("ReimanButterflies")
+	var meshes_root := world.get_node_or_null("ReimanButterflyMeshes") as Node3D
+	var bfly_draws := 0
+	if broot == null or broot.get_child_count() != 8:
+		bad.append("ReimanButterflies carries %s children, want the 8 Butterfly nodes" % (
+				str(broot.get_child_count()) if broot != null else "no root"))
+	if not broot.find_children("*", "MeshInstance3D", true, false).is_empty():
+		bad.append("a butterfly still carries its own mesh")
+	if meshes_root == null or meshes_root.get_child_count() != 3:
+		bad.append("no ReimanButterflyMeshes with three MultiMeshes")
+	else:
+		var swarm_material: Material = null
+		for node: Node in meshes_root.get_children():
+			if not (node is MultiMeshInstance3D):
+				bad.append("%s under the butterfly meshes is not a MultiMeshInstance3D" % node.name)
+				continue
+			bfly_draws += 1
+			var mm := (node as MultiMeshInstance3D).multimesh
+			if mm.instance_count != 8:
+				bad.append("%s carries %d instances, want 8" % [node.name, mm.instance_count])
+			var mat := (mm.mesh as ArrayMesh).surface_get_material(0)
+			if swarm_material == null:
+				swarm_material = mat
+			elif not is_same(swarm_material, mat):
+				bad.append("the three butterfly meshes do not share one material")
+		var body_mm := (meshes_root.get_child(0) as MultiMeshInstance3D).multimesh
+		var body_box: AABB = body_mm.mesh.get_aabb()
+		## The caber (±0.014 by ±0.014 by ±0.07) and the head bead forward to −0.10.
+		if not body_box.position.is_equal_approx(Vector3(-0.014, -0.014, -0.10)) \
+				or not body_box.size.is_equal_approx(Vector3(0.028, 0.036, 0.17)):
+			bad.append("the baked butterfly body spans %s, want the caber and head bead's" % body_box)
+	var first: Butterfly = world.butterflies[0]["node"]
+	if first.swarm == null or first.swarm != meshes_root or first.slot != 0:
+		bad.append("the butterflies are not wired to the swarm's slots")
+	var before := first.global_position
+	await _wait_frames(20)
+	if first.global_position.distance_to(before) < 0.001:
+		bad.append("the butterflies stopped moving")
+	if first._far_from_camera():
+		bad.append("a butterfly is gated as far from the camera on a headless run")
+	## --- D: the count ---------------------------------------------------------
+	var draws := swan_draws + bfly_draws
+	if draws > 28:
+		bad.append("%d draws for the two rigs, want at most 28 (60% under the old 70)" % draws)
+	print("SIM DATA %s: %d route seeks (misses %d); cull box %s; swan draws %d, butterfly draws %d (were 22 + 48); swan body %s" % [
+			S, seeks, seek_misses, box, swan_draws, bfly_draws, body_aabb])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-298) The train's route point as the old `_point_at` found it — a linear
+## walk from the route's start, accumulating the segment lengths in doubles.
+func _slow_route_point(train: AmesTrain, s: float) -> Dictionary:
+	var acc := 0.0
+	var lens: PackedFloat32Array = train._seg_lens
+	var route: PackedVector3Array = train.extended_route
+	for i: int in lens.size():
+		var seg: float = lens[i]
+		if acc + seg >= s or i == lens.size() - 1:
+			var t := clampf((s - acc) / maxf(seg, 0.001), 0.0, 1.0)
+			var a := route[i]
+			var b := route[i + 1]
+			return {"p": a.lerp(b, t), "dir": (b - a).normalized()}
+		acc += seg
+	var last := route[route.size() - 1]
+	return {"p": last, "dir": (last - route[route.size() - 2]).normalized()}
 
 
 ## (T-262) the lift row — legs a-g. The harness stages a column through

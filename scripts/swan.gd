@@ -13,6 +13,14 @@ extends Node3D
 ## NOT the T-138 people rig and carries nothing the T-165 gait law touches —
 ## no imported clips, no AnimationPlayer, no citizen machinery.
 ##
+## (T-298) The build is three meshes, not eleven: the hull, tail, bill, knob,
+## neck and head are baked into one vertex-coloured surface (`MeshKit.bake`),
+## each folded wing into one more, and both swans share all three with one
+## material. The wing pivots stay live nodes — the gate samples their bases
+## over time — and the pose (a pure function of the two clocks) is skipped
+## while the camera is far past the birds' visibility range, never on a
+## headless run, where the harness reads the rig.
+##
 ## The scope guard is structural: the swan owns NO physics body and NO area —
 ## collision_layer stays 0, the pigeon flies through it, a dropping falls past
 ## it. Not perchable, not splat-able, not bread-able; it yields to everything.
@@ -25,6 +33,9 @@ const WATER_TOP := 0.02
 const COLOR_PLUMAGE := Color(0.957, 0.949, 0.925) ## #F4F2EC swan white.
 const COLOR_BILL := Color(0.90, 0.55, 0.15) ## Mute-swan orange bill.
 const COLOR_KNOB := Color(0.09, 0.09, 0.09) ## The black basal knob + mask.
+const ROUGHNESS := 0.9 ## The plumage's. (The bill and knob shaded at 0.8 as
+## ## their own materials; a 16 cm bill and a 7 cm knob wear the one material
+## now, and the difference is not readable at any distance they are drawn.)
 
 ## --- motion (the ambient read; all time-based, zero RNG of any stream) ------
 
@@ -55,6 +66,13 @@ const TUCK_HOLD := 0.55 ## Fraction of the period the rustle occupies.
 const TUCK_SQUEEZE := 0.82 ## Wing pivot Z scale at the tuck's deepest.
 const TUCK_LIFT := 0.14 ## Wing pivot lift (rad) at the tuck's deepest.
 
+## (T-298) The shared draw horizons: the swans are drawn this far, and pose
+## themselves until the camera is twice as far out.
+const VIS_RANGE_DESKTOP := 350.0
+const VIS_RANGE_MOBILE := 220.0
+const POSE_RANGE_MULT := 2.0
+const CAMERA_CHECK_TICKS := 30 ## How often a far bird asks where the camera is.
+
 ## The live wing pivots (the gate samples their bases across time to prove
 ## the idle moves the fold) — built in `_build_visual`.
 var wing_l: Node3D
@@ -66,11 +84,23 @@ var _arc: float = 0.0
 var _total: float = 0.0
 var _cum: PackedFloat32Array = PackedFloat32Array()
 
+## (T-298) The camera, read every CAMERA_CHECK_TICKS; null on a headless run
+## or a rig without one, where the bird always poses.
+var _camera: Camera3D = null
+var _ticks_to_camera_check: int = 0
+var _pose_range := 0.0
+
+## (T-298) The three baked meshes and the material, built once and shared by
+## every swan.
+static var _body_mesh: ArrayMesh = null
+static var _wing_meshes: Array[ArrayMesh] = []
+
 
 func _ready() -> void:
 	_build_visual()
 	_build_arc_table()
 	_arc = fposmod(phase, 1.0) * _total
+	_pose_range = POSE_RANGE_MULT * _vis_range()
 	if circuit.size() >= 2:
 		var p := _point_at(_arc)
 		position = Vector3(p.x, WATER_TOP, p.z)
@@ -82,6 +112,13 @@ func _physics_process(delta: float) -> void:
 		return
 	## Advance along the circuit at the paddle pace, then place the hull.
 	_arc = fposmod(_arc + speed * delta, _total)
+	if _far_from_camera():
+		return ## The clocks go on; the pose waits for the bird to be in sight.
+	_pose()
+
+
+## The pose at the two clocks' current values.
+func _pose() -> void:
 	var p := _point_at(_arc)
 	var dir := _dir_at(_arc)
 	var bob := sin(_clock * TAU * BOB_RATE) * BOB_AMP
@@ -115,75 +152,104 @@ func _drive_wing_tuck() -> void:
 	wing_r.scale = Vector3(1.0, 1.0, squeeze)
 
 
+## (T-298) TRUE when the camera is past the pose range. Never on a headless
+## run, and never without a camera: there nothing is drawn, and the harness
+## samples the rig, so the bird always poses.
+func _far_from_camera() -> bool:
+	if DisplayServer.get_name() == "headless":
+		return false
+	_ticks_to_camera_check -= 1
+	if _ticks_to_camera_check <= 0:
+		_ticks_to_camera_check = CAMERA_CHECK_TICKS
+		_camera = get_viewport().get_camera_3d() if is_inside_tree() else null
+	return _camera != null \
+			and _camera.global_position.distance_squared_to(global_position) \
+					> _pose_range * _pose_range
+
+
+func _vis_range() -> float:
+	return VIS_RANGE_MOBILE if Game.is_mobile() else VIS_RANGE_DESKTOP
+
+
 ## --- the primitive rig (the §1.2 mute-swan read) ---------------------------
+## (T-298) Three nodes: the baked body and the two wing shells on their
+## pivots. The meshes and the material are statics — both swans share them.
 
 
 func _build_visual() -> void:
-	var plumage := StandardMaterial3D.new()
-	plumage.albedo_color = COLOR_PLUMAGE
-	plumage.roughness = 0.9
-	var bill := StandardMaterial3D.new()
-	bill.albedo_color = COLOR_BILL
-	bill.roughness = 0.8
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = COLOR_KNOB
-	dark.roughness = 0.8
-	_body_part(plumage, Vector3(0.52, 0.44, 1.2), Vector3(0.0, 0.22, 0.0)) ## Hull.
-	_body_part(plumage, Vector3(0.18, 0.10, 0.3), Vector3(0.0, 0.30, 0.62)) ## Tail.
-	_body_part(bill, Vector3(0.045, 0.05, 0.16), Vector3(0.0, 0.86, -0.30)) ## Bill.
-	_body_part(dark, Vector3(0.07, 0.07, 0.07), Vector3(0.0, 0.895, -0.345)) ## Knob.
+	_build_shared_meshes()
+	var body := MeshInstance3D.new()
+	body.name = "Body"
+	body.mesh = _body_mesh
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.visibility_range_end = _vis_range()
+	add_child(body)
+	wing_l = _wing_pivot(1.0)
+	wing_r = _wing_pivot(-1.0)
+
+
+## The shared meshes, built on the first swan: the body as the ten primitives
+## it always was, each wing shell with its outward tip baked in.
+static func _build_shared_meshes() -> void:
+	if _body_mesh != null:
+		return
+	var unit := SphereMesh.new()
+	unit.radius = 0.5
+	unit.height = 1.0
+	unit.radial_segments = 16
+	unit.rings = 8
+	var parts: Array = [
+		_part(unit, Vector3(0.52, 0.44, 1.2), Vector3(0.0, 0.22, 0.0), COLOR_PLUMAGE), ## Hull.
+		_part(unit, Vector3(0.18, 0.10, 0.3), Vector3(0.0, 0.30, 0.62), COLOR_PLUMAGE), ## Tail.
+		_part(unit, Vector3(0.045, 0.05, 0.16), Vector3(0.0, 0.86, -0.30), COLOR_BILL), ## Bill.
+		_part(unit, Vector3(0.07, 0.07, 0.07), Vector3(0.0, 0.895, -0.345), COLOR_KNOB), ## Knob.
+	]
 	## The S-neck: five shrinking beads from the hull's front up to the head.
-	var neck := [Vector3(0.0, 0.34, -0.50), Vector3(0.0, 0.50, -0.56),
+	var neck: Array[Vector3] = [Vector3(0.0, 0.34, -0.50), Vector3(0.0, 0.50, -0.56),
 			Vector3(0.0, 0.64, -0.56), Vector3(0.0, 0.75, -0.51),
 			Vector3(0.0, 0.83, -0.44)]
-	var neck_r := [0.075, 0.07, 0.065, 0.06, 0.055]
+	var neck_r: Array[float] = [0.075, 0.07, 0.065, 0.06, 0.055]
 	for i: int in neck.size():
 		var r: float = neck_r[i]
-		_body_part(plumage, Vector3(r * 2.0, r * 2.0, r * 2.0), neck[i])
-	_body_part(plumage, Vector3(0.14, 0.14, 0.15), Vector3(0.0, 0.88, -0.38)) ## Head.
-	## The folded wings: two live pivots off the hull's flanks, each carrying
-	## one flattened plumage shell lying along the body (the tucked read).
-	wing_l = _wing_pivot(plumage, 1.0)
-	wing_r = _wing_pivot(plumage, -1.0)
+		parts.append(_part(unit, Vector3(r * 2.0, r * 2.0, r * 2.0), neck[i], COLOR_PLUMAGE))
+	parts.append(_part(unit, Vector3(0.14, 0.14, 0.15), Vector3(0.0, 0.88, -0.38), COLOR_PLUMAGE)) ## Head.
+	_body_mesh = MeshKit.bake(parts, ROUGHNESS)
+	var shell := SphereMesh.new()
+	shell.radius = 0.5
+	shell.height = 1.0
+	shell.radial_segments = 12
+	shell.rings = 6
+	_wing_meshes = [
+		MeshKit.bake([_wing_shell(shell, 1.0)], ROUGHNESS),
+		MeshKit.bake([_wing_shell(shell, -1.0)], ROUGHNESS),
+	]
 
 
-## One hull part: a scaled sphere shell at `pos` (the S-neck and head are the
-## same primitive at bead sizes).
-func _body_part(mat: StandardMaterial3D, size: Vector3, pos: Vector3) -> void:
-	var part := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.5
-	mesh.height = 1.0
-	mesh.radial_segments = 16
-	mesh.rings = 8
-	mesh.material = mat
-	part.mesh = mesh
-	part.scale = size
-	part.position = pos
-	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	part.visibility_range_end = 220.0 if Game.is_mobile() else 350.0
-	add_child(part)
+## One scaled, placed, painted primitive.
+static func _part(mesh: Mesh, size: Vector3, pos: Vector3, color: Color) -> Dictionary:
+	return {"mesh": mesh, "xf": Transform3D(Basis.from_scale(size), pos), "color": color}
 
 
-## One folded wing: a pivot on the hull's flank (`side` ±1) carrying a
-## flattened shell that lies along the body, tipped slightly outward.
-func _wing_pivot(mat: StandardMaterial3D, side: float) -> Node3D:
+## The folded wing's shell in its PIVOT's frame: flattened along the body,
+## tipped slightly outward (the `side` ±1 sign carries across).
+static func _wing_shell(mesh: Mesh, side: float) -> Dictionary:
+	var xf := Transform3D(Basis.IDENTITY, Vector3(0.05 * side, 0.02, -0.05)) \
+			* Transform3D(Basis(Vector3.BACK, -0.06 * side), Vector3.ZERO) \
+			* Transform3D(Basis.from_scale(Vector3(0.11, 0.14, 0.62)), Vector3.ZERO)
+	return {"mesh": mesh, "xf": xf, "color": COLOR_PLUMAGE}
+
+
+## One folded wing: the live pivot on the hull's flank (`side` ±1) carrying
+## the shared baked shell.
+func _wing_pivot(side: float) -> Node3D:
 	var pivot := Node3D.new()
 	pivot.position = Vector3(0.26 * side, 0.36, 0.05)
 	add_child(pivot)
 	var shell := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.5
-	mesh.height = 1.0
-	mesh.radial_segments = 12
-	mesh.rings = 6
-	mesh.material = mat
-	shell.mesh = mesh
-	shell.scale = Vector3(0.11, 0.14, 0.62)
-	shell.position = Vector3(0.05 * side, 0.02, -0.05)
-	shell.rotation = Vector3(0.0, 0.0, -0.06 * side) ## Tips the fold outward.
+	shell.name = "Shell"
+	shell.mesh = _wing_meshes[0] if side > 0.0 else _wing_meshes[1]
 	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	shell.visibility_range_end = 220.0 if Game.is_mobile() else 350.0
+	shell.visibility_range_end = _vis_range()
 	pivot.add_child(shell)
 	return pivot
 

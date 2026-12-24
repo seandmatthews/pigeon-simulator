@@ -22,6 +22,15 @@ extends Node3D
 ## placeholder vocabulary at motion scale): one unit-box MultiMesh, per-box
 ## vertex colors, every box re-anchored onto the route arc each tick (the
 ## consist bends through the line's curves). Zero RNG of any stream.
+##
+## (T-298) The re-anchoring costs what it costs: the route is walked ONCE a
+## tick, in arc order, by a cursor that only moves forward (`_seek`) — where
+## each of the 32 boxes used to scan the route from its start and build a
+## record to answer. The consist uploads and is drawn only while some camera
+## is within range (never gated on a headless run), and its cull box follows
+## it down the route — where a box the size of the whole 5 km route kept it
+## in every frustum and every shadow pass from anywhere in Ames. On mobile it
+## casts no shadow at all.
 
 ## --- the loop schedule (the ticket's pinned constants) ----------------------
 
@@ -38,6 +47,15 @@ const RUN_START_DELAY_S := 25.0
 ## consist clears the chain before the run ends, and enters from fully
 ## outside the core window.
 const EXIT_CLEAR := 60.0
+
+## (T-298) How far from the camera the consist still uploads and draws: past
+## the far clip on either tier, so nothing visible is ever skipped.
+const UPLOAD_RANGE_DESKTOP := 2600.0
+const UPLOAD_RANGE_MOBILE := 1300.0
+const CAMERA_CHECK_TICKS := 30 ## How often a far consist asks where the camera is.
+## The cull box's padding round the boxes' centres (the longest car's half
+## length, and its height under and over).
+const CULL_PAD := Vector3(12.0, 6.0, 12.0)
 
 ## --- the consist (photo 07's massing read; real-unit dims) ------------------
 
@@ -71,8 +89,20 @@ var extended_route: PackedVector3Array = PackedVector3Array()
 var clock: float = 0.0
 
 var _mm: MultiMesh
+var _node: MultiMeshInstance3D ## (T-298) The consist's draw node — shown when in range.
 var _seg_lens: PackedFloat32Array = PackedFloat32Array()
 var _total := 0.0
+## (T-298) The route walked without a scan: each segment's start arc in the
+## running sums the old walk formed (doubles), its direction figured once,
+## and the consist's boxes in arc order — nose first, tail last.
+var _cum := PackedFloat64Array()
+var _dirs := PackedVector3Array()
+var _arc_order := PackedInt32Array()
+var _seek_at: int = 0 ## The cursor: the segment the last seek stood on.
+var _pt := Vector3.ZERO ## The last seek's route point.
+var _dir := Vector3.ZERO ## The last seek's unit direction.
+var _camera: Camera3D = null
+var _ticks_to_camera_check: int = 0
 
 
 ## The full consist span behind the loco center (m): front half-loco + the
@@ -123,12 +153,28 @@ func state_at(t: float) -> Dictionary:
 func setup(core_route: PackedVector3Array) -> void:
 	extended_route = _extend_route(core_route)
 	_seg_lens.clear()
+	_cum.resize(extended_route.size())
+	_dirs.clear()
+	_cum[0] = 0.0
 	_total = 0.0
 	for i in extended_route.size() - 1:
-		var seg := (extended_route[i + 1] as Vector3).distance_to(extended_route[i])
+		var a := extended_route[i]
+		var b := extended_route[i + 1]
+		var seg := a.distance_to(b)
 		_seg_lens.append(seg)
 		_total += seg
+		_cum[i + 1] = _cum[i] + float(seg)
+		_dirs.append((b - a).normalized())
 	_build_schedule()
+	var order: Array[int] = []
+	for i: int in part_schedule.size():
+		order.append(i)
+	## Boxes in arc order: the largest offset behind the nose rides furthest
+	## back. Equal offsets give equal arcs, so their order among themselves
+	## does not matter.
+	order.sort_custom(func(a: int, b: int) -> bool:
+		return float(part_schedule[a]["off"]) > float(part_schedule[b]["off"]))
+	_arc_order = PackedInt32Array(order)
 	_build_rig()
 
 
@@ -148,18 +194,57 @@ func _apply() -> void:
 func _apply_state(st: Dictionary) -> void:
 	visible = bool(st["visible"])
 	if not visible:
+		_node.visible = false
 		return
 	var nose: float = st["nose_arc"]
-	for i in part_schedule.size():
+	_seek(nose)
+	if _out_of_range():
+		_node.visible = false ## The schedule goes on; the upload waits for the consist to be in sight.
+		return
+	_node.visible = true
+	_seek_at = 0 ## The boxes walk the route forward, tail first and nose last.
+	var lo := _pt
+	var hi := _pt
+	for k: int in _arc_order.size():
+		var i := _arc_order[k]
 		var part: Dictionary = part_schedule[i]
-		var arc: float = nose - float(part["off"])
-		var pt := _point_at(arc)
-		var yaw := atan2(-pt["dir"].z, pt["dir"].x) ## +x-local = forward.
+		_seek(nose - float(part["off"]))
+		var yaw := atan2(-_dir.z, _dir.x) ## +x-local = forward.
 		var basis := Basis(Vector3.UP, yaw)
 		var off := basis * Vector3(0.0, float(part["y"]), float(part["z"]))
 		_mm.set_instance_transform(i, Transform3D(
 				basis * Basis.from_scale(part["s"] as Vector3),
-				(pt["p"] as Vector3) + off))
+				_pt + off))
+		lo = lo.min(_pt)
+		hi = hi.max(_pt)
+	## The cull box is the consist's own, so the frustum and the shadow pass
+	## see the drag where it stands, not a box the size of the route.
+	_mm.custom_aabb = AABB(lo - CULL_PAD, hi - lo + CULL_PAD * 2.0)
+
+
+## (T-298) The route point and direction at arc `s` (clamped into the span),
+## left in `_pt` / `_dir` — no record built. The cursor moves forward from
+## the last seek: the consist's arcs only grow within a tick, and a seek
+## behind the cursor (a new tick) restarts it. The answer is the old walk's:
+## the first segment whose end arc reaches `s`, else the last.
+func _seek(s: float) -> void:
+	var n := _seg_lens.size()
+	if n == 0:
+		_pt = Vector3.ZERO
+		_dir = Vector3.ZERO
+		return
+	var i := _seek_at
+	if _cum[i] > s:
+		i = 0
+	while i < n - 1 and _cum[i + 1] < s:
+		i += 1
+	_seek_at = i
+	var seg: float = _seg_lens[i]
+	var t := clampf((s - _cum[i]) / maxf(seg, 0.001), 0.0, 1.0)
+	var a := extended_route[i]
+	var b := extended_route[i + 1]
+	_pt = a.lerp(b, t)
+	_dir = _dirs[i]
 
 
 ## The live readout seam (the T-169 call verb's ordinary one-hop method —
@@ -170,20 +255,20 @@ func live_state() -> Dictionary:
 	return state_at(clock)
 
 
-## The route position and unit direction at arc s (clamped into the span).
-func _point_at(s: float) -> Dictionary:
-	var acc := 0.0
-	for i in _seg_lens.size():
-		var seg: float = _seg_lens[i]
-		if acc + seg >= s or i == _seg_lens.size() - 1:
-			var t := clampf((s - acc) / maxf(seg, 0.001), 0.0, 1.0)
-			var a := extended_route[i]
-			var b := extended_route[i + 1]
-			return {"p": a.lerp(b, t), "dir": (b - a).normalized()}
-		acc += seg
-	var last := extended_route[extended_route.size() - 1]
-	return {"p": last, "dir": (last - extended_route[extended_route.size() - 2]) \
-			.normalized()}
+## (T-298) TRUE when every camera is past the upload range. Never on a
+## headless run and never without a camera: nothing is drawn there, and the
+## harness reads the consist's schedule, so it always anchors.
+func _out_of_range() -> bool:
+	if DisplayServer.get_name() == "headless":
+		return false
+	_ticks_to_camera_check -= 1
+	if _ticks_to_camera_check <= 0:
+		_ticks_to_camera_check = CAMERA_CHECK_TICKS
+		_camera = get_viewport().get_camera_3d() if is_inside_tree() else null
+	if _camera == null:
+		return false
+	var reach := UPLOAD_RANGE_MOBILE if Game.is_mobile() else UPLOAD_RANGE_DESKTOP
+	return _camera.global_position.distance_squared_to(_pt) > reach * reach
 
 
 ## Straight run-outs past both ends of the core chain (the end segments'
@@ -252,12 +337,13 @@ func _build_rig() -> void:
 	_mm.use_colors = true
 	_mm.mesh = mesh
 	_mm.instance_count = part_schedule.size()
+	## (T-298) The cull box starts round the whole route — where the boxes
+	## are parked — and follows the consist from the first anchored tick.
 	var lo := Vector3(INF, INF, INF)
 	var hi := Vector3(-INF, -INF, -INF)
 	for p: Vector3 in extended_route:
 		lo = lo.min(p - Vector3(0.0, 0.0, 0.0))
 		hi = hi.max(p)
-	## The route is 1-D; pad for the consist's width/height envelope.
 	lo -= Vector3(3.0, 1.0, 3.0)
 	hi += Vector3(3.0, 6.0, 3.0)
 	_mm.custom_aabb = AABB(lo, hi - lo)
@@ -266,9 +352,12 @@ func _build_rig() -> void:
 		_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY,
 				Vector3(0.0, -1000.0, 0.0))) ## Parked below until the first run.
 		_mm.set_instance_color(i, part["color"] as Color)
-	var node := MultiMeshInstance3D.new()
-	node.name = "Consist"
-	node.multimesh = _mm
-	add_child(node)
+	_node = MultiMeshInstance3D.new()
+	_node.name = "Consist"
+	_node.multimesh = _mm
+	_node.visible = false ## (T-298) Shown from the first anchored tick.
+	if Game.is_mobile():
+		_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_node)
 	## The scope guard is structural: NO physics body anywhere in this rig —
 	## collision objects would gate a crossing car; the train is dressing.
