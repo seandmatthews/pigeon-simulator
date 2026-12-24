@@ -188,18 +188,17 @@ const PLAQUES: Array[Dictionary] = [
 		"text": "Ames City Hall",
 		"hero": "city_hall",
 		"face": "E", ## The Clark face (the T-192 cartouche entry's face).
-		"plane": 2720.58, ## The civic brick box east face.
-		"wall_u": -405.0, ## NORTH of the cartouche (z −402.27..−393.27) —
-			## a 1.6 m clear gap keeps both reads separate.
-		"mount_y": 2.2, ## On the 14 m brick block, beside the entry stone.
+		"plane": 2719.8, ## The Clark Avenue wing's face.
+		"wall_u": -411.0, ## On the brick north of the temple front.
+		"mount_y": 2.6, ## Clear of the limestone base.
 		"letter": 0.22, ## 6.546 × 0.22 = 1.44 ≤ 2.0 — the slab face-fit.
 		"band": Vector3.ZERO,
 		"staged": false,
 		"note": "LANDMARKS T3 (City Hall, 515 Clark Ave, in the Main Street "
 			+ "Historic District). The survey pins NO completion year — the "
 			+ "ticket's \"dates may appear\" law leaves it OFF rather than "
-			+ "inventing one: the text is the name alone. The plaque rides the "
-			+ "cartouche's face north of the T-192 entry stone.",
+			+ "inventing one: the text is the name alone. The plaque hangs "
+			+ "on the brick north of the temple front.",
 	},
 	{
 		"id": "depot",
@@ -207,9 +206,8 @@ const PLAQUES: Array[Dictionary] = [
 		"hero": "depot",
 		"face": "S", ## The TRACK face (T-194's correction: the Clinton main
 			## is SOUTH of the footprint; the platform canopy rides this face).
-		"plane": -175.04, ## The depot wall's south face (the probe's walk).
-		"wall_u": 2647.89, ## Mid-span between the canopy posts at x 2642.88
-			## and 2652.90 — the post at 2652.90 would cover the slab center.
+		"plane": -177.5, ## The station house's south face.
+		"wall_u": 2645.0, ## Mid-span between the canopy posts at 2641 and 2649.
 		"mount_y": 2.2, ## Under the canopy soffit (the slab bottom is 3.2).
 		"letter": 0.22, ## 9.529 × 0.22 = 2.10 ≤ 2.2 — the widened slab.
 		"band": Vector3(2.4, 0.5, 0.08),

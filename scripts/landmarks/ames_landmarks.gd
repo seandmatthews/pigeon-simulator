@@ -36,6 +36,15 @@ const ALL: Array[Script] = [
 	preload("res://scripts/landmarks/campustown_corner.gd"),
 	preload("res://scripts/landmarks/campustown_towers.gd"),
 	preload("res://scripts/landmarks/campustown_lofts.gd"),
+	preload("res://scripts/landmarks/main_street_west.gd"),
+	preload("res://scripts/landmarks/main_street_east.gd"),
+	preload("res://scripts/landmarks/sheldon_munn.gd"),
+	preload("res://scripts/landmarks/city_hall.gd"),
+	preload("res://scripts/landmarks/old_municipal.gd"),
+	preload("res://scripts/landmarks/methodist_church.gd"),
+	preload("res://scripts/landmarks/depot.gd"),
+	preload("res://scripts/landmarks/bandshell.gd"),
+	preload("res://scripts/landmarks/power_plant.gd"),
 ]
 
 static var _replaced: Dictionary = {}

@@ -81,3 +81,10 @@ static func dormer(kit: LandmarkKit, at: Vector3, facing: float, size: Vector3, 
 			Vector3(size.x * 0.62, size.y * 0.56, 0.12), DARK, facing, false)
 	kit.gable(at + Vector3.UP * size.y, Vector3(size.z, size.x * 0.42, size.x), roof, cheek,
 			facing + 90.0, 0.25, false)
+
+
+## Joined wings with real windows, one block for each `[x, z, width, depth]`.
+static func wings(kit: LandmarkKit, plan: Array, height: float, wall: Color, style: String,
+		storeys: int, trim: Color, roof: Color, turn: float = 0.0) -> void:
+	for w: Array in plan:
+		kit.facade(Vector3(w[0], 0, w[1]), Vector3(w[2], height, w[3]), wall, style, storeys, trim, roof, turn)
