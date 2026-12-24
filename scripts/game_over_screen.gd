@@ -11,6 +11,10 @@ extends CanvasLayer
 ## PROCESS_MODE_ALWAYS so it listens while the world is frozen. Each open
 ## writes EVERY mode-dependent property (title, dim, note, breakdown suffix),
 ## so the two registers can never leak into each other across restarts.
+##
+## Space is also "flap", so a player is usually mashing or holding it as the run
+## ends. The screen therefore opens deaf: nothing answers for `input_lockout`
+## seconds, and flap only counts as "fly again" once it has been seen released.
 
 signal restart_requested
 signal menu_requested
@@ -25,6 +29,9 @@ const STARVED_DIM := Color(0.12, 0.02, 0.02, 0.7)
 ## (T-115) The victory register's warm gold wash — tunable; Gate 3 judges.
 @export var victory_dim: Color = Color(0.44, 0.32, 0.06, 0.65)
 
+## Seconds after opening during which no key, pad button or tap is answered.
+@export var input_lockout: float = 0.8
+
 @onready var score_label: Label = %ScoreLabel
 @onready var high_label: Label = %HighLabel
 @onready var breakdown_label: Label = %BreakdownLabel
@@ -35,13 +42,40 @@ const STARVED_DIM := Color(0.12, 0.02, 0.02, 0.7)
 ## Direct child (no unique name — PauseMenu's sibling `Dim` would collide on
 ## the shared one).
 @onready var dim_rect: ColorRect = $Dim
+@onready var again_button: Button = %AgainButton
+@onready var menu_button: Button = %MenuButton
 
 var is_open: bool = false
+
+var _lockout_left: float = 0.0 ## Seconds until the screen answers at all.
+var _flap_armed: bool = false ## True once flap was seen released after the lockout.
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
+	set_process(false)
+
+
+## Runs only while the screen is open and still partly deaf. The buttons come
+## back with the lockout, so a click or tap always works from then on; the
+## focus waits for the flap release, because a focused button answers Space too.
+func _process(delta: float) -> void:
+	if _lockout_left > 0.0:
+		_lockout_left -= delta
+		if _lockout_left > 0.0:
+			return
+		_set_buttons_enabled(true)
+	if Input.is_action_pressed("flap"):
+		return
+	_flap_armed = true
+	again_button.grab_focus()
+	set_process(false)
+
+
+func _set_buttons_enabled(enabled: bool) -> void:
+	again_button.disabled = not enabled
+	menu_button.disabled = not enabled
 
 
 ## Opens the screen over a frozen run. `beaten` highlights a freshly raised
@@ -84,21 +118,24 @@ func _open(score: int, high_score: int, tourist_hits: int, car_hits: int,
 		breakdown_label.text = "Tourists splatted: %d    Cars splatted: %d%s" % [
 				tourist_hits, car_hits, class_split]
 	new_record_label.visible = beaten
-	var again := get_node_or_null("%AgainButton") as Button
-	if again != null:
-		again.grab_focus()
+	_lockout_left = input_lockout
+	_flap_armed = false
+	_set_buttons_enabled(false)
+	set_process(true)
 
 
 ## Closes the screen; the caller owns the pause state (restart_run unpauses).
 func close() -> void:
 	is_open = false
 	visible = false
+	set_process(false)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_open:
+	if not is_open or _lockout_left > 0.0:
 		return
-	if event.is_action_pressed("flap") or event.is_action_pressed("restart"):
+	if (_flap_armed and event.is_action_pressed("flap")) \
+			or event.is_action_pressed("restart"):
 		restart_requested.emit()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("to_menu"):

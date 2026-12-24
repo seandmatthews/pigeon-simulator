@@ -351,6 +351,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_title_escape_does_not_quit) ## T-097 — Esc at the title must not hard-quit.
 	await _run_scenario(_scenario_game_over_screen)
 	await _run_scenario(_scenario_restart_resets)
+	await _run_scenario(_scenario_score_screen_survives_flap_mash) ## T-277 — flap is also "fly again": mashing or holding it through either ending must not skip the score screen.
 	await _run_scenario(_scenario_restart_same_seed_skips_rebuild)
 	await _run_scenario(_scenario_hud_bread_pointer_tracks_nearest_crumb) ## T-037, re-armed by T-111 — T-019 window: unpaused tree, no live Main.
 	await _run_scenario(_scenario_hud_bread_pointer_off_city_law) ## T-260 — the pointer's edge is world-owned (the T-244 rectangle on Ames): bread from the whole town, city only past it; same window, owns its Main.
@@ -25556,6 +25557,129 @@ func _scenario_restart_resets() -> void:
 	Game.reset_run()
 	main_game.free()
 	_main_game = null
+
+
+## (T-277) Space, the pad's A and the touch FLAP button all mean "flap", and the
+## first two also mean "fly again". For both endings and both inputs, through the
+## real event pipeline: mashing through the end leaves the screen up for the whole
+## lockout; holding through the end leaves it up until the button is released;
+## after that one press restarts. On touch, a finger resting on FLAP must not
+## leave the action stuck down, a tap on the button during the lockout does
+## nothing, and one after it restarts.
+func _scenario_score_screen_survives_flap_mash() -> void:
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var prev_size := _size_window_for_touch()
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(6500.0, 0.0, 6500.0) ## Own space, clear of every other instanced Main.
+	var touch: TouchControls = main_game.get_node("TouchControls") as TouchControls
+	touch.force_show = true
+	add_child(main_game)
+	await _wait_frames(4)
+	var screen: GameOverScreen = main_game.game_over_screen
+	var lockout_frames := ceili(screen.input_lockout * 60.0)
+	var endings: Dictionary = {
+		"starved": Game.hunger.game_over,
+		"victory": Game.favor_maxed,
+	}
+	var inputs: Dictionary = {
+		"space": _space_key,
+		"pad": func(down: bool) -> void: _pad_button(JOY_BUTTON_A, down),
+	}
+	var bad := PackedStringArray()
+	if screen.input_lockout < 0.8:
+		bad.append("lockout is %.2f s, want at least 0.8" % screen.input_lockout)
+	for ending: String in endings:
+		for input: String in inputs:
+			var press: Callable = inputs[input]
+			var leg := "%s/%s" % [ending, input]
+			## Mash: a press every six frames, from before the end to just inside the lockout.
+			press.call(true)
+			(endings[ending] as Signal).emit()
+			for i in lockout_frames - 4:
+				press.call(i % 6 >= 3)
+				await get_tree().process_frame
+			press.call(false)
+			if not screen.is_open:
+				bad.append("%s: mashing closed the screen inside the lockout" % leg)
+				(endings[ending] as Signal).emit()
+			for _i in 8:
+				await get_tree().process_frame
+			await _press_once(press)
+			if screen.is_open or get_tree().paused:
+				bad.append("%s: one press after the mash did not restart" % leg)
+				main_game.restart_run()
+			## Hold: down through the end and far past the lockout.
+			press.call(true)
+			(endings[ending] as Signal).emit()
+			for _i in lockout_frames * 2:
+				await get_tree().process_frame
+			if not screen.is_open:
+				bad.append("%s: holding through the end restarted" % leg)
+				(endings[ending] as Signal).emit()
+			press.call(false)
+			for _i in 4:
+				await get_tree().process_frame
+			if not screen.is_open:
+				bad.append("%s: letting go restarted" % leg)
+				(endings[ending] as Signal).emit()
+				for _i in lockout_frames + 4:
+					await get_tree().process_frame
+			await _press_once(press)
+			if screen.is_open or get_tree().paused:
+				bad.append("%s: one press after the hold did not restart" % leg)
+				main_game.restart_run()
+		## Touch: a finger rests on FLAP as the run ends.
+		var flap_at := touch.flap_button.get_global_transform_with_canvas() * Vector2.ZERO
+		_touch_press(0, flap_at)
+		if not Input.is_action_pressed("flap"):
+			bad.append("%s/touch: the FLAP button did not press" % ending)
+		(endings[ending] as Signal).emit()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var again_at := screen.again_button.get_global_rect().get_center()
+		_mouse_click(again_at)
+		if not screen.is_open:
+			bad.append("%s/touch: a tap inside the lockout restarted" % ending)
+			(endings[ending] as Signal).emit()
+		for _i in lockout_frames + 4:
+			await get_tree().process_frame
+		if Input.is_action_pressed("flap"):
+			bad.append("%s/touch: the resting finger left flap stuck down" % ending)
+		_mouse_click(again_at)
+		await get_tree().process_frame
+		if screen.is_open or get_tree().paused:
+			bad.append("%s/touch: a tap after the lockout did not restart" % ending)
+			main_game.restart_run()
+		_touch_release(0, flap_at)
+		await get_tree().process_frame
+	_restore_window_size(prev_size)
+	main_game.free()
+	Game.hunger.player = null ## The autoload's clock outlives this scene instance.
+	Game.reset_run()
+	get_tree().paused = false ## Never leak a pause into later scenarios.
+	_check("score_screen_survives_flap_mash", bad.is_empty(), "; ".join(bad))
+
+
+## One Space key event through the real pipeline.
+func _space_key(down: bool) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_SPACE
+	ev.physical_keycode = KEY_SPACE
+	ev.pressed = down
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+
+## Presses and releases one input, a few frames apart. The focused button
+## answers on the release, the screen itself on the press.
+func _press_once(press: Callable) -> void:
+	press.call(true)
+	for _i in 3:
+		await get_tree().process_frame
+	press.call(false)
+	for _i in 3:
+		await get_tree().process_frame
 
 
 ## Restart over the standing world (T-033, re-pinned by T-177): Main.restart_run()

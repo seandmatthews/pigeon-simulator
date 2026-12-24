@@ -1,6 +1,6 @@
 # T-277 — Flapping as you starve skips the score screen
 
-- **Status:** proposed · **Category:** gameplay · **Value (1-5):** 4 · **Risk (1-5):** 1
+- **Status:** doing · **Category:** gameplay · **Value (1-5):** 4 · **Risk (1-5):** 1
 - **Depends on:** T-010
 - **Refs:** adversarial review 2026-12-23 · `scripts/game_over_screen.gd` `_open`, `_unhandled_input`
 
