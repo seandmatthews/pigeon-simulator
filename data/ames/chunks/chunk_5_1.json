@@ -109,7 +109,7 @@
 			"id": "way/1243313523",
 			"p": [
 				1363.88,
-				8.2,
+				7.78,
 				416.44
 			],
 			"role": "parapet",
@@ -1330,6 +1330,7 @@
 				8.0,
 				3.6
 			],
+			"st": 2,
 			"v": "flat"
 		},
 		{
@@ -1351,6 +1352,7 @@
 				8.0,
 				3.6
 			],
+			"st": 2,
 			"v": "parapet"
 		}
 	],
@@ -1780,7 +1782,7 @@
 		}
 	],
 	"roofs": [],
-	"schema": "ames_chunks/v6",
+	"schema": "ames_chunks/v7",
 	"shore_quads": [],
 	"tie_quads": [],
 	"tile": {

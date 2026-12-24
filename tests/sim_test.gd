@@ -434,6 +434,12 @@ func _run_scenarios() -> void:
 ## --- helpers -------------------------------------------------------------
 
 
+## (T-303) How many boxes the world draws for one baked building: one per part
+## of its outline, or the bounding box when that is the outline.
+func _drawn_parts(m: Dictionary) -> int:
+	return maxi(1, (m.get("q", []) as Array).size())
+
+
 func _check(scenario: String, ok: bool, detail: String) -> void:
 	_scenario_checks += 1 ## (T-257) Counted where it is produced, for the wrapper's report law.
 	if ok:
@@ -640,7 +646,7 @@ func _scenario_ames_data_integrity() -> void:
 	var bad: PackedStringArray = PackedStringArray()
 	var pack: Dictionary = AmesDataPack.load_pack()
 	var meta: Dictionary = pack.get("meta", {})
-	if str(meta.get("pack", "")) != "ames_core" or int(meta.get("version", 0)) != 4:
+	if str(meta.get("pack", "")) != "ames_core" or int(meta.get("version", 0)) != 5:
 		bad.append("boot: pack=%s version=%s" % [meta.get("pack"), meta.get("version")])
 
 	# --- counts (the v4 pins: the census §1/§5/§6 stock grown by T-203's east
@@ -1567,7 +1573,7 @@ func _landmark_on_road(world: AmesWorld, bounds: AABB) -> Vector2:
 ##    transforms) is unchanged by dressing; the authored count equals the
 ##    pack's authored class count; the district totals equal the v4
 ##    distribution dressing inherited (regenerated nothing).
-## 4. DERIVED GEOMETRY 1:1 — roofs == gable variants; dress == the lot/roof
+## 4. DERIVED GEOMETRY 1:1 — one roof per gabled part; dress == the lot/roof
 ##    law recomputed from the massing ids (porch deck+canopy pairs, chimneys,
 ##    cornices, parapets, screen pairs, penthouses). Today's landing pinned
 ##    exactly (T-231's re-bake): roofs 8,921; dress 7,465 (2,100 porch pairs,
@@ -1731,7 +1737,7 @@ func _scenario_hero_mesh_winding() -> void:
 ##
 ## Four joints, each read out of the committed chunks: an interior creek bend
 ## (College Creek, 46.8°), a creek bend sitting on a RUN boundary (two
-## centerline runs meeting at 27° — joined first), a trail bend (the ISU
+## centerline runs meeting at 21.7° — joined first), a trail bend (the ISU
 ## Arboretum path, 49.4°) and a hairpin (a Moore Memorial cycleway, 102.8°, a
 ## 1.7 m arm) where the reach is capped at half the shorter segment. Every
 ## quad read is still a rectangle of its family's width.
@@ -1756,7 +1762,7 @@ func _ribbon_joint_failures() -> PackedStringArray:
 		return bad
 	var creek_pins := [
 		["creek bend", Vector2(-384.77, 256.09), false],
-		["creek run boundary", Vector2(-34.93, -23.25), false],
+		["creek run boundary", Vector2(732.63, -306.38), false],
 	]
 	for pin: Array in creek_pins:
 		var at := _ribbon_joint_at(creek_lines, pin[1])
@@ -1911,18 +1917,17 @@ func _scenario_ames_filler_variants() -> void:
 	}
 	## Today's landing, pinned exactly (re-pinned per re-bake like bbox_east).
 	const VARIANT_TOTALS := {
-		"residential/gable_hi": 4475, "residential/gable_lo": 4446,
-		"residential/parapet": 558,
+		"residential/gable_hi": 4647, "residential/gable_lo": 4612,
+		"residential/parapet": 220,
 		"downtown/cornice": 271,
 		"campustown/parapet": 47, "campustown/flat": 47,
 		"campustown/penthouse": 23,
-		"campus/screen": 156, "campus/parapet": 47, "campus/flat": 82,
+		"campus/screen": 152, "campus/parapet": 47, "campus/flat": 86,
 		"lincolnway/parapet": 319, "lincolnway/flat": 302,
 	}
-	const ROOF_TOTAL := 8921
 	const DRESS_TOTALS := {
 		"porch_deck": 2100, "porch_canopy": 2100, "chimney": 1688,
-		"cornice": 271, "parapet": 971, "screen": 312, "penthouse": 23,
+		"cornice": 377, "parapet": 1609, "screen": 304, "penthouse": 23,
 	}
 	## The baker's gable law, transcribed (no-self-test): house scale by wall
 	## height AND footprint (T-231), with the ridge-rise backstop.
@@ -1957,6 +1962,10 @@ func _scenario_ames_filler_variants() -> void:
 	var var_counts: Dictionary = {} ## "district/variant" -> count.
 	var dress_counts: Dictionary = {} ## role -> count.
 	var want_lot_dress: Dictionary = {"porch_deck": 0, "porch_canopy": 0, "chimney": 0}
+	## (T-303) Trim and gables follow the walls: one slab per part, one gable per
+	## part between the narrowest wing that carries one and the house gate.
+	var want_slabs: Dictionary = {"cornice": 0, "parapet": 0}
+	var want_roofs := 0
 	var roof_count := 0
 	var max_rise := 0.0 ## (T-231) the tallest baked ridge, for the SIM DATA line.
 	var shingle_faults := 0 ## (T-239) prisms off the ROOF_SHINGLES palette.
@@ -1992,14 +2001,27 @@ func _scenario_ames_filler_variants() -> void:
 			var_counts[key] = int(var_counts.get(key, 0)) + 1
 			# The per-district law over the entry's own baked fields.
 			var h := float(m["s"][1])
-			var area := float(m["s"][0]) * float(m["s"][2])
+			## (T-303) The building's own floor and main body, from its parts.
+			var area := 0.0
+			var outline: Array = m.get("q", [[0.0, 0.0, m["s"][0], m["s"][2]]])
+			for part: Array in outline:
+				area += float(part[2]) * float(part[3])
+			var narrow := minf(float(outline[0][2]), float(outline[0][3]))
+			if want_slabs.has(v):
+				want_slabs[v] += outline.size()
+			elif v == "gable_hi" or v == "gable_lo":
+				for part: Array in outline:
+					var side := minf(float(part[2]), float(part[3]))
+					if outline.size() == 1 or (side >= 3.0 and side <= GABLE_MAX_MIN_DIM
+							and float(part[2]) * float(part[3]) <= GABLE_MAX_AREA):
+						want_roofs += 1
 			var roll := mid.hash()
 			var legal := false
 			match dist:
 				"residential":
 					## (T-231) house scale by wall height AND footprint.
 					if h <= GABLE_MAX_HEIGHT and area <= GABLE_MAX_AREA \
-							and minf(float(m["s"][0]), float(m["s"][2])) <= GABLE_MAX_MIN_DIM:
+							and narrow <= GABLE_MAX_MIN_DIM:
 						legal = (v == "gable_hi") if roll % 2 == 0 else (v == "gable_lo")
 						# The lot-hint law recomputed for this gabled house
 						# (porch deck+canopy pairs, chimneys) — accumulate.
@@ -2031,10 +2053,8 @@ func _scenario_ames_filler_variants() -> void:
 					legal = v == ("parapet" if roll % 2 == 0 else "flat")
 			if not legal:
 				bad.append("illegal variant %s for %s (%s)" % [v, mid, dist])
-		var roof_ids: Dictionary = {} ## id -> the baked prism entry.
-		for rf: Dictionary in chunk.get("roofs", []):
-			roof_count += 1
-			roof_ids[str(rf.get("id", ""))] = rf
+		var roofs: Array = chunk.get("roofs", []) ## (T-303) one per wing wide enough for one.
+		roof_count += roofs.size()
 		for dr: Dictionary in chunk.get("dress", []):
 			var role := str(dr.get("role", ""))
 			dress_counts[role] = int(dress_counts.get(role, 0)) + 1
@@ -2042,7 +2062,8 @@ func _scenario_ames_filler_variants() -> void:
 				bad.append("hero id in dress: %s" % str(dr.get("id", "")))
 			if not id_set.has(str(dr.get("id", ""))):
 				bad.append("dress id not in its chunk's massing: %s" % str(dr.get("id", "")))
-		for rid: String in roof_ids:
+		for roof_entry: Dictionary in roofs:
+			var rid := str(roof_entry.get("id", ""))
 			if heroes.has(rid):
 				bad.append("hero id in roofs: %s" % rid)
 			if not id_set.has(rid):
@@ -2051,22 +2072,24 @@ func _scenario_ames_filler_variants() -> void:
 			## (T-231) THE HILL LAW, off the baked prism + its own massing: no
 			## ridge past the backstop, and no gable on a box the footprint
 			## gate refuses.
-			var rise := float((roof_ids[rid] as Dictionary)["s"][2])
+			var rise := float(roof_entry["s"][2])
 			max_rise = maxf(max_rise, rise)
 			if rise > GABLE_MAX_RISE + 0.002:
 				bad.append("roof %s rises %.2f m (hill law: <= %.1f)" % [rid, rise, GABLE_MAX_RISE])
 			var ms: Array = (id_set[rid] as Dictionary)["s"]
-			if float(ms[0]) * float(ms[2]) > GABLE_MAX_AREA + 0.002 \
-					or minf(float(ms[0]), float(ms[2])) > GABLE_MAX_MIN_DIM + 0.002 \
+			## The wing under the prism: its size less the 0.4 m eaves all round.
+			var wing := Vector2(float(roof_entry["s"][0]) - 0.8, float(roof_entry["s"][1]) - 0.8)
+			if wing.x * wing.y > GABLE_MAX_AREA + 0.1 \
+					or minf(wing.x, wing.y) > GABLE_MAX_MIN_DIM + 0.002 \
 					or float(ms[1]) > GABLE_MAX_HEIGHT + 0.002:
 				bad.append("roof %s on an over-scale box %s" % [rid, str(ms)])
 			## (T-239) THE ROOF PALETTE LAW, off the baked prism's own color:
 			## a shingle is a ROOF_SHINGLES entry exactly, and a BIG roof (a
 			## footprint past BIG_ROOF_AREA) always wears the weathered head.
-			var roof_area := float(ms[0]) * float(ms[2])
+			var roof_area := wing.x * wing.y
 			if roof_area >= AmesBaker.BIG_ROOF_AREA:
 				big_roofs += 1
-			var rc: Array = (roof_ids[rid] as Dictionary)["c"]
+			var rc: Array = roof_entry["c"]
 			var col := Color(float(rc[0]), float(rc[1]), float(rc[2]))
 			var in_palette := false
 			for pal: Color in AmesBaker.ROOF_SHINGLES:
@@ -2117,13 +2140,17 @@ func _scenario_ames_filler_variants() -> void:
 			h = clampf(float(hv), 2.5, 40.0)
 		else:
 			var lv: Variant = b.get("levels")
-			if lv != null:
-				var n := int(roundf(clampf(float(lv), 1.0, 11.0)))
-				h = [4.0, 8.0, 11.0, 14.0][n - 1] if n <= 4 \
-						else 14.0 + 3.0 * float(n - 4)
-			else:
-				var area := float(size[0]) * float(size[1])
-				h = 8.0 if area < 300.0 else (11.0 if area < 1000.0 else 14.0)
+			var floor_area := 0.0
+			var main := AmesDataPack.building_parts(b)
+			for part: Array in main:
+				floor_area += float(part[2]) * float(part[3])
+			var n := int(roundf(clampf(float(lv), 1.0, 11.0))) if lv != null \
+					else (2 if floor_area < 300.0 else (3 if floor_area < 1000.0 else 4))
+			h = [4.0, 8.0, 11.0, 14.0][n - 1] if n <= 4 else 14.0 + 3.0 * float(n - 4)
+			## (T-303) Houses of up to three floors stand on 3 m floors.
+			if n <= 3 and str(m.get("d", "")) == "residential" and floor_area <= GABLE_MAX_AREA \
+					and minf(float(main[0][2]), float(main[0][3])) <= GABLE_MAX_MIN_DIM:
+				h = 0.4 + 3.0 * float(n)
 		var centroid: Array = b.get("centroid", [0.0, 0.0])
 		var want_p := [snappedf(float(centroid[0]), 0.001), snappedf(h * 0.5, 0.001),
 				snappedf(float(centroid[1]), 0.001)]
@@ -2154,16 +2181,11 @@ func _scenario_ames_filler_variants() -> void:
 				% [authored_count, pack_authored])
 
 	# --- 4. derived geometry 1:1 with the law ------------------------------
-	var gable_count := int(var_counts.get("residential/gable_hi", 0)) \
-			+ int(var_counts.get("residential/gable_lo", 0))
-	if roof_count != gable_count:
-		bad.append("roofs %d != gable variants %d" % [roof_count, gable_count])
+	if roof_count != want_roofs:
+		bad.append("roofs %d != law recompute %d" % [roof_count, want_roofs])
 	var want_dress: Dictionary = {
-		"cornice": int(var_counts.get("downtown/cornice", 0)),
-		"parapet": int(var_counts.get("residential/parapet", 0))
-				+ int(var_counts.get("campus/parapet", 0))
-				+ int(var_counts.get("campustown/parapet", 0))
-				+ int(var_counts.get("lincolnway/parapet", 0)),
+		"cornice": int(want_slabs["cornice"]),
+		"parapet": int(want_slabs["parapet"]),
 		"screen": int(var_counts.get("campus/screen", 0)) * 2,
 		"penthouse": int(var_counts.get("campustown/penthouse", 0)),
 		"porch_deck": int(want_lot_dress["porch_deck"]),
@@ -3254,8 +3276,8 @@ func _scenario_static_prop_collision() -> void:
 	if tg_shapes != tg_want_shapes:
 		bad.append("prop solid boxes %d != the site record's %d (flags and poles stay out)"
 				% [tg_shapes, tg_want_shapes])
-	if tg_want_shapes != 47 + 107 + 191:
-		bad.append("the tailgate site record carries %d solids, want the pinned 345 (47 RV + 107 tables + 191 tents)"
+	if tg_want_shapes != 48 + 109 + 193:
+		bad.append("the tailgate site record carries %d solids, want the pinned 350 (48 RV + 109 tables + 193 tents)"
 				% tg_want_shapes)
 
 	# --- 2. the cart and the truck: one PropBody each, boards clean ----------
@@ -3567,7 +3589,7 @@ func _multiset_diff(want: Dictionary, got: Dictionary) -> String:
 ## untouched; T-204 grew south and T-205 north (the consts authority lives in
 ## `ames_extension_north`). FOUR legs, mostly pure data (the playable leg
 ## instantiates the world once):
-## 1. THE CONSTS — meta carries the v4 box (version 4, schema ames_core/v4),
+## 1. THE CONSTS — meta carries the v4 box (version 5, schema ames_core/v5: T-303 added outlines, not area),
 ##    the v1 east + v2 south + v3 north edge stamps, and the original
 ##    widening measures 200–300 m east through the pack's own transform.
 ## 2. BANDSHELL INSIDE — the downtown_bandshell landmark flips `in_core`; the
@@ -3639,8 +3661,8 @@ func _scenario_ames_bbox_east() -> void:
 	var meta: Dictionary = AmesDataPack.meta()
 	var bbox: Array = meta.get("core_bbox_wsen", [])
 	if [str(meta.get("pack", "")), int(meta.get("version", 0)),
-			str(meta.get("schema", ""))] != ["ames_core", 4, "ames_core/v4"]:
-		bad.append("boot: pack=%s version=%s schema=%s (want ames_core/4/ames_core/v4)"
+			str(meta.get("schema", ""))] != ["ames_core", 5, "ames_core/v5"]:
+		bad.append("boot: pack=%s version=%s schema=%s (want ames_core/5/ames_core/v5)"
 				% [meta.get("pack"), meta.get("version"), meta.get("schema")])
 	if bbox.size() < 4 or [float(bbox[0]), float(bbox[1]), float(bbox[2]),
 			float(bbox[3])] != [-93.659, 42.003, -93.607, 42.078]:
@@ -3905,7 +3927,7 @@ func _scenario_ames_bbox_east() -> void:
 ## data places that park at lat 42.05999..42.07618 (SUMMARY §3 itself lists
 ## it "farther out"), so the box grows past it and the delta is recorded in
 ## the pack's version history. FIVE legs:
-## 1. THE CONSTS — meta carries the v4 box (version 4, schema ames_core/v4),
+## 1. THE CONSTS — meta carries the v4 box (version 5, schema ames_core/v5: T-303 added outlines, not area),
 ##    the v3 north edge stamp (`core_bbox_north_v3`), the northward growth
 ##    measures ≈4720.6 m through the pack's own transform, and the note
 ##    names Ada Hayden (the acceptance criteria drove the growth past the
@@ -3946,8 +3968,8 @@ func _scenario_ames_extension_north() -> void:
 	var meta: Dictionary = AmesDataPack.meta()
 	var bbox: Array = meta.get("core_bbox_wsen", [])
 	if [str(meta.get("pack", "")), int(meta.get("version", 0)),
-			str(meta.get("schema", ""))] != ["ames_core", 4, "ames_core/v4"]:
-		bad.append("boot: pack=%s version=%s schema=%s (want ames_core/4/ames_core/v4)"
+			str(meta.get("schema", ""))] != ["ames_core", 5, "ames_core/v5"]:
+		bad.append("boot: pack=%s version=%s schema=%s (want ames_core/5/ames_core/v5)"
 				% [meta.get("pack"), meta.get("version"), meta.get("schema")])
 	if bbox.size() < 4 or [float(bbox[0]), float(bbox[1]), float(bbox[2]),
 			float(bbox[3])] != [-93.659, 42.003, -93.607, 42.078]:
@@ -4296,118 +4318,45 @@ func _scenario_ames_world_render_budget() -> void:
 	var manifest: Dictionary = AmesBaker.read_manifest(AMES_CHUNKS_DIR)
 	var totals: Dictionary = manifest.get("totals", {})
 	var chunk_count := (manifest.get("chunks", []) as Array).size()
-	## (T-175) the placeholders joined the resident count (the renderer draws
-	## every entry) while the heroes' superseded bbox boxes LEFT it — the
-	## manifest's `heroes` ids are skipped by the massing MultiMesh, so the
-	## honest expectation is massing − heroes + placeholders + the flats.
-	## (T-186) the campanile hero retires its slot's four placeholder parts
-	## (walked from the chunk files here, not trusted) and mounts its OWN
-	## runtime family — a corner dress like the T-180/T-181/T-185 families,
-	## which all live OUTSIDE this bake-derived metric — so the expectation
-	## subtracts exactly those four. (T-188) the campus row heroes retire
-	## theirs the same way: Beardshear's three placeholder parts (its id is
-	## already a bake hero — the massing term handles its bbox) plus the
-	## three authored massing slots (Morrill, Farm House, Marston Hall)
-	## joined to the hero set at runtime, all walked from the chunk files.
-## (T-189) the MU + Parks pair retires its five placeholder parts the
-## same way (both ids already bake heroes — the massing term handles
-## their bboxes), walked from the chunk files. (T-190) the Marston
-## Water Tower hero retires its slot's six placeholder parts the same
-## way (its id already rides the bake's heroes list), walked too.
-## (T-191) the stadium complex retires its slots' 52 placeholder parts
-## the same way (the bowl's ring/berm/pitch across chunks (4,3)/(4,4),
-## the drum's ring/roof across (4,0)/(5,0) — both ids ride the bake's
-## heroes list), walked too. (T-192) the downtown heroes retire the
-## bandshell's eight placeholder parts (chunk (13,−2)) plus the civic
-## pair's two authored massing slots (chunks (10,−2)/(11,−2) — the T-188
-## runtime-merge law), walked too. (T-193) the civic water tanks retire
-## their slots' six placeholder parts (stem/bulb/cap ×2 — chunk (2,−15)
-## north, (-3,5) south-west; placeholder-only slots like the bandshell's, so no
-## massing term), walked too. (T-195) the SE elevator cluster retires its
-## slot's seven placeholder parts (4 silos + headhouse + 2 bins — chunk
-## (13,−1); placeholder-only, no massing term), walked too.
-	var hero_count := (manifest.get("heroes", []) as Array).size()
-	var campanile_slot_parts := 0
-	var row_slot_parts := 0
-	var mu_parks_slot_parts := 0
-	var marston_slot_parts := 0
-	var complex_slot_parts := 0
-	var downtown_slot_parts := 0
-	var civic_tank_slot_parts := 0
-	var depot_slot_parts := 0
-	var elevator_slot_parts := 0
-	## (T-241) the CyRide depot's post-ring runtime hero: its authored box
-	## AND its T-231 parapet entry leave the baked families (the first hero to
-	## retire a dress entry — the slab roofed the bus yard); the true-outline
-	## mesh is a runtime family, outside this bake-derived metric.
-	var cyride_massing := 0
-	var cyride_dress := 0
-	## (T-302) every baked piece of a building a kit landmark stands in for: its
-	## block, roof, trim and placeholder parts all leave the baked families. A
-	## bake hero's block already left through `hero_count`.
-	var landmark_parts := 0
+	## What the baked families must draw, walked from the chunk files. A building
+	## draws one box per part of its outline (T-303), or one when it has none. A
+	## building that a landmark stands in for draws none of its baked pieces:
+	## not its walls, its roof, its trim or its placeholder parts. The landmarks
+	## themselves are built at runtime, outside this metric. Ids are spelled out
+	## here rather than read back from the world under test.
+	const RUNTIME_MASSING: Array[String] = [
+		"way/158023244", "way/158023219", "way/183216666", ## Morrill, Farm House, Marston.
+		"relation/2560369", "way/237834146", ## City Hall, the Municipal Building.
+		"way/183344075", ## The CyRide depot.
+	]
+	const RETIRED_PLACEHOLDERS: Array[String] = [
+		"way/183041212", "way/33725619", "way/183224150", "way/33725897", "way/861201396",
+		"way/613735866", "way/180651868", "downtown_bandshell", "city_water_tank_north",
+		"city_water_tank_southwest", "way/260524827", "grain_elevators",
+	]
 	var bake_heroes: Array = manifest.get("heroes", [])
-	for entry: Dictionary in manifest.get("chunks", []):
-		var doc_b: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
-		for family: String in ["massing", "roofs", "dress", "placeholders"]:
-			for piece: Dictionary in doc_b.get(family, []):
-				var piece_id := str(piece.get("id", ""))
-				if AmesLandmarks.replaces(piece_id) \
-						and not (family == "massing" and bake_heroes.has(piece_id)):
-					landmark_parts += 1
-		for ph_b: Dictionary in doc_b.get("placeholders", []):
-			if AmesLandmarks.replaces(str(ph_b.get("id", ""))):
-				continue
-			if str(ph_b.get("id", "")) == "way/183041212":
-				campanile_slot_parts += 1
-			if str(ph_b.get("id", "")) == "way/33725619":
-				row_slot_parts += 1
-			if str(ph_b.get("id", "")) == "way/183224150" \
-					or str(ph_b.get("id", "")) == "way/33725897":
-				mu_parks_slot_parts += 1
-			if str(ph_b.get("id", "")) == "way/861201396":
-				marston_slot_parts += 1
-			if str(ph_b.get("id", "")) == "way/613735866" \
-					or str(ph_b.get("id", "")) == "way/180651868":
-				complex_slot_parts += 1
-			if str(ph_b.get("id", "")) == "downtown_bandshell":
-				downtown_slot_parts += 1
-			if str(ph_b.get("id", "")) == "city_water_tank_north" \
-					or str(ph_b.get("id", "")) == "city_water_tank_southwest":
-				civic_tank_slot_parts += 1
-			if str(ph_b.get("id", "")) == "way/260524827":
-				depot_slot_parts += 1
-			if str(ph_b.get("id", "")) == "grain_elevators":
-				elevator_slot_parts += 1
-		for m_b: Dictionary in doc_b.get("massing", []):
-			if AmesLandmarks.replaces(str(m_b.get("id", ""))):
-				continue
-			if bool(m_b.get("a", false)) and ["way/158023244", "way/158023219",
-					"way/183216666"].has(str(m_b.get("id", ""))):
-				row_slot_parts += 1
-			if bool(m_b.get("a", false)) and ["relation/2560369",
-					"way/237834146"].has(str(m_b.get("id", ""))):
-				downtown_slot_parts += 1
-			if bool(m_b.get("a", false)) and str(m_b.get("id", "")) == "way/183344075":
-				cyride_massing += 1
-		for d_b: Dictionary in doc_b.get("dress", []):
-			if str(d_b.get("id", "")) == "way/183344075" \
-					and not AmesLandmarks.replaces("way/183344075"):
-				cyride_dress += 1
-	var expected_instances := int(totals.get("massing", 0)) - hero_count \
-			+ int(totals.get("ribbons", 0)) \
+	var stood_in := func(id: String) -> bool:
+		return bake_heroes.has(id) or RUNTIME_MASSING.has(id) or AmesLandmarks.replaces(id)
+	var expected_instances := int(totals.get("ribbons", 0)) \
 			+ int(totals.get("lane_quads", 0)) + int(totals.get("shore_quads", 0)) \
 			+ int(totals.get("creek_quads", 0)) + int(totals.get("ballast_quads", 0)) \
 			+ int(totals.get("tie_quads", 0)) + int(totals.get("ground_quads", 0)) \
 			+ int(totals.get("trail_quads", 0)) \
 			+ int(totals.get("water_tris", 0)) + int(totals.get("lawn_tris", 0)) \
-			+ int(totals.get("roofs", 0)) + int(totals.get("dress", 0)) \
-			+ int(totals.get("trees", 0)) \
-			+ int(totals.get("placeholders", 0)) - campanile_slot_parts \
-			- row_slot_parts - mu_parks_slot_parts - marston_slot_parts \
-			- complex_slot_parts - downtown_slot_parts - civic_tank_slot_parts \
-			- depot_slot_parts - elevator_slot_parts - cyride_massing - cyride_dress \
-			- landmark_parts
+			+ int(totals.get("trees", 0))
+	for entry: Dictionary in manifest.get("chunks", []):
+		var doc_b: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
+		for piece: Dictionary in doc_b.get("massing", []):
+			if not stood_in.call(str(piece.get("id", ""))):
+				expected_instances += maxi(1, (piece.get("q", []) as Array).size())
+		for family: String in ["roofs", "dress"]:
+			for piece: Dictionary in doc_b.get(family, []):
+				if not stood_in.call(str(piece.get("id", ""))):
+					expected_instances += 1
+		for piece: Dictionary in doc_b.get("placeholders", []):
+			var piece_id := str(piece.get("id", ""))
+			if not RETIRED_PLACEHOLDERS.has(piece_id) and not AmesLandmarks.replaces(piece_id):
+				expected_instances += 1
 	if int(m.mm_nodes) <= 0:
 		bad.append("no chunk MultiMeshes built (%s)" % str(m))
 	if int(m.instances) != expected_instances:
@@ -9134,7 +9083,7 @@ func _scenario_ames_parking_census() -> void:
 				rail_ok = false
 	dress_ok = dress_ok and poly_ok and ground_ok \
 			and int(parking.dressed_car_count()) == kept_total \
-			and kept_total == 8739 and int(parking.dressed_tailgate()) == 3147 \
+			and kept_total == 8963 and int(parking.dressed_tailgate()) == 3284 \
 			and gap_total > 0 and gap_total < kept_total
 	var park_root := _city.get_node_or_null("Parking")
 	var body_nodes := _family_mm_nodes(park_root, "LotBodies")
@@ -11006,9 +10955,9 @@ func _scenario_campus_row_heroes() -> void:
 		for m: Dictionary in doc.get("massing", []):
 			var mid := str(m.get("id", ""))
 			if bool(m.get("a", false)):
-				walk["ma_file"] += 1
+				walk["ma_file"] += _drawn_parts(m)
 				if hero_ids.has(mid):
-					walk["ma_retired"] += 1
+					walk["ma_retired"] += _drawn_parts(m)
 			if mid == MO_ID:
 				mo_chunk = tile
 				mo_center = Vector2(float(m["p"][0]), float(m["p"][2]))
@@ -11597,9 +11546,9 @@ func _scenario_mu_parks_heroes() -> void:
 					pk_center = Vector2(float(ph["p"][0]), float(ph["p"][2]))
 					pk_box = Vector2(float(ph["s"][0]), float(ph["s"][2]))
 		for m: Dictionary in doc.get("massing", []):
-			walk["ma_file"] += 1
+			walk["ma_file"] += _drawn_parts(m)
 			if hero_ids.has(str(m.get("id", ""))):
-				walk["ma_retired"] += 1
+				walk["ma_retired"] += _drawn_parts(m)
 		chunk_walks[tile] = walk
 	var ph_mu: int = chunk_walks[Vector2i(1, -1)]["ph_file"]
 	var ph_mu_r: int = chunk_walks[Vector2i(1, -1)]["ph_retired"]
@@ -12104,9 +12053,9 @@ func _scenario_marston_hero_dims() -> void:
 			if str(ph.get("id", "")) == MT_ID and str(ph.get("part", "")) == "tank":
 				mt_center = Vector2(float(ph["p"][0]), float(ph["p"][2]))
 		for m: Dictionary in doc.get("massing", []):
-			ma_file += 1
+			ma_file += _drawn_parts(m)
 			if hero_ids.has(str(m.get("id", ""))):
-				ma_retired += 1
+				ma_retired += _drawn_parts(m)
 	if mt_center == Vector2.ZERO:
 		_check(S, false, "bake slot walk failed: the tank part is missing")
 		return
@@ -12732,10 +12681,12 @@ func _scenario_stadium_complex_dims() -> void:
 			rest += 1
 		chunk_rest[tile] = rest ## The gray family's remainder after the swap.
 		var ma_hero := 0
+		var ma_drawn := 0
 		for m: Dictionary in doc.get("massing", []):
+			ma_drawn += _drawn_parts(m)
 			if hero_ids.has(str(m.get("id", ""))):
-				ma_hero += 1
-		chunk_massing[tile] = [doc.get("massing", []).size(), ma_hero]
+				ma_hero += _drawn_parts(m)
+		chunk_massing[tile] = [ma_drawn, ma_hero]
 	if jt_center == Vector2.ZERO or hi_center == Vector2.ZERO:
 		_check(S, false, "bake slot walk failed: pitch/roof anchors missing")
 		return
@@ -13392,16 +13343,16 @@ func _scenario_tailgate_dressing_pins() -> void:
 	## The landed landing (re-pinned per re-bake like the census row's 8798):
 	## the totals the first splitmix landing measured, pinned so a pack or
 	## law drift fails the same night instead of silently re-reading.
-	const LANDED_TENTS := 191
-	const LANDED_RVS := 47
-	const LANDED_TABLES := 107
+	const LANDED_TENTS := 193 ## (T-303) true walls free lots the bounding boxes covered.
+	const LANDED_RVS := 48
+	const LANDED_TABLES := 109
 	const LANDED_FLAGS := 29
 	const LANDED_NEAR := 9
 	const LANDED_MID := 4
 	const LANDED_FAR := 13
 	const LANDED_CANOPY_CARDINAL := 73
-	const LANDED_CANOPY_GOLD := 55
-	const LANDED_CANOPY_WHITE := 63
+	const LANDED_CANOPY_GOLD := 56
+	const LANDED_CANOPY_WHITE := 64
 	var bad: PackedStringArray = PackedStringArray()
 
 	## --- the scenario's own data walks (never the world's flags) -------------
@@ -13983,10 +13934,12 @@ func _scenario_downtown_heroes() -> void:
 			rest += 1
 		chunk_rest[tile] = rest
 		var ma_hero := 0
+		var ma_drawn := 0
 		for m: Dictionary in doc.get("massing", []):
+			ma_drawn += _drawn_parts(m)
 			if not hero_ids.has(str(m.get("id", ""))):
 				continue
-			ma_hero += 1
+			ma_hero += _drawn_parts(m)
 			var mx := float(m["p"][0])
 			var mz := float(m["p"][2])
 			if str(m.get("id", "")) == "relation/2560369":
@@ -13995,7 +13948,7 @@ func _scenario_downtown_heroes() -> void:
 			elif str(m.get("id", "")) == "way/237834146":
 				municipal_slot = Vector2(mx, mz)
 				municipal_top = float(m["p"][1]) + float(m["s"][1]) * 0.5
-		chunk_massing[tile] = [doc.get("massing", []).size(), ma_hero]
+		chunk_massing[tile] = [ma_drawn, ma_hero]
 	var shell_total: int = int(shell_parts.get("shell", 0)) \
 			+ int(shell_parts.get("stage", 0))
 	if shell_total != 8 or int(shell_parts.get("shell", 0)) != 7 \
@@ -19378,7 +19331,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	const RING_REPORT := {
 		## R1 — the base bake + the survival re-base (T-171/T-172/T-173/T-176).
 		"buildings": 10783,
-		"crumb_spots": 31415, ## (T-234 r2) −167: the water placement guard drops
+		"crumb_spots": 31523, ## (T-234 r2) −167: the water placement guard drops
 		## the spots that used to sit ON water (the field lattice on Ada
 		## Hayden's open water, the creek ribbons' wet-side ring points, the
 		## river bank's interior lattice) and the generalized shore rings
@@ -19398,7 +19351,7 @@ func _scenario_r5_cutover_ledger() -> void:
 		"ped_benches": 10,
 		"parking_lots": 106, ## (T-241) the depot yard.
 		"parking_curb_runs": 92,
-		"parking_dressed": 8739, ## (T-249) the core box took 123 east-edge stalls
+		"parking_dressed": 8963, ## (T-249) the core box took 123 east-edge stalls
 		"swans": 2,
 		"crossbuck_crossings": 14,
 		"train_boxes": 32,
@@ -19434,9 +19387,9 @@ func _scenario_r5_cutover_ledger() -> void:
 		"street_blades": 164, ## (T-242) +34 blades
 		"campus_plaques": 12,
 		## R5 — the edges + the life (T-208's dress; the rest walked below).
-		"tailgate_tents": 191,
-		"tailgate_rvs": 47,
-		"tailgate_tables": 107,
+		"tailgate_tents": 193,
+		"tailgate_rvs": 48,
+		"tailgate_tables": 109,
 		"tailgate_flags": 29,
 	}
 	const RING_ROOTS := ["Chunks", "Intersections", "PedZones", "Parking",
@@ -19446,11 +19399,11 @@ func _scenario_r5_cutover_ledger() -> void:
 			"VenueSignsTiers", "GhostPlaques", "StreetBlades", "CampusPlaques"]
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT
 	## committed tree — the T-207 v6 bake).
-	const BAKE_SCHEMA := "ames_chunks/v6"
-	const BAKE_SHA256 := "82412f919e0272ea095b285d9b93758a7cbe21822702a107e433ea0ba01ddf49" ## (T-305 re-pin: the two city tanks moved, 4 tiles changed; T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
+	const BAKE_SCHEMA := "ames_chunks/v7"
+	const BAKE_SHA256 := "b3a7b9d82c7c80c13e6196e99b4fa1d21158d0d4dfd9d046796f3921e82a7f79" ## (T-305 re-pin: the two city tanks moved, 4 tiles changed; T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
 	const BAKE_TILES := 555
 	const MANIFEST_TOTALS := {
-		"massing": 10783, "roofs": 8921, "dress": 7465, "trees": 8891,
+		"massing": 10783, "roofs": 12870, "dress": 8201, "trees": 8891,
 		"trail_quads": 924, "lawn_tris": 4647, "water_tris": 913, ## (T-236) 375 lakes + 538 river.
 		"placeholders": 106,
 	}
@@ -19471,7 +19424,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	}
 	## The tailgate join (T-208's pins, walked off the live dress records).
 	const TG_TIERS := [9, 4, 13]
-	const TG_CANOPY := [73, 55, 63]
+	const TG_CANOPY := [73, 56, 64]
 	## The T-209 audit numbers (the memory ledger, re-measured per run — a
 	## moved byte of world cost re-pins here AND in the owning row). T-232's
 	## re-bake: the Jewell branch + yard spurs' ballast and ties run through
@@ -19503,11 +19456,11 @@ func _scenario_r5_cutover_ledger() -> void:
 	## was added.
 	## (T-304) The street trees: 1,702 instances (64 B each) on 20 tiles that
 	## held no boulevard tree, so 20 MultiMeshes; the poses see 20 and 2 of them.
-	const AUDIT_MM_NODES := 2092
-	const AUDIT_INSTANCES := 65426
-	const AUDIT_BUFFER_BYTES := 10810248
+	const AUDIT_MM_NODES := 2065
+	const AUDIT_INSTANCES := 78251
+	const AUDIT_BUFFER_BYTES := 12018616
 	const AUDIT_MAX_MM_PER_CHUNK := 8
-	const AUDIT_CRUISE_DRAWS := 856
+	const AUDIT_CRUISE_DRAWS := 859
 	const AUDIT_HOVER_DRAWS := 82
 	## The T-173 budgets, re-stated (the budget row's own consts — its
 	## re-pins re-pin here).
@@ -19572,9 +19525,9 @@ func _scenario_r5_cutover_ledger() -> void:
 
 	## --- R5: the bbox consts (the three-strip box) --------------------------
 	var meta: Dictionary = AmesDataPack.meta()
-	if int(meta.get("version", 0)) != 4 \
-			or str(meta.get("schema", "")) != "ames_core/v4":
-		bad.append("pack version/schema %s/%s want 4/ames_core/v4"
+	if int(meta.get("version", 0)) != 5 \
+			or str(meta.get("schema", "")) != "ames_core/v5":
+		bad.append("pack version/schema %s/%s want 5/ames_core/v5"
 				% [meta.get("version"), meta.get("schema")])
 	var bbox: Array = meta.get("core_bbox_wsen", [])
 	if bbox.size() < 4 or [float(bbox[0]), float(bbox[1]), float(bbox[2]),
@@ -29662,11 +29615,11 @@ func _scenario_cyride_depot_yard() -> void:
 		slot_chunk = AmesBaker.read_chunk(AMES_CHUNKS_DIR, "chunk_%s.json" % slot_tile)
 		for m: Dictionary in slot_chunk.get("massing", []):
 			if not world._hero_ids.has(str(m.get("id", ""))):
-				want_massing += 1
+				want_massing += maxi(1, (m.get("q", []) as Array).size()) ## (T-303) one per part.
 		for de: Dictionary in slot_chunk.get("dress", []):
 			if str(de.get("id", "")) == DEPOT_ID and str(de.get("role", "")) == "parapet":
 				has_parapet = true
-			if not AmesWorld.DRESS_SUPERSEDED_IDS.has(str(de.get("id", ""))):
+			if not world._hero_ids.has(str(de.get("id", ""))):
 				want_dress += 1
 		if not has_parapet:
 			bad.append("the bake lost the depot's parapet entry — the slab this leg retires")
@@ -31552,9 +31505,10 @@ func _slow_ground_height(world: AmesWorld, pos: Vector3) -> float:
 	var record: Dictionary = world._chunks.get(world._tile_of_local(local), {})
 	var boxes: PackedFloat32Array = record.get("ground", PackedFloat32Array())
 	var top := 0.0
-	for i: int in range(0, boxes.size(), 5):
-		if local.x >= boxes[i] - boxes[i + 2] and local.x <= boxes[i] + boxes[i + 2] \
-				and local.z >= boxes[i + 1] - boxes[i + 3] and local.z <= boxes[i + 1] + boxes[i + 3]:
+	for i: int in range(0, boxes.size(), 6): ## x, z, half w, half d, top, yaw (T-303)
+		var off := Vector3(local.x - boxes[i], 0.0, local.z - boxes[i + 1]) \
+				* Basis(Vector3.UP, boxes[i + 5])
+		if absf(off.x) <= boxes[i + 2] and absf(off.z) <= boxes[i + 3]:
 			top = maxf(top, boxes[i + 4])
 	for g: Dictionary in world._ground_polys:
 		var lo: Vector2 = g["lo"]

@@ -518,7 +518,7 @@ func _sample_ground_costs() -> void:
 			continue
 		var rec_boxes: PackedFloat32Array = (record as Dictionary).get("ground", PackedFloat32Array())
 		records_total += 1
-		for i: int in range(0, rec_boxes.size(), 5):
+		for i: int in range(0, rec_boxes.size(), AmesWorld.GROUND_STRIDE):
 			boxes_total += 1
 			max_half = maxf(max_half, maxf(rec_boxes[i + 2], rec_boxes[i + 3]))
 	print("BREAKDOWN name=survival.ground_boxes records=%d boxes=%d max_half_extent_m=%.1f max_cells_per_box=%d" % [

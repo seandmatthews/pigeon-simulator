@@ -5,7 +5,7 @@ One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gate
 
 **Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below, then
 T-216, T-218, T-226, T-253, T-259, T-120 and the pre-Ames sweep tickets T-149…T-161 (check
-those against the current game first: T-290). T-213 is blocked. Next free ID: **T-302**.
+those against the current game first: T-290). T-213 is blocked. Next free ID: **T-306**.
 
 ## Adversarial review (2026-12-23)
 
@@ -649,6 +649,7 @@ passed **204 PASS / 0 FAIL / 0 SCRIPT ERROR**, and Web `index.pck` dropped from
 | ID | Ticket | Category | Value | Risk | Status |
 | -- | ------ | -------- | ----- | ---- | ------ |
 | T-302 | [Every Ames landmark is recognizable](T-302-landmarks-recognizable.md) | visual-design | 5 | 3 | doing |
+| T-303 | [Buildings have their real outlines, turns and heights](T-303-real-building-outlines.md) | visual-design | 5 | 3 | done |
 | T-304 | [The old neighborhoods get their street trees](T-304-street-trees.md) | visual-design | 4 | 2 | done |
 | T-305 | [The city's water towers stand where they really are](T-305-water-towers-true-positions.md) | visual-design | 4 | 1 | done |
 

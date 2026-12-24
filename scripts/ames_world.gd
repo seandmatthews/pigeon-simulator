@@ -641,6 +641,11 @@ func world_id() -> String:
 ## the same boxes by the same test: one filed under every cell its extent
 ## touches is found from every point it holds. The index rebuilds itself
 ## whenever a record gains boxes (the heroes file theirs after the bake's).
+## (T-303) A box is SIX floats now — x, z, half_w, half_d, top, yaw — the
+## yaw 0 for every axis-aligned box (nearly all of them) and the building's
+## `r` for a rotated part. A yawed box is indexed under its axis-aligned
+## extent but answers only inside its ROTATED rectangle, so a house on a
+## diagonal street stands on its own walls, not on the box around them.
 func ground_height(pos: Vector3) -> float:
 	var local := to_local(pos)
 	var top := 0.0
@@ -652,10 +657,13 @@ func ground_height(pos: Vector3) -> float:
 			var boxes: PackedFloat32Array = near
 			var i := 0
 			while i < boxes.size():
-				if local.x >= boxes[i] - boxes[i + 2] and local.x <= boxes[i] + boxes[i + 2] \
-						and local.z >= boxes[i + 1] - boxes[i + 3] and local.z <= boxes[i + 1] + boxes[i + 3]:
+				if boxes[i + 5] == 0.0:
+					if local.x >= boxes[i] - boxes[i + 2] and local.x <= boxes[i] + boxes[i + 2] \
+							and local.z >= boxes[i + 1] - boxes[i + 3] and local.z <= boxes[i + 1] + boxes[i + 3]:
+						top = maxf(top, boxes[i + 4])
+				elif ground_box_holds(boxes, i, local.x, local.z):
 					top = maxf(top, boxes[i + 4])
-				i += 5
+				i += GROUND_STRIDE
 	## (T-241) The footprint heroes' polygon records (bbox prefilter, then
 	## the ring test) — a concave outline is no box.
 	for g: Dictionary in _ground_polys:
@@ -669,18 +677,23 @@ func ground_height(pos: Vector3) -> float:
 
 
 ## (T-293) The chunk record's ground-box index: cell → that cell's own boxes,
-## five floats each in the record's own layout. Built the first time a query
-## needs it after the record's box count last moved, kept on the record.
+## GROUND_STRIDE floats each in the record's own layout. Built the first time
+## a query needs it after the record's box count last moved, kept on the
+## record. A yawed box is filed under every cell its axis-aligned extent
+## touches (it is only ever wider than its own rectangle).
 func _ground_cell(record: Dictionary, cell: Vector2i) -> Variant:
 	var boxes: PackedFloat32Array = record.get("ground", PackedFloat32Array())
 	if int(record.get("ground_grid_size", -1)) != boxes.size():
 		var grid: Dictionary = {}
-		for i: int in range(0, boxes.size(), 5):
-			var entry := boxes.slice(i, i + 5)
-			for cx: int in range(floori((boxes[i] - boxes[i + 2]) / GROUND_GRID_CELL),
-					floori((boxes[i] + boxes[i + 2]) / GROUND_GRID_CELL) + 1):
-				for cz: int in range(floori((boxes[i + 1] - boxes[i + 3]) / GROUND_GRID_CELL),
-						floori((boxes[i + 1] + boxes[i + 3]) / GROUND_GRID_CELL) + 1):
+		for i: int in range(0, boxes.size(), GROUND_STRIDE):
+			var entry := boxes.slice(i, i + GROUND_STRIDE)
+			var hw := boxes[i + 2]
+			var hd := boxes[i + 3]
+			var reach := _yawed_reach(hw, hd, boxes[i + 5])
+			for cx: int in range(floori((boxes[i] - reach.x) / GROUND_GRID_CELL),
+					floori((boxes[i] + reach.x) / GROUND_GRID_CELL) + 1):
+				for cz: int in range(floori((boxes[i + 1] - reach.y) / GROUND_GRID_CELL),
+						floori((boxes[i + 1] + reach.y) / GROUND_GRID_CELL) + 1):
 					var key := Vector2i(cx, cz)
 					var filed: PackedFloat32Array = grid.get(key, PackedFloat32Array())
 					filed.append_array(entry)
@@ -688,6 +701,32 @@ func _ground_cell(record: Dictionary, cell: Vector2i) -> Variant:
 		record["ground_grid"] = grid
 		record["ground_grid_size"] = boxes.size()
 	return (record["ground_grid"] as Dictionary).get(cell)
+
+
+## (T-303) The ground record's layout: floats per box (x, z, half_w,
+## half_d, top, yaw). Every reader walks the arrays by this.
+const GROUND_STRIDE := 6
+
+
+## (T-303) TRUE when (x, z) lies in the yawed ground box at `i`. The query
+## point is turned into the box's own frame — the inverse of the baker's
+## `Basis(Vector3.UP, yaw)` — and tested against the plain rectangle.
+static func ground_box_holds(boxes: PackedFloat32Array, i: int, x: float, z: float) -> bool:
+	var dx := x - boxes[i]
+	var dz := z - boxes[i + 1]
+	var c := cos(boxes[i + 5])
+	var s := sin(boxes[i + 5])
+	return absf(dx * c - dz * s) <= boxes[i + 2] and absf(dx * s + dz * c) <= boxes[i + 3]
+
+
+## (T-303) Half the axis-aligned extent of a half-w by half-d box yawed by
+## `yaw`: its own halves when unrotated, the rotated corners' otherwise.
+static func _yawed_reach(hw: float, hd: float, yaw: float) -> Vector2:
+	if yaw == 0.0:
+		return Vector2(hw, hd)
+	var c := absf(cos(yaw))
+	var s := absf(sin(yaw))
+	return Vector2(hw * c + hd * s, hw * s + hd * c)
 
 
 ## Which chunk tile a world position falls in (the baker's floor division).
@@ -2444,16 +2483,20 @@ func _build_updrafts() -> void:
 ## baker's own flat-roof cut (GABLE_MAX_MIN_DIM / GABLE_MAX_AREA) — as flat
 ## 5-float records in the ground arrays' own layout (x, z, half_w, half_d,
 ## top), world-local. Deduped by centre: a box crossing tiles is filed in
-## both tiles' records.
+## both tiles' records. (T-303) A building drawn from parts files one box
+## per PART, so the feed reads the real wings — a slab's bounding box put
+## the site over a courtyard; the yaw (the arrays' sixth float) is dropped,
+## a site being the part's own centre.
 func updraft_roof_boxes() -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	var seen := {}
 	for record: Dictionary in _chunks.values():
 		var boxes: PackedFloat32Array = record.get("ground", PackedFloat32Array())
-		for i in range(0, boxes.size(), 5):
+		for i in range(0, boxes.size(), GROUND_STRIDE):
 			var hw := boxes[i + 2]
 			var hd := boxes[i + 3]
-			if minf(hw, hd) * 2.0 > AmesBaker.GABLE_MAX_MIN_DIM 					or (hw * 2.0) * (hd * 2.0) > AmesBaker.GABLE_MAX_AREA:
+			if minf(hw, hd) * 2.0 > AmesBaker.GABLE_MAX_MIN_DIM \
+					or (hw * 2.0) * (hd * 2.0) > AmesBaker.GABLE_MAX_AREA:
 				var key := Vector2(boxes[i], boxes[i + 1])
 				if seen.has(key):
 					continue
@@ -3552,15 +3595,23 @@ func _closest_on_segment(px: float, pz: float, ax: float, az: float,
 ## (`a`) massing tops and filler boxes at least FILLER_ROOF_MIN_DIM wide
 ## (their id-paired silhouette rule: hero ids are skipped — their true-dim
 ## placeholder parts file their own tallest top below), plus per-hero tallest
-## placeholder part positions for `_append_roof_spots`.
+## placeholder part positions for `_append_roof_spots`. (T-303) A building
+## drawn from parts hosts its crumb on the LARGEST part — the bounding
+## box's centre can hang over a courtyard or a notch, where there is no
+## roof to land on.
 func _collect_roof_spots(chunk: Dictionary) -> void:
 	for m: Dictionary in chunk.get("massing", []):
 		var id := str(m.get("id", ""))
 		if m.get("a", false) and _hero_ids.has(id):
 			continue
 		if m.get("a", false) or maxf(float(m["s"][0]), float(m["s"][2])) >= FILLER_ROOF_MIN_DIM:
-			_roof_spots.append(Vector3(float(m["p"][0]),
-					float(m["p"][1]) + float(m["s"][1]) * 0.5, float(m["p"][2])))
+			var top := Vector3(float(m["p"][0]),
+					float(m["p"][1]) + float(m["s"][1]) * 0.5, float(m["p"][2]))
+			var q: Array = m.get("q", [])
+			if not q.is_empty():
+				top.x = float(q[0][0])
+				top.z = float(q[0][1])
+			_roof_spots.append(top)
 	for ph: Dictionary in chunk.get("placeholders", []):
 		var hero_id := str(ph.get("id", ""))
 		if not _hero_ids.has(hero_id) or AmesLandmarks.replaces(hero_id) or hero_id == CAMPANILE_HERO_ID \
@@ -3826,13 +3877,16 @@ func _build_landmarks(chunk_root: Node3D, tile: Vector2i, center: Vector3,
 ## style, ported to data). (T-175) the hero buildings' bbox boxes are
 ## skipped: their true-dim silhouettes supersede them in the placeholders
 ## family, and a hero must not render twice (the bowl's solid bbox would
-## fill the ellipse the ring is there to draw).
+## fill the ellipse the ring is there to draw). (T-303) An entry that
+## carries parts (`q`) is drawn as ONE INSTANCE PER PART, each yawed by
+## `r` — the same MultiMesh, so a town of real outlines costs no draw
+## call; an entry without `q` is its own single box, as before.
 func _massing_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 	var massing: Array = chunk.get("massing", [])
 	var count := 0
 	for m: Dictionary in massing:
 		if not _is_hero_massing(m):
-			count += 1
+			count += maxi(1, (m.get("q", []) as Array).size())
 	if count == 0:
 		return null
 	var mm := _new_multimesh(count, _facade_mesh, true)
@@ -3842,27 +3896,61 @@ func _massing_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 	for m: Dictionary in massing:
 		if _is_hero_massing(m):
 			continue
-		var p: Array = m["p"]
 		var s: Array = m["s"]
 		var c: Array = m["c"]
-		buf[off] = float(s[0])
-		buf[off + 3] = float(p[0]) - center.x
-		buf[off + 5] = float(s[1])
-		buf[off + 7] = float(p[1]) - center.y
-		buf[off + 10] = float(s[2])
-		buf[off + 11] = float(p[2]) - center.z
-		buf[off + 12] = float(c[0])
-		buf[off + 13] = float(c[1])
-		buf[off + 14] = float(c[2])
-		buf[off + 15] = 1.0
+		var yaw := float(m.get("r", 0.0))
 		var facade := AmesMaterials.facade_custom(m, float(s[1]))
-		buf[off + 16] = facade.r
-		buf[off + 17] = facade.g
-		buf[off + 18] = facade.b
-		buf[off + 19] = facade.a
-		off += 20
+		for part: Array in _massing_parts(m):
+			_xf_row(buf, off, float(part[2]), float(s[1]), float(part[3]), yaw,
+					float(part[0]) - center.x, float(m["p"][1]) - center.y,
+					float(part[1]) - center.z)
+			buf[off + 12] = float(c[0])
+			buf[off + 13] = float(c[1])
+			buf[off + 14] = float(c[2])
+			buf[off + 15] = 1.0
+			buf[off + 16] = facade.r
+			buf[off + 17] = facade.g
+			buf[off + 18] = facade.b
+			buf[off + 19] = facade.a
+			off += 20
 	mm.buffer = buf
 	return mm
+
+
+## (T-303) A massing entry's drawn/collided/walkable pieces in WORLD xz:
+## `[x, z, w, d]` per part when the bake carries `q` (largest first), else
+## the entry's own box once. The height is the entry's `s`[1] for every
+## part; the yaw is the entry's `r` (0 when absent).
+func _massing_parts(m: Dictionary) -> Array:
+	var q: Array = m.get("q", [])
+	if q.is_empty():
+		var p: Array = m["p"]
+		var s: Array = m["s"]
+		return [[float(p[0]), float(p[2]), float(s[0]), float(s[2])]]
+	return q
+
+
+## (T-303) One unit-box instance into a MultiMesh transform+color buffer
+## row (16 floats, three rows of basis + origin): a box `w` × `h` × `d`
+## yawed by `yaw` — the columns of `Basis(Vector3.UP, yaw)` scaled — at
+## chunk-local (`ox`, `oy`, `oz`). A zero yaw writes the plain scale, the
+## same bytes the pre-T-303 massing wrote.
+static func _xf_row(buf: PackedFloat32Array, off: int, w: float, h: float, d: float,
+		yaw: float, ox: float, oy: float, oz: float) -> void:
+	if yaw == 0.0:
+		buf[off] = w
+		buf[off + 10] = d
+	else:
+		var c := cos(yaw)
+		var s := sin(yaw)
+		buf[off] = w * c ## basis.x = w · (cos, 0, −sin)
+		buf[off + 2] = d * s ## basis.z = d · (sin, 0, cos)
+		buf[off + 8] = -w * s
+		buf[off + 10] = d * c
+	buf[off + 3] = ox
+	buf[off + 5] = h
+	buf[off + 7] = oy
+	buf[off + 11] = oz
 
 
 ## (T-175) TRUE when a massing entry is one of the hero buildings whose
@@ -3902,34 +3990,43 @@ func _placeholders_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 	return mm
 
 
-## (T-206) One prism MultiMesh of the chunk's gable roofs — ONE instance per
-## residential house (the bake emits 1:1 with the gable-variant massing).
-## The prism's local axes: X = ridge length, Y = ridge rise, Z = span; the
-## bake's `a` picks the world axis the ridge runs along, `p` is the eave
+## (T-206) One prism MultiMesh of the chunk's gable roofs — one instance
+## per gabled wall top (the bake emits 1:1 with the gable-variant massing;
+## (T-303) a house of several parts emits one per part wide enough to
+## carry one). The prism's local axes: X = ridge length, Y = ridge rise,
+## Z = span; the bake's `a` picks the ridge axis, `p` is the eave
 ## center at the box top and `s` = [len, span, ridge_h] in that axis order.
 ## The "z" orientation is a proper 90° rotation (negative X span column —
 ## determinant stays +1, no mirrored winding); `_roof_basis` is the one
 ## place that is decided. Fades WITH the massing (a roof beyond its walls'
-## fade band would float).
+## fade band would float). (T-303) A record's `r` yaws the whole prism
+## about its eave centre: the ridge axis is then the BUILDING'S local axis,
+## so a rotated house carries a rotated roof.
 func _roofs_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
-	var roofs: Array = (chunk.get("roofs", []) as Array).filter(func(roof: Dictionary) -> bool:
-		return not AmesLandmarks.replaces(str(roof.get("id", ""))))
-	if roofs.is_empty():
-		return null
-	var mm := _new_multimesh(roofs.size(), _prism_mesh)
+	var roofs: Array = chunk.get("roofs", [])
+	var kept: Array[int] = []
 	for i in roofs.size():
-		var r: Dictionary = roofs[i]
+		if not _dress_superseded(str((roofs[i] as Dictionary).get("id", ""))):
+			kept.append(i)
+	if kept.is_empty():
+		return null
+	var mm := _new_multimesh(kept.size(), _prism_mesh)
+	for k: int in kept.size():
+		var r: Dictionary = roofs[kept[k]]
 		var p: Array = r["p"]
 		var s: Array = r["s"]
 		var c: Array = r["c"]
 		var xf := Transform3D(
 				_roof_basis(str(r.get("a", "x")), float(s[0]), float(s[1]), float(s[2])),
 				Vector3.ZERO)
+		var yaw := float(r.get("r", 0.0))
+		if yaw != 0.0:
+			xf.basis = Basis(Vector3.UP, yaw) * xf.basis ## a rotation: still proper.
 		var pos := Vector3(float(p[0]), float(p[1]), float(p[2])) - center
 		## Center the unit prism's (0.5, ·, 0.5) midplane on the eave center.
 		xf.origin = pos - (xf.basis.x + xf.basis.z) * 0.5
-		mm.set_instance_transform(i, xf)
-		mm.set_instance_color(i, Color(float(c[0]), float(c[1]), float(c[2])))
+		mm.set_instance_transform(k, xf)
+		mm.set_instance_color(k, Color(float(c[0]), float(c[1]), float(c[2])))
 	return mm
 
 
@@ -3955,17 +4052,21 @@ static func _roof_basis(axis: String, length: float, span: float, rise: float) -
 ## penthouses. Visual-only (no collider, no ground record, no occluder, no
 ## roof-crumb host — the T-176 spots keep their box-top law), per-entry
 ## baked colors, fading with the massing like the roofs they dress.
+## (T-303) An entry's `r` yaws its box about its centre, `s` being measured
+## in that rotated frame. And the superseded-dress rule now covers EVERY
+## hero: the bake gives a runtime-built hero (the campus row, the downtown
+## civic pair, the Reiman conservatory, the CyRide depot...) the same
+## dressing as any building of its district, because the baker does not
+## know which ids the runtime swaps. Their massing is hidden, so their
+## screens and cornices floated over them — two slabs in the sky over
+## Morrill Hall. The hero set at runtime (`_hero_ids`) is the skip list.
 func _dress_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 	var dress: Array = chunk.get("dress", [])
 	if dress.is_empty():
 		return null
-	## (T-241) An entry whose building a true-footprint hero superseded is
-	## dropped: the depot's T-231 parapet is a slab over its whole bounding
-	## box, and that box is the bus yard now — the slab roofed the buses.
 	var kept: Array[int] = []
 	for i in dress.size():
-		var dressed := str((dress[i] as Dictionary).get("id", ""))
-		if not DRESS_SUPERSEDED_IDS.has(dressed) and not AmesLandmarks.replaces(dressed):
+		if not _dress_superseded(str((dress[i] as Dictionary).get("id", ""))):
 			kept.append(i)
 	if kept.is_empty():
 		return null
@@ -3978,12 +4079,8 @@ func _dress_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 		var p: Array = e["p"]
 		var s: Array = e["s"]
 		var c: Array = e["c"]
-		buf[off] = float(s[0])
-		buf[off + 3] = float(p[0]) - center.x
-		buf[off + 5] = float(s[1])
-		buf[off + 7] = float(p[1]) - center.y
-		buf[off + 10] = float(s[2])
-		buf[off + 11] = float(p[2]) - center.z
+		_xf_row(buf, off, float(s[0]), float(s[1]), float(s[2]), float(e.get("r", 0.0)),
+				float(p[0]) - center.x, float(p[1]) - center.y, float(p[2]) - center.z)
 		buf[off + 12] = float(c[0])
 		buf[off + 13] = float(c[1])
 		buf[off + 14] = float(c[2])
@@ -3991,6 +4088,14 @@ func _dress_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 		off += 16
 	mm.buffer = buf
 	return mm
+
+
+## (T-303) TRUE for a baked roof/dress entry whose building a hero
+## supersedes at runtime — its slot's dressing must not draw. Every hero
+## id rides `_hero_ids` (the bake manifest's list, the runtime hero swaps
+## and the CyRide depot), so one test retires them all.
+func _dress_superseded(id: String) -> bool:
+	return _hero_ids.has(id)
 
 
 ## (T-207) The chunk's mapped canopy: ONE MultiMesh per ARCHETYPE PRESENT
@@ -4349,17 +4454,24 @@ func _build_chunk_colliders(chunk_root: Node3D, chunk: Dictionary, center: Vecto
 			continue
 		var p: Array = e["p"]
 		var s: Array = e["s"]
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = Vector3(float(s[0]), float(s[1]), float(s[2]))
-		shape.shape = box
-		shape.position = Vector3(float(p[0]), float(p[1]), float(p[2])) - center
-		body.add_child(shape)
+		var yaw := float(e.get("r", 0.0))
+		for part: Array in _massing_parts(e):
+			## (T-303) A building drawn from parts collides as ONE BOX PER
+			## PART, yawed by `r` — the bird lands on the real walls, and
+			## a courtyard or the wedge off a diagonal house is open air.
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(float(part[2]), float(s[1]), float(part[3]))
+			shape.shape = box
+			shape.position = Vector3(float(part[0]), float(p[1]), float(part[1])) - center
+			if yaw != 0.0:
+				shape.rotation = Vector3(0.0, yaw, 0.0)
+			body.add_child(shape)
 	return body
 
 
 ## The compact ground record the seam queries: per box (x, z, half_w, half_d,
-## top) in WORLD-LOCAL coordinates (the `ground_height()` query frame). Each
+## top, yaw — GROUND_STRIDE floats) in WORLD-LOCAL coordinates (the
 ## box is indexed into EVERY tile its footprint touches — 401 of 3,737 baked
 ## boxes cross a 256 m tile edge (round-1 review: worst overhang 77 m), and a
 ## centroid-tile-only filing answered the plate (0.0) for points standing
@@ -4369,14 +4481,18 @@ func _build_chunk_colliders(chunk_root: Node3D, chunk: Dictionary, center: Vecto
 ## silhouettes file their own true tops instead — the bowl interior must
 ## answer the plate, not its superseded 25 m bbox) and the placeholder
 ## entries file alongside — (T-186) except the campanile's: its hero files
-## those tops itself.
+## those tops itself. (T-303) A building drawn from parts files ONE BOX
+## PER PART, yawed by `r` — the sixth float of every record box.
 func _build_ground_record(chunk: Dictionary) -> void:
 	var tiles: Dictionary = {} ## tile Vector2i -> Array of floats, packed below.
 	var bytes := 0
 	for m: Dictionary in chunk.get("massing", []):
 		if _is_hero_massing(m):
 			continue
-		bytes += _file_ground_box(tiles, m["p"], m["s"])
+		var yaw := float(m.get("r", 0.0))
+		for part: Array in _massing_parts(m):
+			bytes += _file_ground_box(tiles,
+					[part[0], m["p"][1], part[1]], [part[2], m["s"][1], part[3]], yaw)
 	for ph: Dictionary in chunk.get("placeholders", []):
 		if _row_superseded_placeholder(str(ph.get("id", ""))):
 			continue ## (T-186/T-188) those heroes file their own true tops below.
@@ -4393,19 +4509,23 @@ func _build_ground_record(chunk: Dictionary) -> void:
 
 ## One box into the per-tile ground accumulator (shared by the massing and
 ## placeholder families); returns the bytes it appended (ints pass by
-## value — the caller adds the return to its own total).
-func _file_ground_box(tiles: Dictionary, p: Array, s: Array) -> int:
+## value — the caller adds the return to its own total). (T-303) `yaw` is
+## the box's rotation about +Y (0 for every axis-aligned box) and rides
+## the record as its sixth float; the box is filed under every tile its
+## axis-aligned extent touches.
+func _file_ground_box(tiles: Dictionary, p: Array, s: Array, yaw: float = 0.0) -> int:
 	var cx := float(p[0])
 	var cz := float(p[2])
 	var hw := float(s[0]) * 0.5
 	var hd := float(s[2]) * 0.5
 	var top := float(p[1]) + float(s[1]) * 0.5
-	var entry: Array = [cx, cz, hw, hd, top]
+	var entry: Array = [cx, cz, hw, hd, top, yaw]
+	var reach := _yawed_reach(hw, hd, yaw)
 	var s_size := AmesBaker.CHUNK_SIZE
-	var tx0 := floori((cx - hw) / s_size)
-	var tx1 := floori((cx + hw) / s_size)
-	var tz0 := floori((cz - hd) / s_size)
-	var tz1 := floori((cz + hd) / s_size)
+	var tx0 := floori((cx - reach.x) / s_size)
+	var tx1 := floori((cx + reach.x) / s_size)
+	var tz0 := floori((cz - reach.y) / s_size)
+	var tz1 := floori((cz + reach.y) / s_size)
 	var bytes := 0
 	for tx in range(tx0, tx1 + 1):
 		for tz in range(tz0, tz1 + 1):
@@ -9991,9 +10111,9 @@ const CYRIDE_RING: PackedVector2Array = [
 ]
 ## The roof crumb: the east–west bar's roof centre, a point surely on the L.
 const CYRIDE_CRUMB_XZ := Vector2(1250.6, -537.2)
-## The bake's dressing entries a true-footprint hero retires (the id is
-## on the entry): the depot's parapet slab would otherwise roof the yard.
-const DRESS_SUPERSEDED_IDS: Array[String] = [CYRIDE_HERO_ID]
+## (T-303) The bake's dressing entries a true-footprint hero retires ride
+## the runtime hero set now (`_dress_superseded` → `_hero_ids`: this depot,
+## the bake-manifest heroes and every runtime hero swap), not a hand list.
 ## (T-241) CyRide's livery, off the Commons photo of Gillig #1166
 ## (`docs/references/cyride-livery/` — CC BY-SA 4.0, JLiu1596): a cardinal
 ## upper body over a gold wave over a white skirt, dark glass. Colours only

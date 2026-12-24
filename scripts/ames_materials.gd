@@ -385,8 +385,10 @@ static func facade_custom(entry: Dictionary, height: float) -> Color:
 		style = _district_style(district, gabled, storeys, entry)
 	var trim: int = _nearest(TRIMS, entry["t"]) if entry.has("t") \
 			else (1 if gabled or style == "house" else [0, 0, 2, 3][roll % 4])
+	## Downtown's old blocks have tarred roofs, with a pale one here and there.
 	var roof: int = _nearest(ROOFS, entry["rc"]) if entry.has("rc") \
-			else [0, 1, 2, 0][(roll / 7) % 4]
+			else ([3, 3, 2, 3, 1][(roll / 7) % 5] if district == "downtown"
+			else [0, 1, 2, 0][(roll / 7) % 4])
 	return Color(height / float(storeys), float(STYLES[style]),
 			float(trim * 8 + roof), variety)
 

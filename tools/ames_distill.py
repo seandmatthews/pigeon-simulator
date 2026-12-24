@@ -64,6 +64,11 @@ Pack version history:
       Lake 2.0 ha) and the R5-north parks' TRAILS (footway/path/cycleway
       runs inside the Ada Hayden / Inis Grove / Moore Memorial park
       polygons).
+  v5 (T-303): every building's OUTLINE (yaw + parts, see "building outlines"
+      below) and honest heights (the 10 × levels `height` tags are no longer
+      trusted). Counts are untouched; `centroid` and `bbox_m` keep their
+      bytes (other systems read them). The box, the origin and the strips
+      are unchanged.
 
 Census faithfulness: every count/geometry rule below is the census lane's rule
 (docs/references/ames-survey/census/scripts/ames_census.py), so the pack's
@@ -76,6 +81,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -83,6 +89,15 @@ SURVEY = os.path.join(REPO, "docs", "references", "ames-survey")
 MERGED = os.path.join(SURVEY, "osm", "ames_merged.json")
 AUTHORED_CSV = os.path.join(SURVEY, "census", "authored-buildings.csv")
 TAGGED_NODES = os.path.join(SURVEY, "census", "tagged-nodes-core.json")
+## (T-303) OPTIONAL per-building facts, joined by id when the file exists —
+## see `load_facts`. A missing file leaves the fact fields off the pack.
+FACTS_CSV = os.path.join(REPO, "tools", "ames_building_facts.csv")
+FACTS_FIELDS = ["id", "name", "storeys", "height_m", "wall_material", "wall_hex",
+                "trim_hex", "roof_form", "roof_hex", "window_style", "confidence", "source"]
+## (T-303) The `confidence` values that make a facts row SOURCED. Every other
+## value (`guess`, a blank) is judgement: still used over the district
+## defaults, but the pack's `height_src` says "facts:guess" for it.
+FACTS_SOURCED = ("photo", "text")
 OUT = os.path.join(REPO, "data", "ames", "ames_core.json")
 
 # --- core constants (BUILD-CENSUS.md definitions + T-203 east / T-204 south) -
@@ -379,7 +394,13 @@ def build_streets(nodes, ways):
 
 
 def collect_building_set(nodes, ways, rels):
-    """The census buildings mode: footprint bbox centroid inside the core."""
+    """The census buildings mode: footprint bbox centroid inside the core.
+
+    `pts` stays what it always was — the way's nodes, or every member way's
+    nodes concatenated in member order — because `centroid` and `bbox_m`
+    derive from it byte-for-byte. (T-303) `rings` keeps the same nodes in
+    their ROLES (`outer` / `inner` node-id chains) for the outline: a way is
+    one outer ring; a relation's members are its multipolygon rings."""
     blds = []
     for wid in sorted(ways):
         w = ways[wid]
@@ -392,7 +413,8 @@ def collect_building_set(nodes, ways, rels):
             continue
         c = bbox_center(pts)
         if in_core(c):
-            blds.append({"id": f"way/{wid}", "tags": t, "pts": pts, "c": c})
+            blds.append({"id": f"way/{wid}", "tags": t, "pts": pts, "c": c,
+                         "rings": {"outer": [list(w.get("nodes", []))], "inner": []}})
     for rid in sorted(rels):
         r = rels[rid]
         t = r.get("tags") or {}
@@ -400,14 +422,18 @@ def collect_building_set(nodes, ways, rels):
         if not b or b == "no":
             continue
         pts = []
+        rings = {"outer": [], "inner": []}
         for m in r.get("members", []):
             if m.get("type") == "way" and m.get("ref") in ways:
                 pts.extend(way_pts(ways[m["ref"]], nodes))
+                role = "inner" if m.get("role") == "inner" else "outer"
+                rings[role].append(list(ways[m["ref"]].get("nodes", [])))
         if not pts:
             continue
         c = bbox_center(pts)
         if in_core(c):
-            blds.append({"id": f"relation/{rid}", "tags": t, "pts": pts, "c": c})
+            blds.append({"id": f"relation/{rid}", "tags": t, "pts": pts, "c": c,
+                         "rings": rings})
     return blds
 
 
@@ -437,12 +463,516 @@ def census_class_of(tags):
     return "procedural"
 
 
-def build_buildings(blds, authored_csv):
+# --- building outlines (T-303) ------------------------------------------------
+#
+# `collect_building_set` hands every building its outline nodes. Until T-303
+# the pack kept a north-aligned bounding box of them and nothing else, so
+# Friley Hall's two courtyards, the campus L- and U-wings and every house on
+# a diagonal street baked as one solid slab. The outline is distilled here,
+# into two fields the bake and the runtime only read:
+#
+#   yaw    radians. The dominant wall direction as Godot's rotation about +Y
+#          (x east, z south), normalised to (-pi/4, pi/4], 0.0 within
+#          OUTLINE_AXIS_SNAP_DEG of the axes. It rotates the building's
+#          LOCAL frame: a part's local (lx, lz) stands at
+#              x = cx + lx*cos(yaw) + lz*sin(yaw)
+#              z = cz - lx*sin(yaw) + lz*cos(yaw)
+#          which is `Basis(Vector3.UP, yaw)` in Godot. `prove_yaw_sign` holds
+#          that convention against a hand-derived square and the real stock.
+#   parts  disjoint rectangles [cx, cz, w, d] in world metres — the centre,
+#          then the extents along the yawed local x and z.
+#
+# How a shape becomes parts (`outline_parts`): the outline is rotated into the
+# yaw frame; its vertex coordinates are clustered with a tolerance; a cell of
+# the resulting compressed grid is kept where its midline is at least half
+# inside the polygon (multipolygon inner rings are holes); the kept cells are
+# merged greedily into maximal rectangles and slivers are dropped. The
+# tolerance climbs until a rung fits under OUTLINE_MAX_PARTS rectangles; of
+# the rungs measured on the way, the best-fitting one wins. A building whose
+# oriented bounding rectangle is at least OUTLINE_FILL_ONE_PART full is
+# exactly ONE part — that rectangle — and a small one
+# (under OUTLINE_SMALL_M2) needs only OUTLINE_SMALL_FILL.
+#
+# The fit is measured, never assumed: `outline_error` clips the outline
+# against every part (Sutherland–Hodgman, four half-planes — a concave ring
+# needs no triangulation) and returns the symmetric difference. `main` prints
+# the worst 20 and the median, and refuses a pack whose median is off.
+
+OUTLINE_AXIS_SNAP_DEG = 2.0      # a wall this close to the axes is ON them
+OUTLINE_TOL_M = 1.5              # first coordinate-cluster tolerance (m)
+OUTLINE_TOL_STEP = 1.25          # the ladder's factor, to OUTLINE_TOL_MAX_M
+OUTLINE_TOL_MAX_M = 12.0
+OUTLINE_MAX_PARTS = 14
+OUTLINE_MAX_PARTS_BIG = 24       # footprints over OUTLINE_BIG_AREA_M2
+OUTLINE_BIG_AREA_M2 = 5000.0
+OUTLINE_SMALL_M2 = 250.0         # under this: one part while the rectangle holds
+## A small building's jags are survey noise (a porch notch, a bay window), so
+## its oriented rectangle stands for it — but only while that rectangle is at
+## least this full, and only for the UNNAMED filler: the ticket's first rule
+## was "under 250 m² is ALWAYS one part", and that drew the L-shaped
+## storefronts the town is known by as boxes — B-Bop's 73 % off, State Farm
+## 70 %, First National Bank's wedge 85 %. Named buildings always take the
+## 0.88 line; an unnamed small building under this one is decomposed like
+## any other (about 400 of 7,900; the rest keep one part).
+OUTLINE_SMALL_FILL = 0.70
+OUTLINE_FILL_ONE_PART = 0.88     # an oriented rectangle this full IS the part
+OUTLINE_SLIVER_M = 0.6           # a part thinner than this is dropped (m)
+OUTLINE_EQ_M = 0.06              # a part this close to the bbox box is that box
+## Hard lines for the fit (symmetric difference over the outline's area). The
+## stock's median is a bug net; the named bound is loose on purpose — a park
+## shelter is a hexagon and a wedge of a bank stays a wedge, rectangles or
+## not — and the worst 20 print every run for the eye.
+OUTLINE_ERR_MEDIAN_MAX = 0.10
+OUTLINE_ERR_NAMED_MAX = 0.50
+## (T-303) The `height = 10 × building:levels` import: 118 buildings, 115 of
+## them named, carry a height that is exactly ten metres per tagged level
+## (3-storey Morrill Hall says 30 m). That is a bad import, not a survey —
+## the pack drops the height and lets the baker's level ladder size the
+## building. A `height` this tall (m) is a STACK standing on the building,
+## never its roofline: the ISU Power Plant's 100 m. It is sized as a
+## STACK_LEVELS-storey block; the stack itself is the power_plant landmark's.
+BOGUS_HEIGHT_PER_LEVEL = 10.0
+STACK_MIN_HEIGHT_M = 90.0
+STACK_LEVELS = 5
+
+
+def _local_ring(node_ids, nodes):
+    """A node-id chain -> [(x, z)] in planar local metres: missing nodes
+    skipped, consecutive duplicates dropped, the closing node removed."""
+    out = []
+    for n in node_ids:
+        p = nodes.get(n)
+        if p is None:
+            continue
+        q = to_local_lonlat_free(p)
+        if out and math.hypot(q[0] - out[-1][0], q[1] - out[-1][1]) <= 1e-9:
+            continue
+        out.append(q)
+    while len(out) > 1 \
+            and math.hypot(out[0][0] - out[-1][0], out[0][1] - out[-1][1]) <= 1e-9:
+        out.pop()
+    return out
+
+
+def _ring_area(ring):
+    """Signed shoelace area (m²) of a ring given as [(x, z)]."""
+    s = 0.0
+    for i in range(len(ring)):
+        x1, z1 = ring[i]
+        x2, z2 = ring[(i + 1) % len(ring)]
+        s += x1 * z2 - x2 * z1
+    return s * 0.5
+
+
+def building_rings(b, nodes):
+    """(T-303) One building's outline as ([outer rings], [inner rings]) in
+    planar local metres. A relation's same-role ways are stitched into
+    closed chains first (member order is not chain order). Rings with fewer
+    than three nodes or under 1 m² are not walls and are dropped."""
+    outers, inners = [], []
+    for role, dest in (("outer", outers), ("inner", inners)):
+        chains = b.get("rings", {}).get(role, [])
+        if len(chains) > 1:
+            chains = _stitch_chains(chains)
+        for chain in chains:
+            ring = _local_ring(chain, nodes)
+            if len(ring) >= 3 and abs(_ring_area(ring)) >= 1.0:
+                dest.append(ring)
+    return outers, inners
+
+
+def dominant_yaw(rings):
+    """The dominant wall direction of `rings`, as the Godot +Y rotation of
+    the building's local frame (see the section doc). Every edge votes with
+    its length, twice over: the two wall families (theta and theta + 90°)
+    are the same direction, so the vote is taken on the circle of a quarter
+    turn (four times the edge's own angle). Returns 0.0 within
+    OUTLINE_AXIS_SNAP_DEG of the axes."""
+    sx = sz = 0.0
+    for ring in rings:
+        for i in range(len(ring)):
+            ax, az = ring[i]
+            bx, bz = ring[(i + 1) % len(ring)]
+            length = math.hypot(bx - ax, bz - az)
+            if length <= 1e-9:
+                continue
+            alpha = -4.0 * math.atan2(bz - az, bx - ax)
+            sx += length * math.cos(alpha)
+            sz += length * math.sin(alpha)
+    if sx == 0.0 and sz == 0.0:
+        return 0.0
+    yaw = math.atan2(sz, sx) * 0.25
+    if yaw <= -math.pi * 0.25:
+        yaw += math.pi * 0.5
+    if abs(yaw) < math.radians(OUTLINE_AXIS_SNAP_DEG):
+        return 0.0
+    return round(yaw, 4)
+
+
+def _to_frame(ring, yaw):
+    """World (x, z) -> the yaw frame (the inverse of the mapping above)."""
+    c, s = math.cos(yaw), math.sin(yaw)
+    return [(x * c - z * s, x * s + z * c) for x, z in ring]
+
+
+def from_frame(lx, lz, yaw):
+    """A point of the yaw frame -> world (x, z): `Basis(Vector3.UP, yaw)`.
+    THE forward mapping — the runtime rotates every part by exactly this."""
+    c, s = math.cos(yaw), math.sin(yaw)
+    return (lx * c + lz * s, -lx * s + lz * c)
+
+
+def _cluster_lines(values, tol):
+    """Sorted coordinates -> the means of their clusters: consecutive values
+    no further than `tol` from their cluster's first value share one line."""
+    out = []
+    start = total = 0.0
+    count = 0
+    for v in sorted(values):
+        if count and v - start > tol:
+            out.append(total / count)
+            count = 0
+        if not count:
+            start = v
+            total = 0.0
+        total += v
+        count += 1
+    if count:
+        out.append(total / count)
+    return out
+
+
+def _spans_x(ring, z):
+    """Where the horizontal line `z` is inside `ring`: [x0, x1] spans."""
+    xs = []
+    for i in range(len(ring)):
+        ax, az = ring[i]
+        bx, bz = ring[(i + 1) % len(ring)]
+        if (az > z) != (bz > z):
+            xs.append(ax + (z - az) * (bx - ax) / (bz - az))
+    xs.sort()
+    return [(xs[i], xs[i + 1]) for i in range(0, len(xs) - 1, 2)]
+
+
+def _merge_spans(spans):
+    out = []
+    for u, v in sorted(spans):
+        if out and u <= out[-1][1]:
+            if v > out[-1][1]:
+                out[-1] = (out[-1][0], v)
+        else:
+            out.append((u, v))
+    return out
+
+
+def _subtract_spans(spans, holes):
+    """`spans` minus `holes` (both merged and sorted)."""
+    out = []
+    for u, v in spans:
+        pieces = [(u, v)]
+        for p, q in holes:
+            nxt = []
+            for r, t in pieces:
+                if q <= r or p >= t:
+                    nxt.append((r, t))
+                    continue
+                if p > r:
+                    nxt.append((r, p))
+                if q < t:
+                    nxt.append((q, t))
+            pieces = nxt
+            if not pieces:
+                break
+        out.extend(pieces)
+    return out
+
+
+def _region_spans(outers, inners, z):
+    """Where `z` is inside the building: inside an outer ring, out of every
+    inner one (the multipolygon holes)."""
+    inside = _merge_spans([s for ring in outers for s in _spans_x(ring, z)])
+    holes = _merge_spans([s for ring in inners for s in _spans_x(ring, z)])
+    return _subtract_spans(inside, holes) if holes else inside
+
+
+def _grid_rects(grid):
+    """Every all-True rectangle of a boolean grid, greedy: the largest first
+    (the squarer one on a tie), its cells cleared, until none is left. The
+    rectangles never overlap and together they are exactly the kept cells.
+    Returns [(top, left, rows, cols)]."""
+    out = []
+    n_rows, n_cols = len(grid), len(grid[0])
+    while True:
+        heights = [0] * n_cols
+        best = None
+        best_key = (0, 0)
+        for i in range(n_rows):
+            row = grid[i]
+            for j in range(n_cols):
+                heights[j] = heights[j] + 1 if row[j] else 0
+            ## The largest rectangle whose bottom row is i: every bar of the
+            ## running histogram, popped at the first shorter bar to its right.
+            stack = []
+            for j in range(n_cols + 1):
+                h = heights[j] if j < n_cols else 0
+                left = j
+                while stack and stack[-1][1] >= h:
+                    start, bar = stack.pop()
+                    key = (bar * (j - start), min(bar, j - start))
+                    if key > best_key:
+                        best_key = key
+                        best = (i - bar + 1, start, bar, j - start)
+                    left = start
+                if h > 0 and (not stack or stack[-1][1] < h):
+                    stack.append((left, h))
+        if best is None:
+            return out
+        top, left, rows, cols = best
+        out.append(best)
+        for i in range(top, top + rows):
+            row = grid[i]
+            for j in range(left, left + cols):
+                row[j] = False
+
+
+def _cells(outers, inners, xs, zs):
+    """The compressed grid: a cell is kept where its midline is at least half
+    inside the building."""
+    grid = []
+    for j in range(len(zs) - 1):
+        spans = _region_spans(outers, inners, (zs[j] + zs[j + 1]) * 0.5)
+        row = [False] * (len(xs) - 1)
+        for i in range(len(xs) - 1):
+            xa, xb = xs[i], xs[i + 1]
+            cover = 0.0
+            for u, v in spans:
+                lo = u if u > xa else xa
+                hi = v if v < xb else xb
+                if hi > lo:
+                    cover += hi - lo
+            row[i] = cover * 2.0 >= xb - xa
+        grid.append(row)
+    return grid
+
+
+def outline_parts(outers, inners, yaw, area, named):
+    """(T-303) The parts of one outline, as (xa, za, xb, zb) rectangles of
+    the yaw frame, largest first. Returns (rectangles, tolerance used).
+    `named` marks one of the authored buildings — the likeness bar, which
+    gets no small-building allowance."""
+    fr_out = [_to_frame(r, yaw) for r in outers]
+    fr_in = [_to_frame(r, yaw) for r in inners]
+    xs_all = [p[0] for r in fr_out + fr_in for p in r]
+    zs_all = [p[1] for r in fr_out + fr_in for p in r]
+    obb = (min(xs_all), min(zs_all), max(xs_all), max(zs_all))
+    obb_area = (obb[2] - obb[0]) * (obb[3] - obb[1])
+    ## One part: a rectangle this full is a rectangle — and an unnamed small
+    ## building's is allowed to be less full before its jags count as walls.
+    if obb_area > 0.0:
+        fill = area / obb_area
+        if fill >= OUTLINE_FILL_ONE_PART \
+                or (not named and area < OUTLINE_SMALL_M2 and fill >= OUTLINE_SMALL_FILL):
+            return [obb], 0.0
+    limit = OUTLINE_MAX_PARTS_BIG if area > OUTLINE_BIG_AREA_M2 else OUTLINE_MAX_PARTS
+    ## The tolerance climbs until a rung fits the part limit; every rung
+    ## measured on the way is kept, and the best-fitting one wins (a coarser
+    ## grid can merge two wings a finer one split, and so fit better).
+    best = None
+    tol = OUTLINE_TOL_M
+    while True:
+        xs = _cluster_lines(xs_all, tol)
+        zs = _cluster_lines(zs_all, tol)
+        rects = []
+        if len(xs) >= 2 and len(zs) >= 2:
+            for top, left, rows, cols in _grid_rects(_cells(fr_out, fr_in, xs, zs)):
+                xa, xb = xs[left], xs[left + cols]
+                za, zb = zs[top], zs[top + rows]
+                if min(xb - xa, zb - za) >= OUTLINE_SLIVER_M:
+                    rects.append((xa, za, xb, zb))
+        rects.sort(key=lambda r: (-(r[2] - r[0]) * (r[3] - r[1]), r[0], r[1]))
+        if len(rects) > limit:
+            rects = rects[:limit]
+        err, _ = outline_error(outers, inners, yaw, rects)
+        if best is None or err < best[0]:
+            best = (err, rects, tol)
+        if len(rects) <= limit or tol >= OUTLINE_TOL_MAX_M:
+            return best[1], best[2]
+        tol = min(OUTLINE_TOL_MAX_M, tol * OUTLINE_TOL_STEP)
+
+
+def _clip_rect(ring, xa, za, xb, zb):
+    """`ring` clipped to the axis-aligned rectangle (Sutherland–Hodgman
+    against its four half-planes). A concave ring comes back with bridges
+    along the clip lines; they run both ways, so its area stays right."""
+    poly = list(ring)
+
+    def clip(poly, inside, axis, value):
+        out = []
+        n = len(poly)
+        for i in range(n):
+            a = poly[i]
+            b = poly[(i + 1) % n]
+            ia, ib = inside(a), inside(b)
+            if ia:
+                out.append(a)
+            if ia != ib:
+                t = (value - a[axis]) / (b[axis] - a[axis])
+                out.append((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+        return out
+
+    poly = clip(poly, lambda q: q[0] >= xa, 0, xa)
+    poly = clip(poly, lambda q: q[0] <= xb, 0, xb)
+    poly = clip(poly, lambda q: q[1] >= za, 1, za)
+    poly = clip(poly, lambda q: q[1] <= zb, 1, zb)
+    return poly
+
+
+def outline_error(outers, inners, yaw, rects):
+    """(symmetric difference m², outline m²) between the outline and the
+    yaw-frame rectangles `rects` — the parts as the runtime will draw them."""
+    inside = 0.0
+    parts = 0.0
+    for xa, za, xb, zb in rects:
+        parts += (xb - xa) * (zb - za)
+        for ring in outers:
+            inside += abs(_ring_area(_clip_rect(_to_frame(ring, yaw), xa, za, xb, zb)))
+        for ring in inners:
+            inside -= abs(_ring_area(_clip_rect(_to_frame(ring, yaw), xa, za, xb, zb)))
+    area = sum(abs(_ring_area(r)) for r in outers) - sum(abs(_ring_area(r)) for r in inners)
+    return area + parts - 2.0 * inside, area
+
+
+def _outline_has(x, z, ring):
+    """TRUE when (x, z) is inside `ring` (even-odd ray crossing)."""
+    inside = False
+    n = len(ring)
+    for i in range(n):
+        ax, az = ring[i]
+        bx, bz = ring[(i + 1) % n]
+        if (az > z) != (bz > z) and x < (bx - ax) * (z - az) / (bz - az) + ax:
+            inside = not inside
+    return inside
+
+
+def _ring_gap(x, z, ring):
+    """Distance from (x, z) to the nearest edge of `ring` (m)."""
+    best = float("inf")
+    n = len(ring)
+    for i in range(n):
+        ax, az = ring[i]
+        bx, bz = ring[(i + 1) % n]
+        dx, dz = bx - ax, bz - az
+        l2 = dx * dx + dz * dz
+        t = 0.0 if l2 <= 1e-12 else max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / l2))
+        best = min(best, math.hypot(x - (ax + t * dx), z - (az + t * dz)))
+    return best
+
+
+def _on_outline(x, z, outers, inners, slack):
+    """TRUE when (x, z) is inside the building — in an outer ring, out of
+    every inner one — or within `slack` metres of one of its walls."""
+    if any(_outline_has(x, z, r) for r in inners):
+        return False
+    if any(_outline_has(x, z, r) for r in outers):
+        return True
+    return min(_ring_gap(x, z, r) for r in outers + inners) <= slack
+
+
+def prove_yaw_sign(samples):
+    """(T-303) The yaw SIGN proof, in two legs. (1) A hand-derived case: a
+    square whose street wall runs 30° north of east. A point one metre along
+    that wall sits at (cos 30°, -sin 30°) — x east, z south — and the Godot
+    mapping puts local +x there only when yaw is +30°. (2) The real stock:
+    every rotated building's parts are sampled and pushed through THE
+    forward mapping (`from_frame`, the formula the runtime's Basis applies);
+    the samples must land on the building. The same count under a negated
+    yaw is the control — a flipped sign misses the walls. Returns (proofs,
+    failures); `failures` non-empty fails the distill."""
+    proofs = []
+    bad = []
+    # (1) the hand-derived square: corners in wall order, 30° north of east.
+    a, b = math.cos(math.radians(30.0)), math.sin(math.radians(30.0))
+    square = [(0.0, 0.0), (10.0 * a, -10.0 * b),
+              (10.0 * a + 6.0 * b, -10.0 * b + 6.0 * a), (6.0 * b, 6.0 * a)]
+    got = dominant_yaw([square])
+    if abs(got - math.radians(30.0)) > 0.00051:
+        bad.append("yaw sign: a wall 30° north of east reads %.4f rad, want +pi/6" % got)
+    proofs.append("hand-derived square (wall 30° N of E) -> yaw %+.4f rad (want +0.5236)" % got)
+
+    # (2) the real rotated stock: sample each part's area, push the samples
+    # through THE forward mapping, and count how many stand on the building.
+    n_rot = 0
+    hit = total = ctrl_hit = 0
+    shown = None
+    for s in samples:
+        if s["yaw"] == 0.0:
+            continue
+        n_rot += 1
+        for xa, za, xb, zb in s["rects"]:
+            for i in range(5):
+                for j in range(5):
+                    lx = xa + (xb - xa) * (i + 0.5) / 5.0
+                    lz = za + (zb - za) * (j + 0.5) / 5.0
+                    wx, wz = from_frame(lx, lz, s["yaw"])
+                    cx, cz = from_frame(lx, lz, -s["yaw"])
+                    total += 1
+                    if _on_outline(wx, wz, s["outers"], s["inners"], 0.25):
+                        hit += 1
+                    if _on_outline(cx, cz, s["outers"], s["inners"], 0.25):
+                        ctrl_hit += 1
+        if shown is None and 0.2 < abs(s["yaw"]) < 1.3 and s["area"] > 400.0:
+            shown = s
+    if n_rot and (hit < 0.75 * total or ctrl_hit > hit // 2):
+        bad.append("yaw sign: %d of %d part samples stand on their building under +yaw, "
+                   "%d under -yaw (want >= 75%%, the control under half of that)"
+                   % (hit, total, ctrl_hit))
+    proofs.append("%d rotated buildings: %.1f%% of the parts' area lies on its "
+                  "building under the Godot mapping (%.1f%% under a negated yaw, "
+                  "the control)"
+                  % (n_rot, 100.0 * hit / max(total, 1), 100.0 * ctrl_hit / max(total, 1)))
+    if shown is not None:
+        first = shown["rects"][0]
+        wx, wz = from_frame((first[0] + first[2]) * 0.5, (first[1] + first[3]) * 0.5,
+                            shown["yaw"])
+        proofs.append("known rotated building: %s (%s) yaw %+.4f rad, largest part "
+                      "%.1f x %.1f m at (%.1f, %.1f)" % (
+                          shown["id"], shown["name"] or "unnamed", shown["yaw"],
+                          first[2] - first[0], first[3] - first[1], wx, wz))
+    return proofs, bad
+
+
+def distill_outline(b, nodes):
+    """(T-303) One building's pack fields and fit: {"yaw", "parts", "err",
+    "area", "n"} or None when the outline has no wall to read (the building
+    then keeps its bounding box alone, as before this ticket)."""
+    outers, inners = building_rings(b, nodes)
+    if not outers:
+        return None
+    area = sum(abs(_ring_area(r)) for r in outers) - sum(abs(_ring_area(r)) for r in inners)
+    if area <= 0.0:
+        return None
+    yaw = dominant_yaw(outers)
+    rects, tol = outline_parts(outers, inners, yaw, area,
+                               bool((b["tags"].get("name") or "").strip()))
+    if not rects:
+        return None
+    err, _ = outline_error(outers, inners, yaw, rects)
+    parts = []
+    for xa, za, xb, zb in rects:
+        cx, cz = from_frame((xa + xb) * 0.5, (za + zb) * 0.5, yaw)
+        parts.append([round(cx, 2), round(cz, 2), round(xb - xa, 2), round(zb - za, 2)])
+    return {"yaw": yaw, "parts": parts, "err": err / area, "area": area,
+            "n": len(rects), "tol": tol, "outers": outers, "inners": inners,
+            "rects": rects}
+
+
+def build_buildings(blds, authored_csv, nodes, facts):
     entries = []
     missing_csv = []
     strip_n = {"authored-named": 0, "semi-tagged": 0, "procedural": 0}
     south_n = {"authored-named": 0, "semi-tagged": 0, "procedural": 0}
     north_n = {"authored-named": 0, "semi-tagged": 0, "procedural": 0}
+    outlines = [] ## (T-303) the fit record of every building that has an outline
     for b in sorted(blds, key=lambda x: x["id"]):
         row = authored_csv.get(b["id"])
         t = b["tags"]
@@ -475,18 +1005,221 @@ def build_buildings(blds, authored_csv):
             census_class = row["class"]
         dims = bbox_dims_m(b["pts"])
         x, z = to_local(*b["c"])
-        entries.append({
+        levels = flt(t.get("building:levels"))
+        height_m = flt(t.get("height"))
+        height_src = None
+        # (T-303) A height of exactly ten metres per tagged level is the
+        # bogus import, not a survey: drop it, the level ladder sizes the
+        # building. A stack's tag sizes a five-storey block instead.
+        if height_m is not None and levels is not None \
+                and abs(height_m - BOGUS_HEIGHT_PER_LEVEL * levels) <= 0.01:
+            height_src = "levels"
+            if height_m >= STACK_MIN_HEIGHT_M:
+                levels = float(STACK_LEVELS)
+            height_m = None
+        entry = {
             "id": b["id"],
             "name": name if name else None,
             "class": "authored" if census_class == "authored-named" else "procedural",
             "census_class": census_class,
-            "levels": flt(t.get("building:levels")),
-            "height_m": flt(t.get("height")),
+            "levels": levels,
+            "height_m": height_m,
+        }
+        if height_src is not None:
+            entry["height_src"] = height_src
+        entry.update({
             "centroid": [x, z],
             "bbox_m": [round(dims[0], 1), round(dims[1], 1)],
             "wgs84": [round(b["c"][0], 6), round(b["c"][1], 6)],
         })
-    return entries, missing_csv, strip_n, south_n, north_n
+        # (T-303) the outline. `parts` is omitted when it IS the bounding
+        # box — one axis-aligned rectangle the size of bbox_m at the
+        # centroid — which is most of the town: the bake draws that box
+        # either way, and the pack stays the size it was.
+        o = distill_outline(b, nodes)
+        if o is not None:
+            if o["yaw"] != 0.0:
+                entry["yaw"] = o["yaw"]
+            one = o["n"] == 1 and o["yaw"] == 0.0
+            if one:
+                px, pz, pw, pd = o["parts"][0]
+                one = abs(px - x) <= OUTLINE_EQ_M * 0.5 and abs(pz - z) <= OUTLINE_EQ_M * 0.5 \
+                    and abs(pw - entry["bbox_m"][0]) <= OUTLINE_EQ_M \
+                    and abs(pd - entry["bbox_m"][1]) <= OUTLINE_EQ_M
+            if not one:
+                entry["parts"] = o["parts"]
+            outlines.append({
+                "id": b["id"], "name": name, "class": entry["class"], "err": o["err"],
+                "area": o["area"], "n": o["n"], "yaw": o["yaw"], "tol": o["tol"],
+                "implicit": one, "outers": o["outers"], "inners": o["inners"],
+                "rects": o["rects"],
+            })
+        if facts:
+            apply_facts(entry, facts.get(b["id"]))
+        entries.append(entry)
+    return entries, missing_csv, strip_n, south_n, north_n, outlines
+
+
+# --- building facts (T-303) ---------------------------------------------------
+
+
+def load_facts(path=FACTS_CSV):
+    """(T-303) `tools/ames_building_facts.csv` -> {id: row}, or {} when the
+    file is absent (every fact field then stays off the pack). The header
+    must be FACTS_FIELDS exactly; a malformed value fails the distill naming
+    its row, so a typo can never quietly override a building's height."""
+    if not os.path.isfile(path):
+        return {}
+    facts = {}
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        if reader.fieldnames != FACTS_FIELDS:
+            raise SystemExit(f"{path}: header {reader.fieldnames} is not {FACTS_FIELDS}")
+        for n, row in enumerate(reader, 2):
+            bid = (row.get("id") or "").strip()
+            if not re.match(r"^(way|relation|node)/\d+$", bid):
+                raise SystemExit(f"{path}:{n}: id {bid!r} is not an OSM id")
+            if bid in facts:
+                raise SystemExit(f"{path}:{n}: duplicate id {bid}")
+            fact = {}
+            storeys = (row.get("storeys") or "").strip()
+            height = (row.get("height_m") or "").strip()
+            if storeys and not re.match(r"^\d+$", storeys):
+                raise SystemExit(f"{path}:{n}: storeys {storeys!r} is not a whole number")
+            if storeys:
+                fact["storeys"] = int(storeys)
+            fact["height_m"] = flt(height) if height else None
+            if height and fact["height_m"] is None:
+                raise SystemExit(f"{path}:{n}: height_m {height!r} is not a number")
+            for col, key in (("wall_hex", "wall"), ("trim_hex", "trim"), ("roof_hex", "roof")):
+                hx = (row.get(col) or "").strip().lstrip("#")
+                if hx and not re.match(r"^[0-9A-Fa-f]{6}$", hx):
+                    raise SystemExit(f"{path}:{n}: {col} {row.get(col)!r} is not RRGGBB")
+                if hx:
+                    fact[key] = "#" + hx.lower()
+            windows = (row.get("window_style") or "").strip()
+            if windows:
+                fact["windows"] = windows
+            ## `guess` rows are judgement, not sources: they still override
+            ## the district defaults, but the pack's height_src says so.
+            fact["guess"] = (row.get("confidence") or "").strip().lower() not in FACTS_SOURCED
+            facts[bid] = fact
+    return facts
+
+
+def apply_facts(entry, fact):
+    """(T-303) One facts row onto one building entry, in place. A row is
+    consulted only when its id is in the pack. `height_m` (a surveyed
+    height) wins; a `storeys` alone sends the building up the baker's level
+    ladder. `height_src` is "facts" for a sourced row and "facts:guess" for
+    a guess row, which never replaces a mapped height. Nothing absent on the
+    row is touched."""
+    if fact is None:
+        return entry
+    src = "facts:guess" if fact.get("guess") else "facts"
+    if fact.get("guess") and entry.get("height_m") is not None:
+        pass  # A mapped height beats a guess.
+    elif fact.get("height_m") is not None:
+        entry["height_m"] = fact["height_m"]
+        entry["height_src"] = src
+    elif "storeys" in fact:
+        entry["height_m"] = None
+        entry["height_src"] = "levels"
+    if "storeys" in fact:
+        entry["levels"] = float(fact["storeys"])
+    for key in ("wall", "trim", "roof", "windows"):
+        if key in fact:
+            entry[key] = fact[key]
+    return entry
+
+
+def facts_selfcheck(facts, buildings):
+    """(T-303) The join, on a fixture and on the real file when there is one.
+    Returns (notes, failures)."""
+    bad = []
+    base = {"id": "way/1", "levels": 3.0, "height_m": None, "height_src": "levels"}
+    got = apply_facts(dict(base), {"storeys": 4, "height_m": 15.5, "wall": "#aa0000",
+                                   "trim": "#00ff00", "roof": "#0000ff", "windows": "ribbon",
+                                   "guess": False})
+    if got != dict(base, levels=4.0, height_m=15.5, height_src="facts", wall="#aa0000",
+                   trim="#00ff00", roof="#0000ff", windows="ribbon"):
+        bad.append("facts fixture: a full sourced row did not override every field: %s" % got)
+    got = apply_facts(dict(base), {"storeys": 4, "height_m": 15.5, "guess": True})
+    if got != dict(base, levels=4.0, height_m=15.5, height_src="facts:guess"):
+        bad.append("facts fixture: a guess row did not mark height_src: %s" % got)
+    tagged = dict(base, height_m=7.0, height_src="osm")
+    got = apply_facts(dict(tagged), {"height_m": 8.0, "guess": True})
+    if got != tagged:
+        bad.append("facts fixture: a guess replaced a mapped height: %s" % got)
+    got = apply_facts(dict(base), {"storeys": 2, "guess": True})
+    if got != dict(base, levels=2.0, height_m=None, height_src="levels"):
+        bad.append("facts fixture: storeys alone did not take the level ladder: %s" % got)
+    got = apply_facts(dict(base), None)
+    if got != base:
+        bad.append("facts fixture: a missing row changed the building: %s" % got)
+    notes = ["facts fixture: a sourced row, a guess row, a storeys-only row and a "
+             "missing row behave"]
+    if facts:
+        ids = {b["id"] for b in buildings}
+        stray = sorted(set(facts) - ids)
+        if stray:
+            bad.append("facts rows name %d building(s) outside the pack: %s"
+                       % (len(stray), stray[:5]))
+        joined = sum(1 for b in buildings if b["id"] in facts)
+        guesses = sum(1 for f in facts.values() if f.get("guess"))
+        notes.append("facts file: %d row(s), %d joined to the pack (%d guesses, "
+                     "height_src facts:guess)" % (len(facts), joined, guesses))
+    else:
+        notes.append("facts file: absent (tools/ames_building_facts.csv) — no fact fields")
+    return notes, bad
+
+
+def outline_report(outlines):
+    """(T-303) The fit of the distilled outlines: [note, ...] for the distill's
+    log — the median and worst 20 (named buildings first, they are the
+    likeness bar) — plus the same numbers as failures when a hard line is
+    crossed."""
+    bad = []
+    if not outlines:
+        return ["outlines: none"], ["outlines: no building kept an outline"]
+    ratios = sorted(o["err"] for o in outlines)
+    median = ratios[len(ratios) // 2]
+    named = [o for o in outlines if o["name"]]
+    named_median = sorted(o["err"] for o in named)[len(named) // 2]
+    rotated = sum(1 for o in outlines if o["yaw"] != 0.0)
+    multi = sum(1 for o in outlines if o["n"] > 1)
+    implicit = sum(1 for o in outlines if o["implicit"])
+    notes = [
+        "outlines: %d buildings (median fit error %.1f%%, named %.1f%%); "
+        "%d rotated (yaw != 0), %d with several parts, %d drawn as their own bbox"
+        % (len(outlines), median * 100.0, named_median * 100.0, rotated, multi, implicit),
+    ]
+    worst = sorted(outlines, key=lambda o: (-o["err"], o["id"]))
+    worst_named = sorted(named, key=lambda o: (-o["err"], o["id"]))[:10]
+    shown = []
+    for o in worst_named:
+        shown.append(o)
+    for o in worst:
+        if len(shown) >= 20:
+            break
+        if o not in shown:
+            shown.append(o)
+    for o in shown:
+        notes.append("  fit %5.1f%%  %s  %s  %d part(s) yaw %+.3f tol %.1f  %.0f m2"
+                     % (o["err"] * 100.0, o["id"], o["name"] or "(unnamed)",
+                        o["n"], o["yaw"], o["tol"], o["area"]))
+    if median > OUTLINE_ERR_MEDIAN_MAX:
+        bad.append("outlines: median fit error %.1f%% is past %.0f%%"
+                   % (median * 100.0, OUTLINE_ERR_MEDIAN_MAX * 100.0))
+    for o in named:
+        if o["err"] > OUTLINE_ERR_NAMED_MAX:
+            bad.append("outlines: %s (%s) fits its outline %.1f%% off (max %.0f%%)"
+                       % (o["id"], o["name"], o["err"] * 100.0,
+                          OUTLINE_ERR_NAMED_MAX * 100.0))
+    return notes, bad
+
+
+CREEK_PIPE_MIN_M = 50.0  # A piped creek at least this long is not drawn.
 
 
 def build_water(nodes, ways, rels):
@@ -574,6 +1307,10 @@ def build_water(nodes, ways, rels):
                 continue
             segs = segs_in_bbox(way_pts(w, nodes))
             if not segs:
+                continue
+            # A long pipe shows no water. Short ones stay: the road over them
+            # hides the ribbon, and the creek keeps reading as one line.
+            if t.get("tunnel") and sum(seg_len_m(p, q) for p, q in segs) >= CREEK_PIPE_MIN_M:
                 continue
             for a, b in segs:
                 km += seg_len_m(a, b)
@@ -1982,8 +2719,9 @@ def main():
                          f"drift — check named_highway_extra3_km)")
 
     blds = collect_building_set(nodes, ways, rels)
-    buildings, missing_csv, strip_n, south_n, north_n = \
-        build_buildings(blds, authored_csv)
+    facts = load_facts()
+    buildings, missing_csv, strip_n, south_n, north_n, outlines = \
+        build_buildings(blds, authored_csv, nodes, facts)
     named = [b for b in buildings if b["name"]]
     authored_n = sum(1 for b in buildings if b["class"] == "authored")
 
@@ -2090,11 +2828,26 @@ def main():
     if len(set(ids)) != len(ids):
         raise SystemExit("duplicate building ids in pack")
 
+    # --- T-303 self-checks: the yaw sign, the outline fit, the facts join ----
+    notes = []
+    faulty = []
+    for proof_notes, proof_bad in (prove_yaw_sign(outlines), outline_report(outlines),
+                                   facts_selfcheck(facts, buildings)):
+        notes.extend(proof_notes)
+        faulty.extend(proof_bad)
+    for line in notes:  # the report prints whole, pass or fail
+        print(line)
+    if faulty:
+        for line in faulty:
+            print("OUTLINE/FACTS FAIL: " + line)
+        raise SystemExit(f"{len(faulty)} outline/facts self-check(s) failed — nothing written")
+    all_err = sorted(o["err"] for o in outlines)
+
     pack = {
         "meta": {
             "pack": "ames_core",
-            "version": 4,
-            "schema": "ames_core/v4",
+            "version": 5,
+            "schema": "ames_core/v5",
             "attribution": "Map data © OpenStreetMap contributors",
             "license": "ODbL — see docs/references/ames-survey/ODBL-NOTE.md",
             "source_date": "2026-11-08",
@@ -2157,6 +2910,32 @@ def main():
                 "lat": ORIGIN_LAT,
                 "place": "Lincoln Way x Welch",
                 "axes": "+X east, -Z north, Y up (master plan §2)",
+            },
+            "outlines_note": "T-303 (v5): every building with a readable "
+                             "outline carries its walls. `yaw` (radians, "
+                             "omitted when 0) is Godot's rotation about +Y of "
+                             "the building's local frame; `parts` is a list "
+                             "of disjoint [cx, cz, w, d] rectangles in world "
+                             "metres, w along the yawed local x and d along "
+                             "its local z. `parts` is omitted when the "
+                             "building IS its bounding box (one axis-aligned "
+                             "rectangle of bbox_m at centroid) - that is "
+                             "most of the town. A height of exactly 10 m per "
+                             "tagged level was a bad import: those buildings "
+                             "carry height_m null and height_src 'levels' "
+                             "(or 'facts', from tools/ames_building_facts.csv, "
+                             "when that optional file overrides them). "
+                             "centroid and bbox_m are unchanged.",
+            "outlines": {
+                "buildings": len(outlines),
+                "median_err": round(all_err[len(all_err) // 2], 4),
+                "rotated": sum(1 for o in outlines if o["yaw"] != 0.0),
+                "multi_part": sum(1 for o in outlines if o["n"] > 1),
+                "bbox_only": sum(1 for o in outlines if o["implicit"]),
+                "levels_only": sum(1 for b in buildings
+                                   if b.get("height_src") == "levels"),
+                "facts_joined": sum(1 for b in buildings if b.get("height_src") == "facts"
+                                    or any(k in b for k in ("wall", "trim", "roof", "windows"))),
             },
             "scale": {
                 "equirect_lat": SCALE_LAT,
