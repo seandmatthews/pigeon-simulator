@@ -345,6 +345,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_scoring_values)
 	await _run_scenario(_scenario_high_score_persists)
 	await _run_scenario(_scenario_highscore_save_throttled) ## T-073 — directly after the persists scenario: same unpaused tree, no live Main.
+	await _run_scenario(_scenario_highscore_survives_restart) ## T-278 — a restart, a return to the menu or a hidden web page writes the record's later beats.
 	await _run_scenario(_scenario_favor_max_book_clamps_and_flushes) ## T-115 — directly after the throttle: same bare-autoload window, the victory flush is its twin.
 	await _run_scenario(_scenario_score_popup)
 	await _run_scenario(_scenario_pause_freezes)
@@ -25143,6 +25144,38 @@ func _scenario_highscore_save_throttled() -> void:
 			"beat=%s flush=%s saves %d→%d score %d high %d file_beat %d file_flush %d" % [
 					beat_ok, flush_ok, saves_before, Game._save_count,
 					Game.score, Game.high_score, file_at_beat, file_at_flush])
+
+
+## (T-278) Beats after a run's first one live only in memory until something
+## flushes them. Restart and return-to-menu both reach the disk through
+## `Game.reset_run()`; a hidden or closing web page through
+## `_on_web_page_hidden()`, the handler the page events call. Each leg plants a
+## record, beats it several times and reads the file back independently.
+func _scenario_highscore_survives_restart() -> void:
+	Game.save_path = SIM_SAVE_PATH
+	var legs: Dictionary = {
+		"reset_run": Game.reset_run,
+		"page_hidden": Game._on_web_page_hidden.bind([]),
+	}
+	var bad := PackedStringArray()
+	for leg: String in legs:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SIM_SAVE_PATH))
+		Game.reset_run()
+		Game.high_score = 0
+		for _i in 4:
+			Game.add_tourist_hit(Vector3.ZERO) ## 100 + 200 + 300 + 400.
+		var file_before := _read_sim_high()
+		if file_before != 100:
+			bad.append("%s: the file held %d before the flush, want the first beat's 100" % [leg, file_before])
+		(legs[leg] as Callable).call()
+		var file_after := _read_sim_high()
+		if file_after != 1000:
+			bad.append("%s: the file holds %d, want 1000" % [leg, file_after])
+		var saves: int = Game._save_count
+		Game.reset_run()
+		if Game._save_count != saves:
+			bad.append("%s: a clean reset wrote the file again" % leg)
+	_check("highscore_survives_restart", bad.is_empty(), "; ".join(bad))
 
 
 ## Reads the sim high-score file back independently of the Game autoload —

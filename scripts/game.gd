@@ -4,7 +4,7 @@ extends Node
 ## escalate ×1 → ×2 → ×3 …, reset by landing or by combo_window), the +50%
 ## style bonus for hits born of a fast/low dive, the high score persisted to
 ## user:// the moment a run FIRST beats it (T-073: further beats in the same
-## run only mark a dirty flag, flushed at game over or quit), the Hunger
+## run only mark a dirty flag, flushed whenever the run ends or the app closes), the Hunger
 ## clock (T-005, moved off Main) and the park elders' favor (T-114 — a
 ## per-run currency the splat handlers, the bread steals and the elder share
 ## all book through; T-115 caps it at favor_max and fires favor_maxed there,
@@ -52,6 +52,9 @@ signal favor_maxed ## (T-115) Fired once, the moment favor first reaches favor_m
 ## Where the high score persists. Sim scenarios redirect it so test runs never
 ## touch the real record.
 var save_path: String = "user://highscore.cfg"
+
+## The web build's second copy of the record — see `_save_high_score()`.
+const WEB_HIGH_SCORE_KEY := "pigeon-simulator.high_score"
 
 ## (T-122) Where settings persist — same redirect rules as `save_path`.
 var settings_path: String = "user://settings.cfg"
@@ -255,7 +258,8 @@ var car_hits: int = 0
 ## Best score ever seen. The record is written to save_path the moment a run
 ## FIRST beats it (T-073) — that write keeps a crash or an Alt-F4 safe as of
 ## the first beat. Further beats in the same run only mark
-## `_high_score_dirty`, flushed at game over or on quit — so a crash mid-chain
+## `_high_score_dirty`, flushed at game over, on restart or return to menu, on
+## quit, and when a web page is hidden or closed — so a crash mid-chain
 ## keeps the record as of the first beat, not the last.
 var high_score: int = 0
 
@@ -276,6 +280,9 @@ var _high_score_dirty: bool = false
 ## the `_persistence_enabled` guard — the sim harness's throttle assertion
 ## counts this, never the beat count.
 var _save_count: int = 0
+
+## Keeps the page-hide callback alive: JavaScriptBridge drops one nobody holds.
+var _page_hidden_callback: JavaScriptObject
 
 ## The hunger clock (T-005), created in _ready — Main attaches the player to
 ## it; the sim harness builds its own instances directly.
@@ -298,6 +305,7 @@ func _ready() -> void:
 	add_child(hunger)
 	hunger.game_over.connect(_flush_high_score) ## (T-073) Starvation flushes the run's dirty beats.
 	load_high_score()
+	_watch_web_page()
 	load_settings() ## (T-122) A saved file overrides the boot policy; no file changes nothing.
 
 
@@ -459,11 +467,12 @@ func on_grounding_changed(grounded: bool) -> void:
 
 ## Fresh-run state (restarts, the sim harness): zeroes the score, the
 ## tourist/car breakdown and the combo, refills hunger. The high score is
-## deliberately kept — it persists — and so is any not-yet-flushed beat (T-073:
-## only the per-run beat bookkeeping clears; a dirty record still flushes).
+## deliberately kept — it persists — and any beat not yet on disk is written
+## first, because the bookkeeping that remembers it is cleared here.
 ## (T-114) Favor is per-run state too — zeroed with the score — and the
 ## (T-115) victory latch re-arms with it, so a fresh run can max out again.
 func reset_run() -> void:
+	_flush_high_score()
 	score = 0
 	favor = 0
 	favor_maxed_emitted = false
@@ -471,7 +480,6 @@ func reset_run() -> void:
 	car_hits = 0
 	record_beaten = false
 	_saved_this_run = false
-	_high_score_dirty = false
 	_end_combo()
 	_release_age = 999.0
 	hunger.reset()
@@ -484,6 +492,12 @@ func load_high_score() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(save_path) == OK:
 		high_score = int(cfg.get_value("score", "high", 0))
+	if OS.has_feature("web"):
+		var stored: Variant = JavaScriptBridge.eval(
+				"(function(){try{return Number(localStorage.getItem('%s'))||0;}catch(e){return 0;}})()"
+						% WEB_HIGH_SCORE_KEY, true)
+		if stored != null:
+			high_score = maxi(high_score, int(stored))
 
 
 func _register_hit(base_points: int, pos: Vector3) -> int:
@@ -519,7 +533,8 @@ func _end_combo() -> void:
 
 
 ## (T-073) Writes the run's accumulated beats past the first-beat save — at
-## game over (hunger.game_over), at the window close request, or at teardown.
+## game over (hunger.game_over), when a run is reset, at the window close
+## request, when a web page is hidden, or at teardown.
 ## A no-op while nothing is dirty.
 func _flush_high_score() -> void:
 	if not _high_score_dirty:
@@ -533,6 +548,25 @@ func _notification(what: int) -> void:
 		_flush_high_score() ## (T-073) Alt-F4 / quit paths flush too; the dirty guard makes it a no-op when clean.
 
 
+## A closing browser tab sends no quit notification, so the page's own events
+## flush the record. `pagehide` covers closing and navigating away;
+## `visibilitychange` covers a phone switching apps and then killing the tab.
+func _watch_web_page() -> void:
+	if not OS.has_feature("web"):
+		return
+	_page_hidden_callback = JavaScriptBridge.create_callback(_on_web_page_hidden)
+	JavaScriptBridge.get_interface("window").addEventListener("pagehide", _page_hidden_callback)
+	JavaScriptBridge.get_interface("document").addEventListener(
+			"visibilitychange", _page_hidden_callback)
+
+
+func _on_web_page_hidden(_args: Array) -> void:
+	_flush_high_score()
+
+
+## On the web `user://` reaches IndexedDB asynchronously, on a later frame that
+## a closing tab never runs. localStorage is written before the call returns,
+## so the record goes there too, and load_high_score() takes the higher one.
 func _save_high_score() -> void:
 	if not _persistence_enabled:
 		return
@@ -540,3 +574,6 @@ func _save_high_score() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("score", "high", high_score)
 	cfg.save(save_path)
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("try{localStorage.setItem('%s','%d');}catch(e){}" % [
+				WEB_HIGH_SCORE_KEY, high_score], true)

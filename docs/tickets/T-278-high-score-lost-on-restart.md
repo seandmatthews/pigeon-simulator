@@ -1,6 +1,6 @@
 # T-278 — Restarting mid-run throws away a new high score
 
-- **Status:** proposed · **Category:** gameplay · **Value (1-5):** 4 · **Risk (1-5):** 1
+- **Status:** doing · **Category:** gameplay · **Value (1-5):** 4 · **Risk (1-5):** 1
 - **Depends on:** T-073
 - **Refs:** adversarial review 2026-12-23 · `scripts/game.gd` `_register_hit`, `reset_run`, `_flush_high_score`
 
