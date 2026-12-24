@@ -62,10 +62,10 @@ restrictions at all.
 
 | Asset | What |
 | ----- | ---- |
-| assets/generated/coo_idle.wav | Grounded idle coo (two soft hoots) |
-| assets/generated/coo_waddle.wav | Waddling coo (single hoot) |
-| assets/generated/coo_smug.wav | Post-splat smug coo (rising three hoots) |
-| assets/generated/splat_2.wav | Splat variant (wet, low thump) |
-| assets/generated/splat_3.wav | Splat variant (sharp, bright) |
-| assets/generated/stinger_win.wav | Victory stinger (major arpeggio) |
-| assets/generated/stinger_lose.wav | Starvation sting (descending minor) |
+| assets/generated/coo_idle.ogg | Grounded idle coo (two soft hoots) |
+| assets/generated/coo_waddle.ogg | Waddling coo (single hoot) |
+| assets/generated/coo_smug.ogg | Post-splat smug coo (rising three hoots) |
+| assets/generated/splat_2.ogg | Splat variant (wet, low thump) |
+| assets/generated/splat_3.ogg | Splat variant (sharp, bright) |
+| assets/generated/stinger_win.ogg | Victory stinger (major arpeggio) |
+| assets/generated/stinger_lose.ogg | Starvation sting (descending minor) |

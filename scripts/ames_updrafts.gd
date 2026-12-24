@@ -606,9 +606,20 @@ func _nudge_to_clear(from: Vector2) -> Vector2:
 ## --- the pools (§4) ----------------------------------------------------------
 
 
+## (T-299) One shared Shader resource across every updraft column and the boot
+## prewarm rig so WebGL2 compiles and links STREAM_SHADER once before flight.
+static var _shared_shader: Shader = null
+
+
+static func stream_shader() -> Shader:
+	if _shared_shader == null:
+		_shared_shader = Shader.new()
+		_shared_shader.code = STREAM_SHADER
+	return _shared_shader
+
+
 func _build_pools() -> void:
-	_shader = Shader.new()
-	_shader.code = STREAM_SHADER
+	_shader = stream_shader()
 	_quad = QuadMesh.new()
 	_quad.size = Vector2(1.0, 1.0)
 	_area_shape = CylinderShape3D.new()

@@ -249,6 +249,11 @@ var _gov_boot_scale: float = 0.75
 var _gov_low_streak: int = 0
 var _gov_high_streak: int = 0
 var _gov_shadows_shed: bool = false
+## (T-299) WebGL2 shader prewarm state — mounted on the active camera across
+## the stepped boot's spawner paint frames, freed synchronously before flight.
+var shader_prewarm_done: bool = false
+var shader_prewarm_probes: int = 0
+var _shader_prewarm: ShaderPrewarm = null
 
 
 func _ready() -> void:
@@ -423,6 +428,7 @@ func _boot_stepped() -> void:
 		if not is_inside_tree():
 			return
 	_place_pigeon_on_corridor() ## (T-178 round 1) The bands anchor on the pigeon, not the scene default.
+	_start_shader_prewarm() ## (T-299) Compile lazy VFX/custom shaders while the loader is still up.
 	## Spawner batches — cars first (their populate anchors the tailgate crumbs
 	## the bread batch's survivor pass must find — the load-bearing order from
 	## bread_spawner.gd's T-114 note), then tourists, bread, elders, cafes.
@@ -454,7 +460,9 @@ func _boot_stepped() -> void:
 	_signal_web_progress(1.0)
 	await _boot_paint() ## The first warm frame: a fully built world on screen.
 	if not is_inside_tree():
+		_stop_shader_prewarm()
 		return
+	_stop_shader_prewarm()
 	_finish_boot()
 	player.process_mode = Node.PROCESS_MODE_INHERIT ## The world stands under it — the pigeon flies.
 	print("BOOT phase=total ms=%d phases=%d" % [
@@ -471,6 +479,38 @@ func _boot_run_phase(phase_name: String, phase: Callable) -> void:
 	var ms := Time.get_ticks_msec() - t0
 	boot_trace.append({"name": phase_name, "ms": ms})
 	print("BOOT phase=%s ms=%d" % [phase_name, ms])
+
+
+## (T-299) Mounts the tiny ShaderPrewarm rig inside the active camera's frustum
+## during the stepped boot so GL Compatibility / WebGL2 compiles dynamic VFX
+## and custom shaders before gameplay begins.
+func _start_shader_prewarm() -> void:
+	_stop_shader_prewarm()
+	var cam: Camera3D = player.get_node_or_null("ChaseCamera/SpringArm3D/Camera3D") as Camera3D
+	if cam == null and is_inside_tree():
+		cam = get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	_shader_prewarm = ShaderPrewarm.new()
+	shader_prewarm_probes = _shader_prewarm.probe_count()
+	cam.add_child(_shader_prewarm)
+
+
+## (T-299) Synchronously removes and frees the prewarm rig once its warm frames
+## have rendered — zero leaked nodes before `boot_finished` fires.
+func _stop_shader_prewarm() -> void:
+	if _shader_prewarm != null and is_instance_valid(_shader_prewarm):
+		var parent := _shader_prewarm.get_parent()
+		if parent != null:
+			parent.remove_child(_shader_prewarm)
+		_shader_prewarm.free()
+	_shader_prewarm = null
+	if shader_prewarm_probes > 0:
+		shader_prewarm_done = true
+
+
+func _exit_tree() -> void:
+	_stop_shader_prewarm()
 
 
 ## (T-129) Let the engine paint one full frame between phases — the whole

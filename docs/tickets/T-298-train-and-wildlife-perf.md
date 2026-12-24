@@ -1,6 +1,6 @@
 # T-298 — Train & wildlife CPU/draw-call trims (`AmesTrain`, `Swan`, `Butterfly`)
 
-- **Status:** doing · **Category:** code-optimization · **Value (1-5):** 3 · **Risk (1-5):** 1
+- **Status:** done · **Category:** code-optimization · **Value (1-5):** 3 · **Risk (1-5):** 1
 - **Depends on:** T-185, T-194, T-204, T-263
 - **Refs:** `scripts/ames_train.gd` (`_apply_state`, `_seek`, `_out_of_range`), `scripts/swan.gd`, `scripts/butterfly.gd`, `scripts/butterfly_swarm.gd`, `scripts/mesh_kit.gd`, `scripts/ames_world.gd`.
 
@@ -28,7 +28,7 @@ Three ambient world entities spend disproportionate CPU and draw calls even when
 - [x] `AmesTrain` `Consist` has bounded shadow/visibility cost (does not cast shadow map draws from across the map) — per-tick `custom_aabb` follows the consist (~222×12×111 m instead of the 5 km route), `_node` hides and skips uploads past camera range (1,300 m mobile / 2,600 m desktop), and shadows are off on mobile
 - [x] `Swan` and `Butterfly` share meshes/materials, reduce combined draw calls by **≥ 60%**, carry `visibility_range_end`, and skip animation updates when far from the player — **70 → 9 draw calls (-87%)**: 6 for two swans (1 shared material, 3 shared meshes) + 3 `MultiMeshInstance3D`s for eight butterflies (`ButterflySwarm`, 1 shared material); camera distance gating skips poses past 2× draw horizon (never headless)
 - [x] All rail/train, Lake LaVerne swan, and Reiman Gardens butterfly Gate 1b scenarios pass unchanged — `laverne_swans_present`, `rail_dressing_pins`, `reiman_gardens_dims`, and new `wildlife_train_trims` all pass
-- [ ] Gate 1 + Gate 1b + Gate 2 green on the basement box
+- [x] Gate 1 + Gate 1b + Gate 2 green on the basement box — `box.py gate ames/campaign` (`e36fe00`): GATE1 PASS, GATE1B PASS checks=211 (210 + `wildlife_train_trims`), GATE2 PASS ok=true fps=58 floor=30
 
 ## Verification
 
