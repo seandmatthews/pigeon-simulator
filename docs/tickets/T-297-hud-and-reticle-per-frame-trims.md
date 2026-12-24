@@ -1,6 +1,6 @@
 # T-297 — Per-frame HUD & aiming trims (`bread_pointer`, `living_tourists`, `PoopReticle`)
 
-- **Status:** doing · **Category:** code-optimization · **Value (1-5):** 3 · **Risk (1-5):** 1
+- **Status:** done · **Category:** code-optimization · **Value (1-5):** 3 · **Risk (1-5):** 1
 - **Depends on:** T-055, T-060, T-105
 - **Refs:** `scripts/main.gd` (`_aim_bread_pointer`, `_tourist_ahead_within`), `scripts/tourist_spawner.gd` (`any_living_ahead`), `scripts/poop_reticle.gd` (`_march`, `FLOOR_Y`).
 
@@ -23,7 +23,7 @@ Three small per-frame churn sites slipped past T-055 / T-075 and add steady CPU/
 - [x] `bread_pointer.text` is only written when the formatted label string changes
 - [x] `_update_hint()` / `_tourist_ahead_within()` allocates zero arrays per frame — one pass over the spawner's own list; `living_tourists()` is intact for tests and autoplay
 - [x] `PoopReticle._march()` exits early once below the world floor, capping worst-case rays per tick while preserving exact reticle aim & tell behavior — the pin is the same point a never-stopping march seats; off the world the march casts 55 rays where the old one cast 121
-- [ ] Gate 1 + Gate 1b + Gate 2 green on the basement box (including all reticle, coach-hint, and bread-pointer scenarios)
+- [x] Gate 1 + Gate 1b + Gate 2 green on the basement box (including all reticle, coach-hint, and bread-pointer scenarios) — `box.py gate 4d85afb`: GATE1 PASS, GATE1B PASS checks=210 (209 + this ticket's row), GATE2 PASS ok=true fps=58 floor=30
 
 ## Verification
 
