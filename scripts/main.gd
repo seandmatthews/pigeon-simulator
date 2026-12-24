@@ -967,7 +967,7 @@ func _tourist_ahead_within(range_m: float) -> bool:
 ## only when the rounded percent OR the warning tier changes — a tier boundary
 ## can cross while the rounded percent stands still (50.4% → percent 50,
 ## tier 0; 49.98% → percent 50, tier 1) — so the setter's per-drain-tick
-## emissions for a bar creeping 0.45%/s leave the Control untouched between
+## emissions for a bar creeping 0.225%/s leave the Control untouched between
 ## real changes. Entering a tier paints its rest color and rewinds the pulse
 ## phase (entering a quiet tier leaves the bar parked there — never stranded
 ## mid-flash), while the _process pulse owns the animation between ticks. The

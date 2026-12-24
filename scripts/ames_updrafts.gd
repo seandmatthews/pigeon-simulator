@@ -3,10 +3,9 @@ extends Node
 ## The thermal columns over Ames (T-262): twelve living updrafts scattered
 ## across the whole engage rectangle at every boot — each a vertical column
 ## that lifts a gliding pigeon for free (the air-relative flight model reads
-## it through `lift_at`), halves the airborne hunger drain while it holds
-## (Hunger's restful soaring, the owner's 2026-12-21 pick), and shows as a
-## visible rising stream of GPU-animated puffs. Each column lives 60–90 s,
-## fades out over 3 s and is reborn at another site the same tick, so the
+## it through `lift_at`) and shows as a visible rising stream of GPU-animated
+## puffs. It leaves the hunger drain alone; its reward is height without
+## flapping. Each column lives 60–90 s, fades out over 3 s and is reborn at another site the same tick, so the
 ## strengths always sum to twelve (the fades are linear and paired).
 ##
 ## The lifecycle is ONE tick function — `step(delta, pigeon_pos)` — driven by

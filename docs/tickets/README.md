@@ -5,7 +5,7 @@ One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gate
 
 **Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below, then
 T-216, T-218, T-226, T-253, T-259, T-120 and the pre-Ames sweep tickets T-149…T-161 (check
-those against the current game first: T-290). T-213 is blocked. Next free ID: **T-301**.
+those against the current game first: T-290). T-213 is blocked. Next free ID: **T-302**.
 
 ## Adversarial review (2026-12-23)
 
@@ -637,6 +637,12 @@ passed **204 PASS / 0 FAIL / 0 SCRIPT ERROR**, and Web `index.pck` dropped from
 | T-267 | [Decimate PeopleRig / SitBake crowd meshes (~14.4k tris/person → ~2k tris/person)](T-267-people-mesh-decimation.md) | code-optimization | 5 | 2 | done |
 | T-268 | [Occluder audit & mobile/web skip](T-268-occluder-audit.md) | code-optimization | 3 | 1 | done |
 | T-269 | [Web export slimming & Caddy HTTP compression handoff](T-269-web-export-and-compression.md) | platform | 5 | 1 | done |
+
+## Hunger tuning (owner pick 2026-12-24)
+
+| ID | Ticket | Category | Value | Risk | Status |
+| -- | ------ | -------- | ----- | ---- | ------ |
+| T-301 | [Hunger drains at one steady rate; flapping costs slightly more](T-301-steady-hunger-drain.md) | gameplay | 4 | 2 | doing |
 
 ## Performance follow-up — boot freezes, runtime churn & WASM diet (2026-12-23)
 

@@ -165,9 +165,9 @@ var water_world: AmesWorld = null
 var updraft_world: AmesWorld = null
 
 ## (T-262) The last poll's column strength the bird stood in (0..1) —
-## Hunger's restful-soaring multiplier reads it, and so do the evidence
-## reads (the state stream's `updraft`, the pilot's lift checks). 0.0 when
-## unwired or in still air; zeroed while grounded (lift is airborne-only).
+## read by the evidence only (the state stream's `updraft`, the pilot's lift
+## checks); the hunger clock ignores it. 0.0 when unwired or in still air;
+## zeroed while grounded (lift is airborne-only).
 var updraft_lift: float = 0.0
 
 ## (T-262) Airborne ticks this run spent at strength > 0 — the autoplay
@@ -384,9 +384,8 @@ func _splash_bounce() -> void:
 ## (T-262) The updraft poll — the twin of the water poll's per-tick shape:
 ## one read of the wired world per airborne tick. The strength the bird
 ## stands in becomes this tick's vertical wind (the air-relative model in
-## `_apply_flight_forces`), `updraft_lift` records it for Hunger's restful-
-## soaring multiplier and the evidence reads, `updraft_ticks` counts the
-## lifted ticks. Unwired — every flat rig world, columns off — reads zero
+## `_apply_flight_forces`), `updraft_lift` records it for the evidence
+## reads, `updraft_ticks` counts the lifted ticks. Unwired — every flat rig world, columns off — reads zero
 ## and touches nothing.
 func _poll_updraft() -> void:
 	if updraft_world == null or updraft_world.updrafts == null:
@@ -543,7 +542,7 @@ var _coo_clock: float = 0.0
 func _waddle(delta: float) -> void:
 	stalled = false
 	forward_speed = 0.0
-	updraft_lift = 0.0 ## (T-262) lift is airborne-only — a grounded bird feels no column, and Hunger's rest multiplier must not read a stale strength.
+	updraft_lift = 0.0 ## (T-262) lift is airborne-only — a grounded bird feels no column, and the evidence reads must not see a stale strength.
 	_updraft_w = 0.0
 	## (T-254 r2) The floor-contact push shrank 2.0 -> 0.25: the recovery
 	## equilibrium under this push IS the ground sink (measured 3.7 cm at

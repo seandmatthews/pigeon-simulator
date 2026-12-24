@@ -309,7 +309,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_off_world_fall_respawns) ## T-042 — flight-model guard: the void past the apron walks home.
 	await _run_scenario(_scenario_water_is_not_ground) ## T-234 — water is not a landing surface: the splash-and-bounce over both lakes, the creek walk-in, the data-driven areas, the dry bridges, no splat on a lake.
 	await _run_scenario(_scenario_water_boot_triangulation) ## T-292 — the water prisms' engine-triangulated fill: N−2 triangles per ring at the ring's area, and the areas' footprint equals the water queries' data.
-	await _run_scenario(_scenario_updraft_lift) ## T-262 — the thermal column: the lift, the restful hunger, the zero reads, the edge geometry, the rest drop, the untouched neighbors.
+	await _run_scenario(_scenario_updraft_lift) ## T-262 — the thermal column: the lift, the steady hunger (T-301), the zero reads, the edge geometry, the rest drop, the untouched neighbors.
 	await _run_scenario(_scenario_updraft_lifecycle) ## T-262 — the pool, the density pin, the 20-minute invariant sweep and the 17-stop floor tour.
 	await _run_scenario(_scenario_updraft_crossing) ## T-262 — spawn to downtown on one bar: the OFF leg, the seeded ON placements, the floor under the real bird.
 	await _run_scenario(_scenario_updraft_perf_budget) ## T-262 — the stream pool's structure, ranges, boxes, shadows, shader reads and the ledger poses' frustum count.
@@ -6351,16 +6351,16 @@ func _scenario_lunch_bench_crumbs_refill() -> void:
 
 
 ## (T-176) The economy pins, diff-proven: the hunger drain quartet and the
-## favor ceiling are byte-identical to the Windrow values the earlier pins
-## locked — pinned here as deliberately duplicated literals (the
+## favor ceiling match their tuned values (the drain and flap pins are
+## T-301's) — pinned here as deliberately duplicated literals (the
 ## `DISTRICT_GROUND` pin pattern), read off a FRESH clock, the LIVE autoload
 ## clock, and re-read across a full ames world build+fill so the re-base's
 ## code path provably never touches the clock. Favor stays at the T-115
 ## ceiling; elder logic is untouched here (elder bench placement is T-183).
 func _scenario_ames_hunger_pins() -> void:
 	const S := "ames_hunger_pins"
-	const PIN_DRAIN := 0.45
-	const PIN_FLAP_MULT := 2.0
+	const PIN_DRAIN := 0.225
+	const PIN_FLAP_MULT := 4.4
 	const PIN_FLAP_HEAT := 0.7
 	const PIN_GROUNDED_MULT := 0.6
 	const PIN_MAX := 100.0
@@ -6398,7 +6398,7 @@ func _scenario_ames_hunger_pins() -> void:
 				Game.hunger.drain_per_second, Game.hunger.max_value])
 	if spots <= 0:
 		bad.append("ames world built no crumb spots — the build arm is vacuous")
-	print("SIM DATA %s: quartet %.2f/%.1f/%.2f/%.2f favor_max %d held across a %d-spot build" % [
+	print("SIM DATA %s: quartet %.3f/%.1f/%.2f/%.2f favor_max %d held across a %d-spot build" % [
 			S, PIN_DRAIN, PIN_FLAP_MULT, PIN_FLAP_HEAT, PIN_GROUNDED_MULT,
 			PIN_FAVOR_MAX, spots])
 	_check(S, bad.is_empty(), "; ".join(bad))
@@ -26951,7 +26951,7 @@ func _scenario_hud_hunger_tiers() -> void:
 			and fill_box.bg_color.is_equal_approx(Color.WHITE)
 	## Tier bands through the real signal path: the value setter emits
 	## synchronously, so set→read same-frame is exact; probes sit mid-band so
-	## the live drain (~0.27/s grounded) can't cross a boundary mid-scenario.
+	## the live drain (~0.14/s grounded) can't cross a boundary mid-scenario.
 	var probes := {80: 0, 40: 1, 20: 2, 8: 3}
 	var tiers_ok := true
 	for probe_value in probes:
@@ -32052,7 +32052,7 @@ func _scenario_updraft_lift() -> void:
 	if not _player.flapped.is_connected(_count_updraft_flap):
 		_player.flapped.connect(_count_updraft_flap)
 
-	# --- leg a+b: the nose-level circling climb, and the restful hunger ------
+	# --- leg a+b: the nose-level circling climb, and its hunger --------------
 	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
 	var hunger := Hunger.new()
 	hunger.player = _player
@@ -32096,7 +32096,7 @@ func _scenario_updraft_lift() -> void:
 		bad.append("leg b: circling loss %.3f off 1.35 +/- one tick" % hunger_loss)
 	hunger.free()
 
-	# --- leg b: the same 6 s just outside the edge (today's drain) ------------
+	# --- leg b: the same 6 s just outside the edge drains the same (T-301) ----
 	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
 	hunger = Hunger.new()
 	hunger.player = _player
@@ -32111,12 +32111,40 @@ func _scenario_updraft_lift() -> void:
 		_hold_nose(0.0)
 	_release_flight_actions()
 	var edge_loss: float = hunger0 - hunger.value
-	print("SIM DATA %s: leg b edge glide lost %.3f (want 2.70)" % [S, edge_loss])
-	if absf(edge_loss - 2.7) > 0.01:
-		bad.append("leg b: edge-glide loss %.3f off 2.70 +/- one tick" % edge_loss)
+	print("SIM DATA %s: leg b edge glide lost %.3f (want 1.35)" % [S, edge_loss])
+	if absf(edge_loss - 1.35) > 0.01:
+		bad.append("leg b: edge-glide loss %.3f off 1.35 +/- one tick" % edge_loss)
 	hunger.free()
 
-	# --- leg b: GROUNDED inside the core keeps today's x0.6, no rest ---------
+	# --- leg b: flapping inside the core costs the full rate (T-301) ---------
+	## The heat is staged, not flown, so the bird stays in the core.
+	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
+	hunger = Hunger.new()
+	hunger.player = _player
+	add_child(hunger)
+	_player.reset_flight(axis + Vector3(0.0, 30.0, 0.0), 0.0)
+	_player.velocity = Vector3(0.0, 0.0, -12.7)
+	await _wait_frames(2) ## The bird's updraft poll has run before the window opens.
+	hunger._flap_heat = 10.0
+	hunger0 = hunger.value
+	var flap_min_lift := 1.0
+	for i: int in 30:
+		await get_tree().physics_frame
+		ups.step(1.0 / 60.0, focus_global)
+		_release_flight_actions()
+		_hold_nose(0.0)
+		flap_min_lift = minf(flap_min_lift, _player.updraft_lift)
+	_release_flight_actions()
+	var flap_core_loss: float = hunger0 - hunger.value
+	print("SIM DATA %s: leg b flapping-in-core lost %.3f (want 0.495), min lift %.2f" % [
+			S, flap_core_loss, flap_min_lift])
+	if flap_min_lift <= 0.5:
+		bad.append("leg b: the flapping bird left the core (min lift %.2f)" % flap_min_lift)
+	if absf(flap_core_loss - 0.495) > 0.02:
+		bad.append("leg b: flapping-in-core loss %.3f off 0.495 +/- one tick" % flap_core_loss)
+	hunger.free()
+
+	# --- leg b: GROUNDED inside the core keeps the x0.6 ----------------------
 	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
 	hunger = Hunger.new()
 	hunger.player = _player
@@ -32129,9 +32157,9 @@ func _scenario_updraft_lift() -> void:
 		await get_tree().physics_frame
 		ups.step(1.0 / 60.0, focus_global)
 	var grounded_loss: float = hunger0 - hunger.value
-	print("SIM DATA %s: leg b grounded-in-core lost %.3f (want 1.62)" % [S, grounded_loss])
-	if absf(grounded_loss - 1.62) > 0.01:
-		bad.append("leg b: grounded loss %.3f off 1.62 +/- one tick" % grounded_loss)
+	print("SIM DATA %s: leg b grounded-in-core lost %.3f (want 0.81)" % [S, grounded_loss])
+	if absf(grounded_loss - 0.81) > 0.01:
+		bad.append("leg b: grounded loss %.3f off 0.81 +/- one tick" % grounded_loss)
 	hunger.free()
 
 	# --- leg c: the zero reads ------------------------------------------------
@@ -32706,9 +32734,9 @@ func _updraft_conservatory_site() -> Vector2:
 
 ## (T-262) the crossing row — the long legs: one OFF flight and seeded ON
 ## flights of the real lifecycle, spawn → the nearer downtown favor bench
-## (~2.3 km), starting 80 m up on a full bar. Bars pinned on the owner's
-## restful-soaring pick as stated: ON arrives with >= 20 of 100 AND >= 10
-## more than the off leg — the worst case over the placements, not the mean.
+## (~2.3 km), starting 80 m up on a full bar. The columns save flaps, not
+## drain (T-301), and that alone must carry the bars: ON arrives with >= 20
+## of 100 AND >= 10 more than the off leg — the worst case over the placements, not the mean.
 ## The full 16-placement sweep is gated behind SIM_UPDRAFT_SWEEP=1 (the
 ## suite's time budget); one seeded placement + the OFF leg assert by
 ## default and the sweep's numbers land in the ticket.
@@ -32830,7 +32858,7 @@ func _scenario_updraft_crossing() -> void:
 ## One crossing leg: the law's five branches through the bang-bang helpers,
 ## the fresh Hunger, and the floor sampled every 30 ticks after the first
 ## 360. OFF (`cols_on` false) is the same pilot with the columns invisible —
-## no pick, no orbit, hunger at the full airborne rate.
+## no pick, no orbit.
 func _updraft_crossing_leg(world: AmesWorld, ups: AmesUpdrafts, cols_on: bool,
 		bar_y: float, bench: Vector2, spawn2: Vector2, seed_value: int,
 		floor_faults: Array[int]) -> Dictionary:
