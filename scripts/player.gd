@@ -119,9 +119,18 @@ var off_world_resets: int = 0
 ## this small sphere missed ground crossings at one-tick motions of 0.2-0.5 m,
 ## so longer flight motions split into even sub-calls (slides carry forward).
 ## A collision-integration cap, not a flight constant — no speed/pacing value
-## changes. 0.25 halves the extra motion calls against a 0.1 cap and still
-## caps every deflected arrival the round-2 repro produced.
-const COLLISION_SUBSTEP_MOTION := 0.25
+## changes. Keep it well under the collider's diameter (0.21 m, player.tscn):
+## a step near that size can carry the whole sphere under the ground's face.
+const COLLISION_SUBSTEP_MOTION := 0.15
+## Floor-snap reach (m). The engine's snap can overshoot by most of its own
+## length, so the default 0.1 pushes a sphere this small half into the ground
+## for a tick while the bird skids.
+const FLOOR_SNAP := 0.03
+## A contact faster than IMPACT_SCRUB_SPEED (m/s) keeps only this share of the
+## slid speed, once per tick: it sets how far a top-speed dive skids. Slower
+## contacts, cruise landings included, keep all of it.
+const IMPACT_SCRUB_SPEED := 15.0
+const IMPACT_SPEED_KEPT := 0.4
 
 @export_group("Landing & waddle")
 @export var max_land_speed: float = 16.0 ## Total speed below which a floor touch settles into the waddle; faster ones skid. (T-021 raised 12 → 16: the model's own trim glide touches down at 15.3–17.2 m/s, so the bar must sit above the natural arrival. T-133 re-measured at the ×0.8 pace — the trim glide now arrives ~12–14 m/s — and KEPT 16: the bar sits further above the natural arrival, so landings are more forgiving.)
@@ -231,6 +240,7 @@ func _ready() -> void:
 	flapped.connect(pigeon.trigger_flap) ## Every real flap impulse plays a wing beat (T-011).
 	_substep_ray = PhysicsRayQueryParameters3D.new()
 	_substep_ray.exclude = [get_rid()]
+	floor_snap_length = FLOOR_SNAP
 
 
 ## Hard-reset position, orientation and motion (sim harness, later restart flow).
@@ -426,11 +436,12 @@ func _air_physics(delta: float) -> void:
 
 
 ## (T-254 r2/r3) The flight move, split so no single motion call exceeds
-## COLLISION_SUBSTEP_MOTION (0.25 m) and the tick moves EXACTLY the distance
+## COLLISION_SUBSTEP_MOTION and the tick moves EXACTLY the distance
 ## its velocity states: each sub-call takes the EVEN SHARE `full / sub`, and
 ## only a slide/contact adopts the slid value into `full` for the remaining
-## sub-calls (the single-call slide semantics). Contact-free sub-calls leave
-## `full` untouched. The first cuts of this loop got the share wrong twice:
+## sub-calls (scaled back up from its share, so the speed kept never depends
+## on the sub-call count). Contact-free sub-calls leave `full` untouched.
+## The first cuts of this loop got the share wrong twice:
 ## the round-2 cut divided the carried value again (the dive moved only 2/3
 ## per tick and bent three flight rows), and the round-3 cut shrank the
 ## divisor without shrinking `full` — the last sub-call then took the whole
@@ -458,11 +469,13 @@ func _move_substepped(delta: float) -> void:
 		return
 	var sub := ceili(motion / COLLISION_SUBSTEP_MOTION)
 	var full := velocity
+	var kept := IMPACT_SPEED_KEPT if full.length() > IMPACT_SCRUB_SPEED else 1.0
 	for i in sub:
 		velocity = full / float(sub)
 		move_and_slide()
 		if get_slide_collision_count() > 0:
-			full = velocity
+			full = velocity * float(sub) * kept
+			kept = 1.0
 	velocity = full
 
 

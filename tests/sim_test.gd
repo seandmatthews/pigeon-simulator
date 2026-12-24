@@ -4615,7 +4615,7 @@ func _scenario_ames_world_api_seam() -> void:
 ## here: the ground collider is a GRID of 512 m boxes (`AmesWorld.GROUND_TILE`,
 ## abutting exactly, 4 m deep) instead of the one world-wide slab the round-1
 ## dive crossed, and the flight move is SUBSTEPPED
-## (`Player.COLLISION_SUBSTEP_MOTION` 0.25 m — the round-2 slide happened at
+## (`Player.COLLISION_SUBSTEP_MOTION` — the round-2 slide happened at
 ## deflected 0.2-0.5 m one-tick motions; an infinite-plane ground was tried
 ## and REJECTED: it is boundless, so it surfaced 4.5 cm above the sim
 ## harness's own test-world ground line and broke every harness row that
@@ -4669,7 +4669,7 @@ func _scenario_ames_ground_plate_fast_dive() -> void:
 			## below the seat) and LINGERING (1.6-5.3 s, 24-56 m beneath the
 			## lawn). A deflected arrival may overshoot one sub-step's worth
 			## past the contact (measured: min -0.053/-0.165 for 1-3 ticks,
-			## under COLLISION_SUBSTEP_MOTION 0.25) and still settle at the
+			## at the T-254 sub-step length) and still settle at the
 			## seat — that is a landing, not a slide.
 			bad.append("drop at %s went under the plate: min y %.3f, %d under ticks (seat %.3f, flips %d)" % [
 					spot, min_y, under_ticks, AmesWorld.GROUND_SEAT, flips])
@@ -28056,14 +28056,11 @@ func _player_collider_radius() -> float:
 ## 2. grounded on a slab, the lowest skinned vertex rests within 2 cm of the
 ##    slab top — the old tree hovered the feet a full collider radius (0.301 m);
 ## 3. the collider sits INSIDE the standing silhouette — the re-seated sphere
-##    (radius and seat read off the scene) fits the skinned stand-pose box in
-##    height and length. Across, a real pigeon is slimmer than a sphere that
-##    reaches its back, so each flank may show up to SIDE_OVERHANG of it (T-270).
+##    (radius and seat read off the scene) fits the skinned stand-pose box.
 func _scenario_pigeon_world_scale() -> void:
 	const S := "pigeon_world_scale"
 	const PICK_LENGTH := 0.35 ## Option A's standing length: a real rock pigeon.
 	const SLAB_TOP := 2.0
-	const SIDE_OVERHANG := 0.03
 	var bird: PigeonVisual = _player.pigeon
 	var anim: AnimationPlayer = bird.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	## Leg 1 — the standing silhouette read airborne (root cosmetics at rest,
@@ -28089,8 +28086,7 @@ func _scenario_pigeon_world_scale() -> void:
 	var sphere_box := AABB(seat - Vector3(sphere.radius, sphere.radius, sphere.radius),
 			Vector3.ONE * sphere.radius * 2.0)
 	var inside := not stand_box.size.is_zero_approx() \
-			and AABB(stand_box.position - Vector3(SIDE_OVERHANG, 0.005, 0.005), stand_box.size
-					+ Vector3(SIDE_OVERHANG, 0.005, 0.005) * 2.0).encloses(sphere_box)
+			and stand_box.grow(0.005).encloses(sphere_box)
 	print("SIM DATA %s: stand box span(x)=%.3f height(y)=%.3f length(z)=%.3f (pick %.2f, err %.1f%%) min=%s max=%s | collider r=%.3f seat=%s inside=%s" % [
 			S, stand_box.size.x, stand_box.size.y, stand_box.size.z, PICK_LENGTH,
 			length_err * 100.0, stand_box.position, stand_box.end, sphere.radius, seat, inside])

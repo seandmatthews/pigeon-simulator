@@ -42,8 +42,6 @@ func _run() -> void:
 	if spot != "":
 		var parts := spot.split(",")
 		start = Vector3(parts[0].to_float(), parts[1].to_float(), parts[2].to_float())
-	var shape := (_player.get_node("Shape") as CollisionShape3D).shape as SphereShape3D
-	shape.radius = 0.13
 	_player.reset_flight(start, -90.0)
 	_player.velocity = Vector3.ZERO
 	var knob := OS.get_environment("DIVE_KNOB")
