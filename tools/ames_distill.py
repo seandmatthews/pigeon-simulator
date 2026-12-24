@@ -2183,8 +2183,40 @@ TAILGATE_LON_E = -93.6260
 TAILGATE_LAT_N = 42.0225
 
 
+# OSM has none of the lots round Hilton and between Center Drive and Jack Trice
+# Way. These are traced from the USGS National Map aerial (public domain), as
+# x0, z0, x1, z1 in world metres. Since 2024 a building site covers part of the
+# middle block; the lots are drawn as they were before it.
+TRACED_LOTS = [
+    ("hilton-north", 1183, 52, 1334, 132),
+    ("hilton-south", 1192, 302, 1341, 332),
+    ("center-1b", 1075, 377, 1170, 399), ("center-1c", 1192, 373, 1427, 402),
+    ("center-2a", 976, 423, 1054, 502), ("center-2b", 1068, 418, 1170, 502),
+    ("center-2c", 1192, 414, 1444, 500),
+    ("center-3a", 976, 516, 1054, 604), ("center-3b", 1069, 516, 1170, 604),
+    ("center-3c", 1192, 517, 1445, 601),
+    ("center-4a", 946, 628, 1024, 682), ("center-4b", 1082, 625, 1170, 706),
+    ("center-4c", 1198, 624, 1447, 706),
+]
+
+
+def traced_lots():
+    out = []
+    for name, x0, z0, x1, z1 in TRACED_LOTS:
+        cx, cz = (x0 + x1) / 2.0, (z0 + z1) / 2.0
+        out.append({
+            "id": "traced/" + name, "kind": "surface", "name": None,
+            "polygon": [[x0, z0], [x1, z0], [x1, z1], [x0, z1]],
+            "area_m2": round((x1 - x0) * (z1 - z0)),
+            "center": [cx, cz],
+            "wgs84": [round(ORIGIN_LON + cx / M_PER_DEG_LON, 6),
+                      round(ORIGIN_LAT - cz / M_PER_DEG_LAT, 6)],
+        })
+    return out
+
+
 def build_parking(nodes, ways, tagged):
-    entries = []
+    entries = traced_lots()
     for wid in sorted(ways):
         w = ways[wid]
         t = w.get("tags") or {}
@@ -2668,16 +2700,16 @@ CENSUS_PINNED = {
     "venues": 48,               # VENUES.md (14 + 17 + 17) — unchanged
     "venue_tiers": {1: 14, 2: 17, 3: 17},
     "landmarks": 15,            # LANDMARKS §5 top-15 — unchanged
-    "parking_lots": 639,        # v3 571 + 68 north strip lots (bbox center
+    "parking_lots": 652,        # 13 traced lots (T-302) + v3 571 + 68 north strip lots (bbox center
                                 # in core); bays stay 31
-    "parking_ha": 113.97,       # v3 94.43 + 19.54 north strip ha
-    "parking_tailgate_lots": 33,    # §3 Iowa State Center tailgate zone —
+    "parking_ha": 127.03,       # 13.06 traced (T-302) + v3 94.43 + 19.54 north strip ha
+    "parking_tailgate_lots": 46,    # 13 traced (T-302) + §3 Iowa State Center tailgate zone —
                                     # the zone rule is the lat/lon window, not
                                     # the box: the census §3 record (and the
                                     # v1/v2 pack) saw its northern part only;
                                     # the south widening reveals the rest
                                     # (19 → 33)
-    "parking_tailgate_ha": 11.9,    # §3 tailgate total, same reveal
+    "parking_tailgate_ha": 25.0,    # 13.1 traced (T-302) + §3 tailgate total, same reveal
                                     # (8.9 → 11.9; the game's stock)
 }
 

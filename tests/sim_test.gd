@@ -3277,8 +3277,8 @@ func _scenario_static_prop_collision() -> void:
 	if tg_shapes != tg_want_shapes:
 		bad.append("prop solid boxes %d != the site record's %d (flags and poles stay out)"
 				% [tg_shapes, tg_want_shapes])
-	if tg_want_shapes != 47 + 107 + 192:
-		bad.append("the tailgate site record carries %d solids, want the pinned 346 (47 RV + 107 tables + 192 tents)"
+	if tg_want_shapes != 81 + 204 + 352:
+		bad.append("the tailgate site record carries %d solids, want the pinned 637 (81 RV + 204 tables + 352 tents)"
 				% tg_want_shapes)
 
 	# --- 2. the cart and the truck: one PropBody each, boards clean ----------
@@ -3652,6 +3652,8 @@ func _scenario_ames_bbox_east() -> void:
 	const NORTH_TREES := 647
 	const NORTH_PARKING_LOTS := 68
 	const NORTH_PARKING_HA := 19.54
+	const TRACED_PARKING_LOTS := 13 ## (T-302) the Iowa State Center lots OSM lacks
+	const TRACED_PARKING_HA := 13.06 ##  (`TRACED_LOTS` in tools/ames_distill.py).
 	const NORTH_STREET_KM := 137.87
 	const NORTH_EXTRA3_KM := 141.2
 	const REACH_BAR := 150.0 ## The T-176 gate band (bread_reach's own bar).
@@ -3790,7 +3792,7 @@ func _scenario_ames_bbox_east() -> void:
 		"named_buildings": V1_NAMED + EAST_NAMED + SOUTH_NAMED + NORTH_NAMED,
 		"trees": V1_TREES + EAST_TREES + SOUTH_TREES + NORTH_TREES,
 		"parking_lots": V1_PARKING_LOTS + EAST_PARKING_LOTS + SOUTH_PARKING_LOTS
-				+ NORTH_PARKING_LOTS,
+				+ NORTH_PARKING_LOTS + TRACED_PARKING_LOTS,
 	}
 	for key: String in wants:
 		if int(counts.get(key, -1)) != int(wants[key]):
@@ -3798,10 +3800,10 @@ func _scenario_ames_bbox_east() -> void:
 					int(wants[key])])
 	var ha: float = float(counts.get("parking_ha", 0.0))
 	if absf(ha - (V1_PARKING_HA + EAST_PARKING_HA + SOUTH_PARKING_HA
-			+ NORTH_PARKING_HA)) > 0.06:
+			+ NORTH_PARKING_HA + TRACED_PARKING_HA)) > 0.06:
 		bad.append("parking_ha=%.1f want v1+strips %.2f" % [ha,
 				V1_PARKING_HA + EAST_PARKING_HA + SOUTH_PARKING_HA
-				+ NORTH_PARKING_HA])
+				+ NORTH_PARKING_HA + TRACED_PARKING_HA])
 	var km: float = float(meta.get("street_km", {}).get(
 			"named_drivable_in_core", 0.0))
 	if absf(km - (V1_STREET_KM + EAST_STREET_KM + SOUTH_STREET_KM
@@ -6696,6 +6698,8 @@ func _scenario_ames_roof() -> void:
 		for b: Dictionary in doc.get("massing", []):
 			if not bool(b.get("a", false)):
 				continue
+			if AmesLandmarks.replaces(str(b.get("id", ""))):
+				continue ## (T-302) A landmark stands there; its box is not in the world.
 			var top := float(b["p"][1]) + float(b["s"][1]) * 0.5
 			if top < 4.0 or top > 20.0:
 				continue
@@ -7952,8 +7956,12 @@ func _calm_arm_live_fleet() -> Dictionary:
 	var window_prev := PackedVector3Array()
 	var pigeon_prev := anchor
 	var samples := 0
-	const LIVE_WINDOWS := 10
-	const WINDOW_SAMPLES := 27 ## 27 × 5 frames = 9 s at 60 Hz.
+	## 40 windows of 27 × 5 frames (2.25 s each) = 90 s, over four signal
+	## cycles. One cycle is too short: whether any car meets a red light in it
+	## turns on the phase the arm starts at.
+	const LIVE_WINDOWS := 40
+	const WINDOW_SAMPLES := 27
+	const STAND_FLOOR := 240 ## Of the 1,080 samples: 60 in every 270.
 	for w in LIVE_WINDOWS:
 		for ws in WINDOW_SAMPLES:
 			await _wait_frames(5)
@@ -8057,7 +8065,7 @@ func _calm_arm_live_fleet() -> Dictionary:
 			samples += 1
 	var relay_honks := fleet.honk_count
 	var live_ok := samples >= LIVE_WINDOWS * WINDOW_SAMPLES \
-			and dead_windows <= 4 and stand_samples >= 60 \
+			and dead_windows <= 4 and stand_samples >= STAND_FLOOR \
 			and blinker_obs >= 5 and blinker_violations == 0 \
 			and far_honks == 0 and cadence_violations == 0 \
 			and relay_honks == 0
@@ -8978,13 +8986,14 @@ func _scenario_ames_parking_census() -> void:
 			bays += 1
 	var counts: Dictionary = AmesDataPack.meta().get("counts", {})
 	## (T-205 re-pin) The bbox north grew the stock 571 → 639 lots (+68 north
-	## strip lots, 94.43 → 113.97 ha). The tailgate zone is untouched (its
-	## lat/lon window is southern — 33 lots / 11.9 ha stand) and so is the
-	## mapped bay stock (31 bays, all in the v2 core).
-	var data_ok := stock.size() == 639 and absf(ha - 113.97) < 0.05 \
-			and tail == 33 and absf(tail_ha - 11.9) < 0.05 and bays == 31 \
+	## strip lots, 94.43 → 113.97 ha); the mapped bay stock stood (31 bays,
+	## all in the v2 core). (T-302 re-pin) The 13 traced Iowa State Center
+	## lots: 639 → 652, 127.03 ha. All 13 are inside the tailgate window, so
+	## that went 33 lots / 11.9 ha → 46 / 24.97.
+	var data_ok := stock.size() == 652 and absf(ha - 127.03) < 0.05 \
+			and tail == 46 and absf(tail_ha - 24.97) < 0.05 and bays == 31 \
 			and int(counts.get("parking_lots", 0)) == stock.size() \
-			and int(counts.get("parking_tailgate_lots", 0)) == 33 \
+			and int(counts.get("parking_tailgate_lots", 0)) == 46 \
 			and int(counts.get("parking_bays", 0)) == 31
 	## (b) The curb marking leg: the census-curb set pinned (downtown +
 	## Campustown districts fully marked, the bay stock's six named-campus
@@ -9087,7 +9096,7 @@ func _scenario_ames_parking_census() -> void:
 				rail_ok = false
 	dress_ok = dress_ok and poly_ok and ground_ok \
 			and int(parking.dressed_car_count()) == kept_total \
-			and kept_total == 8929 and int(parking.dressed_tailgate()) == 3250 \
+			and kept_total == 12639 and int(parking.dressed_tailgate()) == 6960 \
 			and gap_total > 0 and gap_total < kept_total
 	var park_root := _city.get_node_or_null("Parking")
 	var body_nodes := _family_mm_nodes(park_root, "LotBodies")
@@ -10836,12 +10845,12 @@ func _scenario_marston_hero_dims() -> void:
 ##    vertex leaves the box; the east-edge lot `way/196544343` still crosses
 ##    it, paints only inside and still stages cars.
 ## E. THE TAILGATE FLATS UNCHANGED — the tailgate lots ride raw, and their
-##    share of the mesh is the 396 triangles T-191 pinned.
+##    share of the mesh is the pinned triangle count.
 ## Red-before (the bare grass): no ParkingLots root at all.
 func _scenario_parking_lot_asphalt() -> void:
 	const S := "parking_lot_asphalt"
 	const EAST_ID := "way/196544343"
-	const TAILGATE_FLAT_TRIS := 396 ## T-191's pinned count — the raw tailgate polygons.
+	const TAILGATE_FLAT_TRIS := 422 ## The raw tailgate polygons: T-191's 396 + two for each traced lot (T-302).
 	const CLIPPED_LOTS := 2 ## The two lots past the bake's east edge (a probe, 2026-12-06).
 	const CELL := 64.0 ## The lookup grid's cell (m).
 	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
@@ -10949,7 +10958,7 @@ func _scenario_parking_lot_asphalt() -> void:
 		bad.append("%d lots clip at the core box (record %d) — want the %d east-edge lots" % [
 				clipped, world.lot_flat_clipped, CLIPPED_LOTS])
 	if tailgate_tris != TAILGATE_FLAT_TRIS:
-		bad.append("the tailgate lots' flat share %d != the %d T-191 pinned" % [
+		bad.append("the tailgate lots' flat share %d != the pinned %d" % [
 				tailgate_tris, TAILGATE_FLAT_TRIS])
 
 	## --- C. no car on grass, none outside the core box -----------------------
@@ -11206,16 +11215,16 @@ func _scenario_tailgate_dressing_pins() -> void:
 	## The landed landing (re-pinned per re-bake like the census row's 8798):
 	## the totals the first splitmix landing measured, pinned so a pack or
 	## law drift fails the same night instead of silently re-reading.
-	const LANDED_TENTS := 192 ## (T-302) the stadium's south steps stand on a few stalls.
-	const LANDED_RVS := 47
-	const LANDED_TABLES := 107
-	const LANDED_FLAGS := 29
+	const LANDED_TENTS := 352 ## (T-302) the stadium's south steps took a few stalls; 13 traced lots joined.
+	const LANDED_RVS := 81
+	const LANDED_TABLES := 204
+	const LANDED_FLAGS := 50
 	const LANDED_NEAR := 9
-	const LANDED_MID := 4
-	const LANDED_FAR := 13
-	const LANDED_CANOPY_CARDINAL := 73
-	const LANDED_CANOPY_GOLD := 56
-	const LANDED_CANOPY_WHITE := 63
+	const LANDED_MID := 14
+	const LANDED_FAR := 16
+	const LANDED_CANOPY_CARDINAL := 128
+	const LANDED_CANOPY_GOLD := 115
+	const LANDED_CANOPY_WHITE := 109
 	var bad: PackedStringArray = PackedStringArray()
 
 	## --- the scenario's own data walks (never the world's flags) -------------
@@ -16400,9 +16409,9 @@ func _scenario_r5_cutover_ledger() -> void:
 		"intersections_signals": 40, ## (T-242) +6 by the class rule
 		"ped_zones": 5,
 		"ped_benches": 10,
-		"parking_lots": 106, ## (T-241) the depot yard.
+		"parking_lots": 119, ## (T-241) the depot yard. (T-302) +13 traced lots, here and in the rows below.
 		"parking_curb_runs": 92,
-		"parking_dressed": 8929, ## (T-249) the core box took 123 east-edge stalls
+		"parking_dressed": 12639, ## (T-249) the core box took 123 east-edge stalls
 		"swans": 2,
 		"crossbuck_crossings": 14,
 		"train_boxes": 32,
@@ -16413,10 +16422,10 @@ func _scenario_r5_cutover_ledger() -> void:
 		"campus_slab_tris": 105,
 		"campus_plaza_tris": 17,
 		"fabric_parts": 90,
-		"lot_flat_tris": 1002, ## (T-249) every dressed lot; the tailgate share stays T-191's 396
-		"lot_flat_lots": 106, ## (T-249) every dressed lot paints
+		"lot_flat_tris": 1028, ## (T-249) every dressed lot
+		"lot_flat_lots": 119, ## (T-249) every dressed lot paints
 		"lot_flat_clipped": 2, ## (T-249) the two lots past the east edge
-		"lot_markings": 6360,
+		"lot_markings": 14131,
 		"butterflies": 8,
 		"lake_pale_quads": 117,
 		"lake_reeds": 63,
@@ -16428,10 +16437,10 @@ func _scenario_r5_cutover_ledger() -> void:
 		"street_blades": 164, ## (T-242) +34 blades
 		"campus_plaques": 12,
 		## R5 — the edges + the life (T-208's dress; the rest walked below).
-		"tailgate_tents": 192,
-		"tailgate_rvs": 47,
-		"tailgate_tables": 107,
-		"tailgate_flags": 29,
+		"tailgate_tents": 352,
+		"tailgate_rvs": 81,
+		"tailgate_tables": 204,
+		"tailgate_flags": 50,
 	}
 	const RING_ROOTS := ["Chunks", "Intersections", "PedZones", "Parking",
 			"Lake", "Swans", "RailCorridor", "CampusLawn", "StadiumLots",
@@ -16464,8 +16473,8 @@ func _scenario_r5_cutover_ledger() -> void:
 		"TreesOak": 5023, "TreesBoulevard": 3752, "TreesShore": 116, ## T-304: boulevard +1,702 street trees
 	}
 	## The tailgate join (T-208's pins, walked off the live dress records).
-	const TG_TIERS := [9, 4, 13]
-	const TG_CANOPY := [73, 56, 63]
+	const TG_TIERS := [9, 14, 16]
+	const TG_CANOPY := [128, 115, 109]
 	## The T-209 audit numbers (the memory ledger, re-measured per run — a
 	## moved byte of world cost re-pins here AND in the owning row). T-232's
 	## re-bake: the Jewell branch + yard spurs' ballast and ties run through

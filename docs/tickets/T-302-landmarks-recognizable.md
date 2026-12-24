@@ -93,5 +93,14 @@ Clinic, and Ames High are kit landmarks. North Grand Mall and the big stores sta
   brightness, so about 35 campus roofs are grey again.
 - `ames_world_api_seam` skips replaced buildings in its tile-crossing scan as well.
 - The bridge covers 8 parking stalls: parked cars 8,929, tailgate stalls 3,250.
-- `ames_traffic_calm` fails now and then on chance, before this work as well: it wants 60 samples with a car standing,
-  and runs of the same code gave 6 to 220. It failed once in the full suite here and passed three of three alone.
+
+**The Iowa State Center's parking lots (2026-12-24).** OpenStreetMap lacks the 13 lots between Center Drive and the
+stadium, so Hilton and Stephens stood in bare grass. `TRACED_LOTS` in the distiller draws them from the USGS aerial.
+
+- They are drawn whole. The CyTown building site has covered part of the middle block since 2024.
+- Lots 639 → 652 (127.03 ha); parked cars 12,639; tailgate stalls 6,960, tents 352, RVs 81, tables 204, flags 50.
+- `ames_roof_landable` had picked a box a landmark replaces, and failed from the south-east batch on. It skips
+  replaced buildings now. The failure was missed because the rerun script matched no scenario by that name.
+- `ames_traffic_calm` wants cars seen standing in 60 of 270 samples. Those samples covered 22 s, about one signal
+  cycle, not the 90 s its comment said, so one start phase met no red light (5 of 270). It watches 90 s now at the
+  same rate, 240 of 1,080. Twelve runs, six of them on the code before this ticket, gave 712 to 965.
