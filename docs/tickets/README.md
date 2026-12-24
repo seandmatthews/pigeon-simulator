@@ -3,9 +3,11 @@
 One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gates:
 [`VERIFICATION.md`](../../VERIFICATION.md). Phases: [`ROADMAP.md`](../ROADMAP.md).
 
-**Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below, then
-T-216, T-218, T-226, T-253, T-259, T-120 and the pre-Ames sweep tickets T-149…T-161 (check
-those against the current game first: T-290). T-213 is blocked. Next free ID: **T-292**.
+**Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below, the
+[performance follow-up](#performance-follow-up--boot-freezes-runtime-churn--wasm-diet-2026-12-23)
+tickets (T-292…T-300), then T-216, T-218, T-226, T-253, T-259, T-120 and the pre-Ames sweep
+tickets T-149…T-161 (check those against the current game first: T-290). T-213 is blocked.
+Next free ID: **T-301**.
 
 ## Adversarial review (2026-12-23)
 
@@ -637,3 +639,23 @@ passed **204 PASS / 0 FAIL / 0 SCRIPT ERROR**, and Web `index.pck` dropped from
 | T-267 | [Decimate PeopleRig / SitBake crowd meshes (~14.4k tris/person → ~2k tris/person)](T-267-people-mesh-decimation.md) | code-optimization | 5 | 2 | done |
 | T-268 | [Occluder audit & mobile/web skip](T-268-occluder-audit.md) | code-optimization | 3 | 1 | done |
 | T-269 | [Web export slimming & Caddy HTTP compression handoff](T-269-web-export-and-compression.md) | platform | 5 | 1 | done |
+
+## Performance follow-up — boot freezes, runtime churn & WASM diet (2026-12-23)
+
+Second-pass audit after T-263…T-269 landed: targets the remaining **5.1 s** desktop
+(~12–18 s mobile WASM) boot finish freezes (`_build_water`, `_build_survival`,
+`_build_parking`), `ames_core.json` parse/RAM overhead, periodic/per-frame CPU and draw-call
+churn, WebGL2 first-use shader compile hitches, and the stock 39.5 MB `index.wasm`. (Stripping
+`addons/godot_mcp/*` and `tests/` from release exports is already tracked in **T-291**.)
+
+| ID | Ticket | Category | Value | Risk | Status |
+| -- | ------ | -------- | ----- | ---- | ------ |
+| T-292 | [Water boot triangulation (`_build_water`: 1,789 ms → <50 ms)](T-292-water-boot-triangulation.md) | code-optimization | 5 | 1 | proposed |
+| T-293 | [Survival boot speedup (`_build_survival`: 1,895 ms → <150 ms)](T-293-survival-boot-speedup.md) | code-optimization | 5 | 2 | proposed |
+| T-294 | [Parking boot & collider optimization (`_build_parking`: 1,397 ms → <200 ms)](T-294-parking-boot-optimization.md) | code-optimization | 4 | 2 | proposed |
+| T-295 | [Binary runtime cache for `ames_core.json` (boot parse & Web WASM RAM)](T-295-data-pack-binary-cache.md) | platform | 4 | 2 | proposed |
+| T-296 | [BreadSpawner 5-second top-up stall & BreadCrumb overlap/animation trims](T-296-bread-spawner-and-crumb-perf.md) | code-optimization | 4 | 1 | proposed |
+| T-297 | [Per-frame HUD & aiming trims (`bread_pointer`, `living_tourists`, `PoopReticle`)](T-297-hud-and-reticle-per-frame-trims.md) | code-optimization | 3 | 1 | proposed |
+| T-298 | [Train & wildlife CPU/draw-call trims (`AmesTrain`, `Swan`, `Butterfly`)](T-298-train-and-wildlife-perf.md) | code-optimization | 3 | 1 | proposed |
+| T-299 | [WebGL2 first-use shader prewarm (eliminate first-flap/splat/updraft hitches)](T-299-webgl-shader-prewarm.md) | platform | 4 | 1 | proposed |
+| T-300 | [Custom trimmed Godot 4.7 Web WASM template & `.wav`→`.ogg` SFX diet](T-300-custom-web-wasm-template-and-sfx-ogg.md) | platform | 4 | 2 | proposed |
