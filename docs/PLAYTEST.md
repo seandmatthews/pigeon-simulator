@@ -1,0 +1,60 @@
+# Owner playtests waiting
+
+Things only the owner can judge. **Delete a line once it is judged** and record the
+verdict in its ticket. If it fails, open a ticket. Agents add one line per judgement, with
+where to stand and what to look for.
+
+Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
+
+## Whole-town flights
+
+- [ ] **Fly to your bar** (T-202, T-197–T-201): from spawn, find a venue you loved using only
+  signs and streets. Can you read venue signs, street blades and campus plaques in flight?
+- [ ] **Postcard** (T-196, T-186–T-195): 200 m over Lake LaVerne, campanile behind, stadium on
+  the horizon; then down the campus lawn, then downtown Main at eye level.
+- [ ] **Grand tour** (T-210, T-206–T-208): spawn → campus → stadium → S Duff → Reiman → Ada
+  Hayden → downtown. Do the neighborhoods, trees and tailgate lots read as Ames?
+- [ ] **Lincoln Way at 60 m** (T-177, T-173–T-175): recognizable from the air? Land on the campanile cap.
+- [ ] **A full favor run to 100** (T-184), watching traffic hold at a real intersection.
+
+## Flight and feel
+
+- [ ] T-254 — the real-size bird: spawn, Lincoln Way, a roof landing, a waddle beside a parked car. Does the town feel right around it?
+- [ ] T-255 — climb, glide, landing approach: is the flap a wingbeat, not a lurch?
+- [ ] T-262 — updrafts: visible from a few hundred metres, soaring feels good, and the campus-to-downtown crossing is a fair reward rather than a free ride.
+- [ ] T-244 — fly east from the stadium at 200 m, hands off: the turn-back hint comes before the edge looks bare, and the bird turns home.
+- [ ] T-234 — Lake LaVerne: skim it, try to land, waddle in from shore. Does it read as water?
+- [ ] T-215, T-209 — stand in the tailgate lots at ground level; no stutter, there or anywhere.
+- [ ] T-128, T-252 — cars never pop into view, and streets stay busy while you roost on Curtiss Hall for a minute.
+
+## Goal and HUD
+
+- [ ] T-115 — the victory: warm and silly, arrives without lag, takes about 6–8 minutes of hunting.
+- [ ] T-116 — the favor meter and win rule read at a glance.
+- [ ] T-151, T-158 — gold means visitor and red means civilian, on the reticle, the popups and the game-over split.
+- [ ] T-246 — the poop-ready keycap: lit and cooling tell apart at a glance.
+- [ ] T-260 — hands off from spawn, the bread pointer leads to a crumb; past the edge it says "city", and back.
+- [ ] T-221 — with the map open (Tab), a new player can point at the nearest elder park.
+- [ ] T-222 — a lunch bench with an eater is visible from spawn, and an eaten crumb returns in about 25 s.
+- [ ] T-230 — menus by keyboard and by pad: focus stays inside panels and Esc/B backs out one level.
+- [ ] T-247 — the town's name on the title, credits and game-over screens, desktop and phone-sized.
+
+## Look: stand here
+
+- [ ] T-231–T-233 — big schools and Vet Med have flat roofs; crossbucks stand by track from 9th north to West 190th.
+- [ ] T-235 — water colour: `176,120,-87,180` and `1793,450,-4700,180`.
+- [ ] T-236 — the Skunk River: `2376,40,-4880,180`, then follow it downstream.
+- [ ] T-237, T-250 — stadium `1192,160,1247,0` and `1192,22,900,180`; Hilton medallion `1378,14,198,90`.
+- [ ] T-238 — signs: Hickory Park `3309,5,1417,-90`; Cy's Roost `-19,5,92.2,90`; The Cafe `542,5,-2906,180`; the depot `2645,6,-203.6,-160`.
+- [ ] T-239, T-248 — roofs lit from the correct side: `363,40,81,0`, `363,220,242,0`, `247,40,-420,45`, `536,55,-2909,180`.
+- [ ] T-240 — the Arboretum: `-540,150,280,180` and `-540,9,330,180`.
+- [ ] T-241, T-249 — bus depot and yard `1272,22,-634,147.4`; east lots `3500,70,540,180`.
+- [ ] T-242 — street signs in the south: `1356,36,1190,180`, `890,7,1572,180`; McCarthy × Beach stays bare at `889,28,962,180`.
+- [ ] T-245 — STOP reads from the road: `-5.2,3.2,117.3,180`.
+- [ ] T-258 — creek and path bends close cleanly: `-360.8,24,232.1,135`, `-709.2,16,563.9,-135`.
+
+## Hosted build
+
+- [ ] T-129, T-131 — Fly responds at once, with one loading screen that fades into a playable world.
+- [ ] T-219 — **ears:** ambience and flaps play from the first run, and Muted survives a reload.
+- [ ] T-126 — on a phone and in a browser, no dead Quit button anywhere.

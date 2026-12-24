@@ -328,7 +328,7 @@ def sync(full: bool = False, import_after: bool = True, quiet: bool = False) -> 
 
 def gate(ref: str, extra: list, branch: str = None) -> int:
     """The by-hand runner line: tools/gate-box.sh read off the pushed branch
-    (the testing checkout's copy is stale — VERIFICATION.md, 2026-12-06), under
+    (the box checkouts' own copies can be stale), under
     the box's queue lock. Output streams; the runner's exit code comes back."""
     if not SAFE_REF.match(ref):
         sys.exit("box: gate <ref> takes a branch name or a SHA, not %r" % ref)

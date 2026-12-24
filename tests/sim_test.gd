@@ -32,8 +32,8 @@ const SIGN_POLE_SCENE: PackedScene = preload("res://scenes/sign_pole.tscn") ## (
 ## NOTHING — `touch_layer_desktop_inert` reads the live InputMap against this
 ## list so a smuggled-in action fails the gate the same night it lands.
 ## (T-221 re-pin: the pigeon's map action joins as the twelfth — AGENTS.md's
-## input rule moves the controls tables with it, and a `map` action without
-## the README.md + VERIFICATION.md rows is the failure this pin names.)
+## input rule moves the README.md controls table with it, and a `map` action
+## without that row is the failure this pin names.)
 const GAME_ACTIONS: Array[String] = [
 	"flap", "poop", "pitch_up", "pitch_down", "turn_left", "turn_right",
 	"boost", "pause", "restart", "to_menu", "quit", "map",
