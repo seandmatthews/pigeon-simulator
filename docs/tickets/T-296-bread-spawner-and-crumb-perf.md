@@ -1,6 +1,6 @@
 # T-296 — BreadSpawner 5-second top-up stall & BreadCrumb overlap/animation trims
 
-- **Status:** doing · **Category:** code-optimization · **Value (1-5):** 4 · **Risk (1-5):** 1
+- **Status:** done · **Category:** code-optimization · **Value (1-5):** 4 · **Risk (1-5):** 1
 - **Depends on:** T-005, T-176
 - **Refs:** `scripts/bread_spawner.gd` (`_top_up`, `_fill_class`, `_index_spots`, `_free_class_indices`), `scripts/bread_crumb.gd`, T-274 (first web load).
 
@@ -25,7 +25,7 @@ Two unnecessary hot loops run continuously during every flight:
 - [x] `BreadSpawner._top_up()` does zero spot-array scans when `_fleet_deficit() == 0`, and only inspects the deficit class's pre-partitioned indices when refilling
 - [x] `BreadCrumb` no longer calls `get_overlapping_bodies()` every physics tick while idle/airborne; land-and-peck eating still triggers immediately on grounded contact (and never while airborne or skidding)
 - [x] Add a Gate 1b regression test (or extend existing bread tests) verifying grounded eat, airborne non-eat, and top-up refill after eating — `bread_service_trim`
-- [ ] Gate 1 + Gate 1b + Gate 2 green on the basement box
+- [x] Gate 1 + Gate 1b + Gate 2 green on the basement box — `box.py gate bd6df64`: GATE1 PASS, GATE1B PASS checks=209 (208 + this ticket's row), GATE2 PASS ok=true fps=58 floor=30
 
 ## Verification
 
