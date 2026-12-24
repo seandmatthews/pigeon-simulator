@@ -230,6 +230,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_ames_placeholder_landable) ## T-175 — the campanile cap accepts the landing state; shaft/bowl colliders probe; the cap crumb rides ANCHOR_CRUMB_LIFT.
 	await _run_scenario(_scenario_ames_bread_reach) ## T-176 — the survival re-base: spawn over Central Campus, the core-wide bread reach grid, the Windrow-baseline crumb supply, café tables at real cafés.
 	await _run_scenario(_scenario_ames_bread_spawner) ## T-176 round 1 — the Ames spawner at the shipped target: boot ring ≤ 60 m, the live count held at target across top-up cycles, eat-and-refill reconverges exactly.
+	await _run_scenario(_scenario_survival_boot_speedup) ## T-293 — the survival slice's fast paths answer what the whole-list walks answered (ground, water, boot ring, ring bounds) and the cold slice fits its boot budget.
 	await _run_scenario(_scenario_lunch_benches_placed) ## T-222 — the lunch benches: ten at their pinned derivation, sitters seated ON the slab (the T-146 family), canopy-clear against the committed bake, zone pins unmoved, elders 12.
 	await _run_scenario(_scenario_lunch_bench_crumbs_refill) ## T-222 — the bench crumbs: hand-placed and free, two per bench within 2.5 m of the front, an eaten one back in place after 25 s (±1), the fleet budget one-for-one.
 	await _run_scenario(_scenario_ames_hunger_pins) ## T-176 — the drain quartet + favor ceiling diff-proven across the ames build.
@@ -30499,6 +30500,206 @@ func _water_probe_hit(world: Node3D, x: float, z: float, exclude: Array[RID]) ->
 	query.collide_with_areas = true
 	query.collide_with_bodies = false
 	return not world.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+## (T-293) The survival derivation's fast paths answer exactly what their
+## slow predecessors answered, and the slice fits its boot budget. A fresh
+## resident world, every chunk mounted:
+##   A. THE BOOT RING — `boot_bread_spots` is the head of a full sort of the
+##      ground spots by (flat distance² from the spawn, index), rebuilt here
+##      the slow way.
+##   B. THE GROUND QUERY — at a 40 m lattice of the core box and at every
+##      bread spot, `ground_height` equals the pre-index read: a walk of the
+##      point's tile record's whole box list, then the footprint-hero rings.
+##   C. THE WATER QUERY — at the same points `water_body_at` equals the
+##      pre-index read: the cell's ring candidates through the whole ring,
+##      then its segment candidates, first match.
+##   D. THE RING PREFILTER — a point strictly outside a ring's vertex bounds
+##      never reads inside that ring (`_in_polygon` false), over a 30 m band
+##      around every water ring's box.
+##   E. THE BUDGET — the cold slice on a second fresh world stays under
+##      SURVIVAL_BUDGET_MS. Wall time, the `traffic_placement_budget` law;
+##      this is the leg that is red without the change.
+func _scenario_survival_boot_speedup() -> void:
+	const S := "survival_boot_speedup"
+	const LATTICE := 40.0
+	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	world.position = Vector3(0.0, 0.0, -8000.0) ## Own space: clear of every other instanced world here.
+	add_child(world)
+	await get_tree().physics_frame
+	var bad := PackedStringArray()
+	## --- A: the boot ring is the sort's head ---------------------------------
+	var spawn_local := world.to_local(world.spawn_point)
+	var order: Array[int] = []
+	for i: int in world.bread_spots.size():
+		if world.bread_spot_kinds[i] == City.BreadKind.GROUND:
+			order.append(i)
+	order.sort_custom(func(a: int, b: int) -> bool:
+		var da := (world.bread_spots[a].x - spawn_local.x) * (world.bread_spots[a].x - spawn_local.x) \
+				+ (world.bread_spots[a].z - spawn_local.z) * (world.bread_spots[a].z - spawn_local.z)
+		var db := (world.bread_spots[b].x - spawn_local.x) * (world.bread_spots[b].x - spawn_local.x) \
+				+ (world.bread_spots[b].z - spawn_local.z) * (world.bread_spots[b].z - spawn_local.z)
+		if da != db:
+			return da < db
+		return a < b)
+	if order.slice(0, world.boot_bread_spots.size()) != world.boot_bread_spots:
+		bad.append("boot ring is not the head of the sorted ground spots")
+	## --- B, C: the indexed reads against their pre-index twins --------------
+	var pts := PackedVector2Array()
+	var bbox: Array = AmesDataPack.meta().get("core_bbox_wsen", [])
+	var west := AmesDataPack.wgs84_to_local(float(bbox[0]), float(bbox[3])).x
+	var east := AmesDataPack.wgs84_to_local(float(bbox[2]), float(bbox[3])).x
+	var north := AmesDataPack.wgs84_to_local(float(bbox[2]), float(bbox[3])).z
+	var south := AmesDataPack.wgs84_to_local(float(bbox[2]), float(bbox[1])).z
+	var x := ceilf(west / LATTICE) * LATTICE
+	while x <= east:
+		var z := ceilf(north / LATTICE) * LATTICE
+		while z <= south:
+			pts.append(Vector2(x, z))
+			z += LATTICE
+		x += LATTICE
+	var lattice_n := pts.size()
+	for spot: Vector3 in world.bread_spots:
+		pts.append(Vector2(spot.x, spot.z))
+	var ground_misses := 0
+	var water_misses := 0
+	var first := ""
+	var raised := 0
+	var wet := 0
+	for p: Vector2 in pts:
+		var at := world.to_global(Vector3(p.x, 0.0, p.y))
+		var slow_top := _slow_ground_height(world, at)
+		if world.ground_height(at) != slow_top:
+			ground_misses += 1
+			if first == "":
+				first = "ground at (%.1f, %.1f): %s vs %s" % [p.x, p.y,
+						str(world.ground_height(at)), str(slow_top)]
+		if slow_top > 0.0:
+			raised += 1
+		var got := _body_index_of(world, world.water_body_at(p))
+		if got != _slow_water_index(world, p):
+			water_misses += 1
+			if first == "":
+				first = "water at (%.1f, %.1f): body %d vs %d" % [p.x, p.y, got,
+						_slow_water_index(world, p)]
+		if got >= 0:
+			wet += 1
+	if ground_misses > 0:
+		bad.append("%d of %d ground queries differ from the whole-list walk (first %s)"
+				% [ground_misses, pts.size(), first])
+	if water_misses > 0:
+		bad.append("%d of %d water queries differ from the whole-ring read (first %s)"
+				% [water_misses, pts.size(), first])
+	if raised == 0 or wet == 0:
+		bad.append("the sample reads no roof (%d) or no water (%d) — the parity legs are vacuous"
+				% [raised, wet])
+	## --- D: outside a ring's bounds is outside the ring ----------------------
+	var rings: Array[PackedVector2Array] = [world._lake_ring()]
+	for body: Dictionary in world._water_bodies:
+		for ring: PackedVector2Array in body["rings"]:
+			rings.append(ring)
+	var prefilter_misses := 0
+	var band_samples := 0
+	for ring: PackedVector2Array in rings:
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for q: Vector2 in ring:
+			lo = lo.min(q)
+			hi = hi.max(q)
+		var bx := ceilf((lo.x - 30.0) / 11.0) * 11.0
+		while bx <= hi.x + 30.0:
+			var bz := ceilf((lo.y - 30.0) / 11.0) * 11.0
+			while bz <= hi.y + 30.0:
+				if bx < lo.x or bx > hi.x or bz < lo.y or bz > hi.y:
+					band_samples += 1
+					if world._in_polygon(bx, bz, ring):
+						prefilter_misses += 1
+				bz += 11.0
+			bx += 11.0
+	if prefilter_misses > 0:
+		bad.append("%d of %d band samples read inside a ring they lie outside the bounds of"
+				% [prefilter_misses, band_samples])
+	## --- E: the cold slice's budget. (A second build's agreement with the
+	## first is already `stepped_boot_pins`' law; this leg only times it.) -----
+	var cold := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	cold.position = Vector3(0.0, 0.0, 8000.0)
+	cold.hold_generate = true
+	add_child(cold)
+	cold.generate_step_ground()
+	cold.generate_step_blocks()
+	cold.generate_step_finish_slice(0) ## Water first: the ground guards read it.
+	var t0 := Time.get_ticks_usec()
+	cold.generate_step_finish_slice(1)
+	var slice_ms := float(Time.get_ticks_usec() - t0) / 1000.0
+	if slice_ms > SURVIVAL_BUDGET_MS:
+		bad.append("the survival slice took %.1f ms > budget %.1f" % [slice_ms, SURVIVAL_BUDGET_MS])
+	print("SIM DATA %s: boot ring %d; %d lattice + %d spot points, %d roofs, %d wet; %d band samples; cold slice %.1f ms (budget %.1f), %d spots by slice 1" % [
+			S, world.boot_bread_spots.size(), lattice_n, pts.size() - lattice_n, raised, wet,
+			band_samples, slice_ms, SURVIVAL_BUDGET_MS, cold.bread_spots.size()])
+	_check(S, bad.is_empty(), "; ".join(bad))
+	world.queue_free()
+	cold.queue_free()
+
+
+## (T-293) The index of the body record `water_body_at` returned (records
+## compare by content, so they are matched by instance), −1 for dry ground.
+func _body_index_of(world: AmesWorld, body: Dictionary) -> int:
+	for i: int in world._water_bodies.size():
+		if is_same(world._water_bodies[i], body):
+			return i
+	return -1
+
+
+## (T-293) `ground_height` as it read before the box index: every box of the
+## point's tile record, then the footprint-hero rings.
+func _slow_ground_height(world: AmesWorld, pos: Vector3) -> float:
+	var local := world.to_local(pos)
+	var record: Dictionary = world._chunks.get(world._tile_of_local(local), {})
+	var boxes: PackedFloat32Array = record.get("ground", PackedFloat32Array())
+	var top := 0.0
+	for i: int in range(0, boxes.size(), 5):
+		if local.x >= boxes[i] - boxes[i + 2] and local.x <= boxes[i] + boxes[i + 2] \
+				and local.z >= boxes[i + 1] - boxes[i + 3] and local.z <= boxes[i + 1] + boxes[i + 3]:
+			top = maxf(top, boxes[i + 4])
+	for g: Dictionary in world._ground_polys:
+		var lo: Vector2 = g["lo"]
+		var hi: Vector2 = g["hi"]
+		if local.x < lo.x or local.x > hi.x or local.z < lo.y or local.z > hi.y:
+			continue
+		if world._in_polygon(local.x, local.z, g["ring"]):
+			top = maxf(top, float(g["top"]))
+	return top
+
+
+## (T-293) `water_body_at` as it read before the bounds and slab indexes: the
+## cell's ring candidates through the whole ring, then its segment candidates.
+func _slow_water_index(world: AmesWorld, p: Vector2) -> int:
+	var key := Vector2i(floori(p.x / AmesWorld.WATER_HASH_CELL), floori(p.y / AmesWorld.WATER_HASH_CELL))
+	for rec: Dictionary in world._water_ring_cells.get(key, []):
+		var body_i := int(rec["body"])
+		var ring: PackedVector2Array = (world._water_bodies[body_i]["rings"] as Array)[int(rec["ring"])]
+		if world._in_polygon(p.x, p.y, ring):
+			return body_i
+	for rec: Dictionary in world._water_seg_cells.get(key, []):
+		var body_i := int(rec["body"])
+		var seg: Array = rec["seg"]
+		var body: Dictionary = world._water_bodies[body_i]
+		if world._seg_distance(p.x, p.y, float(seg[0]), float(seg[1]),
+				float(seg[2]), float(seg[3])) <= float(body["half_width"]):
+			return body_i
+	return -1
+
+
+## The T-293 boot budget (ms) for the survival slice (`generate_step_finish_
+## slice(1)`) on a cold resident world — the `traffic_placement_budget` law.
+## Measured on the gate box after the change: 148.2 and 151.2 ms in
+## `tools/probe_boot_breakdown.tscn`, 149.4 ms in this row's own cold build
+## (2026-12-24);
+## before it the same slice took 1,450–1,468 ms (the street ring's whole-ring
+## water tests, the lake test on every candidate, the full 22,500-spot sort). The pin keeps roughly twice
+## the box read, so a busy box does not trip it while any one of the three
+## costs coming back does. The gate box is the bar.
+const SURVIVAL_BUDGET_MS := 300.0
 
 
 ## (T-262) the lift row — legs a-g. The harness stages a column through

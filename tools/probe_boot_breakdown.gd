@@ -168,7 +168,7 @@ func _water_stages() -> void:
 		var kind := str(entry.get("kind", ""))
 		var body: Dictionary = {
 			"name": str(entry.get("name", "")), "kind": kind,
-			"rings": [], "edges": PackedVector2Array(), "segs": [],
+			"rings": [], "ring_slabs": [], "edges": PackedVector2Array(), "segs": [],
 		}
 		var edges := PackedVector2Array()
 		var faces := PackedVector3Array()
@@ -180,6 +180,7 @@ func _water_stages() -> void:
 			(body["rings"] as Array).append_array(rings)
 			for ri: int in rings.size():
 				var ring: PackedVector2Array = rings[ri]
+				(body["ring_slabs"] as Array).append(AmesWorld._slab_edges(ring))
 				t0 = Time.get_ticks_usec()
 				_world._queue_prism_faces(faces, ring)
 				stages["faces"] += _since(t0)
@@ -232,6 +233,9 @@ func _water_stages() -> void:
 	for stage: String in stages:
 		print("BREAKDOWN name=water.stage_%s ms=%.1f" % [stage, stages[stage]])
 	root.queue_free()
+	## The mirror is a copy that can drift from `_build_water`; hand the
+	## world's water state back to the real builder before anything reads it.
+	_world._build_water()
 
 
 ## --- survival (slice 1) ------------------------------------------------------
@@ -262,11 +266,12 @@ func _survival() -> void:
 func _rings_anchor() -> void:
 	var n0 := _world.bread_spots.size()
 	var lake: PackedVector2Array = _world._lake_ring()
+	var lb := AmesWorld._ring_bounds(lake)
 	_timed("survival.rings_anchor_streets", func() -> void:
 		for street: Dictionary in AmesDataPack.streets():
 			if ANCHOR_NAMES.has(str(street.get("name", ""))):
 				_world._add_line_ring(street.get("points", []),
-						AmesWorld.ANCHOR_RING_STEP, AmesWorld.ANCHOR_RING_OFFSET, lake))
+						AmesWorld.ANCHOR_RING_STEP, AmesWorld.ANCHOR_RING_OFFSET, lake, lb["lo"], lb["hi"]))
 	print("BREAKDOWN name=survival.rings_anchor_streets.yield n=%d" % [
 			_world.bread_spots.size() - n0])
 
@@ -274,13 +279,14 @@ func _rings_anchor() -> void:
 func _rings_streets() -> void:
 	var n0 := _world.bread_spots.size()
 	var lake: PackedVector2Array = _world._lake_ring()
+	var lb := AmesWorld._ring_bounds(lake)
 	_timed("survival.rings_other_streets", func() -> void:
 		for street: Dictionary in AmesDataPack.streets():
 			var street_name := str(street.get("name", ""))
 			if street_name.is_empty() or ANCHOR_NAMES.has(street_name):
 				continue
 			_world._add_line_ring(street.get("points", []),
-					AmesWorld.STREET_RING_STEP, AmesWorld.ANCHOR_RING_OFFSET, lake))
+					AmesWorld.STREET_RING_STEP, AmesWorld.ANCHOR_RING_OFFSET, lake, lb["lo"], lb["hi"]))
 	print("BREAKDOWN name=survival.rings_other_streets.yield n=%d" % [
 			_world.bread_spots.size() - n0])
 
@@ -288,6 +294,7 @@ func _rings_streets() -> void:
 func _rings_creeks() -> void:
 	var n0 := _world.bread_spots.size()
 	var lake: PackedVector2Array = _world._lake_ring()
+	var lb := AmesWorld._ring_bounds(lake)
 	_timed("survival.rings_creeks", func() -> void:
 		for water: Dictionary in AmesDataPack.water():
 			if str(water.get("kind", "")) != "creek":
@@ -296,7 +303,7 @@ func _rings_creeks() -> void:
 				var pts: Array = (centerline as Dictionary).get("points", []) \
 						if centerline is Dictionary else centerline
 				_world._add_line_ring(pts, AmesWorld.CREEK_RING_STEP,
-						AmesWorld.CREEK_RING_OFFSET, lake))
+						AmesWorld.CREEK_RING_OFFSET, lake, lb["lo"], lb["hi"]))
 	print("BREAKDOWN name=survival.rings_creeks.yield n=%d" % [
 			_world.bread_spots.size() - n0])
 
@@ -474,6 +481,50 @@ func _sample_ground_costs() -> void:
 	var xf_us := _since(t0) * 1000.0 / xs.size()
 	print("BREAKDOWN name=survival.per_call_us ground=%.2f water=%.2f dry=%.2f to_global=%.2f n=%d" % [
 			ground_us, water_us, dry_us, xf_us, xs.size()])
+	## `ground_height` step by step over the same points — where its time goes.
+	var gs := PackedVector3Array()
+	for i: int in xs.size():
+		gs.append(_world.to_global(Vector3(xs[i], 0.0, zs[i])))
+	t0 = Time.get_ticks_usec()
+	for g: Vector3 in gs:
+		_world.to_local(g)
+	var a_us := _since(t0) * 1000.0 / gs.size()
+	t0 = Time.get_ticks_usec()
+	for g: Vector3 in gs:
+		_world._tile_of_local(_world.to_local(g))
+	var b_us := _since(t0) * 1000.0 / gs.size()
+	t0 = Time.get_ticks_usec()
+	for g: Vector3 in gs:
+		_world._chunks.get(_world._tile_of_local(_world.to_local(g)))
+	var c_us := _since(t0) * 1000.0 / gs.size()
+	var rec: Variant = _world._chunks.get(_world._tile_of_local(_world.to_local(gs[0])))
+	var d_us := -1.0
+	if rec is Dictionary:
+		t0 = Time.get_ticks_usec()
+		for g: Vector3 in gs:
+			var loc := _world.to_local(g)
+			_world._ground_cell(rec, Vector2i(floori(loc.x / AmesWorld.GROUND_GRID_CELL), floori(loc.z / AmesWorld.GROUND_GRID_CELL)))
+		d_us = _since(t0) * 1000.0 / gs.size()
+	print("BREAKDOWN name=survival.ground_steps_us to_local=%.2f +tile=%.2f +chunk_get=%.2f cell_lookup(other_record)=%.2f" % [
+			a_us, b_us, c_us, d_us])
+	## The largest half-extent among all filed ground boxes — the cell index
+	## files a box under every 32 m cell its extent touches, so this bounds
+	## one box's cell count.
+	var max_half := 0.0
+	var boxes_total := 0
+	var records_total := 0
+	for record: Variant in _world._chunks.values():
+		if not (record is Dictionary):
+			continue
+		var rec_boxes: PackedFloat32Array = (record as Dictionary).get("ground", PackedFloat32Array())
+		records_total += 1
+		for i: int in range(0, rec_boxes.size(), 5):
+			boxes_total += 1
+			max_half = maxf(max_half, maxf(rec_boxes[i + 2], rec_boxes[i + 3]))
+	print("BREAKDOWN name=survival.ground_boxes records=%d boxes=%d max_half_extent_m=%.1f max_cells_per_box=%d" % [
+			records_total, boxes_total, max_half,
+			(ceili(2.0 * max_half / AmesWorld.GROUND_GRID_CELL) + 1)
+					* (ceili(2.0 * max_half / AmesWorld.GROUND_GRID_CELL) + 1)])
 
 
 ## --- parking (slice 4) -------------------------------------------------------

@@ -190,6 +190,13 @@ const RAIL_HALF_WIDTH := 3.0
 ## registers every polygon ring / ribbon segment into every cell its span
 ## covers, so a query reads exactly the point's own cell).
 const WATER_HASH_CELL := 48.0
+## (T-293) Height (m) of the z-slabs a water ring's edges are bucketed by:
+## an even-odd test then walks only the edges that can straddle the query's
+## slab (the river's 540 edges come down to ~10 a query).
+const WATER_SLAB := 48.0
+## (T-293) Cell pitch (m) of each chunk record's ground-box index: a ground
+## query tests only the boxes filed under the point's own cell.
+const GROUND_GRID_CELL := 32.0
 ## (T-173 first values, tuned on measurement) Massing fades out between
 ## MASSING_RANGE_END − MASSING_RANGE_FADE and MASSING_RANGE_END from the
 ## camera, dithered. Ribbons/tri patches never fade — the ground read is the
@@ -631,15 +638,26 @@ func world_id() -> String:
 ## position": the top of the tallest massing box covering the XZ point, or
 ## 0.0 (the ground plate) where no box stands. The T-176 bread/roof re-base
 ## and the traffic re-base build on this instead of physics raycasts.
+## (T-293) The boxes come through the record's own cell index, so a query
+## tests the few boxes near the point instead of the record's whole list —
+## the same boxes by the same test: one filed under every cell its extent
+## touches is found from every point it holds. The index rebuilds itself
+## whenever a record gains boxes (the heroes file theirs after the bake's).
 func ground_height(pos: Vector3) -> float:
 	var local := to_local(pos)
-	var record: Dictionary = _chunks.get(_tile_of_local(local), {})
-	var boxes: PackedFloat32Array = record.get("ground", PackedFloat32Array())
 	var top := 0.0
-	for i in range(0, boxes.size(), 5):
-		if local.x >= boxes[i] - boxes[i + 2] and local.x <= boxes[i] + boxes[i + 2] \
-				and local.z >= boxes[i + 1] - boxes[i + 3] and local.z <= boxes[i + 1] + boxes[i + 3]:
-			top = maxf(top, boxes[i + 4])
+	var record: Variant = _chunks.get(_tile_of_local(local))
+	if record is Dictionary:
+		var near: Variant = _ground_cell(record, Vector2i(
+				floori(local.x / GROUND_GRID_CELL), floori(local.z / GROUND_GRID_CELL)))
+		if near != null:
+			var boxes: PackedFloat32Array = near
+			var i := 0
+			while i < boxes.size():
+				if local.x >= boxes[i] - boxes[i + 2] and local.x <= boxes[i] + boxes[i + 2] \
+						and local.z >= boxes[i + 1] - boxes[i + 3] and local.z <= boxes[i + 1] + boxes[i + 3]:
+					top = maxf(top, boxes[i + 4])
+				i += 5
 	## (T-241) The footprint heroes' polygon records (bbox prefilter, then
 	## the ring test) — a concave outline is no box.
 	for g: Dictionary in _ground_polys:
@@ -650,6 +668,28 @@ func ground_height(pos: Vector3) -> float:
 		if _in_polygon(local.x, local.z, g["ring"]):
 			top = maxf(top, float(g["top"]))
 	return top
+
+
+## (T-293) The chunk record's ground-box index: cell → that cell's own boxes,
+## five floats each in the record's own layout. Built the first time a query
+## needs it after the record's box count last moved, kept on the record.
+func _ground_cell(record: Dictionary, cell: Vector2i) -> Variant:
+	var boxes: PackedFloat32Array = record.get("ground", PackedFloat32Array())
+	if int(record.get("ground_grid_size", -1)) != boxes.size():
+		var grid: Dictionary = {}
+		for i: int in range(0, boxes.size(), 5):
+			var entry := boxes.slice(i, i + 5)
+			for cx: int in range(floori((boxes[i] - boxes[i + 2]) / GROUND_GRID_CELL),
+					floori((boxes[i] + boxes[i + 2]) / GROUND_GRID_CELL) + 1):
+				for cz: int in range(floori((boxes[i + 1] - boxes[i + 3]) / GROUND_GRID_CELL),
+						floori((boxes[i + 1] + boxes[i + 3]) / GROUND_GRID_CELL) + 1):
+					var key := Vector2i(cx, cz)
+					var filed: PackedFloat32Array = grid.get(key, PackedFloat32Array())
+					filed.append_array(entry)
+					grid[key] = filed
+		record["ground_grid"] = grid
+		record["ground_grid_size"] = boxes.size()
+	return (record["ground_grid"] as Dictionary).get(cell)
 
 
 ## Which chunk tile a world position falls in (the baker's floor division).
@@ -2764,23 +2804,11 @@ func _build_survival() -> void:
 	## (T-176 round 1) The boot ring: the BOOT_BREAD_COUNT GROUND spots nearest
 	## the spawn become `City.boot_bread_spots` — the BreadSpawner seeds them
 	## FIRST on every populate, so real bread (not just spot supply) sits
-	## within reach at boot. Sorted by flat distance with index tiebreaks —
+	## within reach at boot. Ordered by flat distance with index tiebreaks —
 	## deterministic per fingerprint; the nearest boot spot is the world's
 	## nearest ground spot (20.6 m at the spawn), well inside the 60 m bar the
 	## `ames_bread_reach` row now measures against the LIVE spread.
-	var ground_order: Array[int] = []
-	for i: int in bread_spots.size():
-		if bread_spot_kinds[i] == BreadKind.GROUND:
-			ground_order.append(i)
-	ground_order.sort_custom(func(a: int, b: int) -> bool:
-		var da := (bread_spots[a].x - spawn_local.x) * (bread_spots[a].x - spawn_local.x) \
-				+ (bread_spots[a].z - spawn_local.z) * (bread_spots[a].z - spawn_local.z)
-		var db := (bread_spots[b].x - spawn_local.x) * (bread_spots[b].x - spawn_local.x) \
-				+ (bread_spots[b].z - spawn_local.z) * (bread_spots[b].z - spawn_local.z)
-		if da != db:
-			return da < db
-		return a < b)
-	boot_bread_spots = ground_order.slice(0, BOOT_BREAD_COUNT)
+	boot_bread_spots = _nearest_ground_spots(spawn_local, BOOT_BREAD_COUNT)
 	## (T-175, kept) the landable campanile cap keeps the crumb rule: one ROOF
 	## spot at the cap top + ANCHOR_CRUMB_LIFT — the city.gd anchor-cap
 	## pattern. The hero-top pass below deliberately skips the campanile (its
@@ -2790,6 +2818,36 @@ func _build_survival() -> void:
 		bread_spot_kinds.append(BreadKind.ROOF)
 
 
+## (T-293) The `count` GROUND spots nearest `spawn_local`, nearest first,
+## ties by the lower index — the first `count` of sorting every ground spot
+## by (flat distance², index), taken in ONE pass that carries only a sorted
+## lead of `count`. (The full sort walked ~22,500 spots through a script
+## comparator at every boot: 330 ms on the gate box.) Distance is the same
+## sum of squares the comparator formed, so the lead is the sort's head.
+func _nearest_ground_spots(spawn_local: Vector3, count: int) -> Array[int]:
+	var lead: Array[int] = []
+	var lead_d := PackedFloat64Array()
+	for i: int in bread_spots.size():
+		if bread_spot_kinds[i] != BreadKind.GROUND:
+			continue
+		var dx := bread_spots[i].x - spawn_local.x
+		var dz := bread_spots[i].z - spawn_local.z
+		var d := dx * dx + dz * dz
+		var full := lead.size() >= count
+		if full and (d > lead_d[count - 1]
+				or (d == lead_d[count - 1] and i > lead[count - 1])):
+			continue ## Behind the lead's tail: not of the nearest.
+		var j := 0
+		while j < lead.size() and (lead_d[j] < d or (lead_d[j] == d and lead[j] < i)):
+			j += 1
+		lead.insert(j, i)
+		lead_d.insert(j, d)
+		if lead.size() > count:
+			lead.pop_back() ## PackedFloat64Array has no pop_back: trim by size.
+			lead_d.resize(count)
+	return lead
+
+
 ## The ground-ring layers, in fixed order: the two named anchor streets dense
 ## (downtown Main, Campustown Welch — the ticket's named ground rings), every
 ## other named street wide (the district service layer the reach bar needs —
@@ -2797,6 +2855,11 @@ func _build_survival() -> void:
 ## polygon-clipped grids, and the Lake LaVerne shore ring.
 func _add_ground_rings() -> void:
 	var lake := _lake_ring()
+	## (T-293) The lake's own bounds, computed once: a candidate outside them
+	## clears the lake test without paying for it.
+	var lake_bounds := _ring_bounds(lake)
+	var lake_lo: Vector2 = lake_bounds["lo"]
+	var lake_hi: Vector2 = lake_bounds["hi"]
 	var anchor_names: Array[String] = ["Main Street", "Welch Avenue"]
 	for street: Dictionary in AmesDataPack.streets():
 		var street_name := str(street.get("name", ""))
@@ -2804,9 +2867,9 @@ func _add_ground_rings() -> void:
 			continue
 		var pts: Array = street.get("points", [])
 		if anchor_names.has(street_name):
-			_add_line_ring(pts, ANCHOR_RING_STEP, ANCHOR_RING_OFFSET, lake)
+			_add_line_ring(pts, ANCHOR_RING_STEP, ANCHOR_RING_OFFSET, lake, lake_lo, lake_hi)
 		else:
-			_add_line_ring(pts, STREET_RING_STEP, ANCHOR_RING_OFFSET, lake)
+			_add_line_ring(pts, STREET_RING_STEP, ANCHOR_RING_OFFSET, lake, lake_lo, lake_hi)
 	for water: Dictionary in AmesDataPack.water():
 		## (T-236) The crumb ring rides the CREEKS only — a 6 m ribbon's ±3 m
 		## offset is its bank. Polygon water (lakes, the South Skunk River)
@@ -2817,7 +2880,7 @@ func _add_ground_rings() -> void:
 		for centerline: Variant in water.get("centerlines", []):
 			var pts: Array = (centerline as Dictionary).get("points", []) \
 					if centerline is Dictionary else centerline
-			_add_line_ring(pts, CREEK_RING_STEP, CREEK_RING_OFFSET, lake)
+			_add_line_ring(pts, CREEK_RING_STEP, CREEK_RING_OFFSET, lake, lake_lo, lake_hi)
 	for park: Dictionary in AmesDataPack.parks():
 		if not PINNED_PARKS.has(str(park.get("name", ""))):
 			continue
@@ -2837,8 +2900,9 @@ func _add_ground_rings() -> void:
 ## One polyline's ring: points every `step` metres along each segment,
 ## alternating sides at `offset` off the centerline (the curb line), lake
 ## interior skipped, each survivor ground-guarded and appended GROUND.
+## `lake_lo` / `lake_hi` are the lake ring's own bounds (`_ring_bounds`).
 func _add_line_ring(pts: Array, step: float, offset: float,
-		lake: PackedVector2Array) -> void:
+		lake: PackedVector2Array, lake_lo: Vector2, lake_hi: Vector2) -> void:
 	for i in range(pts.size() - 1):
 		var a: Array = pts[i]
 		var b: Array = pts[i + 1]
@@ -2855,9 +2919,12 @@ func _add_line_ring(pts: Array, step: float, offset: float,
 			var side := 1.0 if k % 2 == 0 else -1.0
 			var ox := ax + seg.x * t + normal.x * side * offset
 			var oz := az + seg.y * t + normal.y * side * offset
-			if _in_polygon(ox, oz, lake):
-				continue
-			_add_ground_spot(ox, oz)
+			## (T-293) Strictly outside the lake's bounds is never in the
+			## lake — the crossing test runs only inside them.
+			var in_lake := not (ox < lake_lo.x or ox > lake_hi.x
+					or oz < lake_lo.y or oz > lake_hi.y) and _in_polygon(ox, oz, lake)
+			if not in_lake:
+				_add_ground_spot(ox, oz)
 
 
 ## One park polygon's clipped grid: `step`-spaced points over the polygon
@@ -2933,6 +3000,10 @@ func _append_roof_spots() -> void:
 ## spot serves the neighborhood.
 func _add_field_lattice() -> void:
 	var lake := _lake_ring()
+	## (T-293) The lake's own bounds — a lattice point outside them skips the test.
+	var lake_bounds := _ring_bounds(lake)
+	var lake_lo: Vector2 = lake_bounds["lo"]
+	var lake_hi: Vector2 = lake_bounds["hi"]
 	var meta := AmesDataPack.meta()
 	var bbox: Array = meta.get("core_bbox_wsen", [])
 	if bbox.size() < 4:
@@ -2947,7 +3018,9 @@ func _add_field_lattice() -> void:
 	while x <= east + FIELD_LATTICE_STEP:
 		var z := (ceilf(north / FIELD_LATTICE_STEP) - 1.0) * FIELD_LATTICE_STEP
 		while z <= south + FIELD_LATTICE_STEP:
-			if not _in_polygon(x, z, lake):
+			var in_lake := not (x < lake_lo.x or x > lake_hi.x
+					or z < lake_lo.y or z > lake_hi.y) and _in_polygon(x, z, lake)
+			if not in_lake:
 				_add_ground_spot(x, z)
 			z += FIELD_LATTICE_STEP
 		x += FIELD_LATTICE_STEP
@@ -2962,7 +3035,7 @@ func _add_ground_spot(x: float, z: float) -> void:
 	var top := ground_height(to_global(Vector3(x, 0.0, z)))
 	if top > GROUND_COVER_MAX:
 		return
-	if not water_body_at(Vector2(x, z)).is_empty() and not is_dry_corridor(Vector2(x, z)):
+	if is_water_at(Vector2(x, z)) and not is_dry_corridor(Vector2(x, z)):
 		return
 	bread_spots.append(Vector3(x, top + SPOT_LIFT, z))
 	bread_spot_kinds.append(BreadKind.GROUND)
@@ -3005,8 +3078,7 @@ func _add_cafe_tables() -> void:
 			var top := ground_height(to_global(Vector3(px, 0.0, pz)))
 			if top > GROUND_COVER_MAX:
 				continue
-			if not water_body_at(Vector2(px, pz)).is_empty() \
-					and not is_dry_corridor(Vector2(px, pz)):
+			if is_water_at(Vector2(px, pz)) and not is_dry_corridor(Vector2(px, pz)):
 				continue ## (T-234) no tabletop settles on water.
 			var spot := Transform3D(
 					Basis(Vector3.UP, AmesDataPack.facing_to_yaw(facing)),
@@ -3064,6 +3136,27 @@ func _in_polygon(x: float, z: float, poly: Variant) -> bool:
 	return inside
 
 
+## (T-293) A ring's own bounds — its lowest and its highest vertex, exact
+## vertex coordinates — as `{lo, hi}` for `_outside_bounds`. An empty ring
+## bounds nothing, so every point reads outside it, as `_in_polygon` reads.
+static func _ring_bounds(ring: PackedVector2Array) -> Dictionary:
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for q: Vector2 in ring:
+		lo = lo.min(q)
+		hi = hi.max(q)
+	return {"lo": lo, "hi": hi}
+
+
+## (T-293) TRUE when (x, z) lies strictly outside a ring's bounds. No point
+## there is inside the ring, so a caller may skip the crossing test: a ray
+## from beyond every vertex crosses the closed ring an even number of times.
+static func _outside_bounds(x: float, z: float, bounds: Dictionary) -> bool:
+	var lo: Vector2 = bounds["lo"]
+	var hi: Vector2 = bounds["hi"]
+	return x < lo.x or x > hi.x or z < lo.y or z > hi.y
+
+
 ## --- T-234 water is not ground ---------------------------------------------
 ## The QA pass finding (2026-12-04): the one flat ground plate turns Lake
 ## LaVerne and Ada Hayden into lawns — the bird lands on open water, waddles
@@ -3102,6 +3195,7 @@ func _build_water() -> void:
 			"name": str(entry.get("name", "")),
 			"kind": kind,
 			"rings": [],
+			"ring_slabs": [], ## (T-293) Per ring: its edges by z-slab — see `_slab_edges`.
 			"edges": PackedVector2Array(),
 			"segs": [],
 		}
@@ -3127,6 +3221,7 @@ func _build_water() -> void:
 				_queue_prism_faces(faces, ring)
 				var bi := _water_bodies.size()
 				_register_ring(bi, ri, ring)
+				(body["ring_slabs"] as Array).append(_slab_edges(ring))
 				for i in ring.size():
 					edges.append(ring[i])
 					edges.append(ring[(i + 1) % ring.size()])
@@ -3239,16 +3334,55 @@ func _queue_ribbon_faces(faces: PackedVector3Array, a: Vector2, b: Vector2,
 
 ## Registers one polygon ring's bbox into every hash cell its span covers —
 ## the candidate list `water_body_at` walks (each candidate tests its OWN
-## ring, the per-ring fill law).
+## ring, the per-ring fill law). (T-293) The record carries the ring's
+## bounds too, so a candidate clears the ring test without paying it
+## whenever the point lies outside them.
 func _register_ring(body_idx: int, ring_idx: int, ring: PackedVector2Array) -> void:
 	if ring.size() < 3:
 		return
-	var lo := ring[0]
-	var hi := ring[0]
-	for q: Vector2 in ring:
-		lo = lo.min(q)
-		hi = hi.max(q)
-	_hash_rect(_water_ring_cells, lo, hi, {"body": body_idx, "ring": ring_idx})
+	var bounds := _ring_bounds(ring)
+	_hash_rect(_water_ring_cells, bounds["lo"], bounds["hi"], {
+		"body": body_idx, "ring": ring_idx,
+		"lo": bounds["lo"], "hi": bounds["hi"]})
+
+
+## (T-293) A ring's edges bucketed by z-slab: slab index → the ring vertices
+## whose edge back to the PREVIOUS vertex can straddle a height inside that
+## slab. An edge straddles z when z lies in [min, max) of its two heights, so
+## every slab from floor(min) to floor(max) (inclusive) gets it — a superset
+## that can only add edges the exact test then rejects. Bucketed by the later
+## vertex so the test below reads each edge in `_in_polygon`'s own operand
+## order and answers it bit for bit.
+static func _slab_edges(ring: PackedVector2Array) -> Dictionary:
+	var slabs: Dictionary = {}
+	var n := ring.size()
+	for i: int in n:
+		var a := ring[i].y
+		var b := ring[(i - 1 + n) % n].y
+		for s: int in range(floori(minf(a, b) / WATER_SLAB), floori(maxf(a, b) / WATER_SLAB) + 1):
+			var bucket: PackedInt32Array = slabs.get(s, PackedInt32Array())
+			bucket.append(i)
+			slabs[s] = bucket
+	return slabs
+
+
+## (T-293) Even-odd over the query's slab of a ring's edges — `_in_polygon`'s
+## own crossing test on the same vertices in the same order, so it answers
+## identically: the edges left out are exactly those that cannot straddle z
+## and would have failed the test's first half.
+static func _in_indexed_ring(x: float, z: float, ring: PackedVector2Array,
+		slabs: Dictionary) -> bool:
+	var edges: PackedInt32Array = slabs.get(floori(z / WATER_SLAB), PackedInt32Array())
+	var inside := false
+	var n := ring.size()
+	for k: int in edges.size():
+		var i := edges[k]
+		var a := ring[i]
+		var b := ring[(i - 1 + n) % n]
+		if (a.y > z) != (b.y > z) \
+				and x < (b.x - a.x) * (z - a.y) / (b.y - a.y) + a.x:
+			inside = not inside
+	return inside
 
 
 ## Registers one creek segment (inflated by its half width) into the cells
@@ -3273,27 +3407,45 @@ func _hash_rect(cells: Dictionary, lo: Vector2, hi: Vector2, record: Dictionary)
 ## polygon entry when ANY of its split rings contains the point (the
 ## per-ring fill law, identical to the bake's painted water), a creek when
 ## the point sits within its ribbon. Candidates come from the point's hash
-## cell only.
+## cell only. (T-293) Each polygon candidate clears on the ring's bounds
+## before it pays a crossing test, and the test walks only its slab's edges.
+## A ring is filed once per cell, so the walk needs no seen-set.
 func water_body_at(p: Vector2) -> Dictionary:
+	var found := _water_body_index(p)
+	return _water_bodies[found] if found >= 0 else {}
+
+
+## (T-293) TRUE when `p` reads water — `not water_body_at(p).is_empty()`,
+## without building a record to answer a yes-or-no question.
+func is_water_at(p: Vector2) -> bool:
+	return _water_body_index(p) >= 0
+
+
+## The index into `_water_bodies` of the body whose footprint covers `p`
+## (first match in the cell's candidate order), −1 over dry ground.
+func _water_body_index(p: Vector2) -> int:
 	var key := Vector2i(floori(p.x / WATER_HASH_CELL), floori(p.y / WATER_HASH_CELL))
-	var done: Dictionary = {}
-	for rec: Dictionary in _water_ring_cells.get(key, []):
-		var rk := "%d:%d" % [int(rec["body"]), int(rec["ring"])]
-		if done.has(rk):
-			continue
-		done[rk] = true
-		var body: Dictionary = _water_bodies[int(rec["body"])]
-		var rings: Array = body["rings"]
-		var ring: PackedVector2Array = rings[int(rec["ring"])]
-		if _in_polygon(p.x, p.y, ring):
-			return body
-	for rec: Dictionary in _water_seg_cells.get(key, []):
-		var seg: Array = rec["seg"]
-		var body: Dictionary = _water_bodies[int(rec["body"])]
-		if _seg_distance(p.x, p.y, float(seg[0]), float(seg[1]),
-				float(seg[2]), float(seg[3])) <= float(body["half_width"]):
-			return body
-	return {}
+	var ring_recs: Variant = _water_ring_cells.get(key)
+	if ring_recs != null:
+		for rec: Dictionary in ring_recs:
+			if _outside_bounds(p.x, p.y, rec):
+				continue ## Outside the ring's bounds — no point there is in the ring.
+			var body_i := int(rec["body"])
+			var ring_i := int(rec["ring"])
+			var body: Dictionary = _water_bodies[body_i]
+			var rings: Array = body["rings"]
+			if _in_indexed_ring(p.x, p.y, rings[ring_i], (body["ring_slabs"] as Array)[ring_i]):
+				return body_i
+	var seg_recs: Variant = _water_seg_cells.get(key)
+	if seg_recs != null:
+		for rec: Dictionary in seg_recs:
+			var seg: Array = rec["seg"]
+			var body_i := int(rec["body"])
+			var body: Dictionary = _water_bodies[body_i]
+			if _seg_distance(p.x, p.y, float(seg[0]), float(seg[1]),
+					float(seg[2]), float(seg[3])) <= float(body["half_width"]):
+				return body_i
+	return -1
 
 
 ## The DRY corridor build: every street's asphalt (its own `width_m`) and
@@ -3353,7 +3505,7 @@ func is_dry_corridor(p: Vector2) -> bool:
 func is_water_surface(global_pos: Vector3) -> bool:
 	var local := to_local(global_pos)
 	var p := Vector2(local.x, local.z)
-	return not water_body_at(p).is_empty() and not is_dry_corridor(p)
+	return is_water_at(p) and not is_dry_corridor(p)
 
 
 ## The player's per-tick surface poll: true while the bird's collider
