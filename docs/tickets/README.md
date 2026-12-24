@@ -642,7 +642,7 @@ passed **204 PASS / 0 FAIL / 0 SCRIPT ERROR**, and Web `index.pck` dropped from
 
 | ID | Ticket | Category | Value | Risk | Status |
 | -- | ------ | -------- | ----- | ---- | ------ |
-| T-301 | [Hunger drains at one steady rate; flapping costs slightly more](T-301-steady-hunger-drain.md) | gameplay | 4 | 2 | doing |
+| T-301 | [Hunger drains at one steady rate; flapping costs slightly more](T-301-steady-hunger-drain.md) | gameplay | 4 | 2 | done (owner: feel) |
 
 ## Performance follow-up — boot freezes, runtime churn & WASM diet (2026-12-23)
 
