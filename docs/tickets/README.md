@@ -644,6 +644,12 @@ passed **204 PASS / 0 FAIL / 0 SCRIPT ERROR**, and Web `index.pck` dropped from
 | -- | ------ | -------- | ----- | ---- | ------ |
 | T-301 | [Hunger drains at one steady rate; flapping costs slightly more](T-301-steady-hunger-drain.md) | gameplay | 4 | 2 | doing |
 
+## Does it look like Ames? (owner ask 2026-12-24)
+
+| ID | Ticket | Category | Value | Risk | Status |
+| -- | ------ | -------- | ----- | ---- | ------ |
+| T-304 | [The old neighborhoods get their street trees](T-304-street-trees.md) | visual-design | 4 | 2 | done |
+
 ## Performance follow-up — boot freezes, runtime churn & WASM diet (2026-12-23)
 
 Second-pass audit after T-263…T-269 landed: targets the remaining **5.1 s** desktop

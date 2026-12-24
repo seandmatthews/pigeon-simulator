@@ -1033,7 +1033,8 @@ static func bake_to_dir(out_dir: String) -> Dictionary:
 	# and the pack loader caches, so appending onto `trees()` itself would write
 	# the overlay into the mapped list — and a second bake in one process would
 	# plant it twice. The harness's re-bake legs caught exactly that.)
-	var tree_points: PackedVector2Array = AmesDataPack.trees() + AmesDataPack.trees_planted()
+	var tree_points: PackedVector2Array = AmesDataPack.trees() + AmesDataPack.trees_planted() \
+			+ AmesDataPack.trees_street()
 	for ti in tree_points.size():
 		var tp := tree_points[ti]
 		var tx := tp.x

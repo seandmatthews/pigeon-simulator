@@ -1268,6 +1268,167 @@ def build_planted_trees(parks, trails, water, buildings):
     }
 
 
+# --- street trees (T-304): the neighborhoods' own canopy ---------------------
+#
+# OSM maps trees one by one on campus, downtown and in the parks, and almost
+# none on the residential blocks, so Ames' most leafy streets drew as the
+# barest. This overlay is a stand-in, not a survey: two rows per residential
+# block at the parking strip, only where houses front the street, thick around
+# the old neighborhoods between campus and downtown and thin at the new edges.
+# Same recipe as T-240: a fixed blake2b roll per slot, no RNG, and keep-outs.
+STREET_TREE_STEP_M = 13.0      # slot to slot along one side
+STREET_TREE_SETBACK_M = 3.4    # trunk past the asphalt edge
+STREET_TREE_CORNER_M = 15.0    # clear of junctions: signs, crossings, sight lines
+STREET_TREE_ROAD_M = 1.6       # past any other street's edge
+STREET_TREE_BUILDING_M = 2.6
+STREET_TREE_HOUSE_M = 30.0     # a house must stand this near
+STREET_TREE_HOUSE_AREA = (55.0, 320.0)   # m2 of footprint that reads as a house
+STREET_TREE_SPACING_M = 8.0    # to any other tree
+STREET_TREE_OPEN_M = 3.0       # past a trail, creek, rail or lot
+STREET_TREE_OLD_TOWN = ((2700.0, -800.0), (1100.0, 300.0), (-100.0, 500.0))
+STREET_TREE_CHANCE = (0.92, 0.3)          # at an old core, and past the far edge
+STREET_TREE_FADE_M = (900.0, 2600.0)
+# Each map tile that holds a tree costs one draw however many trees it holds,
+# and the world has a fixed draw budget, so only the leafiest tiles keep theirs.
+STREET_TREE_TILES = 20
+STREET_TREE_TILE_M = 256.0     # AmesBaker's chunk size
+
+
+def build_street_trees(streets, buildings, trees, planted, trails, water, rail,
+                       parking):
+    """The residential street rows as {"source", "points"}. Deterministic: the
+    order is street, segment, slot, side."""
+    cell = 40.0
+    grid = {}   # (ix, iz) -> [(a, b, limit)]
+
+    def lay(a, b, limit):
+        for ix in range(int((min(a[0], b[0]) - limit) // cell),
+                        int((max(a[0], b[0]) + limit) // cell) + 1):
+            for iz in range(int((min(a[1], b[1]) - limit) // cell),
+                            int((max(a[1], b[1]) + limit) // cell) + 1):
+                grid.setdefault((ix, iz), []).append((a, b, limit))
+
+    def lay_run(run, limit):
+        for a, b in zip(run, run[1:]):
+            lay(a, b, limit)
+
+    ends = {}
+    for st in streets:
+        run = st["points"]
+        lay_run(run, float(st["width_m"]) * 0.5 + STREET_TREE_ROAD_M)
+        for q in run:
+            key = (round(q[0]), round(q[1]))
+            ends[key] = ends.get(key, 0) + 1
+        for q in (run[0], run[-1]):   # a run's end is a junction or a dead end
+            ends[(round(q[0]), round(q[1]))] = 2
+    corners = {}
+    for (x, z), n in ends.items():
+        if n > 1:
+            corners.setdefault((x // 40, z // 40), []).append((x, z))
+    for t in trails:
+        lay_run(t["points"], 1.5 + STREET_TREE_OPEN_M)
+    for w in water:
+        for run in w.get("centerlines", []):
+            lay_run(run, CREEK_RIBBON_M * 0.5 + STREET_TREE_OPEN_M)
+        if w.get("polygon"):
+            lay_run(w["polygon"], STREET_TREE_OPEN_M + 6.0)
+    for run in rail["centerlines"] + rail["branch_centerlines"]:
+        lay_run(run, 8.0 + STREET_TREE_OPEN_M)
+    for lot in parking:
+        if lot.get("polygon"):
+            lay_run(lot["polygon"] + lot["polygon"][:1], STREET_TREE_OPEN_M)
+    boxes, houses = {}, {}
+    for b in buildings:
+        c = b.get("centroid")
+        if not c:
+            continue
+        bw, bd = b.get("bbox_m") or [8.0, 8.0]
+        hx, hz = bw * 0.5 + STREET_TREE_BUILDING_M, bd * 0.5 + STREET_TREE_BUILDING_M
+        for ix in range(int((c[0] - hx) // cell), int((c[0] + hx) // cell) + 1):
+            for iz in range(int((c[1] - hz) // cell), int((c[1] + hz) // cell) + 1):
+                boxes.setdefault((ix, iz), []).append(
+                    (c[0] - hx, c[1] - hz, c[0] + hx, c[1] + hz))
+        lo, hi = STREET_TREE_HOUSE_AREA
+        if b["class"] == "procedural" and lo <= bw * bd <= hi:
+            houses.setdefault((int(c[0] // cell), int(c[1] // cell)), []).append(c)
+    stood = {}
+    for q in list(trees) + list(planted["points"]):
+        stood.setdefault((int(q[0] // cell), int(q[1] // cell)), []).append(q)
+
+    def around(table, ix, iz):
+        for jx in (ix - 1, ix, ix + 1):
+            for jz in (iz - 1, iz, iz + 1):
+                yield from table.get((jx, jz), ())
+
+    def near(table, p, reach):
+        return any(math.hypot(p[0] - q[0], p[1] - q[1]) < reach
+                   for q in around(table, int(p[0] // cell), int(p[1] // cell)))
+
+    points = []
+    for si, st in enumerate(streets):
+        if st["class"] != "residential":
+            continue
+        offset = float(st["width_m"]) * 0.5 + STREET_TREE_SETBACK_M
+        for gi, (a, b) in enumerate(zip(st["points"], st["points"][1:])):
+            length = math.hypot(b[0] - a[0], b[1] - a[1])
+            slots = int(length // STREET_TREE_STEP_M)
+            if slots < 1:
+                continue
+            ux, uz = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+            for k in range(slots):
+                for side in (-1.0, 1.0):
+                    h = hashlib.blake2b(f"T-304:{si}:{gi}:{k}:{side}".encode(),
+                                        digest_size=8).digest()
+                    roll = int.from_bytes(h[:4], "big") / 4294967296.0
+                    drift = int.from_bytes(h[4:], "big") / 4294967296.0 - 0.5
+                    along = (k + 0.5 + 0.5 * drift) * length / slots
+                    p = (round(a[0] + ux * along - uz * side * offset, 2),
+                         round(a[1] + uz * along + ux * side * offset, 2))
+                    core = min(math.hypot(p[0] - q[0], p[1] - q[1])
+                               for q in STREET_TREE_OLD_TOWN)
+                    f0, f1 = STREET_TREE_FADE_M
+                    fade = min(1.0, max(0.0, (core - f0) / (f1 - f0)))
+                    c0, c1 = STREET_TREE_CHANCE
+                    if roll >= c0 + (c1 - c0) * fade:
+                        continue
+                    ix, iz = int(p[0] // cell), int(p[1] // cell)
+                    if near(corners, p, STREET_TREE_CORNER_M) \
+                            or not near(houses, p, STREET_TREE_HOUSE_M) \
+                            or near(stood, p, STREET_TREE_SPACING_M):
+                        continue
+                    if any(x0 <= p[0] <= x1 and z0 <= p[1] <= z1
+                           for x0, z0, x1, z1 in boxes.get((ix, iz), ())):
+                        continue
+                    if any(_pt_seg_dist(p, u, v) < limit
+                           for u, v, limit in grid.get((ix, iz), ())):
+                        continue
+                    if any(lot.get("polygon") and _point_in_ring(p, lot["polygon"])
+                           for lot in parking
+                           if abs(lot["center"][0] - p[0]) < 200.0
+                           and abs(lot["center"][1] - p[1]) < 200.0):
+                        continue
+                    stood.setdefault((ix, iz), []).append(p)
+                    points.append([p[0], p[1]])
+
+    def tile(q):
+        return (math.floor(q[0] / STREET_TREE_TILE_M),
+                math.floor(q[1] / STREET_TREE_TILE_M))
+
+    count = {}
+    for q in points:
+        count[tile(q)] = count.get(tile(q), 0) + 1
+    kept = set(sorted(count, key=lambda t: (-count[t], t))[:STREET_TREE_TILES])
+    points = [q for q in points if tile(q) in kept]
+    return {
+        "source": "T-304 street-tree overlay: OSM maps almost no tree on Ames' "
+                  "residential blocks. Generated rows (distiller "
+                  "build_street_trees) along streets that houses front, in "
+                  "the leafiest old neighborhoods. A stand-in for the real "
+                  "canopy, not a survey of it.",
+        "points": points,
+    }
+
+
 # --- parking lots (T-182): the census §3 amenity=parking stock, verbatim ----
 #
 # Census rule (ames_census.py mode "campus", the parking census block): every
@@ -1833,6 +1994,8 @@ def main():
     trees = build_trees(tagged)
     planted = build_planted_trees(parks, trails, water, buildings)
     parking = build_parking(nodes, ways, tagged)
+    street_trees = build_street_trees(streets, buildings, trees, planted, trails,
+                                      water, rail, parking)
     pois = build_pois(nodes, ways, rels, tagged, rail, streets)
 
     # --- pinned-count guards (the pack IS the census, made load-bearing) ---
@@ -2026,6 +2189,7 @@ def main():
                 "trees": len(trees),
                 "trees_mapped": len(trees),      # the census claim, 1:1 (== trees)
                 "trees_planted": len(planted["points"]),  # T-240's overlay
+                "trees_street": len(street_trees["points"]),  # T-304's overlay
                 "street_entries": len(streets),
                 "venues": len(venues),
                 "venues_placed": sum(1 for v in venues if v["placed"]),
@@ -2077,6 +2241,7 @@ def main():
         "parking": parking,
         "trees": trees,
         "trees_planted": planted,
+        "trees_street": street_trees,
     }
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
@@ -2116,7 +2281,8 @@ def main():
     print(f"water {len(water)} (lakes {len(lakes)}: "
           f"{', '.join(l['name'] for l in lakes)}); parks {len(parks)}; "
           f"trails {len(trails)} runs / {trail_km} km; planted trees "
-          f"{len(planted['points'])} (the T-240 overlay)")
+          f"{len(planted['points'])} (the T-240 overlay); street trees "
+          f"{len(street_trees['points'])} (the T-304 overlay)")
     return 0
 
 

@@ -10561,7 +10561,7 @@ func _make_tree_mesh(spec: Dictionary) -> ArrayMesh:
 
 ## The canopy's material, shared by all three archetypes (the engine multiplies
 ## the instance tint into the mesh's vertex colour). Phones skip the sway:
-## per-vertex trigonometry across 7,189 crowns.
+## per-vertex trigonometry across every crown.
 func _make_tree_material() -> Material:
 	return AmesMaterials.foliage(not Game.is_mobile())
 
