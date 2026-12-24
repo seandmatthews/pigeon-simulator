@@ -1,6 +1,6 @@
 # T-295 — Binary runtime cache for `ames_core.json` (boot parse & Web WASM RAM)
 
-- **Status:** doing · **Category:** platform · **Value (1-5):** 4 · **Risk (1-5):** 2
+- **Status:** done · **Category:** platform · **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** T-171, T-228
 - **Refs:** `scripts/ames_data_pack.gd` (`load_pack`, `_read_cache`, `_read_json`), `tools/bake_pack_cache.gd`, `data/ames/ames_core.bin`, `export_presets.cfg`, T-274.
 
@@ -21,7 +21,7 @@ At boot, `AmesDataPack` parses the **4.45 MB** `data/ames/ames_core.json` via `J
 
 - [x] Runtime pack loader reads a compact binary cache at boot without calling `JSON.parse_string()` on `ames_core.json` — it reads `data/ames/ames_core.bin`; "compact" it is not (it is 4% larger than the JSON — the Record has the numbers)
 - [x] Boot load time and Web `index.pck` size before/after are measured and recorded here
-- [ ] All `AmesDataPack` accessors return equivalent data; Gate 1 + Gate 1b + Gate 2 pass identically on the basement box — equivalence is proved (the Record); the gates are pending
+- [x] All `AmesDataPack` accessors return equivalent data; Gate 1 + Gate 1b + Gate 2 pass identically on the basement box — the cache equals a fresh parse of the committed JSON tree for tree and the pack the accessors hold is that parse; `ames_bake_determinism` re-bakes the committed manifest hash from the cache. `box.py gate 61e3b05`: GATE1 PASS, GATE1B PASS checks=208 (207 + this ticket's row), GATE2 PASS ok=true fps=58 floor=30. Web export on the same tree: `index.html/.js/.wasm/.pck` present, 0 `SharedArrayBuffer` matches, the pack carries the cache and no JSON
 - [x] Generator script reproduces the binary cache deterministically (never hand-edited under `data/ames/`)
 
 ## Verification
