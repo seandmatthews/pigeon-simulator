@@ -426,12 +426,18 @@ static func _raw(palette: Array[Color]) -> PackedVector3Array:
 	return out
 
 
+## The palette entry that looks most like `rgb`. Hue counts three times as much as
+## brightness: by plain distance a mid grey is nearest to copper green.
 static func _nearest(palette: Array[Color], rgb: Array) -> int:
+	var want := Vector3(rgb[0], rgb[1], rgb[2])
+	var want_grey := (want.x + want.y + want.z) / 3.0
 	var best := 0
 	var best_d := INF
 	for i: int in palette.size():
-		var d := absf(palette[i].r - float(rgb[0])) + absf(palette[i].g - float(rgb[1])) \
-				+ absf(palette[i].b - float(rgb[2]))
+		var have := Vector3(palette[i].r, palette[i].g, palette[i].b)
+		var grey := (have.x + have.y + have.z) / 3.0
+		var hue := (have - Vector3.ONE * grey) - (want - Vector3.ONE * want_grey)
+		var d := (grey - want_grey) * (grey - want_grey) + 9.0 * hue.length_squared()
 		if d < best_d:
 			best_d = d
 			best = i

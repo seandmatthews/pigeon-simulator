@@ -269,7 +269,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_civic_tanks_dims) ## T-193 — the civic water tanks: the bulb-on-stem pair's 1:1 slot swaps at the data positions, the photo-02 mushroom shoulder + banding pairs + roof dome, the diamond logo as painted geometry on the town-facing walls (the hue-law palette), the solid-but-not-landable crown, the live seams.
 	await _run_scenario(_scenario_rail_dressing_pins) ## T-194 — the rail corridor: the depot's 1:1 slot swap (the corrected track-face canopy), the crossbuck set at the 9 at-grade crossings, the right-of-way fence lines, the coal drag's chained route + loop schedule + livery, and the no-traffic-gating probe (a real car crosses the straddled consist).
 	await _run_scenario(_scenario_elevator_cluster_dims) ## T-195 — the SE grain-elevator cluster: the 1:1 slot swap (the styled silo bank + headhouse + bins + leg tower), the 30–40 m band assertion (the honesty pin), the composition + closed palette vs the Iowa refs, the walk-parity ground record, the live seams.
-	await _run_scenario(_scenario_reiman_gardens_dims) ## T-204 — the south-gate set piece: the QA-split conservatory at its whole 59 × 88 dims with the Hughes glasshouse a NAMED 465 m² volume inside, the wing-roof massing, the canopy at the recorded estimate, 8 ambient butterflies (≤ 12), the placed plaque slot, the playable roof/ridge/walk reads.
+	await _run_scenario(_scenario_reiman_gardens_dims) ## T-204 — the gardens' data, bake slot, 8 butterflies and plaque.
 	await _run_scenario(_scenario_wildlife_train_trims) ## T-298 — the train's cursor seek is the old walk exactly and its cull box follows it; the swans and butterflies draw in nine shared calls where they drew seventy, their geometry what it was.
 	await _run_scenario(_scenario_shader_prewarm) ## T-299 — the boot shader prewarm covers dynamic VFX + custom shaders, shares AmesUpdrafts.stream_shader(), and leaves zero leaked nodes or group entries after stepped boot.
 	await _run_scenario(_scenario_r3_cutover_swap_set) ## T-196 — the R3 cutover: the ring's swap set complete (every hero ticket's slot swapped, zero orphan placeholders at hero positions), the supersede identity against the ring table, the honest LOD0 remainder intact.
@@ -4591,7 +4591,7 @@ func _scenario_ames_world_api_seam() -> void:
 	for entry: Dictionary in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("chunks", []):
 		var doc_c: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
 		for b: Dictionary in doc_c.get("massing", []):
-			if seam_hero_ids.has(str(b["id"])):
+			if seam_hero_ids.has(str(b["id"])) or AmesLandmarks.replaces(str(b["id"])):
 				continue
 			var cx := float(b["p"][0])
 			var cz := float(b["p"][2])
@@ -9087,7 +9087,7 @@ func _scenario_ames_parking_census() -> void:
 				rail_ok = false
 	dress_ok = dress_ok and poly_ok and ground_ok \
 			and int(parking.dressed_car_count()) == kept_total \
-			and kept_total == 8937 and int(parking.dressed_tailgate()) == 3258 \
+			and kept_total == 8929 and int(parking.dressed_tailgate()) == 3250 \
 			and gap_total > 0 and gap_total < kept_total
 	var park_root := _city.get_node_or_null("Parking")
 	var body_nodes := _family_mm_nodes(park_root, "LotBodies")
@@ -10534,7 +10534,7 @@ func _scenario_marston_hero_dims() -> void:
 				mt_center = Vector2(float(ph["p"][0]), float(ph["p"][2]))
 		for m: Dictionary in doc.get("massing", []):
 			ma_file += _drawn_parts(m)
-			if hero_ids.has(str(m.get("id", ""))):
+			if hero_ids.has(str(m.get("id", ""))) or AmesLandmarks.replaces(str(m.get("id", ""))):
 				ma_retired += _drawn_parts(m)
 	if mt_center == Vector2.ZERO:
 		_check(S, false, "bake slot walk failed: the tank part is missing")
@@ -13292,39 +13292,14 @@ func _is_superseded_t195(id: String) -> bool:
 	return id == "grain_elevators"
 
 
-## (T-204) The Reiman Gardens south-gate set piece — the QA item 1 split made
-## STRUCTURAL and the town's garden gate landed. Legs re-derived from the
-## committed pack + bake + the live world, never echoed:
-## A. THE DATA — the conservatory's own OSM way (way/180765068, named) is
-##    in-core, authored, at the WHOLE-building dims (58.7 × 87.8 m, QA item
-##    1: 59 × 88 m the survey's rounding; the 465 m² Hughes glasshouse is a
-##    DISTINCT volume, never this footprint); the gardens' 73,202 m² park way
-##    + the Reiman Gardens POI both flipped in_core with the v3 bbox south,
-##    and the strip's vet-med context mass is present by name;
-## B. THE SUPERSEDE — the way joins the bake's HERO_BUILDING_IDS law (the
-##    manifest `heroes` list names it, the slot massing still flagged `a` at
-##    the pack centroid — the T-203 bandshell-way pattern);
-## C. THE HERO — the 58.7 × 87.8 × 10.0 glass envelope at the slot's own
-##    center, the wing-form roof massing over it (four glass bands + the
-##    spine crown at 14.0 m — photo 11's faceted-wing read, model-to-look),
-##    and the NAMED Hughes glasshouse volume: a live mesh node standing
-##    31.0 × 15.0 m (= 465 m² exactly) INSIDE the envelope with its own part
-##    record — the split is structural or the QA's ~11× oversize read
-##    returns;
-## D. THE CANOPY — the butterfly-wing entrance canopy at the ticket's
-##    recorded estimate (two swept shells + spine + two posts over the east
-##    arrival walk; LANDMARKS C10 pins NO sourced dimension — the estimate
-##    is the deliverable, typed here as the second recording, UNVERIFIED per
-##    V-30);
-## E. THE ACCENTS — exactly 8 butterflies (≤ 12, the ticket's count law),
-##    every one a live Butterfly node with NO collision anywhere under its
-##    root (the ambient-only law), hovering the pinned entrance-bed ring;
-## F. THE SLOT — the T-201 plaque placed on the hero's east face (the text
-##    byte-exact, the mount on the envelope's arrival side — the full mount
-##    law rides `campus_plaques_pins`);
-## G. PLAYABLE — the ground record answers the envelope top at the building,
-##    the spine ridge at the crown strip, the plate at the arrival walk, and
-##    the gardens lawn bakes under the entrance beds.
+## (T-204) The Reiman Gardens data, butterflies and plaque; the buildings are a
+## kit landmark, held by `landmarks`.
+## A. THE DATA — the conservatory's OSM way is in the core, authored, at its
+##    surveyed size; the park way and the POI are there, and so is the
+##    vet-med campus by name.
+## B. THE BAKE — the way is on the bake's hero list and keeps its slot.
+## E. THE ACCENTS — exactly 8 butterflies, without collision, over the beds.
+## F. THE PLAQUE — placed, its text exact, clear of the baked neighbours.
 func _scenario_reiman_gardens_dims() -> void:
 	const S := "reiman_gardens_dims"
 	var bad: PackedStringArray = PackedStringArray()
@@ -13454,132 +13429,11 @@ func _scenario_reiman_gardens_dims() -> void:
 		if absf(float(ss[0]) - 58.7) > 0.05 or absf(float(ss[2]) - 87.8) > 0.05:
 			bad.append("slot size %s want the 58.7 × 87.8 bbox" % str(ss))
 
-	## --- C+D+E+F. the hero, the canopy, the accents, the plaque ---------------
+	## --- E+F. the accents, the plaque -----------------------------------------
 	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
 	world.position = AMES_WORLD_OFFSET
 	add_child(world)
 	await get_tree().physics_frame
-	var parts := world.gardens_hero_parts
-	if parts.is_empty():
-		_check(S, false, "no retained gardens parts — the hero never built")
-		world.queue_free()
-		return
-	## C. the envelope: the whole building at the slot's own dims, blue glass.
-	var wall_lo := Vector3(INF, INF, INF)
-	var wall_hi := Vector3(-INF, -INF, -INF)
-	var wall_n := 0
-	var roof_bands := 0
-	var roof_hi := -INF
-	var canopy_lo := Vector3(INF, INF, INF)
-	var canopy_hi := Vector3(-INF, -INF, -INF)
-	var shell_lo_y := INF
-	var canopy_shells := 0
-	var canopy_posts := 0
-	var gh_record: Dictionary = {}
-	for part: Dictionary in parts:
-		var p: Vector3 = part["p"]
-		var s: Vector3 = part["s"]
-		match str(part["band"]):
-			"glass_wall":
-				wall_n += 1
-				wall_lo = (p - s * 0.5).min(wall_lo)
-				wall_hi = (p + s * 0.5).max(wall_hi)
-			"roof_glass":
-				roof_bands += 1
-				roof_hi = maxf(roof_hi, (p + s * 0.5).y)
-			"canopy_glass":
-				canopy_shells += 1
-				canopy_lo = (p - s * 0.5).min(canopy_lo)
-				canopy_hi = (p + s * 0.5).max(canopy_hi)
-				shell_lo_y = minf(shell_lo_y, (p - s * 0.5).y)
-			"canopy_frame":
-				canopy_posts += 1
-				canopy_lo = (p - s * 0.5).min(canopy_lo)
-				canopy_hi = (p + s * 0.5).max(canopy_hi)
-			"glasshouse":
-				gh_record = part
-			_:
-				pass
-	if wall_n != 1:
-		bad.append("glass_wall bands %d want exactly the one envelope" % wall_n)
-	var wall_size := wall_hi - wall_lo
-	if absf(wall_size.x - 58.7) > 0.2 or absf(wall_size.z - 87.8) > 0.2:
-		bad.append("envelope %.1f × %.1f m want the whole 59 × 88 building (QA split)" % [wall_size.x, wall_size.z])
-	if absf(wall_size.y - 10.0) > 0.05:
-		bad.append("envelope height %.2f want the OSM 10" % wall_size.y)
-	var wall_center := (wall_lo + wall_hi) * 0.5
-	if Vector2(wall_center.x, wall_center.z).distance_to(cons_c) > 0.1:
-		bad.append("envelope center %s off the slot's own centroid %s" % [wall_center, cons_c])
-	## The wing roof: four glass bands step down each way of the spine; the
-	## glass crown reads just under the ridge (the faceted AABB read, 14.09
-	## measured), the frame spine cap carries the 14.3 crown exactly — above
-	## the walls (the silhouette law), below any honest storey.
-	if roof_bands != 4:
-		bad.append("roof glass bands %d want the 2 × 2 faceted wing" % roof_bands)
-	if roof_hi < 13.9 or roof_hi > 14.2:
-		bad.append("glass roof crown %.2f outside the faceted read [13.9, 14.2]" % roof_hi)
-	var cap_top := -INF
-	for part7: Dictionary in parts:
-		if str(part7["band"]) == "spine_frame":
-			cap_top = maxf(cap_top, (part7["p"] as Vector3).y
-					+ (part7["s"] as Vector3).y * 0.5)
-	if absf(cap_top - 14.3) > 0.05:
-		bad.append("spine cap crown %.2f want the ridge 14.3" % cap_top)
-	## The named Hughes glasshouse volume: the QA split made structural.
-	var hero_root := world.get_node_or_null("Chunks/Chunk_3_4/HeroReimanGardens") as Node3D
-	if hero_root == null:
-		bad.append("HeroReimanGardens not under its carrier chunk (3, 4)")
-	else:
-		var gh_node := hero_root.get_node_or_null("HughesGlasshouse") as MeshInstance3D
-		if gh_node == null:
-			bad.append("the Hughes glasshouse volume missing from the scene tree")
-		elif gh_record.is_empty():
-			bad.append("the glasshouse carries no part record")
-		else:
-			var gh_size: Vector3 = gh_record["s"]
-			var gh_area := gh_size.x * gh_size.z
-			if absf(gh_area - 465.0) > 0.5:
-				bad.append("glasshouse footprint %.1f m2 want the named 465 (QA item 1)" % gh_area)
-			if absf(gh_size.y - 10.0) > 0.05:
-				bad.append("glasshouse height %.2f want the full interior" % gh_size.y)
-			## Contained: the split lives INSIDE the whole building.
-			var gh_box := AABB(gh_record["p"] - gh_size * 0.5, gh_size)
-			var env_box := AABB(wall_lo, wall_size)
-			if not env_box.encloses(gh_box):
-				bad.append("glasshouse volume escapes the envelope — the split broke")
-	## D. the canopy at the recorded estimate (the ticket's numbers, typed
-	## here as the second recording — LANDMARKS C10 pins no sourced span):
-	## span 14.63 E–W, spine 7.03 top, eaves 4.2, two shells on two posts.
-	if canopy_shells != 2 or canopy_posts != 3:
-		bad.append("canopy schedule %d shells / %d frame parts want 2 shells / cap + 2 posts"
-				% [canopy_shells, canopy_posts])
-	else:
-		var canopy_span := canopy_hi.x - canopy_lo.x
-		if absf(canopy_span - 14.63) > 0.06:
-			bad.append("canopy span %.2f want the recorded 14.63 estimate" % canopy_span)
-		var canopy_top := canopy_hi.y
-		if absf(canopy_top - 7.03) > 0.06:
-			bad.append("canopy top %.2f want the recorded 7.03 estimate" % canopy_top)
-		if shell_lo_y < 3.5:
-			bad.append("canopy eaves %.2f below the recorded 4.2 walk clearance" % shell_lo_y)
-		## (Round 2) THE CLEARANCE LAW: the set piece stands on the OPEN walk
-		## — the shells' z span sits inside the gap between the Wing box's
-		## south face (1233.56) and the Mahlstede box's north face (1250.07),
-		## and NO canopy part intersects a flanking bake mass (the v1 station
-		## buried the posts + spine + the north 5.48 m of the shells inside
-		## the Wing box — the regression this leg pins).
-		if canopy_lo.z <= 1233.56:
-			bad.append("canopy north edge %.2f inside the Wing box's south face "
-					+ "1233.56 — the set piece is buried" % canopy_lo.z)
-		if canopy_hi.z >= 1250.07:
-			bad.append("canopy south edge %.2f inside the Mahlstede box's north "
-					+ "face 1250.07 — the set piece is buried" % canopy_hi.z)
-		for nb2: Dictionary in neighbor_boxes:
-			var mass_box: AABB = nb2["box"]
-			var canopy_box := AABB(canopy_lo, canopy_hi - canopy_lo)
-			if canopy_box.intersects(mass_box):
-				bad.append("canopy intersects the %s bake mass — the set piece "
-						+ "is buried" % str(nb2["id"]))
 	## E. the accents: exactly 8, ambient only, on the pinned ring.
 	if world.butterflies.size() != 8:
 		bad.append("butterfly accents %d want exactly 8 (the ≤ 12 count law)" % world.butterflies.size())
@@ -13616,12 +13470,6 @@ func _scenario_reiman_gardens_dims() -> void:
 		if str(reiman_plaque.get("text", "")) != "Reiman Gardens — 1995":
 			bad.append("plaque text '%s' want 'Reiman Gardens — 1995'" % str(reiman_plaque.get("text")))
 		var pp: Vector3 = reiman_plaque["pos"]
-		if pp.x < wall_hi.x:
-			bad.append("plaque %.2f not proud of the arrival face %.2f" % [pp.x, wall_hi.x])
-		## (Round 2) The station moved onto the open-walk bay (1241.5) — the
-		## v1 station (1233.08) stood inside the Butterfly Wing bake box.
-		if pp.distance_to(Vector3(984.41, 2.6, 1241.5)) > 0.05:
-			bad.append("plaque mount %s off the pinned east-face station" % str(pp))
 		## The slab reads over open air: it must not sit inside any NEIGHBOR
 		## bake mass (the Butterfly Wing's box buried the v1 mount).
 		var slab_aabb := AABB(pp - Vector3(0.05, 0.3, 1.4),
@@ -13630,32 +13478,12 @@ func _scenario_reiman_gardens_dims() -> void:
 			if slab_aabb.intersects(nb["box"] as AABB):
 				bad.append("plaque slab intersects the %s bake mass — the "
 						+ "mount is buried again" % str(nb["id"]))
-	## G. playable: the roof answers the envelope top (off the ridge strip),
-	## the ridge the crown, the arrival walk the plate; the hero roof crumb
-	## moved to the spine.
-	var gh_envelope := world.ground_height(world.to_global(
-			Vector3(cons_c.x + 12.0, 0.0, cons_c.y + 20.0)))
-	if absf(gh_envelope - 10.0) > 0.05:
-		bad.append("ground answers %.2f on the roof span — want the walkable 10.0" % gh_envelope)
-	if absf(world.ground_height(world.to_global(Vector3(cons_c.x, 0.0, cons_c.y))) - 14.3) > 0.05:
-		bad.append("ground does not answer the 14.3 ridge strip")
-	if absf(world.ground_height(world.to_global(Vector3(992.0, 0.0, 1240.5)))) > 0.05:
-		bad.append("the arrival walk does not answer the plate")
-	var crumb: Variant = world._hero_roof_tops.get(WAY_ID)
-	if crumb == null or absf((crumb as Vector3).y - 14.3) > 0.05:
-		bad.append("roof crumb %s want the spine crown 14.3" % str(crumb))
 	## The world report keys.
 	var report: Dictionary = world.last_report
-	if int(report.get("gardens_parts", -1)) != parts.size():
-		bad.append("report gardens_parts %s != the %d records"
-				% [str(report.get("gardens_parts")), parts.size()])
 	if int(report.get("butterflies", -1)) != 8:
 		bad.append("report butterflies %s want 8" % str(report.get("butterflies")))
 	_check(S, bad.is_empty(),
-		"parts=%d envelope=%.1fx%.1f ridge=%.1f glasshouse=%s butterflies=%d; %s"
-		% [parts.size(), wall_size.x, wall_size.z, roof_hi,
-		str(gh_record.get("s", Vector3.ZERO)), world.butterflies.size(),
-		"; ".join(bad)])
+		"butterflies=%d; %s" % [world.butterflies.size(), "; ".join(bad)])
 	world.queue_free()
 
 
@@ -15912,7 +15740,7 @@ func _scenario_campus_plaques_pins() -> void:
 		"hilton": ["kit", "Hilton"],
 		"city_hall": ["kit", "CityHall"],
 		"depot": ["kit", "Depot"],
-		"reiman_gardens": ["gardens_hero_parts", ""], ## (T-204) The ticket's own hero.
+		"reiman_gardens": ["kit", "ReimanGardens"],
 	}
 	## Table shape: the ticket's 12, ALL placed (T-204 re-pin: Reiman
 	## Gardens placed on its ticket's own hero — the table carries no staged
@@ -16554,7 +16382,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	const RING_REPORT := {
 		## R1 — the base bake + the survival re-base (T-171/T-172/T-173/T-176).
 		"buildings": 10783,
-		"crumb_spots": 31459, ## (T-234 r2) −167: the water placement guard drops
+		"crumb_spots": 31415, ## (T-234 r2) −167: the water placement guard drops
 		## the spots that used to sit ON water (the field lattice on Ada
 		## Hayden's open water, the creek ribbons' wet-side ring points, the
 		## river bank's interior lattice) and the generalized shore rings
@@ -16574,14 +16402,13 @@ func _scenario_r5_cutover_ledger() -> void:
 		"ped_benches": 10,
 		"parking_lots": 106, ## (T-241) the depot yard.
 		"parking_curb_runs": 92,
-		"parking_dressed": 8937, ## (T-249) the core box took 123 east-edge stalls
+		"parking_dressed": 8929, ## (T-249) the core box took 123 east-edge stalls
 		"swans": 2,
 		"crossbuck_crossings": 14,
 		"train_boxes": 32,
 		## R3 — the landmarks (T-185..T-195, T-204).
 		"marston_parts": 62,
 		"elevator_parts": 24,
-		"gardens_parts": 13,
 		"campus_ribbons": 169,
 		"campus_slab_tris": 105,
 		"campus_plaza_tris": 17,
@@ -16676,11 +16503,13 @@ func _scenario_r5_cutover_ledger() -> void:
 	## from 8 to 10; seven boxes and their trim (46 instances) left.
 	## (T-302) Downtown: 75 Main Street buildings and six civic ones draw as kit
 	## landmarks, so 216 trim and box instances left; their own draws add 4.
-	const AUDIT_MM_NODES := 2061
-	const AUDIT_INSTANCES := 77886
-	const AUDIT_BUFFER_BYTES := 11972384
+	## (T-302) The rest of campus and four in town: 939 fewer instances and 17 fewer
+	## nodes for 7 more draws at cruise. The East Gateway bridge covers 8 stalls.
+	const AUDIT_MM_NODES := 2044
+	const AUDIT_INSTANCES := 76947
+	const AUDIT_BUFFER_BYTES := 11877856
 	const AUDIT_MAX_MM_PER_CHUNK := 10
-	const AUDIT_CRUISE_DRAWS := 864
+	const AUDIT_CRUISE_DRAWS := 871
 	const AUDIT_HOVER_DRAWS := 86
 	## The T-173 budgets, re-stated (the budget row's own consts — its
 	## re-pins re-pin here).
@@ -28012,7 +27841,7 @@ func _scenario_streamed_world_matches() -> void:
 	## What only a mounted chunk adds; equal once all are in (law C).
 	const PER_CHUNK_REPORT: Array[String] = ["instances", "mm_nodes", "buffer_bytes",
 			"campanile_parts", "campus_row_parts", "mu_parks_parts", "marston_parts",
-			"elevator_parts", "gardens_parts"]
+			"elevator_parts"]
 	var bad := PackedStringArray()
 	var prev_override := AmesWorld.stream_override
 
@@ -28231,7 +28060,7 @@ func _sign_places(world: AmesWorld) -> Array[Transform3D]:
 func _hero_part_counts(world: AmesWorld) -> Array[int]:
 	return [world.landmark_parts.size(), world.marston_hero_parts.size(),
 			world.civic_tank_hero_parts.size(),
-			world.elevator_hero_parts.size(), world.gardens_hero_parts.size(),
+			world.elevator_hero_parts.size(),
 			world.cyride_hero_parts.size()]
 
 

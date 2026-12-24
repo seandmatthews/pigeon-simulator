@@ -67,3 +67,31 @@ and the Masonic Temple, the Methodist church, the depot, the Bandshell and the c
 - The power plant's second stack is placed and coloured by eye. The public library stands as it was: no photograph
   of its outside was found.
 - `chunk_records.bin` lists 12 shopfronts, down from 48, because the replaced shops no longer dress from the bake.
+
+**South-east campus (2026-12-24).** Reiman Gardens, Veterinary Medicine, Kildee, Maple-Willow-Larch, Wallace and
+Wilson, Frederiksen Court, Martin and Eaton, and Buchanan are kit landmarks.
+
+- The audit credited photographs of Kildee Hall to Veterinary Medicine. Each is built from its own photographs.
+- The old conservatory was pinned at the size of its bounding box. `reiman_gardens_dims` keeps the data, the
+  butterflies and the plaque; `landmarks` holds the buildings. The plaque hangs on the entrance kiosk.
+- Only the 50 ft Penkhus Campanile has a sourced height there.
+
+**West and north campus (2026-12-24).** The power plant, Friley and Helser, Molecular Biology, State Gym and Beyer
+with their footbridge, the College of Design, Agronomy and its glasshouses, Howe, Hoover, Black, the Student
+Innovation Center, Gerdin, Gilman and Hach, the Armory and Lied are kit landmarks.
+
+- No photograph was found of the Armory or Beyer from the ground: their roofs follow an aerial, their walls are
+  estimates. Also estimated: the plant's stack heights, which corner of Hach is glass, and the spot on the lawn of
+  the College of Design's blue sculpture.
+- A landmark may say `SPANS_ROAD` when it bridges a street; the road check skips it. Three do.
+
+**Around town (2026-12-24).** The East Gateway bridge (new to the game), Hickory Park, Mary Greeley with McFarland
+Clinic, and Ames High are kit landmarks. North Grand Mall and the big stores stay plain: no photograph was found.
+
+- The bridge's towers carry AMES in place of the university's name and badges.
+- Grey roofs snapped to copper green, the nearest swatch by plain distance. The match now weighs hue over
+  brightness, so about 35 campus roofs are grey again.
+- `ames_world_api_seam` skips replaced buildings in its tile-crossing scan as well.
+- The bridge covers 8 parking stalls: parked cars 8,929, tailgate stalls 3,250.
+- `ames_traffic_calm` fails now and then on chance, before this work as well: it wants 60 samples with a car standing,
+  and runs of the same code gave 6 to 220. It failed once in the full suite here and passed three of three alone.

@@ -225,24 +225,14 @@ const PLAQUES: Array[Dictionary] = [
 		"text": "Reiman Gardens — 1995",
 		"hero": "reiman_gardens",
 		"face": "E", ## University Blvd — the arrival face (the town's south gate).
-		"plane": 984.35, ## The T-204 envelope's east face (slot center 955.0 + 29.35).
-		"wall_u": 1241.5, ## (Round 2 re-station) The open-walk bay south of the
-			## Butterfly Wing bake box (its south face z 1233.56 buried the v1
-			## station 1233.08 — the slab stood inside that mass and read only
-			## from south-of-the-Wing approaches); the mount now faces the
-			## open arrival walk the canopy shares.
-		"mount_y": 2.6, ## On the 10 m glass wall, above eye height.
+		"plane": 1037.3, ## The entrance kiosk's east wall.
+		"wall_u": 1241.2,
+		"mount_y": 2.2,
 		"letter": 0.20, ## 21 chars — the widened depot slab; face-fit 2.35 ≤ 2.6.
 		"band": Vector3(2.8, 0.6, 0.1),
 		"staged": false,
 		"note": "LANDMARKS C10 (1995, current site; 1407 University Blvd, the "
-			+ "town's south gate). PLACED by T-204 (South — Reiman Gardens): "
-			+ "the bbox south brought the POI in-core and the ticket built the "
-			+ "conservatory hero (the whole 59 × 88 m building per QA item 1, "
-			+ "Hughes's 465 m² glasshouse a distinct volume inside it); the "
-			+ "plaque hangs on the hero's east glass face, the University Blvd "
-			+ "arrival read. Was the table's staged spec (the T-201 staging "
-			+ "note) — The Cafe now carries the staged law alone."
+			+ "town's south gate). It hangs on the kiosk where the arbor starts.",
 	},
 
 ]

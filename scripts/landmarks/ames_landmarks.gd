@@ -11,6 +11,7 @@ extends RefCounted
 ## - `REPLACES`: Array[String], the pack building or placeholder ids it stands in for.
 ## - `HEIGHT`: metres from the ground to its highest point, as sourced or
 ##   estimated. The gate holds the build to it.
+## - `SPANS_ROAD` (optional): true when a part of it crosses over a street.
 ## - `static func build(kit: LandmarkKit) -> void`
 
 const ALL: Array[Script] = [
@@ -45,6 +46,31 @@ const ALL: Array[Script] = [
 	preload("res://scripts/landmarks/depot.gd"),
 	preload("res://scripts/landmarks/bandshell.gd"),
 	preload("res://scripts/landmarks/power_plant.gd"),
+	preload("res://scripts/landmarks/reiman_gardens.gd"),
+	preload("res://scripts/landmarks/vet_med.gd"),
+	preload("res://scripts/landmarks/kildee.gd"),
+	preload("res://scripts/landmarks/maple_willow_larch.gd"),
+	preload("res://scripts/landmarks/wallace_wilson.gd"),
+	preload("res://scripts/landmarks/frederiksen_west.gd"),
+	preload("res://scripts/landmarks/frederiksen_east.gd"),
+	preload("res://scripts/landmarks/martin_eaton.gd"),
+	preload("res://scripts/landmarks/buchanan.gd"),
+	preload("res://scripts/landmarks/campus_power_plant.gd"),
+	preload("res://scripts/landmarks/friley_helser.gd"),
+	preload("res://scripts/landmarks/molecular_biology.gd"),
+	preload("res://scripts/landmarks/state_gym_beyer.gd"),
+	preload("res://scripts/landmarks/college_design.gd"),
+	preload("res://scripts/landmarks/agronomy.gd"),
+	preload("res://scripts/landmarks/agronomy_greenhouses.gd"),
+	preload("res://scripts/landmarks/engineering_row.gd"),
+	preload("res://scripts/landmarks/gerdin.gd"),
+	preload("res://scripts/landmarks/gilman_hach.gd"),
+	preload("res://scripts/landmarks/armory.gd"),
+	preload("res://scripts/landmarks/lied.gd"),
+	preload("res://scripts/landmarks/gateway_bridge.gd"),
+	preload("res://scripts/landmarks/hickory_park.gd"),
+	preload("res://scripts/landmarks/mary_greeley.gd"),
+	preload("res://scripts/landmarks/ames_high.gd"),
 ]
 
 static var _replaced: Dictionary = {}
