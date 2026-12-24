@@ -1,6 +1,6 @@
 # T-299 — WebGL2 first-use shader prewarm (eliminate first-flap/splat/updraft hitches)
 
-- **Status:** doing · **Category:** platform · **Value (1-5):** 4 · **Risk (1-5):** 1
+- **Status:** done (Gate 3 browser check pending) · **Category:** platform · **Value (1-5):** 4 · **Risk (1-5):** 1
 - **Depends on:** T-225, T-262
 - **Refs:** `scripts/shader_prewarm.gd`, `scripts/main.gd` (`_start_shader_prewarm`, `_stop_shader_prewarm`), `scripts/ames_updrafts.gd` (`stream_shader`), `scripts/splash_ring.gd` (`make_material`), `scripts/sign_text.gd`, `scenes/poop.tscn`, `scenes/splat_burst.tscn`, `scenes/feather_poof.tscn`, `scenes/dust_puff.tscn`.
 
@@ -25,8 +25,8 @@ players hit noticeable 50–250 ms frame freezes the *first* time they flap, poo
 
 - [x] A lightweight prewarm pass renders each dynamic VFX / custom shader material once during boot loading and frees itself cleanly before gameplay starts — `ShaderPrewarm` mounts 10 probes (`SplatBurst`, `FeatherPoof`, `DustPuff`, `PoopBall`, `PoopSplat`, `SplashRing`, `UpdraftStream`, `SignLit`, `SignUnlit`, `SignLabel`) at 1 cm scale inside the active `Camera3D` frustum across the stepped boot's spawner paint frames, then removes and frees itself synchronously before `boot_finished` / `_signal_web_ready()`
 - [x] Zero leaked prewarm nodes in `juice_effects`, `poops`, or scene tree after boot completes — verified by Gate 1b `shader_prewarm` (`probes=10 stepped_done=true leaked_juice=0 leaked_poops=0`)
-- [ ] Gate 1 + Gate 1b + Gate 2 green on the basement box
-- [ ] Verified in browser WebGL2 (DevTools Performance timeline shows no first-flap / first-poop / first-splat shader compile spike) — pending Gate 3 browser playtest after web deploy (recorded in `docs/PLAYTEST.md`)
+- [x] Gate 1 + Gate 1b + Gate 2 green on the basement box — `box.py gate ames/campaign` (`b545cb0`): GATE1 PASS, GATE1B PASS checks=212 (211 + `shader_prewarm`), GATE2 PASS ok=true fps=58 floor=30
+- [ ] Verified in browser WebGL2 (DevTools Performance timeline shows no first-flap / first-poop / first-splat shader compile spike) — pending Gate 3 browser playtest after web deploy (logged in `docs/PLAYTEST.md`)
 
 ## Verification
 

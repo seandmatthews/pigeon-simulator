@@ -657,5 +657,5 @@ churn, WebGL2 first-use shader compile hitches, and the stock 39.5 MB `index.was
 | T-296 | [BreadSpawner 5-second top-up stall & BreadCrumb overlap/animation trims](T-296-bread-spawner-and-crumb-perf.md) | code-optimization | 4 | 1 | done |
 | T-297 | [Per-frame HUD & aiming trims (`bread_pointer`, `living_tourists`, `PoopReticle`)](T-297-hud-and-reticle-per-frame-trims.md) | code-optimization | 3 | 1 | done |
 | T-298 | [Train & wildlife CPU/draw-call trims (`AmesTrain`, `Swan`, `Butterfly`)](T-298-train-and-wildlife-perf.md) | code-optimization | 3 | 1 | done |
-| T-299 | [WebGL2 first-use shader prewarm (eliminate first-flap/splat/updraft hitches)](T-299-webgl-shader-prewarm.md) | platform | 4 | 1 | doing |
+| T-299 | [WebGL2 first-use shader prewarm (eliminate first-flap/splat/updraft hitches)](T-299-webgl-shader-prewarm.md) | platform | 4 | 1 | done (Gate 3 browser check pending) |
 | T-300 | [Custom trimmed Godot 4.7 Web WASM template & `.wav`→`.ogg` SFX diet](T-300-custom-web-wasm-template-and-sfx-ogg.md) | platform | 4 | 2 | proposed |
