@@ -106,6 +106,12 @@ const MUSH_MIN_VY_BAR := -2.0 ## Most-negative vy (m/s) the window must reach.
 ## Set SIM_DEBUG=1 to print per-scenario trajectory samples.
 var _debug: bool = OS.get_environment("SIM_DEBUG") == "1"
 
+## (T-292) Iteration aid, never a verdict: SIM_ONLY=<text>[,<text>…] runs only
+## the scenarios whose method name holds one of the texts. A filtered run
+## ends with exit code 2 and its summary line says FILTERED, so it can never
+## be read as a green gate; `tools/gate-box.sh` never sets the variable.
+var _only: PackedStringArray = OS.get_environment("SIM_ONLY").strip_edges().split(",", false)
+
 ## (T-262) The per-tick sampler leg d reads: the harness root's own physics
 ## tick runs BEFORE its children (the player included), so a sample here is
 ## the bird's exact position at a tick boundary — how many physics ticks
@@ -291,6 +297,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_loop_over_top_roll_recovers) ## T-106 — the owner's loop repro leaves no persistent roll cant, and the landing stands level with its heading kept.
 	await _run_scenario(_scenario_off_world_fall_respawns) ## T-042 — flight-model guard: the void past the apron walks home.
 	await _run_scenario(_scenario_water_is_not_ground) ## T-234 — water is not a landing surface: the splash-and-bounce over both lakes, the creek walk-in, the data-driven areas, the dry bridges, no splat on a lake.
+	await _run_scenario(_scenario_water_boot_triangulation) ## T-292 — the water prisms' engine-triangulated fill: N−2 triangles per ring at the ring's area, and the areas' footprint equals the water queries' data.
 	await _run_scenario(_scenario_updraft_lift) ## T-262 — the thermal column: the lift, the restful hunger, the zero reads, the edge geometry, the rest drop, the untouched neighbors.
 	await _run_scenario(_scenario_updraft_lifecycle) ## T-262 — the pool, the density pin, the 20-minute invariant sweep and the 17-stop floor tour.
 	await _run_scenario(_scenario_updraft_crossing) ## T-262 — spawn to downtown on one bar: the OFF leg, the seeded ON placements, the floor under the real bird.
@@ -395,8 +402,14 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
 	await _run_scenario(_scenario_ames_window_budget) ## T-228 — progressive chunk streaming: spawn-ring boot, flight-approach mounts, SHA-256 refusal, desktop resident unchanged.
 	await _run_scenario(_scenario_dead_scenario_gate) ## T-257 — the dead-scenario selftest; LAST because it blocks the tree on the nested leaf run.
-	print("SIM SUMMARY: %d failure(s)" % _failures)
-	get_tree().quit(1 if _failures > 0 else 0)
+	if _only.is_empty():
+		print("SIM SUMMARY: %d failure(s)" % _failures)
+		get_tree().quit(1 if _failures > 0 else 0)
+	else:
+		## (T-292) A filtered run is a look, not a verdict — exit 2 either way.
+		print("SIM SUMMARY: %d failure(s) (FILTERED by SIM_ONLY=%s — not a verdict)"
+				% [_failures, ",".join(_only)])
+		get_tree().quit(2)
 
 
 ## --- helpers -------------------------------------------------------------
@@ -419,8 +432,18 @@ func _check(scenario: String, ok: bool, detail: String) -> void:
 ## every pin the scenario carried went unchecked for the rest of the campaign.
 ## The counter makes that death a counted failure; the `dead_scenario_gate`
 ## scenario at the end of the run self-tests the law through a leaf instance
-## of this very harness.
+## of this very harness. (T-292) Under SIM_ONLY a scenario outside the filter
+## is skipped whole — see `_only`.
 func _run_scenario(scenario: Callable) -> void:
+	if not _only.is_empty():
+		var method := scenario.get_method()
+		var selected := false
+		for text: String in _only:
+			if method.contains(text):
+				selected = true
+				break
+		if not selected:
+			return
 	_scenario_checks = 0
 	await scenario.call()
 	if _scenario_checks == 0:
@@ -23273,6 +23296,9 @@ func _scenario_stepped_boot_pins() -> void:
 			and phase_names[0] == "city_ground" \
 			and block_slices >= 1 and vis_slices == 8 \
 			and phase_names.slice(phase_names.size() - tail_want.size()) == tail_want
+	## (T-292) The slice timings go into every gate log: the boot-freeze
+	## tickets (T-292…T-295) record their before/after off this line.
+	print("SIM DATA stepped boot_trace: %s" % trace.strip_edges())
 	## (T-183 re-pin) The zone-crowd wants read through the harness's ONE law:
 	## tourists = the tourist-klass caps (T-181's clusters, unchanged), elders
 	## = the elder caps plus the FAVOR benches (downtown's two — additive).
@@ -30316,6 +30342,163 @@ func _updraft_leg_site(world: AmesWorld) -> Vector3:
 	if best_i < 0:
 		return Vector3(1600.0, 0.0, 200.0)
 	return Vector3(flats[best_i], best_top, flats[best_i + 1])
+
+
+## (T-292) The water prisms' fill. `_build_water` fills each polygon ring with
+## the engine's ear-clip (`Geometry2D.triangulate_polygon`) instead of the
+## baker's script clip; this pins that the swap moved nothing but the boot
+## time. On the harness's resident world (every chunk mounted):
+##   A. STRUCTURE — a polygon prism's top carries exactly N − 2 triangles per
+##      split ring, the count the baker's own clip gives the same ring (the
+##      bake's 113 / 262 / 538), and those triangles' area equals the rings'
+##      signed area — a dropped or doubled triangle shows. A creek prism
+##      carries 36 corners per mitered segment (top, bottom, four walls).
+##   B. COVERAGE — a downward ray through the water layer hits a body's area
+##      (every other area excluded) exactly when the body's own rings or
+##      centreline segments hold the point: a 25 m grid over each polygon
+##      body's box, and for each creek segment points on its mid-line, its
+##      lateral band and — on a long segment — clear of both banks. The
+##      Area3D the bird reacts to and the data the placement guard read are
+##      one footprint.
+##   C. THE QUERY — with every area live, `water_body_at` names some body at a
+##      sample exactly when a water area is hit there (first-match order may
+##      name an overlapping neighbour, so the read is "some", never none).
+func _scenario_water_boot_triangulation() -> void:
+	const S := "water_boot_triangulation"
+	const GRID := 25.0
+	var world := _city as AmesWorld
+	var bad := PackedStringArray()
+	var bodies: Array[Dictionary] = world._water_bodies
+	var areas: Array[Area3D] = world._water_areas
+	if areas.is_empty() or areas.size() != bodies.size():
+		_check(S, false, "water areas %d vs bodies %d" % [areas.size(), bodies.size()])
+		return
+	var rids: Array[RID] = []
+	for area: Area3D in areas:
+		rids.append(area.get_rid())
+	var samples := 0
+	var top_total := 0
+	var bakery_total := 0
+	var report := PackedStringArray()
+	for bi: int in bodies.size():
+		var body: Dictionary = bodies[bi]
+		var rings: Array = body["rings"]
+		var segs: Array = body["segs"]
+		var half := float(body.get("half_width", 0.0))
+		## --- A: the fill is the whole ring ----------------------------------
+		var shape := (areas[bi].get_child(0) as CollisionShape3D).shape as ConcavePolygonShape3D
+		if shape == null:
+			bad.append("%s carries no concave shape" % body["name"])
+			continue
+		var faces := shape.get_faces()
+		var probes: Array[Vector2] = []
+		if not rings.is_empty():
+			var top_tris := 0
+			var top_area := 0.0
+			var want_tris := 0
+			var ring_area := 0.0
+			for k: int in range(0, faces.size(), 3):
+				if is_equal_approx(faces[k].y, AmesWorld.WATER_AREA_TOP) \
+						and is_equal_approx(faces[k + 1].y, AmesWorld.WATER_AREA_TOP) \
+						and is_equal_approx(faces[k + 2].y, AmesWorld.WATER_AREA_TOP):
+					top_tris += 1
+					top_area += absf((faces[k + 1] - faces[k]).cross(faces[k + 2] - faces[k]).y) * 0.5
+			var lo := Vector2(INF, INF)
+			var hi := Vector2(-INF, -INF)
+			for ring: PackedVector2Array in rings:
+				want_tris += ring.size() - 2
+				bakery_total += AmesBaker._triangulate(ring).size()
+				ring_area += absf(AmesBaker._signed_area(ring))
+				for q: Vector2 in ring:
+					lo = lo.min(q)
+					hi = hi.max(q)
+			if top_tris != want_tris:
+				bad.append("%s: %d top triangles != N-2 per ring (%d)" % [body["name"], top_tris, want_tris])
+			if absf(top_area - ring_area) > 1e-4 * maxf(ring_area, 1.0):
+				bad.append("%s: top area %.3f != ring area %.3f" % [body["name"], top_area, ring_area])
+			top_total += top_tris
+			report.append("%s:%d" % [body["name"], top_tris])
+			var gx := lo.x + GRID * 0.5
+			while gx < hi.x:
+				var gz := lo.y + GRID * 0.5
+				while gz < hi.y:
+					probes.append(Vector2(gx, gz))
+					gz += GRID
+				gx += GRID
+		elif not segs.is_empty():
+			if faces.size() != 36 * segs.size():
+				bad.append("%s: %d prism corners != 36 x %d segments"
+						% [body["name"], faces.size(), segs.size()])
+			report.append("%s:%dx%d" % [body["name"], segs.size(), 36])
+			## The prism is each mitered segment's rectangle; the query reads a
+			## round-capped distance to the same segment. Samples sit where the
+			## two are defined to agree: inside the rectangle (mid-line and the
+			## lateral band), and clear of both only on a segment long enough
+			## that its midpoint's flank misses the neighbours' caps.
+			for seg: Array in segs:
+				var a := Vector2(seg[0], seg[1])
+				var b := Vector2(seg[2], seg[3])
+				var along := b - a
+				if along.length_squared() < 1e-9:
+					continue
+				var band := minf(half * 0.6, half - 0.5)
+				var across := Vector2(-along.y, along.x).normalized()
+				probes.append(a.lerp(b, 0.25))
+				probes.append(a.lerp(b, 0.625))
+				probes.append(a.lerp(b, 0.5) + across * band)
+				probes.append(a.lerp(b, 0.5) - across * band)
+				if along.length() >= 4.0 * (half + 2.5):
+					probes.append(a.lerp(b, 0.5) + across * (half + 2.5))
+					probes.append(a.lerp(b, 0.5) - across * (half + 2.5))
+		## --- B and C over this body's samples -------------------------------
+		var others: Array[RID] = []
+		for oi: int in rids.size():
+			if oi != bi:
+				others.append(rids[oi])
+		var own_misses := 0
+		var query_misses := 0
+		var first := ""
+		for p: Vector2 in probes:
+			var inside := false
+			for ring: PackedVector2Array in rings:
+				if _point_in_ring(p, ring):
+					inside = true
+					break
+			for seg: Array in segs:
+				if _seg_dist2(p, Vector2(seg[0], seg[1]), Vector2(seg[2], seg[3])) <= half * half:
+					inside = true
+					break
+			var hit := _water_probe_hit(world, p.x, p.y, others)
+			var any_hit := hit or _water_probe_hit(world, p.x, p.y, [])
+			var named := not world.water_body_at(p).is_empty()
+			if hit != inside:
+				own_misses += 1
+			if any_hit != named:
+				query_misses += 1
+			if first == "" and (hit != inside or any_hit != named):
+				first = "(%.2f, %.2f): inside=%s hit=%s any=%s" % [p.x, p.y, inside, hit, any_hit]
+		samples += probes.size()
+		if own_misses > 0:
+			bad.append("%s: %d of %d samples disagree between its footprint data and its area (first %s)"
+					% [body["name"], own_misses, probes.size(), first])
+		if query_misses > 0:
+			bad.append("%s: %d samples where water_body_at and the live areas disagree (first %s)"
+					% [body["name"], query_misses, first])
+	if top_total != bakery_total:
+		bad.append("engine fill %d triangles != baker clip %d" % [top_total, bakery_total])
+	print("SIM DATA %s: %s; %d samples; top triangles %d (baker clip %d)" % [
+			S, " ".join(report), samples, top_total, bakery_total])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## One downward probe ray through the water layer at world-local (x, z) of
+## `world`: true when a water area is hit. `exclude` leaves those areas out.
+func _water_probe_hit(world: Node3D, x: float, z: float, exclude: Array[RID]) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(world.to_global(Vector3(x, 5.0, z)),
+			world.to_global(Vector3(x, -5.0, z)), AmesWorld.WATER_LAYER, exclude)
+	query.collide_with_areas = true
+	query.collide_with_bodies = false
+	return not world.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 ## (T-262) the lift row — legs a-g. The harness stages a column through

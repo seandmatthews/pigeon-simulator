@@ -3165,30 +3165,54 @@ func _build_water() -> void:
 	_build_dry_corridors()
 
 
-## One ring's water prism faces: the ear-clip triangles at WATER_AREA_TOP,
-## their reversed copies at WATER_AREA_BOTTOM and a wall quad per ring edge
-## — flat triangle corners for the ConcavePolygonShape3D (backface collision
-## is on, so windings are tidy-only).
+## One ring's water prism faces: the filled ring's triangles at
+## WATER_AREA_TOP, their reversed copies at WATER_AREA_BOTTOM and a wall quad
+## per ring edge — flat triangle corners for the ConcavePolygonShape3D
+## (backface collision is on, so windings are tidy-only). (T-292) The fill is
+## the engine's own ear-clip, `Geometry2D.triangulate_polygon`: the same
+## simple ring the bake's script ear-clip fills, so the prism covers exactly
+## the painted water — but the script clip cost 450 ms of every boot on the
+## gate box against 1.5 ms here. A ring the engine cannot triangulate
+## (degenerate) drops to the baker's clip, which keeps its fan fallback.
+## Vertices append one at a time: no per-triangle temporaries.
 func _queue_prism_faces(faces: PackedVector3Array, ring: PackedVector2Array) -> void:
 	if ring.size() < 3:
 		return
-	for tri: Vector3i in AmesBaker._triangulate(ring):
-		var a3 := Vector3(ring[tri.x].x, WATER_AREA_TOP, ring[tri.x].y)
-		var b3 := Vector3(ring[tri.y].x, WATER_AREA_TOP, ring[tri.y].y)
-		var c3 := Vector3(ring[tri.z].x, WATER_AREA_TOP, ring[tri.z].y)
-		faces.append_array(PackedVector3Array([a3, b3, c3]))
-		var a0 := Vector3(ring[tri.x].x, WATER_AREA_BOTTOM, ring[tri.x].y)
-		var b0 := Vector3(ring[tri.y].x, WATER_AREA_BOTTOM, ring[tri.y].y)
-		var c0 := Vector3(ring[tri.z].x, WATER_AREA_BOTTOM, ring[tri.z].y)
-		faces.append_array(PackedVector3Array([a0, c0, b0]))
+	var indices := Geometry2D.triangulate_polygon(ring)
+	if indices.is_empty():
+		for tri: Vector3i in AmesBaker._triangulate(ring):
+			_push_prism_tri(faces, ring, tri.x, tri.y, tri.z)
+	else:
+		for k: int in range(0, indices.size(), 3):
+			_push_prism_tri(faces, ring, indices[k], indices[k + 1], indices[k + 2])
 	for i in ring.size():
-		var pa := ring[i]
-		var pb := ring[(i + 1) % ring.size()]
-		var wa := Vector3(pa.x, WATER_AREA_BOTTOM, pa.y)
-		var wb := Vector3(pb.x, WATER_AREA_BOTTOM, pb.y)
-		var ta := Vector3(pa.x, WATER_AREA_TOP, pa.y)
-		var tb := Vector3(pb.x, WATER_AREA_TOP, pb.y)
-		faces.append_array(PackedVector3Array([wa, wb, tb, wa, tb, ta]))
+		_push_prism_wall(faces, ring[i], ring[(i + 1) % ring.size()])
+
+
+## One filled triangle of a ring's prism: its corners at the top, then the
+## same triangle wound the other way at the bottom.
+func _push_prism_tri(faces: PackedVector3Array, ring: PackedVector2Array,
+		a: int, b: int, c: int) -> void:
+	var pa := ring[a]
+	var pb := ring[b]
+	var pc := ring[c]
+	faces.push_back(Vector3(pa.x, WATER_AREA_TOP, pa.y))
+	faces.push_back(Vector3(pb.x, WATER_AREA_TOP, pb.y))
+	faces.push_back(Vector3(pc.x, WATER_AREA_TOP, pc.y))
+	faces.push_back(Vector3(pa.x, WATER_AREA_BOTTOM, pa.y))
+	faces.push_back(Vector3(pc.x, WATER_AREA_BOTTOM, pc.y))
+	faces.push_back(Vector3(pb.x, WATER_AREA_BOTTOM, pb.y))
+
+
+## One prism wall: the quad between two footprint corners, from the bottom up
+## to the top, as two triangles.
+func _push_prism_wall(faces: PackedVector3Array, pa: Vector2, pb: Vector2) -> void:
+	faces.push_back(Vector3(pa.x, WATER_AREA_BOTTOM, pa.y))
+	faces.push_back(Vector3(pb.x, WATER_AREA_BOTTOM, pb.y))
+	faces.push_back(Vector3(pb.x, WATER_AREA_TOP, pb.y))
+	faces.push_back(Vector3(pa.x, WATER_AREA_BOTTOM, pa.y))
+	faces.push_back(Vector3(pb.x, WATER_AREA_TOP, pb.y))
+	faces.push_back(Vector3(pa.x, WATER_AREA_TOP, pa.y))
 
 
 ## One mitered creek segment's ribbon prism: top, bottom and the four side
@@ -3205,27 +3229,12 @@ func _queue_ribbon_faces(faces: PackedVector3Array, a: Vector2, b: Vector2,
 	var q1 := a - n
 	var q2 := b - n
 	var q3 := b + n
-	faces.append_array(PackedVector3Array([
-		Vector3(q0.x, WATER_AREA_TOP, q0.y), Vector3(q3.x, WATER_AREA_TOP, q3.y),
-		Vector3(q2.x, WATER_AREA_TOP, q2.y),
-		Vector3(q0.x, WATER_AREA_TOP, q0.y), Vector3(q2.x, WATER_AREA_TOP, q2.y),
-		Vector3(q1.x, WATER_AREA_TOP, q1.y),
-	]))
-	faces.append_array(PackedVector3Array([
-		Vector3(q0.x, WATER_AREA_BOTTOM, q0.y), Vector3(q2.x, WATER_AREA_BOTTOM, q2.y),
-		Vector3(q3.x, WATER_AREA_BOTTOM, q3.y),
-		Vector3(q0.x, WATER_AREA_BOTTOM, q0.y), Vector3(q1.x, WATER_AREA_BOTTOM, q1.y),
-		Vector3(q2.x, WATER_AREA_BOTTOM, q2.y),
-	]))
+	for q: Vector2 in [q0, q3, q2, q0, q2, q1]:
+		faces.push_back(Vector3(q.x, WATER_AREA_TOP, q.y))
+	for q: Vector2 in [q0, q2, q3, q0, q1, q2]:
+		faces.push_back(Vector3(q.x, WATER_AREA_BOTTOM, q.y))
 	for pair: Array in [[q0, q1], [q2, q3], [q0, q3], [q1, q2]]:
-		var p0: Vector2 = pair[0]
-		var p1: Vector2 = pair[1]
-		faces.append_array(PackedVector3Array([
-			Vector3(p0.x, WATER_AREA_BOTTOM, p0.y), Vector3(p1.x, WATER_AREA_BOTTOM, p1.y),
-			Vector3(p1.x, WATER_AREA_TOP, p1.y),
-			Vector3(p0.x, WATER_AREA_BOTTOM, p0.y), Vector3(p1.x, WATER_AREA_TOP, p1.y),
-			Vector3(p0.x, WATER_AREA_TOP, p0.y),
-		]))
+		_push_prism_wall(faces, pair[0], pair[1])
 
 
 ## Registers one polygon ring's bbox into every hash cell its span covers —
