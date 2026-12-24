@@ -219,6 +219,7 @@ var _home_note_phase: float = 0.0 ## (T-087, folded from T-100) Game-time second
 var _combo_note_left: float = 0.0 ## (T-079) Game-time seconds left before the landing note clears; 0 = at rest, empty.
 var _favor_note_left: float = 0.0 ## (T-114) Game-time seconds left before the favor delta note clears back to the rest text; 0 = at rest.
 var _favor_tint_shown: Color = FAVOR_REST_COLOR ## (T-114) The tint last written — the T-055 write-only-on-change guard for the color half.
+var boot_failed: bool = false ## True when the spawn area could not be loaded; the run never starts.
 var _run_ended: bool = false ## (T-115) The FIRST ending to fire owns the run — starvation and victory both latch once, so this only guards the same-frame double fire.
 var _edge_hinting: bool = false ## (T-023) True while the edge hint owns the hint line — re-evaluated every _process frame, so grounding (including the guard's teleport-then-drop) self-clears it and hands the label back to the steady-state writers (`_update_hint`, and `_on_grounding_changed`'s edge write) instead of the writers fighting.
 ## (T-111) The crumb the bread globe last drew — the flash memory: re-aiming
@@ -364,13 +365,16 @@ func _boot_stepped() -> void:
 	await _boot_paint()
 	if not is_inside_tree():
 		return
-	if city.has_method("is_streamed") and city.call("is_streamed") and OS.has_feature("web"):
+	if AmesWorld.is_streamed() and AmesChunkFetcher.is_enabled() and city is AmesWorld:
 		## (T-228) Web streaming mode: fetch & mount the spawn campus ring over
 		## HTTP; remaining chunks stream on approach as the pigeon flies.
 		var t_stream := Time.get_ticks_msec()
-		await city.call("stream_boot_spawn_chunks",
+		var spawn_ready: bool = await (city as AmesWorld).stream_boot_spawn_chunks(
 				func(f: float) -> void: _signal_web_progress(0.05 + 0.55 * f))
 		if not is_inside_tree():
+			return
+		if not spawn_ready:
+			_abort_boot()
 			return
 		var ms_stream := Time.get_ticks_msec() - t_stream
 		boot_trace.append({"name": "city_blocks_0", "ms": ms_stream})
@@ -662,6 +666,16 @@ func _signal_web_progress(frac: float) -> void:
 	if not OS.has_feature("web"):
 		return
 	JavaScriptBridge.eval("window.pigeonBootProgress && window.pigeonBootProgress(%.3f);" % clampf(frac, 0.0, 1.0), true)
+
+
+## The town could not be loaded, so there is nothing safe to fly over. The world
+## stays frozen and the loader page says so, with a button that reloads it.
+func _abort_boot() -> void:
+	boot_failed = true
+	get_tree().paused = true
+	print("BOOT failed: the spawn area did not load")
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.pigeonFailed && window.pigeonFailed();", true)
 
 
 ## (T-129, leg 2) Tell the web export shell the game is warm: the loader holds

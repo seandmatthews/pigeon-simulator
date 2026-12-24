@@ -10,6 +10,7 @@ extends Node3D
 ## dead scenario can never ride out of the run as a silent pass again.
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
+const CHUNK_HTTP_SERVER := preload("res://tests/chunk_http_server.gd") ## (T-271)
 const AMES_WORLD_SCENE: PackedScene = preload("res://scenes/ames_world.tscn") ## (T-173) The resident Ames world rig.
 const CRUMB_SCENE: PackedScene = preload("res://scenes/bread_crumb.tscn")
 const POPUP_SCENE: PackedScene = preload("res://scenes/score_popup.tscn")
@@ -415,6 +416,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
 	await _run_scenario(_scenario_ames_window_budget) ## T-228 — progressive chunk streaming: spawn-ring boot, flight-approach mounts, SHA-256 refusal, desktop resident unchanged.
 	await _run_scenario(_scenario_streamed_world_matches) ## T-272 — a streamed (web) town places the same bread, tables, cornices and updrafts as a resident one, and streaming the rest in adds nothing twice.
+	await _run_scenario(_scenario_chunk_download_failures) ## T-271 — chunks over real HTTP: 404s, damaged bodies and silence are retried; a spawn chunk that never comes stops the boot; one in flight is parked.
 	await _run_scenario(_scenario_dead_scenario_gate) ## T-257 — the dead-scenario selftest; LAST because it blocks the tree on the nested leaf run.
 	if _only.is_empty():
 		print("SIM SUMMARY: %d failure(s)" % _failures)
@@ -30747,6 +30749,129 @@ func _scenario_streamed_world_matches() -> void:
 	print("SIM DATA streamed_world_matches: %d chunks at boot of %d; %d roof bread spots, %d cornices" % [
 			boot_chunks, int(want_metrics["chunk_count"]), roof_spots, cornice_count])
 	_check("streamed_world_matches", bad.is_empty(), "; ".join(bad))
+
+
+## (T-271) The web build's downloads, over real HTTP against tests/chunk_http_server.gd:
+##   A. BOOT — spawn chunks that first answer 404, a damaged body or nothing at
+##      all are fetched again, and the boot succeeds with every one mounted.
+##   B. NO HOLES — a spawn chunk that never arrives intact makes the boot report
+##      failure after GIVE_UP_AFTER tries, for a 404 and for a damaged body.
+##   C. IN FLIGHT — a chunk that fails twice still mounts; one that never comes
+##      is asked for GIVE_UP_AFTER times and then left alone until the parked
+##      delay is over, however often the world asks.
+##   D. THE GAME — Main never starts a run over a failed boot.
+## Every request must name its chunk by content.
+func _scenario_chunk_download_failures() -> void:
+	var bad := PackedStringArray()
+	var prev_override := AmesWorld.stream_override
+	var prev_delays := AmesChunkFetcher.retry_delays
+	var prev_parked := AmesChunkFetcher.parked_delay
+	var prev_timeout := AmesChunkFetcher.timeout_seconds
+	var server := CHUNK_HTTP_SERVER.new()
+	add_child(server)
+	AmesWorld.stream_override = 1
+	AmesChunkFetcher.base_url_override = server.start()
+	AmesChunkFetcher.retry_delays = PackedFloat32Array([0.02, 0.04, 0.08])
+
+	## --- A ---
+	var world := _bare_streamed_world()
+	var spawn_files: Array = world._boot_chunks_queue.map(
+			func(entry: Dictionary) -> String: return str(entry["file"]))
+	server.script_for = {
+		spawn_files[0]: [server.MISSING, server.CORRUPT, server.OK],
+		spawn_files[1]: [server.CORRUPT, server.MISSING, server.MISSING, server.OK],
+		spawn_files[2]: [server.SILENT, server.OK],
+	}
+	AmesChunkFetcher.timeout_seconds = 5.0
+	var ok := await world.stream_boot_spawn_chunks()
+	AmesChunkFetcher.timeout_seconds = prev_timeout
+	if not ok or int(world.render_metrics()["chunk_count"]) != spawn_files.size():
+		bad.append("A: boot ok=%s with %d of %d chunks" % [
+				ok, int(world.render_metrics()["chunk_count"]), spawn_files.size()])
+	if server.requests.get(spawn_files[0]) != 3 or server.requests.get(spawn_files[1]) != 4 \
+			or server.requests.get(spawn_files[2]) != 2:
+		bad.append("A: %d, %d and %d requests, want 3, 4 and 2" % [server.requests.get(spawn_files[0]),
+				server.requests.get(spawn_files[1]), server.requests.get(spawn_files[2])])
+
+	## --- C, on the same world --------------------------------------------------
+	var far := Vector3(2800.0, 30.0, -250.0) ## Downtown.
+	var near_tile := world._tile_of_local(far)
+	var flaky := "chunk_%d_%d.json" % [near_tile.x, near_tile.y]
+	var gone := "chunk_%d_%d.json" % [near_tile.x + 1, near_tile.y]
+	server.script_for = {flaky: [server.MISSING, server.CORRUPT, server.OK], gone: [server.MISSING]}
+	AmesChunkFetcher.parked_delay = 1.5
+	var started := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - started < 1000:
+		world.stream_update_for_pos(far, Vector3.ZERO, 64)
+		await get_tree().process_frame
+	if not world._stream_mounted.has(near_tile):
+		bad.append("C: a chunk that failed twice never mounted")
+	if world._stream_mounted.has(near_tile + Vector2i(1, 0)):
+		bad.append("C: a missing chunk mounted")
+	if server.requests.get(gone) != AmesChunkFetcher.GIVE_UP_AFTER:
+		bad.append("C: %s requests for a missing chunk, want %d" % [
+				server.requests.get(gone), AmesChunkFetcher.GIVE_UP_AFTER])
+	server.script_for = {}
+	while Time.get_ticks_msec() - started < 6000 \
+			and not world._stream_mounted.has(near_tile + Vector2i(1, 0)):
+		world.stream_update_for_pos(far, Vector3.ZERO, 64)
+		await get_tree().process_frame
+	if not world._stream_mounted.has(near_tile + Vector2i(1, 0)):
+		bad.append("C: a parked chunk never came back once the server had it")
+	world.free()
+
+	## --- B ---
+	for answer: String in [server.MISSING, server.CORRUPT]:
+		server.requests = {}
+		server.script_for = {spawn_files[3]: [answer]}
+		var holed := _bare_streamed_world()
+		if await holed.stream_boot_spawn_chunks():
+			bad.append("B: the boot succeeded without a chunk (%s)" % answer)
+		if server.requests.get(spawn_files[3]) != AmesChunkFetcher.GIVE_UP_AFTER:
+			bad.append("B: %s requests (%s), want %d" % [
+					server.requests.get(spawn_files[3]), answer, AmesChunkFetcher.GIVE_UP_AFTER])
+		holed.free()
+
+	## --- D ---
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	_boot_finished_fires = 0
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(-7500.0, 0.0, -7500.0) ## Own space, clear of every other world.
+	main_game.boot_finished.connect(func() -> void: _boot_finished_fires += 1)
+	get_tree().root.add_child(main_game) ## The root parent is what makes the boot stepped.
+	started = Time.get_ticks_msec()
+	while not main_game.boot_failed and _boot_finished_fires == 0 \
+			and Time.get_ticks_msec() - started < 20000:
+		await get_tree().process_frame
+	if not main_game.boot_failed or _boot_finished_fires > 0 or not get_tree().paused \
+			or main_game.player.process_mode != Node.PROCESS_MODE_DISABLED:
+		bad.append("D: failed=%s finished=%d paused=%s — a run started over a hole" % [
+				main_game.boot_failed, _boot_finished_fires, get_tree().paused])
+	main_game.free()
+	Game.hunger.player = null ## The autoload's clock outlives this scene instance.
+	Game.reset_run()
+	get_tree().paused = false ## Never leak a pause into later scenarios.
+
+	if not server.bad_names.is_empty():
+		bad.append("%d requests did not name a chunk by content, first %s" % [
+				server.bad_names.size(), server.bad_names[0]])
+	server.free()
+	AmesChunkFetcher.base_url_override = ""
+	AmesChunkFetcher.retry_delays = prev_delays
+	AmesChunkFetcher.parked_delay = prev_parked
+	AmesWorld.stream_override = prev_override
+	_check("chunk_download_failures", bad.is_empty(), "; ".join(bad))
+
+
+## A streamed world with its ground slice built and no chunk mounted yet.
+func _bare_streamed_world() -> AmesWorld:
+	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	world.hold_generate = true
+	world.position = Vector3(-9500.0, 0.0, 9500.0) ## Own space, clear of every other world.
+	add_child(world)
+	world.generate_step_ground()
+	return world
 
 
 ## Everything a world places once, at boot, that depends on where buildings are.

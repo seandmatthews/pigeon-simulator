@@ -600,16 +600,10 @@ var _boot_chunks_queue: Array = []
 static var stream_override: int = -1
 const STREAM_BOOT_RADIUS_TILES := 2 ## 5x5 spawn campus ring (~25 chunks).
 const STREAM_PREFETCH_RADIUS_TILES := 3 ## 768 m prefetch ring around focus + lead.
-const STREAM_MAX_CONCURRENT_HTTP := 6
 const STREAM_MOUNTS_PER_FRAME := 2
 var _manifest_by_tile: Dictionary = {} ## Vector2i -> manifest entry Dictionary.
 var _stream_mounted: Dictionary = {} ## Vector2i -> true
-var _stream_inflight: Dictionary = {} ## Vector2i -> true
-var _stream_pending_tiles: Array[Vector2i] = []
-var _stream_ready_queue: Array[Dictionary] = [] ## {entry, text}
-var _stream_http_pool: Array[HTTPRequest] = []
-var _stream_http_busy: Array[bool] = []
-var _stream_base_url: String = ""
+var _fetcher: AmesChunkFetcher = null ## Made on first use; see `_chunk_fetcher()`.
 var _stream_sha_failures: int = 0
 var _stream_player: Node3D = null
 var _stream_scan_clock: float = 0.0
@@ -935,9 +929,9 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	_chunk_build_idx = 0
 	_manifest_by_tile = {}
 	_stream_mounted = {}
-	_stream_inflight = {}
-	_stream_pending_tiles = []
-	_stream_ready_queue = []
+	if _fetcher != null:
+		_fetcher.free() ## Drops any download still on its way.
+		_fetcher = null
 	_stream_sha_failures = 0
 	_stream_scan_clock = 0.0
 	for entry: Dictionary in _manifest.get("chunks", []):
@@ -1037,98 +1031,53 @@ func generate_step_blocks_slice(budget_ms: int = 90) -> bool:
 	return _chunk_build_idx < _boot_chunks_queue.size()
 
 
-## (T-228) Async spawn-region bootstrap for Web streaming: fetches missing
-## spawn-ring chunks from `./chunks/` over HTTP (or reads local files when
-## present), verifies SHA-256, and mounts them with progress callbacks.
-func stream_boot_spawn_chunks(progress_cb: Callable = Callable()) -> void:
+## Mounts the spawn area's chunks across frames: downloaded where chunks come
+## over HTTP, read from local files otherwise. False when one of them could not
+## be had after every retry — the town would have a hole under the player, so
+## the caller must not start the run.
+func stream_boot_spawn_chunks(progress_cb: Callable = Callable()) -> bool:
 	var total := _boot_chunks_queue.size()
-	if total == 0:
-		return
-	_ensure_stream_http_pool()
-	var done := 0
-	var queue_idx := 0
-	var local_mode := not OS.has_feature("web")
-	while done < total:
-		if not is_inside_tree():
-			return
-		## Launch fetches or local reads up to concurrency cap.
-		while queue_idx < total:
-			var entry: Dictionary = _boot_chunks_queue[queue_idx]
-			var tile := Vector2i(int(entry["cx"]), int(entry["cz"]))
-			var local_path := CHUNKS_DIR.path_join(str(entry["file"]))
-			if local_mode or FileAccess.file_exists(local_path):
-				_build_chunk(entry)
-				queue_idx += 1
-				done += 1
-				if progress_cb.is_valid():
-					progress_cb.call(float(done) / float(total))
-				break ## Yield a paint frame between local slices.
-			if not _start_http_fetch(entry, tile):
-				break
-			queue_idx += 1
-		## Mount any completed HTTP responses.
-		var mounted_now := 0
-		while not _stream_ready_queue.is_empty() and mounted_now < 4:
-			var item: Dictionary = _stream_ready_queue.pop_front()
-			if not item.get("failed", false):
-				_build_chunk_from_text(item["entry"], item["text"])
-			done += 1
-			mounted_now += 1
-			if progress_cb.is_valid():
-				progress_cb.call(float(done) / float(total))
-		if done < total:
+	var over_http := AmesChunkFetcher.is_enabled()
+	var waiting: Array = _boot_chunks_queue.duplicate()
+	while not waiting.is_empty():
+		if over_http:
+			for entry: Dictionary in waiting:
+				if _chunk_fetcher().has_given_up(entry):
+					push_error("AmesWorld: spawn chunk %s is unavailable — the world cannot start" % entry["file"])
+					return false
+				if not _chunk_fetcher().want(entry):
+					break ## Every slot is busy.
+			_mount_fetched(4)
+		elif not _build_chunk(waiting[0]):
+			return false
+		waiting = waiting.filter(func(entry: Dictionary) -> bool:
+			return not _stream_mounted.has(Vector2i(int(entry["cx"]), int(entry["cz"]))))
+		if progress_cb.is_valid():
+			progress_cb.call(1.0 - float(waiting.size()) / float(total))
+		if not waiting.is_empty():
 			await get_tree().process_frame
+			if not is_inside_tree():
+				return false
 	_chunk_build_idx = total
-
-
-func _ensure_stream_http_pool() -> void:
-	if not _stream_http_pool.is_empty():
-		return
-	if OS.has_feature("web"):
-		var url: Variant = JavaScriptBridge.eval("new URL('chunks/', window.location.href).href", true)
-		_stream_base_url = str(url) if url != null else "chunks/"
-	for i in STREAM_MAX_CONCURRENT_HTTP:
-		var req := HTTPRequest.new()
-		req.name = "StreamHTTP_%d" % i
-		add_child(req)
-		_stream_http_pool.append(req)
-		_stream_http_busy.append(false)
-
-
-func _start_http_fetch(entry: Dictionary, tile: Vector2i) -> bool:
-	if _stream_mounted.has(tile) or _stream_inflight.has(tile):
-		return true
-	var slot := -1
-	for i in _stream_http_busy.size():
-		if not _stream_http_busy[i]:
-			slot = i
-			break
-	if slot < 0:
-		return false
-	_stream_http_busy[slot] = true
-	_stream_inflight[tile] = true
-	var req := _stream_http_pool[slot]
-	var url := _stream_base_url + str(entry["file"])
-	var on_done := func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-		_stream_http_busy[slot] = false
-		_stream_inflight.erase(tile)
-		if result == HTTPRequest.RESULT_SUCCESS and code == 200:
-			_stream_ready_queue.append({
-				"entry": entry,
-				"text": body.get_string_from_utf8(),
-				"failed": false,
-			})
-		else:
-			push_error("AmesWorld: stream fetch failed for %s (res=%d http=%d)" % [url, result, code])
-			_stream_ready_queue.append({"entry": entry, "text": "", "failed": true})
-	req.request_completed.connect(on_done, CONNECT_ONE_SHOT)
-	var err := req.request(url)
-	if err != OK:
-		_stream_http_busy[slot] = false
-		_stream_inflight.erase(tile)
-		push_error("AmesWorld: HTTPRequest.request failed for %s (err=%d)" % [url, err])
-		_stream_ready_queue.append({"entry": entry, "text": "", "failed": true})
 	return true
+
+
+func _chunk_fetcher() -> AmesChunkFetcher:
+	if _fetcher == null:
+		_fetcher = AmesChunkFetcher.new()
+		_fetcher.name = "ChunkFetcher"
+		add_child(_fetcher)
+	return _fetcher
+
+
+## Mounts up to `limit` downloaded chunks and returns how many went in.
+func _mount_fetched(limit: int) -> int:
+	var mounted := 0
+	while mounted < limit and _chunk_fetcher().has_ready():
+		var item := _chunk_fetcher().take_ready()
+		if _build_chunk_from_text(item["entry"], item["text"]):
+			mounted += 1
+	return mounted
 
 
 ## (T-228) Flight-approach streaming tick: enqueues unmounted chunks within
@@ -1152,8 +1101,7 @@ func stream_update_for_pos(local_pos: Vector3, local_vel: Vector3 = Vector3.ZERO
 		for dz in range(-STREAM_PREFETCH_RADIUS_TILES, STREAM_PREFETCH_RADIUS_TILES + 1):
 			for dx in range(-STREAM_PREFETCH_RADIUS_TILES, STREAM_PREFETCH_RADIUS_TILES + 1):
 				var t := Vector2i(ft.x + dx, ft.y + dz)
-				if seen.has(t) or _stream_mounted.has(t) or _stream_inflight.has(t) \
-						or not _manifest_by_tile.has(t):
+				if seen.has(t) or _stream_mounted.has(t) or not _manifest_by_tile.has(t):
 					continue
 				seen[t] = true
 				needed.append(t)
@@ -1161,24 +1109,16 @@ func stream_update_for_pos(local_pos: Vector3, local_vel: Vector3 = Vector3.ZERO
 	needed.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return (a - origin_t).length_squared() < (b - origin_t).length_squared())
 	var mounted := 0
-	var use_http := OS.has_feature("web")
-	if use_http:
-		_ensure_stream_http_pool()
+	if AmesChunkFetcher.is_enabled():
+		for t: Vector2i in needed:
+			if not _chunk_fetcher().want(_manifest_by_tile[t]):
+				break ## Every slot is busy; the next tick asks again.
+		return _mount_fetched(max_mounts)
 	for t: Vector2i in needed:
-		var entry: Dictionary = _manifest_by_tile[t]
-		var local_path := CHUNKS_DIR.path_join(str(entry["file"]))
-		if not use_http or FileAccess.file_exists(local_path):
-			if mounted < max_mounts:
-				if _build_chunk(entry):
-					mounted += 1
-		else:
-			if not _start_http_fetch(entry, t):
-				break
-	while not _stream_ready_queue.is_empty() and mounted < max_mounts:
-		var item: Dictionary = _stream_ready_queue.pop_front()
-		if not item.get("failed", false):
-			if _build_chunk_from_text(item["entry"], item["text"]):
-				mounted += 1
+		if mounted >= max_mounts:
+			break
+		if _build_chunk(_manifest_by_tile[t]):
+			mounted += 1
 	return mounted
 
 
@@ -1433,7 +1373,7 @@ var _lot_cabin_xfs: Array[Transform3D] = []
 func _process(delta: float) -> void:
 	if is_streamed() and _stream_player != null and is_instance_valid(_stream_player):
 		_stream_scan_clock += delta
-		if _stream_scan_clock >= 0.25 or not _stream_ready_queue.is_empty():
+		if _stream_scan_clock >= 0.25 or (_fetcher != null and _fetcher.has_ready()):
 			_stream_scan_clock = 0.0
 			var vel := Vector3.ZERO
 			if _stream_player is CharacterBody3D:

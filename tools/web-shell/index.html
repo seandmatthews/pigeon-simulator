@@ -105,6 +105,19 @@ body {
 	z-index: 1;
 }
 
+#status-retry {
+	margin-top: 0.8rem;
+	padding: 0.6rem 1.4rem;
+	border: 0;
+	border-radius: 0.4rem;
+	background-color: #f2e89c;
+	color: #293854;
+	font: inherit;
+	font-weight: bold;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+
 /* The loader brand block: mark, wordmark, sub-line, tip. */
 #loader-brand {
 	display: flex;
@@ -278,6 +291,24 @@ const engine = new Engine(GODOT_CONFIG);
 		statusProgress.value = 0;
 		statusProgress.max = 100;
 		startTips();
+	};
+
+	/* The spawn area could not be downloaded, so the run never started. Reloading
+	   also picks up a newer build, if a deploy is what broke this page. */
+	window.pigeonFailed = function () {
+		stopTips();
+		loaderTip.textContent = '';
+		statusProgress.style.display = 'none';
+		setStatusNotice('The town didn\u2019t load.\nCheck your connection, then try again.');
+		const retry = document.createElement('button');
+		retry.id = 'status-retry';
+		retry.type = 'button';
+		retry.textContent = 'Try again';
+		retry.addEventListener('click', () => window.location.reload());
+		statusNotice.appendChild(retry);
+		statusNotice.style.display = 'block';
+		statusOverlay.classList.remove('pigeon-ready');
+		retry.focus();
 	};
 
 	/* (T-225) Stepped-boot warm-up progress (0..1) from Main._boot_stepped(). */

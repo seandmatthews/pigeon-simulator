@@ -140,10 +140,9 @@ build_web() {
 	if grep -q SharedArrayBuffer build/web/index.wasm 2>/dev/null; then
 		fail "index.wasm references SharedArrayBuffer — export preset thread support must stay OFF (iOS Safari)"
 	fi
-	# (T-228) Copy static chunk JSONs beside index.html for progressive web streaming.
-	rm -rf build/web/chunks
-	mkdir -p build/web/chunks
-	cp "$REPO_ROOT"/data/ames/chunks/chunk_*.json build/web/chunks/
+	# (T-228) The town's chunks sit beside index.html and stream in as the bird flies.
+	python -I "$REPO_ROOT/tools/stage_web_chunks.py" "$REPO_ROOT/data/ames/chunks" build/web/chunks >&2 \
+		|| fail "could not stage the map chunks"
 	log "Build OK: $(du -sh build/web | cut -f1) (incl. $(ls build/web/chunks | wc -l) streamed chunks)"
 }
 
@@ -164,7 +163,11 @@ publish() {
 	cat >"$WORK/publish.sh" <<EOF
 set -eu
 mkdir -p '$DEPLOY_PATH'
-rsync -a --delete --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r '$staging/' '$DEPLOY_PATH/'
+# Chunks are named by content. Keep the ones earlier builds used for 30 days, so
+# a page that was open or cached before this deploy can still load its town.
+# Pruning first is safe: rsync puts back any this build needs.
+[ ! -d '$DEPLOY_PATH/chunks' ] || find '$DEPLOY_PATH/chunks' -type f -mtime +30 -delete
+rsync -a --delete --filter='protect /chunks/*' --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r '$staging/' '$DEPLOY_PATH/'
 # backstop: the world must traverse dirs and read files (caddy user), whatever
 # the rsync version does with --chmod on unchanged files
 find '$DEPLOY_PATH' -type d -exec chmod 755 {} +
@@ -257,7 +260,7 @@ verify() {
 FIRST=0
 [ "${1:-}" = "--first" ] && FIRST=1
 
-for t in ssh scp tar curl; do
+for t in ssh scp tar curl python; do
 	command -v "$t" >/dev/null 2>&1 || fail "missing local tool: $t"
 done
 

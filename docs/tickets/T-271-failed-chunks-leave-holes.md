@@ -1,6 +1,6 @@
 # T-271 — A map chunk that fails to load leaves a hole in the town
 
-- **Status:** proposed · **Category:** platform · **Value (1-5):** 5 · **Risk (1-5):** 2
+- **Status:** doing · **Category:** platform · **Value (1-5):** 5 · **Risk (1-5):** 2
 - **Depends on:** T-228
 - **Refs:** adversarial review 2026-12-23 · T-228 (its criterion: a corrupted chunk must fail the boot) · `scripts/ames_world.gd` `stream_boot_spawn_chunks`, `_start_http_fetch`, `stream_update_for_pos` · `tools/deploy-web.sh`
 
