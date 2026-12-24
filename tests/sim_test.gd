@@ -209,7 +209,13 @@ func _add_box(box_name: String, size: Vector3, pos: Vector3) -> StaticBody3D:
 
 
 func _run_scenarios() -> void:
+	if not _only.is_empty():
+		## (T-292) A filtered run may start with a scenario the full list only
+		## reaches after many awaited frames; let the tree finish setting up
+		## first, as it would have.
+		await get_tree().physics_frame
 	await _run_scenario(_scenario_ames_data_integrity) ## T-171 — FIRST: pure data over the committed Ames pack; touches no rig and no city.
+	await _run_scenario(_scenario_pack_cache) ## T-295 — the pack's binary runtime cache: boot reads it, it is stamped with and equal to the committed JSON, and the generator reproduces its bytes.
 	await _run_scenario(_scenario_ames_bake_census) ## T-172 — pure data over the committed chunk bake; still no rig and no city.
 	await _run_scenario(_scenario_ames_bake_determinism) ## T-172 — re-bake in-scenario must reproduce the committed manifest hash.
 	await _run_scenario(_scenario_ames_chunk_bounds_cover_flats) ## T-220 — every flat primitive a chunk draws lies inside the bounds the renderer culls it by (the trail-cull invariant).
@@ -30651,6 +30657,61 @@ func _body_index_of(world: AmesWorld, body: Dictionary) -> int:
 		if is_same(world._water_bodies[i], body):
 			return i
 	return -1
+
+
+## (T-295) The pack's binary runtime cache. Boot reads `data/ames/ames_core.bin`
+## instead of parsing `ames_core.json`; this row holds the four things that
+## must stay true of it:
+##   A. THE PATH — the harness's pack came from the cache (no JSON parse).
+##   B. THE SOURCE — the cache is stamped with the committed JSON's SHA-256:
+##      a cache baked from another pack is stale, and boot must not read it.
+##   C. THE CONTENT — the cache equals a fresh parse of the committed JSON,
+##      tree for tree, and so does the pack the accessors hold.
+##   D. THE GENERATOR — `var_to_bytes` over the loaded tree is byte for byte
+##      the committed cache's body: the same JSON gives the same file.
+## The SIM DATA line records both paths' time and memory for the ticket.
+func _scenario_pack_cache() -> void:
+	const S := "pack_cache"
+	var bad := PackedStringArray()
+	AmesDataPack.load_pack()
+	if AmesDataPack.loaded_from != "cache":
+		bad.append("boot read the pack from '%s', not the cache" % AmesDataPack.loaded_from)
+	var file := FileAccess.open(AmesDataPack.PACK_CACHE_PATH, FileAccess.READ)
+	if file == null:
+		_check(S, false, "no pack cache at %s — run tools/bake_pack_cache.gd" % AmesDataPack.PACK_CACHE_PATH)
+		return
+	var magic := AmesDataPack.PACK_CACHE_MAGIC.to_utf8_buffer()
+	if file.get_buffer(magic.size()) != magic:
+		bad.append("the cache's magic is not %s" % AmesDataPack.PACK_CACHE_MAGIC)
+	var stamp := file.get_buffer(32).hex_encode()
+	var json_sha := FileAccess.get_sha256(AmesDataPack.PACK_PATH)
+	if stamp != json_sha:
+		bad.append("the cache is stamped %s, the committed JSON hashes %s — stale" % [stamp, json_sha])
+	var cache_bytes := file.get_buffer(file.get_length() - 40)
+	file.close()
+	## C: both paths, one after the other, each timed and sized. The text is
+	## loaded before the first reading, so each delta is its tree alone.
+	var text := FileAccess.get_file_as_string(AmesDataPack.PACK_PATH)
+	var m0 := OS.get_static_memory_usage()
+	var t0 := Time.get_ticks_usec()
+	var parsed: Variant = JSON.parse_string(text)
+	var json_ms := float(Time.get_ticks_usec() - t0) / 1000.0
+	var json_tree := OS.get_static_memory_usage() - m0
+	var m1 := OS.get_static_memory_usage()
+	t0 = Time.get_ticks_usec()
+	var cached: Variant = bytes_to_var(cache_bytes)
+	var cache_ms := float(Time.get_ticks_usec() - t0) / 1000.0
+	var cache_tree := OS.get_static_memory_usage() - m1
+	if cached != parsed:
+		bad.append("the cache differs from a fresh parse of the committed JSON")
+	if AmesDataPack._pack != parsed:
+		bad.append("the pack the accessors hold differs from a fresh parse of the committed JSON")
+	if var_to_bytes(cached) != cache_bytes:
+		bad.append("the generator's encoding of the loaded tree is not the committed cache's bytes")
+	print("SIM DATA %s: json %d bytes (%d of text) read in %.1f ms, tree %d bytes; cache %d bytes read in %.1f ms, tree %d bytes; loaded from %s" % [
+			S, text.length(), text.length() * 4, json_ms, json_tree,
+			cache_bytes.size() + 40, cache_ms, cache_tree, AmesDataPack.loaded_from])
+	_check(S, bad.is_empty(), "; ".join(bad))
 
 
 ## (T-293) `ground_height` as it read before the box index: every box of the

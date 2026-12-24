@@ -3,9 +3,15 @@ class_name AmesDataPack
 ##
 ## The pack lives at `data/ames/ames_core.json`, distilled offline from the
 ## ring-0 survey's OSM dataset by `tools/ames_distill.py` (byte-identical on
-## every re-run; see the script header). This class parses it once and hands
-## out typed slices — the city code consumes it directly; NO autoload (none is
-## warranted until a ticket needs a global).
+## every re-run; see the script header). (T-295) Boot reads the pack's binary
+## cache, `data/ames/ames_core.bin`, which `tools/bake_pack_cache.gd` writes
+## from that JSON — parsing the 4.45 MB of text cost 107 ms and an 18 MB
+## text buffer on the gate box at every boot, more under WASM. The JSON
+## stays the source of truth: wherever it ships beside the cache it is
+## checked against the cache's stamp and read instead when they disagree.
+## This class loads the pack once and hands out typed slices — the city code
+## consumes it directly; NO autoload (none is warranted until a ticket needs
+## a global).
 ##
 ## Coordinate convention (master plan §2, mirrored from the distiller):
 ## local meters, origin at Lincoln Way × Welch, +X east, −Z north, Y up,
@@ -18,6 +24,11 @@ class_name AmesDataPack
 ## `facing_to_yaw()` converts to a Godot `rotation.y`.
 
 const PACK_PATH := "res://data/ames/ames_core.json"
+## (T-295) The pack's binary runtime cache: the magic, the source JSON's
+## SHA-256 (32 raw bytes), then the parsed pack as one Variant — the body
+## `var_to_bytes` writes, with no length prefix.
+const PACK_CACHE_PATH := "res://data/ames/ames_core.bin"
+const PACK_CACHE_MAGIC := "AMESPKC1"
 ## The Central Campus lawn layer (T-187) — the campus walk chains (the two
 ## crossing sight axes among them), the path ribbons' data widths and the
 ## Four Seasons fountain's data position, distilled from the survey OSM
@@ -50,24 +61,24 @@ static var _parking: Array[Dictionary] = []
 static var _trees: PackedVector2Array = PackedVector2Array()
 static var _trees_planted: PackedVector2Array = PackedVector2Array() ## (T-240) the overlay
 static var _rail: Dictionary = {}
+## (T-295) Where the pack was read from — "cache" or "json"; the gate's read.
+static var loaded_from: String = ""
 
 
-## Parses the committed pack (once) into typed static caches. Returns the
-## whole pack Dictionary (`{}` on failure — callers must treat that as
-## "no Ames world", which keeps the Windrow world the only world until R1's
-## renderer lands).
+## Loads the committed pack (once) into typed static caches: the binary
+## cache when it stands and matches the JSON beside it, else the JSON.
+## Returns the whole pack Dictionary (`{}` on failure — callers must treat
+## that as "no Ames world", which keeps the Windrow world the only world until
+## R1's renderer lands).
 static func load_pack() -> Dictionary:
 	if not _pack.is_empty():
 		return _pack
-	var text := FileAccess.get_file_as_string(PACK_PATH)
-	if text.is_empty():
-		push_error("AmesDataPack: cannot read %s" % PACK_PATH)
+	var pack: Dictionary = _read_cache()
+	if pack.is_empty():
+		pack = _read_json()
+	if pack.is_empty():
 		return {}
-	var parsed: Variant = JSON.parse_string(text)
-	if not (parsed is Dictionary) or (parsed as Dictionary).is_empty():
-		push_error("AmesDataPack: %s is not a JSON object" % PACK_PATH)
-		return {}
-	_pack = parsed
+	_pack = pack
 	_streets.clear()
 	for e: Dictionary in _pack.get("streets", []):
 		_streets.append(e)
@@ -97,6 +108,50 @@ static func load_pack() -> Dictionary:
 	for p: Array in (_pack.get("trees_planted", {}) as Dictionary).get("points", []):
 		_trees_planted.append(Vector2(p[0], p[1]))
 	return _pack
+
+
+## (T-295) The binary cache, or `{}` when there is none to trust. The JSON
+## beside it is the authority wherever it ships (a checkout, the test
+## harness): a cache stamped with another pack's hash is stale, and boot
+## falls back to the JSON with the error that says so. The web export ships
+## the cache alone, so there the stamp is taken as read.
+static func _read_cache() -> Dictionary:
+	if not FileAccess.file_exists(PACK_CACHE_PATH):
+		return {}
+	var file := FileAccess.open(PACK_CACHE_PATH, FileAccess.READ)
+	if file == null:
+		return {}
+	var magic := PACK_CACHE_MAGIC.to_utf8_buffer()
+	if file.get_buffer(magic.size()) != magic:
+		push_error("AmesDataPack: %s is not a pack cache (bad magic) — reading the JSON" % PACK_CACHE_PATH)
+		return {}
+	var stamp := file.get_buffer(32).hex_encode()
+	if FileAccess.file_exists(PACK_PATH) and FileAccess.get_sha256(PACK_PATH) != stamp:
+		push_error("AmesDataPack: %s was baked from another %s (stale) — run tools/bake_pack_cache.gd; reading the JSON" % [
+				PACK_CACHE_PATH, PACK_PATH])
+		return {}
+	var cached: Variant = bytes_to_var(file.get_buffer(file.get_length() - 40))
+	file.close()
+	if not (cached is Dictionary) or (cached as Dictionary).is_empty():
+		push_error("AmesDataPack: %s carries no pack" % PACK_CACHE_PATH)
+		return {}
+	loaded_from = "cache"
+	return cached
+
+
+## The source JSON, parsed (the fallback, and the only path on a checkout
+## that has not baked its cache yet).
+static func _read_json() -> Dictionary:
+	var text := FileAccess.get_file_as_string(PACK_PATH)
+	if text.is_empty():
+		push_error("AmesDataPack: cannot read %s" % PACK_PATH)
+		return {}
+	var parsed: Variant = JSON.parse_string(text)
+	if not (parsed is Dictionary) or (parsed as Dictionary).is_empty():
+		push_error("AmesDataPack: %s is not a JSON object" % PACK_PATH)
+		return {}
+	loaded_from = "json"
+	return parsed
 
 
 static func meta() -> Dictionary:

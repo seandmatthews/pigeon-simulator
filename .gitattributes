@@ -32,3 +32,8 @@ data/ames/ames_core.json text eol=lf
 # manifest (the bake writes LF; autocrlf=true would otherwise break the hash
 # on the next checkout)
 data/ames/chunks/*.json text eol=lf
+
+# The Ames pack's binary runtime cache (T-295) is generated too: Godot writes
+# it on the box (tools/bake_pack_cache.gd) and it must survive checkout
+# byte-identical - the Gate 1b row pack_cache compares its bytes.
+data/ames/ames_core.bin binary
