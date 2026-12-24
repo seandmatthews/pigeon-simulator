@@ -11,7 +11,7 @@ found many that are a plain box, turned the wrong way, or the wrong colour.
 
 ## What
 
-- `tests/tools/landmark_shots.tscn`: 89 fixed cameras, so before and after are the same view.
+- `tests/tools/landmark_shots.tscn`: fixed cameras, so before and after are the same view.
 - `scripts/landmarks/`: one short file per landmark, drawn with `LandmarkKit` (walls with windows,
   roofs, drums, domes, vaults, beams, plazas). The kit adds the colliders, the places to stand and
   the crumb, and costs two draws a landmark. `hansen_ag.gd` is the worked example.
@@ -28,3 +28,14 @@ found many that are a plain box, turned the wrong way, or the wrong colour.
 - [ ] Owner playtest line added
 
 ## Record
+
+**Central campus, the Memorial Union and Parks Library (2026-12-24).** Campanile, Beardshear, Curtiss, MacKay,
+Catt, Marston, Morrill, Farm House, Memorial Union, Parks Library, the Fountain of the Four Seasons and the
+lawn flagpole are kit landmarks now. Their old box builders and the four scenarios that pinned those boxes are
+gone; `landmarks` checks the replacements.
+
+- The Campanile's roof is a real pyramid with a 1.4 m gilt tip. `ames_placeholder_landable` therefore drops the
+  bird from 0.8 m, not 3 m: a longer drop glides off the smaller perch.
+- Shaded walls read cold grey, so the ambient light is neutral and stronger and the sun a little weaker. Sunlit
+  colours still match their hex on both renderers, shadows on and off (`colour_check`, 0 failures).
+- `ground_height` files the polygon records in a grid. Walking the whole list made the survival slice 1.7 s.

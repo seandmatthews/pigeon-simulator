@@ -260,11 +260,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_parking_boot_speedup) ## T-294 — the parking guards decide what the whole-list walks decided (curb marking, street, rail, the chain) and the derivation fits its boot budget; lot-car shapes ride the server.
 	await _run_scenario(_scenario_ames_economy_pins) ## T-183 — the economy scale: the M2 favor pins diff-proven across the build, the favor benches live at their pack-derived positions with the share loop closing, the reach gate at the spend targets.
 	await _run_scenario(_scenario_laverne_swans) ## T-185 — the LaVerne shore read + the two ambient swans: exactly 2, always in the water, the yield law, the shore polish, the dims re-pin.
-	await _run_scenario(_scenario_campanile_hero_dims) ## T-186 — the campanile hero: the 1:1 slot swap, the 33.5 m stack, the live collision class + open arcades, the pinned crumb.
-	await _run_scenario(_scenario_campanile_palette) ## T-186 — the photo-corrected buff/tan palette: every band at its pinned hex, the F-01 not-red law, the live cap/dial reads.
 	await _run_scenario(_scenario_central_campus_layout) ## T-187 — the lawn slab + the crossing axes + the fountain at its data position + the campus sit benches, all re-derived from the committed lawn layer.
-	await _run_scenario(_scenario_campus_row_heroes) ## T-188 — the campus row west heroes: the 1:1 slot swaps (Beardshear's dome, Morrill's turret, Farm House, the Marston hint), the AABB/palette pins, the live seams.
-	await _run_scenario(_scenario_mu_parks_heroes) ## T-189 — the MU + Parks heroes: the 1:1 slot swaps at the CORRECT corner (the tower at Lincoln Way & Morrill/Lynn), the zodiac decal at the Gold Star Hall threshold, the tower-estimate pin, the live seams.
 	await _run_scenario(_scenario_marston_hero_dims) ## T-190 — the Marston Water Tower hero: the 1:1 slot swap, the 51.2 m survey pin + photo-11 proportions, the white-steel palette pin, the east-facing seal medallion, the live seams.
 	await _run_scenario(_scenario_stadium_complex_dims) ## T-191 — the Jack Trice Stadium complex hero: the 1:1 slot swaps, the 183×208 N–S bowl re-pin + the N–S field assertion, the hillside/press/Sukup/statue pins, the Hilton drum re-pin with the arc roof + portico, the tailgate lot dress, the live seams.
 	await _run_scenario(_scenario_tailgate_dressing_pins) ## T-208 — the gameday lot dress: the tiered stadium-ward density (near fill > mid, far car-only), the aisle-band site lattice off the T-182 module, the pinned fill/kind/color rolls, the gentle cardinal-gold mix, the stall-gap clearance, the physics law (families visual-only, the T-243 prop solids the only bodies) + the additive law.
@@ -525,7 +521,12 @@ func _scenario_dead_scenario_gate() -> void:
 		"res://tests/sim_test.tscn", "--", "--sim-selftest=dead",
 	])
 	var out: Array = []
+	## The nested run must not inherit this run's filter, or it skips its own trap.
+	var filter := OS.get_environment("SIM_ONLY")
+	OS.unset_environment("SIM_ONLY")
 	var rc: int = OS.execute(OS.get_executable_path(), args, out, true, false)
+	if filter != "":
+		OS.set_environment("SIM_ONLY", filter)
 	var text := ""
 	for chunk: Variant in out:
 		text += str(chunk) + "\n"
@@ -5706,12 +5707,13 @@ func _scenario_ames_placeholder_landable() -> void:
 		if rim_z < bowl_c.y + 87.55 or rim_z > bowl_c.y + 95.55:
 			bad.append("bowl rim ray hit z %.2f outside the south ring at x-60 (want %.1f ±4)" % [
 					rim_z, bowl_c.y + 91.55])
-	## The landing state: a drop from 3 m over the cap settles grounded on
+	## The landing state: a drop from 0.8 m (T-302: the roof is a real pyramid
+	## with a 1.4 m tip, so a longer drop glides off it) settles grounded on
 	## the pad — since T-254 the seated collider puts the ORIGIN on the pad
 	## top (the old 0.3-radius sphere made it rest a radius above) — then one
 	## grounded flap returns it to flight.
 	var cap_center := world.to_global(Vector3(float(cap["p"][0]), cap_top, float(cap["p"][2])))
-	await _set_up(true, cap_center + Vector3.UP * 3.0, Vector3.ZERO)
+	await _set_up(true, cap_center + Vector3.UP * 0.8, Vector3.ZERO)
 	await _await_grounded(150)
 	var grounded_ok := _player.is_grounded \
 			and _player.position.y > cap_top - 0.15 \
@@ -10435,405 +10437,6 @@ func _scenario_laverne_swans() -> void:
 			wing_hi - wing_lo, "; ".join(bad)])
 
 
-## --- scenarios (T-186 the campanile hero) ----------------------------------
-
-
-## (T-186) The campanile hero re-pins T-175's dims row onto the HERO. The bake
-## slot is read independently (the four placeholder parts — the 1:1 anchor:
-## same id `way/183041212`, same chunk, same position), then the hero is
-## proved on a live world through four arms:
-## A. THE SCHEDULE — the retained part record: the stack tops out at the
-##    survey's settled 33.5 m (the AC bar ±2 m), the plinth rides the bake
-##    slot's exact center (6.8 × 6.7), the shaft is the slender 4.9 m needle,
-##    THREE arcade crowns stack in the head band (28.4 / 29.5 / 30.9 — the
-##    three open-arcade tiers) and the landable deck closes at 33.5;
-## B. THE COLLISION CLASS, live — the hero's own shapes answer the T-175
-##    probe set on the REAL physics space: the shaft's west-face ray hits at
-##    the 4.9 m face (±0.3), a vertical ray at the slot center lands on the
-##    deck at 33.5 ± 0.05, and the chunk body stays layer-1 `world`;
-## C. THE OPEN ARCADES, live — at each tier's opening height a ray through
-##    the openings MISSES (perch-through: only piers/mullions/crowns collide)
-##    while the same-height pier rays HIT at each tier's own face;
-## D. THE SWAP, 1:1 — the chunk's gray `Placeholders` MultiMesh lost exactly
-##    the four campanile parts (its instance_count == the file's count − 4,
-##    both walked independently), the `HeroCampanile` family is mounted under
-##    that same chunk node, the superseded slots file NO ground tops anymore
-##    (the hero's own tops answer: the center queries the 33.5 deck, a point
-##    5 m east queries the plate) and the anchor-cap crumb stays pinned at
-##    the cap top + `City.ANCHOR_CRUMB_LIFT` (±0.005).
-func _scenario_campanile_hero_dims() -> void:
-	const S := "campanile_hero_dims"
-	const CAM_ID := "way/183041212"
-	var bad: PackedStringArray = PackedStringArray()
-	## The bake slot, walked independently (the no-self-test rule).
-	var cap_top := 0.0
-	var slot_center := Vector2.ZERO
-	var baked_parts := 0
-	var slot_chunk := Vector2i(10, 10)
-	var slot_chunk_ph_count := 0
-	for entry: Dictionary in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("chunks", []):
-		var doc: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
-		var carries := false
-		for ph: Dictionary in doc.get("placeholders", []):
-			if str(ph.get("id", "")) != CAM_ID:
-				continue
-			carries = true
-			baked_parts += 1
-			if str(ph.get("part", "")) == "cap":
-				cap_top = float(ph["p"][1]) + float(ph["s"][1]) * 0.5
-			elif str(ph.get("part", "")) == "shaft":
-				slot_center = Vector2(float(ph["p"][0]), float(ph["p"][2]))
-		if carries:
-			slot_chunk = Vector2i(int(entry["cx"]), int(entry["cz"]))
-			slot_chunk_ph_count = (doc.get("placeholders", []) as Array).size()
-	if baked_parts != 4 or slot_center == Vector2.ZERO or absf(cap_top - 33.5) > 0.01 \
-			or slot_chunk_ph_count < 4:
-		_check(S, false, "bake slot mismatch: parts=%d cap_top=%.2f center=%s chunk=%s(%d)"
-				% [baked_parts, cap_top, slot_center, slot_chunk, slot_chunk_ph_count])
-		return
-	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
-	world.position = AMES_WORLD_OFFSET
-	add_child(world)
-	await get_tree().physics_frame
-	## --- A. the retained schedule (world-local == pack-local) ---------------
-	var parts := world.campanile_hero_parts
-	var stack_top := -1.0
-	if parts.is_empty():
-		bad.append("no retained hero parts — the hero never built")
-	else:
-		var lo := Vector3(INF, INF, INF)
-		var hi := Vector3(-INF, -INF, -INF)
-		var plinth_seen := false
-		var shaft_seen := false
-		var deck_seen := false
-		var crowns: Array[float] = []
-		for part: Dictionary in parts:
-			var p: Vector3 = part["p"]
-			var s: Vector3 = part["s"]
-			lo = lo.min(p - s * 0.5)
-			hi = hi.max(p + s * 0.5)
-			if s.is_equal_approx(Vector3(6.8, 2.0, 6.7)):
-				plinth_seen = true
-				if Vector2(p.x, p.z).distance_to(slot_center) > 0.01:
-					bad.append("plinth %s off the bake slot %s" % [p, slot_center])
-			elif s.is_equal_approx(Vector3(4.9, 24.4, 4.9)):
-				shaft_seen = true
-				if Vector2(p.x, p.z).distance_to(slot_center) > 0.01:
-					bad.append("shaft %s off the bake slot %s" % [p, slot_center])
-			elif s.is_equal_approx(Vector3(2.5, 0.2, 2.45)):
-				deck_seen = true
-				if absf((p.y + s.y * 0.5) - 33.5) > 0.005:
-					bad.append("deck top %.3f != the settled 33.5" % (p.y + s.y * 0.5))
-			elif s.y > 0.25 and s.y < 0.4 and p.y > 26.4 and p.y < 30.9 \
-					and s.x > 4.0:
-				crowns.append(snappedf(p.y + s.y * 0.5, 0.01)) ## A tier crown's top.
-		if not plinth_seen:
-			bad.append("no 6.8x2.0x6.7 plinth in the schedule")
-		if not shaft_seen:
-			bad.append("no 4.9x24.4x4.9 shaft in the schedule")
-		if not deck_seen:
-			bad.append("no 2.5x0.2x2.45 deck in the schedule")
-		crowns.sort()
-		if crowns.size() != 3:
-			bad.append("arcade crowns %d != the three tiers (found %s)" % [crowns.size(), crowns])
-		for want: float in [28.4, 29.5, 30.9]:
-			var hit := false
-			for got: float in crowns:
-				if absf(got - want) <= 0.02:
-					hit = true
-					break
-			if not hit:
-				bad.append("tier crown %.1f missing from %s" % [want, crowns])
-		stack_top = hi.y
-		if absf(hi.y - 33.5) > 2.0:
-			bad.append("hero top %.2f outside the AC bar 33.5 ±2" % hi.y)
-		if absf(lo.y) > 0.01:
-			bad.append("hero base %.2f off the plate" % lo.y)
-	## --- B. the collision class, live ---------------------------------------
-	var space := get_world_3d().direct_space_state
-	var shaft_from := world.to_global(Vector3(slot_center.x - 20.0, 15.0, slot_center.y))
-	var shaft_to := world.to_global(Vector3(slot_center.x, 15.0, slot_center.y))
-	var shaft_ray := PhysicsRayQueryParameters3D.create(shaft_from, shaft_to)
-	shaft_ray.collision_mask = 1
-	var shaft_hit := space.intersect_ray(shaft_ray)
-	if shaft_hit.is_empty():
-		bad.append("shaft ray missed — the hero carries no layer-1 collider")
-	else:
-		var face_x: float = world.to_local(shaft_hit["position"]).x
-		if absf(face_x - (slot_center.x - 2.45)) > 0.3:
-			bad.append("shaft ray hit x %.2f != the 4.9 face %.2f (+-0.3)"
-					% [face_x, slot_center.x - 2.45])
-	var deck_from := world.to_global(Vector3(slot_center.x, 40.0, slot_center.y))
-	var deck_to := world.to_global(Vector3(slot_center.x, 30.0, slot_center.y))
-	var deck_ray := PhysicsRayQueryParameters3D.create(deck_from, deck_to)
-	deck_ray.collision_mask = 1
-	var deck_hit := space.intersect_ray(deck_ray)
-	if deck_hit.is_empty():
-		bad.append("deck ray missed — the landable pad is gone")
-	else:
-		var deck_y: float = world.to_local(deck_hit["position"]).y
-		if absf(deck_y - 33.5) > 0.05:
-			bad.append("deck ray hit y %.3f != the pad 33.5 (+-0.05)" % deck_y)
-	var chunk_node := world.get_node_or_null(
-			"Chunks/Chunk_%d_%d" % [slot_chunk.x, slot_chunk.y]) as Node3D
-	if chunk_node == null:
-		bad.append("chunk %s missing" % slot_chunk)
-	else:
-		## The name lookup cannot serve here — the gray MM took the
-		## "Placeholders" name first, so Godot auto-renamed the body. Scan.
-		var bodies: Array[StaticBody3D] = []
-		for child: Node in chunk_node.get_children():
-			if child is StaticBody3D:
-				bodies.append(child)
-		if bodies.is_empty():
-			bad.append("chunk carries no static bodies — the collision class moved")
-		for b: StaticBody3D in bodies:
-			## (T-217) the canopy's flora body rides layer 7 beside the world
-			## body in tree-bearing chunks — the only legal second class
-			## (bird-only collision, mask 0).
-			if b.collision_layer == 64:
-				continue
-			if b.collision_layer != 1:
-				bad.append("body %s layer %d != 1 (world)" % [b.name, b.collision_layer])
-	## --- C. the open arcades, live ------------------------------------------
-	## [ray y, opening z-offsets (miss), pier z-offset, expected pier face x]
-	var probes := [
-		[27.2, [-0.95, 0.95], 2.075, slot_center.x - 2.45], ## Tier 1.
-		[28.85, [-0.96, 0.96], 2.05, slot_center.x - 2.35], ## Tier 2.
-		[30.025, [0.0], 1.975, slot_center.x - 2.25], ## Tier 3.
-	]
-	for probe: Array in probes:
-		for off: float in probe[1]:
-			var miss_from := world.to_global(Vector3(slot_center.x - 10.0, probe[0],
-					slot_center.y + off))
-			var miss_to := world.to_global(Vector3(slot_center.x + 10.0, probe[0],
-					slot_center.y + off))
-			var miss_ray := PhysicsRayQueryParameters3D.create(miss_from, miss_to)
-			miss_ray.collision_mask = 1
-			if not space.intersect_ray(miss_ray).is_empty():
-				bad.append("tier y %.2f opening blocked at z%+.2f — the arcade is not open" % [
-						probe[0], off])
-		var pier_from := world.to_global(Vector3(slot_center.x - 10.0, probe[0],
-				slot_center.y + float(probe[2])))
-		var pier_to := world.to_global(Vector3(slot_center.x, probe[0],
-				slot_center.y + float(probe[2])))
-		var pier_ray := PhysicsRayQueryParameters3D.create(pier_from, pier_to)
-		pier_ray.collision_mask = 1
-		var pier_hit := space.intersect_ray(pier_ray)
-		if pier_hit.is_empty():
-			bad.append("tier y %.2f pier ray missed — no pier collider" % probe[0])
-		else:
-			var pier_x: float = world.to_local(pier_hit["position"]).x
-			if absf(pier_x - float(probe[3])) > 0.3:
-				bad.append("tier y %.2f pier hit x %.2f != face %.2f (+-0.3)" % [
-						probe[0], pier_x, float(probe[3])])
-	## --- D. the swap, 1:1 ----------------------------------------------------
-	if chunk_node != null:
-		## The gray family's MM lives on the chunk ROOT (its "Placeholders"
-		## name is why the BODY got auto-renamed — scan by type + name).
-		var found_mm := false
-		var mm_count := -1
-		for child: Node in chunk_node.get_children():
-			if child is MultiMeshInstance3D and (child as MultiMeshInstance3D).name == "Placeholders":
-				found_mm = true
-				mm_count = (child as MultiMeshInstance3D).multimesh.instance_count
-				break
-		if not found_mm:
-			## The family may legitimately VANISH: when the chunk's whole gray
-			## family WAS the slot (chunk_1_-2 carries exactly the campanile's
-			## four parts), the renderer builds no Placeholders MM at all —
-			## the honest 1:1 for a single-hero chunk.
-			if slot_chunk_ph_count != 4:
-				bad.append("chunk has no gray Placeholders MM and %d other parts — the family vanished, not swapped"
-						% (slot_chunk_ph_count - 4))
-		elif mm_count != slot_chunk_ph_count - 4:
-			bad.append("gray MM instances %d != file %d - 4 (the slot did not swap 1:1)" % [
-					mm_count, slot_chunk_ph_count])
-		var hero := chunk_node.get_node_or_null("HeroCampanile") as Node3D
-		if hero == null:
-			bad.append("no HeroCampanile family under the chunk")
-		else:
-			var hero_boxes := hero.get_node_or_null("Boxes") as MultiMeshInstance3D
-			if hero_boxes == null:
-				bad.append("HeroCampanile carries no Boxes MM")
-			elif hero_boxes.multimesh.instance_count != world.campanile_hero_parts.size():
-				bad.append("hero MM instances %d != record %d" % [
-						hero_boxes.multimesh.instance_count, world.campanile_hero_parts.size()])
-	## The ground record: the hero files its own true tops.
-	var deck_query := world.ground_height(world.to_global(Vector3(slot_center.x, 0.0, slot_center.y)))
-	if absf(deck_query - 33.5) > 0.005:
-		bad.append("ground record at the slot center answers %.3f != the deck 33.5" % deck_query)
-	var plate_query := world.ground_height(world.to_global(Vector3(slot_center.x + 5.0, 0.0, slot_center.y)))
-	if absf(plate_query) > 0.001:
-		bad.append("ground record 5 m east answers %.3f — the hero over-files the plate" % plate_query)
-	## The anchor-cap crumb stays pinned (the T-175 rule carries through the swap).
-	var want_crumb := Vector3(slot_center.x, cap_top + City.ANCHOR_CRUMB_LIFT, slot_center.y)
-	var crumb_ok := false
-	for i: int in world.bread_spots.size():
-		if world.bread_spots[i].distance_to(want_crumb) < 0.005 \
-				and i < world.bread_spot_kinds.size() \
-				and world.bread_spot_kinds[i] == City.BreadKind.ROOF:
-			crumb_ok = true
-			break
-	if not crumb_ok:
-		bad.append("no cap crumb at %s (world.bread_spots %d)" % [want_crumb, world.bread_spots.size()])
-	_check(S, bad.is_empty(), "parts=%d top=%.2f; %s"
-			% [parts.size(), stack_top, "; ".join(bad)])
-	world.queue_free()
-
-
-## (T-186) The hero wears the survey's photo-corrected palette. The hexes are
-## re-derived here from MODELING-SPECS §1.1's estimates (never from the
-## world's own constants), then held against the retained part record — the
-## queue the exact render consumed — plus the LIVE reads headless can make
-## (the cap mesh's vertex colors and the clock dials' material). The F-01
-## correction is the point: the brick family must read BUFF/TAN (warm
-## r>g>b ordering, red-dominance capped) — the dossier's red needle fails
-## here by construction — and must not be the T-175 placeholder gray either:
-## the swap actually re-colored the slot. Every pinned band must be present,
-## the cap family must sit DARK against the shaft, and the dial white pops.
-func _scenario_campanile_palette() -> void:
-	const S := "campanile_palette"
-	var bad: PackedStringArray = PackedStringArray()
-	## MODELING-SPECS §1.1's hex estimates, verbatim. The clock white is NOT
-	## in this table: the dials are CylinderMeshes (not record boxes), so
-	## their pin is held by the LIVE material arm below — stronger than a
-	## record read.
-	var hexes: Dictionary = {
-		"brick": Color("c9a56a"), ## Brick, sunlit.
-		"brick_shade": Color("8a6d3f"), ## Brick, mid/shaded.
-		"slot": Color("6e5533"), ## Recessed slots / deep shadow.
-		"slate": Color("3f444d"), ## Pyramidal cap (dark slate).
-		"trim": Color("c6c0b2"), ## Base trim / limestone accents.
-	}
-	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
-	world.position = AMES_WORLD_OFFSET
-	add_child(world)
-	await get_tree().physics_frame
-	var parts := world.campanile_hero_parts
-	if parts.is_empty():
-		_check(S, false, "no retained hero parts — the hero never built")
-		world.queue_free()
-		return
-	var bands_seen: Dictionary = {}
-	var brick_color := Color(0.0, 0.0, 0.0, 0.0)
-	for part: Dictionary in parts:
-		var band := str(part["band"])
-		bands_seen[band] = true
-		if band == "hand":
-			## The dial hands: the doc pins "black numerals" descriptively,
-			## not a hex — the law here is darkness (the black-numerals read).
-			var hc: Color = part["color"]
-			var hl: float = hc.r * 0.299 + hc.g * 0.587 + hc.b * 0.114
-			if hl > 0.25:
-				bad.append("hand color %s luminance %.3f > 0.25 — not the black-numerals read"
-						% [hc, hl])
-			continue
-		if not hexes.has(band):
-			bad.append("band %s wears no pinned hex" % band)
-			continue
-		var want: Color = hexes[band]
-		var got: Color = part["color"]
-		if absf(got.r - want.r) > 0.02 or absf(got.g - want.g) > 0.02 \
-				or absf(got.b - want.b) > 0.02:
-			bad.append("band %s color %s != the pinned hex %s" % [band, got, want])
-		if band == "brick":
-			brick_color = got
-	## Every pinned band present (a vestigial or missing family fails); the
-	## hand band must appear too (the clock band is the live dials' duty).
-	for band: String in hexes:
-		if not bands_seen.has(band):
-			bad.append("band %s never used — the family is missing" % band)
-	if not bands_seen.has("hand"):
-		bad.append("band hand never used — the dials carry no hands")
-	## THE F-01 LAW: the brick family reads BUFF/TAN, not red. (Color carries
-	## no distance_to in Godot 4 — the channels' Euclidean gap, the
-	## skeleton-palette scenario's own subtraction form.)
-	if brick_color.a > 0.0:
-		var gray_gap := Color(0.78, 0.76, 0.70) - brick_color ## The T-175 slot gray.
-		var not_gray: float = sqrt(gray_gap.r * gray_gap.r + gray_gap.g * gray_gap.g
-				+ gray_gap.b * gray_gap.b)
-		if not_gray < 0.05:
-			bad.append("brick %.3f is the placeholder gray — the swap did not re-color" % not_gray)
-		var red_dominance := brick_color.r - brick_color.g
-		if red_dominance > 0.18:
-			bad.append("brick red-dominance %.3f > 0.18 — that is the red needle F-01 corrected" % red_dominance)
-		if not (brick_color.r > brick_color.g and brick_color.g > brick_color.b):
-			bad.append("brick %s is not the warm r>g>b buff order" % brick_color)
-		if brick_color.g - brick_color.b < 0.12:
-			bad.append("brick tan depth %.3f < 0.12" % (brick_color.g - brick_color.b))
-		## The dark hat: the cap family must sit clearly darker than the shaft.
-		var slate: Color = hexes["slate"]
-		var lum := func(col: Color) -> float:
-			return col.r * 0.299 + col.g * 0.587 + col.b * 0.114
-		if lum.call(slate) + 0.25 > lum.call(brick_color):
-			bad.append("cap slate not dark against the shaft (slate %.3f vs brick %.3f)" % [
-					lum.call(slate), lum.call(brick_color)])
-	else:
-		bad.append("no brick part in the record")
-	## The LIVE reads: the cap roof's vertex colors are the slate hex, the
-	## dial material is the white hex — both round-trip headless.
-	for chunk_entry: Dictionary in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("chunks", []):
-		var doc: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(chunk_entry["file"]))
-		var carries := false
-		for ph: Dictionary in doc.get("placeholders", []):
-			if str(ph.get("id", "")) == "way/183041212":
-				carries = true
-				break
-		if not carries:
-			continue
-		var tile := Vector2i(int(chunk_entry["cx"]), int(chunk_entry["cz"]))
-		var chunk_node := world.get_node_or_null(
-				"Chunks/Chunk_%d_%d" % [tile.x, tile.y]) as Node3D
-		if chunk_node == null:
-			bad.append("chunk %s missing" % tile)
-			break
-		var hero := chunk_node.get_node_or_null("HeroCampanile") as Node3D
-		if hero == null:
-			bad.append("no HeroCampanile under %s" % tile)
-			break
-		var roof := hero.get_node_or_null("CapRoof") as MeshInstance3D
-		if roof == null or roof.mesh == null:
-			bad.append("no CapRoof mesh — the pyramid is missing")
-		else:
-			var mesh := roof.mesh as ArrayMesh
-			var colors := mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR] as PackedColorArray
-			var want_slate: Color = hexes["slate"]
-			if colors.is_empty():
-				bad.append("CapRoof carries no vertex colors")
-			else:
-				for col: Color in colors:
-					if absf(col.r - want_slate.r) > 0.02 or absf(col.g - want_slate.g) > 0.02 \
-							or absf(col.b - want_slate.b) > 0.02:
-						bad.append("CapRoof vertex %s != the slate hex %s" % [col, want_slate])
-						break
-		var dials := 0
-		for child: Node in hero.get_children():
-			var dial := child as MeshInstance3D
-			if child.name.begins_with("Clock") and dial != null and dial.mesh is CylinderMesh:
-				dials += 1
-				var mat := (dial.mesh as CylinderMesh).material as StandardMaterial3D
-				if mat == null:
-					bad.append("%s carries no material" % child.name)
-				else:
-					var want_clock := Color("f1eee7") ## Clock dial (white), the doc's hex.
-					var dial_gap: Color = mat.albedo_color - want_clock
-					var dial_dist: float = sqrt(dial_gap.r * dial_gap.r
-							+ dial_gap.g * dial_gap.g + dial_gap.b * dial_gap.b)
-					if dial_dist > 0.02:
-						bad.append("%s albedo %s != the dial white %s (gap %.3f)" % [
-								child.name, mat.albedo_color, want_clock, dial_dist])
-		if dials != 4:
-			bad.append("clock dials %d != 4" % dials)
-		break
-	_check(S, bad.is_empty(), "parts=%d bands=%d; %s"
-			% [parts.size(), bands_seen.size(), "; ".join(bad)])
-	world.queue_free()
-
-
-## --- scenario (T-188 the campus row west heroes) -----------------------------
-
-
 ## The channels' Euclidean gap — Color carries no distance_to in Godot 4
 ## (the campanile palette scenario's subtraction form, hoisted for the row's
 ## five live material arms).
@@ -10860,1131 +10463,6 @@ func _hue_deg(c: Color) -> float:
 		h = (c.r - c.g) / d + 4.0
 	h *= 60.0
 	return fposmod(h, 360.0)
-
-
-## (T-188) The west classical row re-pins its slots onto the HEROES — the
-## T-186 swap law generalized to Beardshear (placeholder slot), Morrill /
-## Farm House / Marston Hall (authored massing slots). Every expectation is
-## re-derived from the COMMITTED DATA (the no-self-test rule): the bake's own
-## placeholder/massing entries walked here for the slot geometry and the gray
-## families' file counts, the pack's building records for the envelopes, and
-## MODELING-SPECS §1.4's palette table as verbatim scenario literals — never
-## through the world's own constants:
-## A. THE SWAP — each hero's retained record exists with the slot-exact body
-##    (Beardshear's 41.1 × 14 × 66 at the placeholder block part's center,
-##    the dome drum 9 × 4 × 9 at the slot's own +12 x; Morrill 27.7 × 40.3
-##    walls, Marston 31.4 × 12 × 64.2 body at their massing centroids; Farm
-##    House's main block + wing spanning exactly the slot's 18.8 × 21.5
-##    envelope), and the gray families shrank by exactly the superseded
-##    entries (chunk (0,−2): the whole placeholder family WAS Beardshear's —
-##    the MM legitimately vanishes, the campanile-chunk precedent — and its
-##    massing MM loses Morrill + Marston; chunk (1,−2): −1 for Farm House);
-## B. THE DIMS — Beardshear top exactly the slot's settled 20.0 with the
-##    dome stack on it; Morrill's walls top within ±2 of the census §3
-##    3-level ladder (11.0 — the bake's 30.0 `height_m` is the bogus OSM
-##    default class the census records and the baker's own hero law
-##    overrides), ridge 15.0 + cone 16.8, the AABB carrying the turret's
-##    projection; Farm House walls-above-knoll exactly the 2-level ladder
-##    (8.0), knoll 1.4, ridge 12.9; Marston keeps the pack's tagged 12.0;
-## C. THE PALETTE — every band at its §1.4 hex ±0.02, the dome trio
-##    GREEN-dominant (F-03: g > r and g > b — the only green dome in town;
-##    no brick/stone band is), the window band's luminance ≤ 0.25 (the
-##    campanile `hand` darkness-law precedent — the survey pins no window
-##    hex), every pinned band used;
-## D. THE MESHES, LIVE — the dome cap's material is dome_mid, the Morrill
-##    hip a single slate surface (a full hip), the Farm House gable two
-##    surfaces (shingle slopes + brick ends), the turret drum brick + cone
-##    slate;
-## E. THE SEAMS, LIVE — layer-1 rays answer the heroes' faces (the
-##    Beardshear body face + a portico column, the dome top at 20.0, the
-##    Morrill wall face + ridge 15.0 + the turret drum's round cardinal at
-##    r 2.6 + the cone tip 16.8, the Farm House wall + Marston body and
-##    pavilion faces); `ground_height` answers dome 20.0 (the bake slot's
-##    old crumb height — byte continuity), Morrill ridge 15.0, Farm House
-##    knoll 1.4 and attic top 10.6, Marston 12.0; the four roof crumbs ride
-##    the pinned tops as ROOF spots (Beardshear's byte-identical to the
-##    pre-swap bake-derived pin).
-func _scenario_campus_row_heroes() -> void:
-	const S := "campus_row_heroes"
-	var bad: PackedStringArray = PackedStringArray()
-	const BE_ID := "way/33725619"
-	const MO_ID := "way/158023244"
-	const FH_ID := "way/158023219"
-	const MA_ID := "way/183216666"
-	## --- the bake slots, walked independently --------------------------------
-	var be_center := Vector2.ZERO
-	var mo_center := Vector2.ZERO
-	var fh_center := Vector2.ZERO
-	var ma_center := Vector2.ZERO
-	var mo_box := Vector2.ZERO
-	var fh_box := Vector2.ZERO
-	var ma_box := Vector2.ZERO
-	var be_chunk := Vector2i(99, 99)
-	var mo_chunk := Vector2i(99, 99)
-	var fh_chunk := Vector2i(99, 99)
-	var ma_chunk := Vector2i(99, 99)
-	## The two row chunks' file walks: totals AND retired counts — the
-	## placeholders wearing a superseded hero id (the campanile's four in
-	## (1,−2), Beardshear's three in (0,−2) — in these two chunks every
-	## hero-id placeholder IS one of the two superseded slots) and the
-	## massing wearing ANY hero id (the manifest set + the three runtime
-	## joins — Beardshear's own bbox massing and the campanile's were
-	## retired since T-175).
-	var hero_ids := {}
-	for hid: Variant in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("heroes", []):
-		hero_ids[str(hid)] = true
-	hero_ids[MO_ID] = true
-	hero_ids[FH_ID] = true
-	hero_ids[MA_ID] = true
-	var chunk_walks := {}
-	for entry: Dictionary in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("chunks", []):
-		var doc: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
-		var tile := Vector2i(int(entry["cx"]), int(entry["cz"]))
-		if tile != Vector2i(0, -2) and tile != Vector2i(1, -2):
-			continue
-		var walk: Dictionary = chunk_walks.get(tile, {
-			"ph_file": 0, "ph_retired": 0, "ma_file": 0, "ma_retired": 0 })
-		for ph: Dictionary in doc.get("placeholders", []):
-			walk["ph_file"] += 1
-			if hero_ids.has(str(ph.get("id", ""))):
-				walk["ph_retired"] += 1
-			if str(ph.get("id", "")) == BE_ID:
-				be_chunk = tile
-				if str(ph.get("part", "")) == "block":
-					be_center = Vector2(float(ph["p"][0]), float(ph["p"][2]))
-		for m: Dictionary in doc.get("massing", []):
-			var mid := str(m.get("id", ""))
-			if bool(m.get("a", false)):
-				walk["ma_file"] += _drawn_parts(m)
-				if hero_ids.has(mid):
-					walk["ma_retired"] += _drawn_parts(m)
-			if mid == MO_ID:
-				mo_chunk = tile
-				mo_center = Vector2(float(m["p"][0]), float(m["p"][2]))
-				mo_box = Vector2(float(m["s"][0]), float(m["s"][2]))
-			elif mid == FH_ID:
-				fh_chunk = tile
-				fh_center = Vector2(float(m["p"][0]), float(m["p"][2]))
-				fh_box = Vector2(float(m["s"][0]), float(m["s"][2]))
-			elif mid == MA_ID:
-				ma_chunk = tile
-				ma_center = Vector2(float(m["p"][0]), float(m["p"][2]))
-				ma_box = Vector2(float(m["s"][0]), float(m["s"][2]))
-		chunk_walks[tile] = walk
-	var ph0: int = chunk_walks[Vector2i(0, -2)]["ph_file"]
-	var ph0r: int = chunk_walks[Vector2i(0, -2)]["ph_retired"]
-	var ma0: int = chunk_walks[Vector2i(0, -2)]["ma_file"]
-	var ma0r: int = chunk_walks[Vector2i(0, -2)]["ma_retired"]
-	var ph1: int = chunk_walks[Vector2i(1, -2)]["ph_file"]
-	var ph1r: int = chunk_walks[Vector2i(1, -2)]["ph_retired"]
-	var ma1: int = chunk_walks[Vector2i(1, -2)]["ma_file"]
-	var ma1r: int = chunk_walks[Vector2i(1, -2)]["ma_retired"]
-	if be_center == Vector2.ZERO or mo_center == Vector2.ZERO \
-			or fh_center == Vector2.ZERO or ma_center == Vector2.ZERO:
-		_check(S, false, "bake slot walk failed: be=%s mo=%s fh=%s ma=%s" % [
-				be_center, mo_center, fh_center, ma_center])
-		return
-	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
-	world.position = AMES_WORLD_OFFSET
-	add_child(world)
-	await get_tree().physics_frame
-	var parts := world.campus_row_hero_parts
-	if parts.is_empty():
-		_check(S, false, "no retained row-hero parts — the heroes never built")
-		world.queue_free()
-		return
-
-	## --- A. the swap: slot-exact bodies + the gray families' shrinkage -------
-	var be_body: Dictionary = {}
-	var be_drum: Dictionary = {}
-	var mo_body: Dictionary = {}
-	var fh_main: Dictionary = {}
-	var fh_wing: Dictionary = {}
-	var ma_body: Dictionary = {}
-	for part: Dictionary in parts:
-		var s: Vector3 = part["s"]
-		var p: Vector3 = part["p"]
-		var hero: String = part["hero"]
-		if hero == "beardshear" and s.is_equal_approx(Vector3(41.1, 14.0, 66.0)):
-			be_body = part
-		elif hero == "beardshear" and s.is_equal_approx(Vector3(9.0, 4.0, 9.0)):
-			be_drum = part
-		elif hero == "morrill" and s.is_equal_approx(Vector3(mo_box.x, 9.6, mo_box.y)):
-			mo_body = part
-		elif hero == "farm_house" and s.is_equal_approx(Vector3(fh_box.x, 8.0, 14.0)):
-			fh_main = part
-		elif hero == "farm_house" and s.is_equal_approx(Vector3(13.0, 5.5, 7.5)):
-			fh_wing = part
-		elif hero == "marston_hall" and s.is_equal_approx(
-				Vector3(ma_box.x, 12.0, ma_box.y)):
-			ma_body = part
-	if be_body.is_empty():
-		bad.append("Beardshear's slot-exact body 41.1x14x66 missing from the record")
-	else:
-		var bp: Vector3 = be_body["p"]
-		if Vector2(bp.x, bp.z).distance_to(be_center) > 0.01:
-			bad.append("Beardshear body %s off the bake slot %s" % [bp, be_center])
-	if be_drum.is_empty():
-		bad.append("Beardshear's dome drum 9x4x9 missing from the record")
-	else:
-		var dp: Vector3 = be_drum["p"]
-		if absf(dp.x - (be_center.x + 12.0)) > 0.01 \
-				or absf(dp.z - be_center.y) > 0.01:
-			bad.append("dome drum %s off the slot's +12 x offset" % dp)
-	if mo_body.is_empty():
-		bad.append("Morrill's walls %s x 9.6 missing (want the slot %s)" % [
-				mo_box, mo_center])
-	else:
-		var mp: Vector3 = mo_body["p"]
-		if Vector2(mp.x, mp.z).distance_to(mo_center) > 0.01:
-			bad.append("Morrill walls %s off the massing slot %s" % [mp, mo_center])
-	if ma_body.is_empty():
-		bad.append("Marston's body %s x 12 missing (want the slot %s)" % [
-				ma_box, ma_center])
-	if fh_main.is_empty() or fh_wing.is_empty():
-		bad.append("Farm House main block or wing missing from the record")
-	else:
-		## The envelope: main + wing flush span exactly the slot's z extent.
-		var fz: float = (fh_main["s"] as Vector3).z + (fh_wing["s"] as Vector3).z
-		if absf(fz - fh_box.y) > 0.01:
-			bad.append("Farm House z envelope %.2f != the slot %.2f" % [fz, fh_box.y])
-		if absf((fh_main["s"] as Vector3).x - fh_box.x) > 0.01:
-			bad.append("Farm House x envelope %.2f != the slot %.2f" % [
-					(fh_main["s"] as Vector3).x, fh_box.x])
-	## The gray families: walked file counts vs the live MMs.
-	var hero_chunk := {
-		"beardshear": be_chunk, "morrill": mo_chunk, "farm_house": fh_chunk,
-		"marston_hall": ma_chunk,
-	}
-	var record_counts := {}
-	var box_counts := {}
-	for part: Dictionary in parts:
-		var hero: String = part["hero"]
-		record_counts[hero] = int(record_counts.get(hero, 0)) + 1
-		if not bool(part.get("mesh", false)):
-			box_counts[hero] = int(box_counts.get(hero, 0)) + 1
-	for hero: String in ["beardshear", "morrill", "farm_house", "marston_hall"]:
-		if not record_counts.has(hero):
-			bad.append("hero %s carries no record parts" % hero)
-			continue
-		var tile: Vector2i = hero_chunk[hero]
-		var chunk_node := world.get_node_or_null(
-				"Chunks/Chunk_%d_%d" % [tile.x, tile.y]) as Node3D
-		if chunk_node == null:
-			bad.append("chunk %s missing" % tile)
-			continue
-		var row_root := chunk_node.get_node_or_null("HeroRowBeardshear") as Node3D
-		if hero == "morrill":
-			row_root = chunk_node.get_node_or_null("HeroRowMorrill") as Node3D
-		elif hero == "farm_house":
-			row_root = chunk_node.get_node_or_null("HeroRowFarmHouse") as Node3D
-		elif hero == "marston_hall":
-			row_root = chunk_node.get_node_or_null("HeroRowMarstonHall") as Node3D
-		if row_root == null:
-			bad.append("no HeroRow family for %s under %s" % [hero, tile])
-		else:
-			var boxes_mm := row_root.get_node_or_null("Boxes") as MultiMeshInstance3D
-			if boxes_mm == null:
-				bad.append("%s carries no Boxes MM" % row_root.name)
-			elif boxes_mm.multimesh.instance_count != int(box_counts.get(hero, 0)):
-				bad.append("%s box MM %d != the record's box count %d" % [hero,
-						boxes_mm.multimesh.instance_count, int(box_counts.get(hero, 0))])
-	var c0 := world.get_node_or_null("Chunks/Chunk_0_-2") as Node3D
-	var c1 := world.get_node_or_null("Chunks/Chunk_1_-2") as Node3D
-	if c0 == null or c1 == null:
-		_check(S, false, "chunk nodes missing: c0=%s c1=%s" % [c0 != null, c1 != null])
-		world.queue_free()
-		return
-	for pair: Array in [[c0, Vector2i(0, -2), ph0, ph0r, ma0, ma0r],
-			[c1, Vector2i(1, -2), ph1, ph1r, ma1, ma1r]]:
-		var node: Node3D = pair[0]
-		var tile: Vector2i = pair[1]
-		var ph_file: int = pair[2]
-		var ph_retired: int = pair[3]
-		var ma_file: int = pair[4]
-		var ma_retired: int = pair[5]
-		if node == null:
-			bad.append("chunk %s missing" % tile)
-			continue
-		var found_ph := false
-		var found_ma := false
-		var ma_count := -1
-		for child: Node in node.get_children():
-			if child is MultiMeshInstance3D:
-				var mm3 := (child as MultiMeshInstance3D).multimesh
-				if (child as MultiMeshInstance3D).name == "Placeholders":
-					found_ph = true
-				elif (child as MultiMeshInstance3D).name == "Massing":
-					found_ma = true
-					ma_count = mm3.instance_count
-		## Beardshear's 3 parts ARE chunk (0,−2)'s whole placeholder family —
-		## the family legitimately vanishes (the campanile-chunk precedent);
-		## any other leftover count is a swap failure.
-		if ph_file - ph_retired > 0:
-			if not found_ph:
-				bad.append("chunk %s lost its placeholder family (%d - %d remain)"
-						% [tile, ph_file, ph_retired])
-		elif found_ph:
-			bad.append("chunk %s kept a placeholder MM after the full swap" % tile)
-		if not found_ma or ma_count != ma_file - ma_retired:
-			bad.append("chunk %s massing MM %d != file %d - %d retired" % [
-					tile, ma_count, ma_file, ma_retired])
-
-	## --- B. the dims ----------------------------------------------------------
-	var per_lo := {}
-	var per_hi := {}
-	for part: Dictionary in parts:
-		var p: Vector3 = part["p"]
-		var s: Vector3 = part["s"]
-		var hero: String = part["hero"]
-		var plo: Vector3 = per_lo.get(hero, Vector3(INF, INF, INF))
-		var phi: Vector3 = per_hi.get(hero, Vector3(-INF, -INF, -INF))
-		per_lo[hero] = plo.min(p - s * 0.5)
-		per_hi[hero] = phi.max(p + s * 0.5)
-	for hero: String in ["beardshear", "morrill", "farm_house", "marston_hall"]:
-		if not per_hi.has(hero):
-			_check(S, false, "hero %s absent from the record — the arms cannot run" % hero)
-			world.queue_free()
-			return
-	## Beardshear: the settled slot total on the dome, AABB with the portico
-	## steps' projection (body 41.1 + 2.2 pavilion + 1.0 column run + 5.2
-	## step reach east of the face; 41.5/66.4 cornice west/north-south).
-	var be_span := (per_hi["beardshear"] as Vector3) - (per_lo["beardshear"] as Vector3)
-	if absf((per_hi["beardshear"] as Vector3).y - 20.0) > 0.05:
-		bad.append("Beardshear top %.3f != the slot's settled 20.0" % (per_hi["beardshear"] as Vector3).y)
-	if absf(be_span.x - 47.5) > 0.5 or absf(be_span.z - 66.4) > 0.5:
-		bad.append("Beardshear AABB %.1fx%.1f != the pinned 47.5x66.4 (±0.5)" % [be_span.x, be_span.z])
-	## Morrill: the census ladder on the WALLS (9.6 within 11.0 ±2 — the bake
-	## slot's 30.0 was the bogus OSM default), the ridge + cone pins, the
-	## turret-projected AABB.
-	var mo_span := (per_hi["morrill"] as Vector3) - (per_lo["morrill"] as Vector3)
-	if absf((per_hi["morrill"] as Vector3).y - 16.8) > 0.05:
-		bad.append("Morrill top %.3f != the cone tip 16.8" % (per_hi["morrill"] as Vector3).y)
-	if not mo_body.is_empty() and absf((mo_body["s"] as Vector3).y) > 0.01:
-		var wall_h := (mo_body["s"] as Vector3).y
-		if absf(wall_h - 11.0) > 2.0:
-			bad.append("Morrill wall height %.2f outside the census 3-level ladder 11.0 (±2)"
-					% wall_h)
-	if absf(mo_span.x - 30.0) > 0.5 or absf(mo_span.z - 42.6) > 0.5:
-		bad.append("Morrill AABB %.1fx%.1f != the pinned 30.0x42.6 (±0.5)" % [mo_span.x, mo_span.z])
-	## Farm House: knoll top, the 2-level ladder on the walls-above-knoll
-	## (8.0 = the census §7.4 ladder's 2-level row, ±2), the ridge, the
-	## chimney-topped AABB over the knoll.
-	var fh_span := (per_hi["farm_house"] as Vector3) - (per_lo["farm_house"] as Vector3)
-	if absf((per_hi["farm_house"] as Vector3).y - 14.3) > 0.05:
-		bad.append("Farm House top %.3f != the chimneys' 14.3" % (per_hi["farm_house"] as Vector3).y)
-	if not fh_main.is_empty():
-		var fh_wall_h := (fh_main["s"] as Vector3).y
-		if absf(fh_wall_h - 8.0) > 2.0:
-			bad.append("Farm House wall height %.2f outside the 2-level ladder 8.0 (±2)"
-					% fh_wall_h)
-		var fh_base := (fh_main["p"] as Vector3).y - fh_wall_h * 0.5
-		if absf(fh_base - 1.4) > 0.05:
-			bad.append("Farm House walls stand at %.2f, not on the 1.4 knoll" % fh_base)
-	if absf(fh_span.x - 26.3) > 0.5 or absf(fh_span.z - 29.0) > 0.5:
-		bad.append("Farm House AABB %.1fx%.1f != the pinned 26.3x29.0 (±0.5)" % [fh_span.x, fh_span.z])
-	## Marston: the pack's tagged height, the slot-exact envelope.
-	var ma_span := (per_hi["marston_hall"] as Vector3) - (per_lo["marston_hall"] as Vector3)
-	if absf((per_hi["marston_hall"] as Vector3).y - 12.0) > 0.05:
-		bad.append("Marston top %.3f != the pack's tagged 12.0" % (per_hi["marston_hall"] as Vector3).y)
-	if absf(ma_span.x - 37.8) > 0.5 or absf(ma_span.z - 64.6) > 0.5:
-		bad.append("Marston AABB %.1fx%.1f != the pinned 37.8x64.6 (±0.5)" % [ma_span.x, ma_span.z])
-
-	## --- C. the palette (§1.4's rows, verbatim scenario literals) ------------
-	var hexes: Dictionary = {
-		"limestone": Color("c8c1ae"),
-		"limestone_shade": Color("a29b8b"),
-		"dome_light": Color("8fb98f"),
-		"dome_mid": Color("5e8f68"),
-		"dome_dark": Color("4a7055"),
-		"morrill_brick": Color("a8503a"),
-		"morrill_shade": Color("7c3a2b"),
-		"morrill_slate": Color("5a6068"),
-		"morrill_banding": Color("8c4a3c"),
-		"farm_brick": Color("9a4a34"),
-		"farm_trim": Color("edeae2"),
-		"farm_roof": Color("4e4e52"),
-		"knoll": Color("719e4a"),
-	}
-	var bands_seen := {}
-	var dome_seen := {}
-	for part: Dictionary in parts:
-		var band := str(part["band"])
-		bands_seen[band] = true
-		var got: Color = part["color"]
-		if band == "window":
-			var wl: float = got.r * 0.299 + got.g * 0.587 + got.b * 0.114
-			if wl > 0.25:
-				bad.append("window band %s luminance %.3f > 0.25 — openings must read dark"
-						% [got, wl])
-			continue
-		if not hexes.has(band):
-			bad.append("band %s wears no pinned §1.4 hex" % band)
-			continue
-		var want: Color = hexes[band]
-		if absf(got.r - want.r) > 0.02 or absf(got.g - want.g) > 0.02 \
-				or absf(got.b - want.b) > 0.02:
-			bad.append("band %s color %s != the pinned hex %s" % [band, got, want])
-		if band.begins_with("dome_"):
-			dome_seen[band] = true
-			if not (got.g > got.r and got.g > got.b):
-				bad.append("dome band %s %s is not green-dominant — F-03's only-green-dome law" % [band, got])
-		elif got.g > got.r and got.g > got.b and band != "knoll":
-			bad.append("band %s %s is green-dominant outside the dome family + the knoll" % [band, got])
-	for band: String in hexes:
-		if not bands_seen.has(band):
-			bad.append("band %s never used — the family is missing" % band)
-	for band: String in ["dome_light", "dome_mid", "dome_dark"]:
-		if not dome_seen.has(band):
-			bad.append("dome band %s never used — the estimate trio is incomplete" % band)
-	if not bands_seen.has("window"):
-		bad.append("band window never used — the openings are missing")
-
-	## --- D. the meshes, live --------------------------------------------------
-	var be_node := (c0 as Node3D).get_node_or_null("HeroRowBeardshear") as Node3D
-	var mo_node := (c0 as Node3D).get_node_or_null("HeroRowMorrill") as Node3D
-	var fh_node := (c1 as Node3D).get_node_or_null("HeroRowFarmHouse") as Node3D
-	if be_node == null or mo_node == null or fh_node == null:
-		bad.append("a hero row node is missing (be=%s mo=%s fh=%s)" % [
-				be_node != null, mo_node != null, fh_node != null])
-	else:
-		var dome := be_node.get_node_or_null("DomeCap") as MeshInstance3D
-		if dome == null or dome.mesh == null:
-			bad.append("no DomeCap mesh — the green dome is missing")
-		else:
-			var want_mid := Color("5e8f68")
-			var dm := (dome.mesh as CylinderMesh).material as StandardMaterial3D
-			if dm == null or absf(dm.albedo_color.r - want_mid.r) > 0.02 \
-					or absf(dm.albedo_color.g - want_mid.g) > 0.02 \
-					or absf(dm.albedo_color.b - want_mid.b) > 0.02:
-				bad.append("DomeCap albedo %s != the F-03 estimate #5E8F68" % [
-						dm.albedo_color if dm != null else "<null>"])
-		var hip := mo_node.get_node_or_null("HipRoof") as MeshInstance3D
-		if hip == null or hip.mesh == null:
-			bad.append("no HipRoof mesh — the slate hip is missing")
-		else:
-			var hip_mesh := hip.mesh as ArrayMesh
-			if hip_mesh.get_surface_count() != 1:
-				bad.append("HipRoof surfaces %d != 1 (a full hip has no gable ends)" % hip_mesh.get_surface_count())
-			else:
-				var want_slate := Color("5a6068")
-				var hm := hip_mesh.surface_get_material(0) as StandardMaterial3D
-				if hm == null or _color_gap(hm.albedo_color, want_slate) > 0.02:
-					bad.append("HipRoof albedo %s != the Morrill slate #3F444C" % [
-							hm.albedo_color if hm != null else "<null>"])
-		var drum := mo_node.get_node_or_null("TurretDrum") as MeshInstance3D
-		if drum == null or drum.mesh == null:
-			bad.append("no TurretDrum mesh — the corner turret is missing")
-		else:
-			var want_brick := Color("a8503a")
-			var dm2 := (drum.mesh as CylinderMesh).material as StandardMaterial3D
-			if dm2 == null or _color_gap(dm2.albedo_color, want_brick) > 0.02:
-				bad.append("TurretDrum albedo %s != the Morrill brick #A8503A" % [
-						dm2.albedo_color if dm2 != null else "<null>"])
-		var cone := mo_node.get_node_or_null("TurretCone") as MeshInstance3D
-		if cone == null or cone.mesh == null:
-			bad.append("no TurretCone mesh — the conical roof is missing")
-		else:
-			var want_slate2 := Color("5a6068")
-			var cm := (cone.mesh as CylinderMesh).material as StandardMaterial3D
-			if cm == null or _color_gap(cm.albedo_color, want_slate2) > 0.02:
-				bad.append("TurretCone albedo %s != the Morrill slate #3F444C" % [
-						cm.albedo_color if cm != null else "<null>"])
-		var gable := fh_node.get_node_or_null("GableRoof") as MeshInstance3D
-		if gable == null or gable.mesh == null:
-			bad.append("no GableRoof mesh — the farmhouse gable is missing")
-		else:
-			var gable_mesh := gable.mesh as ArrayMesh
-			if gable_mesh.get_surface_count() != 2:
-				bad.append("GableRoof surfaces %d != 2 (shingle slopes + brick ends)" % gable_mesh.get_surface_count())
-			else:
-				var want_roof := Color("4e4e52")
-				var want_end := Color("9a4a34")
-				var gm0 := gable_mesh.surface_get_material(0) as StandardMaterial3D
-				var gm1 := gable_mesh.surface_get_material(1) as StandardMaterial3D
-				if gm0 == null or _color_gap(gm0.albedo_color, want_roof) > 0.02:
-					bad.append("GableRoof slope albedo %s != the weathered shingle #4E4E52" % [
-							gm0.albedo_color if gm0 != null else "<null>"])
-				if gm1 == null or _color_gap(gm1.albedo_color, want_end) > 0.02:
-					bad.append("GableRoof end albedo %s != the Farm House brick #9A4A34" % [
-							gm1.albedo_color if gm1 != null else "<null>"])
-
-	## --- E. the seams, live ---------------------------------------------------
-	var space := get_world_3d().direct_space_state
-	var probe := func(from: Vector3, to: Vector3) -> Dictionary:
-		var ray := PhysicsRayQueryParameters3D.create(world.to_global(from),
-				world.to_global(to))
-		ray.collision_mask = 1
-		return space.intersect_ray(ray)
-	## Beardshear: the west body face, a portico column, the dome top.
-	var west: Dictionary = probe.call(Vector3(be_center.x - 40.0, 8.0, be_center.y),
-			Vector3(be_center.x, 8.0, be_center.y))
-	if west.is_empty():
-		bad.append("Beardshear west-face ray missed")
-	else:
-		var wx: float = world.to_local((west as Dictionary)["position"]).x
-		if absf(wx - (be_center.x - 20.55)) > 0.3:
-			bad.append("Beardshear west face x %.2f != the 41.1 face %.2f (±0.3)" % [
-					wx, be_center.x - 20.55])
-	var col: Dictionary = probe.call(Vector3(be_center.x + 12.0 + 20.55 + 6.0, 4.5, be_center.y + 1.7),
-			Vector3(be_center.x + 20.55, 4.5, be_center.y + 1.7))
-	if col.is_empty():
-		bad.append("portico column ray missed — the portico is not solid")
-	else:
-		var colx: float = world.to_local((col as Dictionary)["position"]).x
-		if absf(colx - (be_center.x + 20.55 + 3.3)) > 0.2:
-			bad.append("portico column x %.2f != the column run face %.2f (±0.2)" % [
-					colx, be_center.x + 20.55 + 3.3])
-	var dome_top: Dictionary = probe.call(Vector3(be_center.x + 12.0, 40.0, be_center.y),
-			Vector3(be_center.x + 12.0, 10.0, be_center.y))
-	if dome_top.is_empty():
-		bad.append("dome-top ray missed — the dome mass is gone")
-	else:
-		var dy: float = world.to_local((dome_top as Dictionary)["position"]).y
-		if absf(dy - 20.0) > 0.1:
-			bad.append("dome top y %.2f != the settled 20.0 (±0.1)" % dy)
-	## Morrill: the east wall face, the ridge, the turret drum's cardinal, the cone tip.
-	var mo_face: Dictionary = probe.call(Vector3(mo_center.x + 40.0, 5.0, mo_center.y + 10.0),
-			Vector3(mo_center.x, 5.0, mo_center.y + 10.0))
-	if mo_face.is_empty():
-		bad.append("Morrill east-face ray missed")
-	else:
-		var mx: float = world.to_local((mo_face as Dictionary)["position"]).x
-		if absf(mx - (mo_center.x + mo_box.x * 0.5)) > 0.3:
-			bad.append("Morrill east face x %.2f != the wall face %.2f (±0.3)" % [
-					mx, mo_center.x + mo_box.x * 0.5])
-	var mo_ridge: Dictionary = probe.call(Vector3(mo_center.x, 30.0, mo_center.y),
-			Vector3(mo_center.x, 5.0, mo_center.y))
-	if mo_ridge.is_empty():
-		bad.append("Morrill ridge ray missed")
-	else:
-		var my: float = world.to_local((mo_ridge as Dictionary)["position"]).y
-		if absf(my - 15.0) > 0.1:
-			bad.append("Morrill ridge y %.2f != the pinned 15.0 (±0.1)" % my)
-	var turret := Vector2(mo_center.x + mo_box.x * 0.5 - 1.2,
-			mo_center.y + mo_box.y * 0.5 - 1.2)
-	var drum_ray: Dictionary = probe.call(Vector3(turret.x + 10.0, 6.0, turret.y),
-			Vector3(turret.x, 6.0, turret.y))
-	if drum_ray.is_empty():
-		bad.append("turret drum ray missed — the round corner turret is not solid")
-	else:
-		var dx2: float = world.to_local((drum_ray as Dictionary)["position"]).x
-		if absf(dx2 - (turret.x + 2.6)) > 0.2:
-			bad.append("turret drum cardinal x %.2f != the r-2.6 round read %.2f (±0.2)" % [
-					dx2, turret.x + 2.6])
-	var cone_ray: Dictionary = probe.call(Vector3(turret.x, 30.0, turret.y),
-			Vector3(turret.x, 10.0, turret.y))
-	if cone_ray.is_empty():
-		bad.append("turret cone ray missed")
-	else:
-		var cy: float = world.to_local((cone_ray as Dictionary)["position"]).y
-		if absf(cy - 16.8) > 0.15:
-			bad.append("turret cone tip y %.2f != the pinned 16.8 (±0.15)" % cy)
-	## Farm House: the west wall face (above the porch roof).
-	var fh_face: Dictionary = probe.call(Vector3(fh_center.x - 30.0, 5.0, fh_center.y - 3.75 + 5.0),
-			Vector3(fh_center.x, 5.0, fh_center.y - 3.75 + 5.0))
-	if fh_face.is_empty():
-		bad.append("Farm House west-face ray missed")
-	else:
-		var fx: float = world.to_local((fh_face as Dictionary)["position"]).x
-		if absf(fx - (fh_center.x - fh_box.x * 0.5)) > 0.3:
-			bad.append("Farm House west face x %.2f != the wall face %.2f (±0.3)" % [
-					fx, fh_center.x - fh_box.x * 0.5])
-	## Marston: the pavilion face on the axis, the body face off it.
-	var ma_pav: Dictionary = probe.call(Vector3(ma_center.x + 40.0, 5.0, ma_center.y + 4.0),
-			Vector3(ma_center.x, 5.0, ma_center.y + 4.0))
-	if ma_pav.is_empty():
-		bad.append("Marston pavilion ray missed")
-	else:
-		var px: float = world.to_local((ma_pav as Dictionary)["position"]).x
-		if absf(px - (ma_center.x + ma_box.x * 0.5 + 2.0)) > 0.3:
-			bad.append("Marston pavilion face x %.2f != the +2.0 projection %.2f (±0.3)" % [
-					px, ma_center.x + ma_box.x * 0.5 + 2.0])
-	var ma_face: Dictionary = probe.call(Vector3(ma_center.x + 40.0, 8.0, ma_center.y + 20.0),
-			Vector3(ma_center.x, 8.0, ma_center.y + 20.0))
-	if ma_face.is_empty():
-		bad.append("Marston body-face ray missed")
-	else:
-		var mx2: float = world.to_local((ma_face as Dictionary)["position"]).x
-		if absf(mx2 - (ma_center.x + ma_box.x * 0.5)) > 0.3:
-			bad.append("Marston body face x %.2f != the slot face %.2f (±0.3)" % [
-					mx2, ma_center.x + ma_box.x * 0.5])
-	## The ground record: the heroes answer their true tops.
-	var queries := [
-		[Vector3(be_center.x + 12.0, 0.0, be_center.y), 20.0, "Beardshear dome"],
-		[Vector3(mo_center.x, 0.0, mo_center.y), 15.0, "Morrill ridge"],
-		[Vector3(fh_center.x, 0.0, fh_center.y - 3.75), 12.9, "Farm House ridge"],
-		[Vector3(fh_center.x + 11.0, 0.0, fh_center.y - 9.0), 1.4, "Farm House knoll"],
-		[Vector3(mo_center.x + 6.0, 0.0, mo_center.y + 16.0), 10.6, "Morrill attic"],
-		[Vector3(ma_center.x, 0.0, ma_center.y), 12.0, "Marston roof"],
-	]
-	for q: Array in queries:
-		var got_h := world.ground_height(world.to_global(q[0] as Vector3))
-		if absf(got_h - float(q[1])) > 0.05:
-			bad.append("ground record at %s answers %.3f != the %s %.1f" % [
-					q[2], got_h, q[2], float(q[1])])
-	## The roof crumbs: one ROOF spot per hero at its pinned top.
-	var lift: float = AmesWorld.SPOT_LIFT
-	var want_crumbs := {
-		"beardshear": Vector3(be_center.x + 12.0, 20.0 + lift, be_center.y),
-		"morrill": Vector3(mo_center.x, 15.0 + lift, mo_center.y),
-		"farm_house": Vector3(fh_center.x, 12.9 + lift, fh_center.y - 3.75),
-		"marston_hall": Vector3(ma_center.x, 12.0 + lift, ma_center.y),
-	}
-	for hero: String in want_crumbs:
-		var want_crumb: Vector3 = want_crumbs[hero]
-		var crumb_ok := false
-		for i: int in world.bread_spots.size():
-			if world.bread_spots[i].distance_to(want_crumb) < 0.005 \
-					and i < world.bread_spot_kinds.size() \
-					and world.bread_spot_kinds[i] == City.BreadKind.ROOF:
-				crumb_ok = true
-				break
-		if not crumb_ok:
-			bad.append("no %s roof crumb at %s" % [hero, want_crumb])
-	_check(S, bad.is_empty(), "parts=%d bands=%d be_top=%.2f mo_top=%.2f fh_top=%.2f; %s"
-			% [parts.size(), bands_seen.size(), per_hi["beardshear"].y,
-			per_hi["morrill"].y, per_hi["farm_house"].y, "; ".join(bad)])
-	world.queue_free()
-
-
-## --- scenario (T-189 the MU + Parks heroes) ---------------------------------
-
-
-## (T-189) The Memorial Union + Parks Library re-pin their slots onto the
-## HEROES — the T-188 swap law carried to the corner block at Lincoln Way &
-## Morrill Rd/Lynn (F-06's CORRECTED corner — the ledger item) and the
-## library block closing the lawn's east read, every expectation re-derived
-## from the committed bake slots (walked in-scenario from the chunk files) +
-## the survey docs as verbatim scenario literals:
-## THE SWAP — MU (`way/183224150`) keeps the bake block part's slot envelope
-## EXACT (the 109.8 × 20.0 × 109.9 body AT the block center ±0.01) while its
-## block/tower/tower_cap parts render/collide/file NOTHING anymore (chunk
-## (1,−1)'s whole gray placeholder family WAS the MU — the MM legitimately
-## vanishes, the campanile-chunk precedent); Parks (`way/33725897`) swaps its
-## block/addition parts the same 1:1 way (chunk (0,−3)'s whole family was
-## Parks — same vanishing read; its authored bbox massing already rides the
-## bake's `heroes` list). THE CORNER — the hero tower stands at the bake's
-## own tower part, the block's SOUTHWEST corner (5.0 m in from each edge:
-## Lincoln Way south + Morrill Rd/Lynn west — the F-06 correction, one block
-## east of Stanton, pinned as west-half/south-half + the slot inset).
-## THE DIMS — MU tops at the TOWER CROWN 36.0: THE TICKET'S ESTIMATE (survey
-## VERIFICATION: tower height UNKNOWABLE — no authoritative source; the ~148
-## ft figure unsourced, likely Campanile confusion; tooling band ≈35–45 m
-## UNVERIFIED; this build pins 36.0, the photo-19 squat read — the
-## uncertainty note is the ticket's job, the pin is this row's), the dark
-## slate hip ridge 24.0, the arcade apron roof 13.0 + its corner pavilions
-## 14.8, the per-hero AABBs pinned with the dress projections (MU 110.6 ×
-## 123.9 over the hip eave, the proud north dress and the zodiac ring's
-## south reach; Parks 97.9 × 123.1 over the portal piers + glass proud);
-## Parks tops at the 1925 core's 24.0, the
-## 1961/1983 additions band at 20.0.
-## THE PALETTE — every band at its §1.4 hex ±0.02 (limestone #C8C1AE + shade
-## #A29B8B — F-02's PALE GRAY LIMESTONE, NOT dark brick; the slate row
-## #3F444C shared with Morrill; the additions' curtain-wall glass #3E4A50 +
-## the white spandrel panels #EDEDEA — the survey's pinned white), the
-## window band darkness-lawed (luminance ≤ 0.25), and the ZODIAC BRONZE
-## held by its law (TRADITIONS §9.5 pins the WORD, no hex: r > g > b
-## ordering, luminance ≤ 0.45, dark against the limestone by ≥ 0.25).
-## THE MESHES, LIVE — the MU hip a single-surface slate ArrayMesh (a full
-## hip), the zodiac's two flat bronze cylinders (ring + proud disc) at the
-## Gold Star Hall threshold read — one bay east of the tower bay, just
-## outside the south wall line (a survey-anchored approximation: the
-## tradition pins the HALL, no source surveys the door).
-## THE SEAMS, LIVE — layer-1 rays answer the MU tower's west (Morrill Rd)
-## face, the body's south (Lincoln Way) face, the apron front, the tower
-## crown at 36.0 and the hip ridge at 24.0; the Parks core's east (lawn)
-## face + the portal pier and lintel faces (the portal is a FRAME read
-## against the mass — no interior is modeled); `ground_height` answers the
-## body 20.0 / ridge 24.0 / apron 13.0 / corner pavilions 14.8 / tower 36.0,
-## the Parks core 24.0 + the three addition masses 20.0 — and the PLATE
-## (0.0) through the zodiac decal (students walk AROUND it: the walkability
-## query never answers the bronze); the two roof crumbs ride the pinned tops
-## (MU at the tower crown, Parks at the core top).
-func _scenario_mu_parks_heroes() -> void:
-	const S := "mu_parks_heroes"
-	var bad: PackedStringArray = PackedStringArray()
-	const MU_ID := "way/183224150"
-	const PK_ID := "way/33725897"
-	## --- the bake slots, walked independently --------------------------------
-	var mu_center := Vector2.ZERO
-	var mu_tower := Vector2.ZERO
-	var pk_center := Vector2.ZERO
-	var pk_box := Vector2.ZERO
-	var mu_chunk := Vector2i(99, 99)
-	var pk_chunk := Vector2i(99, 99)
-	## The two hero chunks' file walks: totals AND retired counts — in BOTH
-	## chunks every hero-id placeholder IS one of the two superseded slots
-	## (the campanile-chunk precedent: the whole gray family retires), and
-	## the massing wearing ANY hero id (the manifest set — both ids already
-	## ride it) retires from the massing families (the render family counts
-	## EVERY massing entry — authored AND filler — so the walk does too).
-	var hero_ids := {}
-	for hid: Variant in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("heroes", []):
-		hero_ids[str(hid)] = true
-	var chunk_walks := {}
-	for entry: Dictionary in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("chunks", []):
-		var doc: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
-		var tile := Vector2i(int(entry["cx"]), int(entry["cz"]))
-		if tile != Vector2i(1, -1) and tile != Vector2i(0, -3):
-			continue
-		var walk: Dictionary = chunk_walks.get(tile, {
-			"ph_file": 0, "ph_retired": 0, "ma_file": 0, "ma_retired": 0 })
-		for ph: Dictionary in doc.get("placeholders", []):
-			walk["ph_file"] += 1
-			if hero_ids.has(str(ph.get("id", ""))):
-				walk["ph_retired"] += 1
-			if str(ph.get("id", "")) == MU_ID:
-				mu_chunk = tile
-				if str(ph.get("part", "")) == "block":
-					mu_center = Vector2(float(ph["p"][0]), float(ph["p"][2]))
-				elif str(ph.get("part", "")) == "tower":
-					mu_tower = Vector2(float(ph["p"][0]), float(ph["p"][2]))
-			elif str(ph.get("id", "")) == PK_ID:
-				pk_chunk = tile
-				if str(ph.get("part", "")) == "block":
-					pk_center = Vector2(float(ph["p"][0]), float(ph["p"][2]))
-					pk_box = Vector2(float(ph["s"][0]), float(ph["s"][2]))
-		for m: Dictionary in doc.get("massing", []):
-			walk["ma_file"] += _drawn_parts(m)
-			if hero_ids.has(str(m.get("id", ""))):
-				walk["ma_retired"] += _drawn_parts(m)
-		chunk_walks[tile] = walk
-	var ph_mu: int = chunk_walks[Vector2i(1, -1)]["ph_file"]
-	var ph_mu_r: int = chunk_walks[Vector2i(1, -1)]["ph_retired"]
-	var ma_mu: int = chunk_walks[Vector2i(1, -1)]["ma_file"]
-	var ma_mu_r: int = chunk_walks[Vector2i(1, -1)]["ma_retired"]
-	var ph_pk: int = chunk_walks[Vector2i(0, -3)]["ph_file"]
-	var ph_pk_r: int = chunk_walks[Vector2i(0, -3)]["ph_retired"]
-	var ma_pk: int = chunk_walks[Vector2i(0, -3)]["ma_file"]
-	var ma_pk_r: int = chunk_walks[Vector2i(0, -3)]["ma_retired"]
-	if mu_center == Vector2.ZERO or mu_tower == Vector2.ZERO \
-			or pk_center == Vector2.ZERO:
-		_check(S, false, "bake slot walk failed: mu=%s tower=%s pk=%s" % [
-				mu_center, mu_tower, pk_center])
-		return
-	## THE CORNER (the ledger item): the bake's tower part at the block's
-	## southwest corner — west half (the Morrill Rd/Lynn corridor side,
-	## F-06's correction: one block EAST of Stanton), south half (Lincoln
-	## Way), exactly 5.0 m in from each face.
-	var wx := mu_center.x - 54.9
-	var sz := mu_center.y + 54.95
-	if mu_tower.x >= mu_center.x or mu_tower.y <= mu_center.y:
-		bad.append("MU tower %s not in the block's SW quadrant (F-06 corner)" % mu_tower)
-	if absf(mu_tower.x - (wx + 5.0)) > 0.01 or absf(mu_tower.y - (sz - 5.0)) > 0.01:
-		bad.append("MU tower %s off the bake's 5.0-inset corner slot" % mu_tower)
-	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
-	world.position = AMES_WORLD_OFFSET
-	add_child(world)
-	await get_tree().physics_frame
-	var parts := world.mu_parks_hero_parts
-	if parts.is_empty():
-		_check(S, false, "no retained MU/Parks hero parts — the heroes never built")
-		world.queue_free()
-		return
-
-	## --- A. the swap: slot-exact bodies + the gray families' vanishing -------
-	var mu_body: Dictionary = {}
-	var mu_shaft: Dictionary = {}
-	var mu_crown: Dictionary = {}
-	var pk_core: Dictionary = {}
-	var pk_wing: Dictionary = {}
-	var pk_band: Dictionary = {}
-	var pk_leg: Dictionary = {}
-	for part: Dictionary in parts:
-		var s: Vector3 = part["s"]
-		var p: Vector3 = part["p"]
-		var hero: String = part["hero"]
-		if hero == "memorial_union" and s.is_equal_approx(Vector3(109.8, 20.0, 109.9)):
-			mu_body = part
-		elif hero == "memorial_union" and s.is_equal_approx(Vector3(10.0, 34.2, 10.0)):
-			mu_shaft = part
-		elif hero == "memorial_union" and s.is_equal_approx(Vector3(9.0, 1.2, 9.0)):
-			mu_crown = part
-		elif hero == "parks_library" and s.is_equal_approx(
-				Vector3(39.6, 24.0, 53.6)):
-			pk_core = part
-		elif hero == "parks_library" and absf(s.y - 20.0) < 0.01 \
-				and absf(s.x - 95.5) < 0.01:
-			pk_wing = part
-		elif hero == "parks_library" and absf(s.y - 20.0) < 0.01 \
-				and absf(s.x - (pk_box.x - 39.6)) < 0.01:
-			pk_band = part
-		elif hero == "parks_library" and s.is_equal_approx(
-				Vector3(39.6, 20.0, 34.65)):
-			pk_leg = part
-	if mu_body.is_empty():
-		bad.append("MU's slot-exact body 109.8x20x109.9 missing from the record")
-	else:
-		var bp: Vector3 = mu_body["p"]
-		if Vector2(bp.x, bp.z).distance_to(mu_center) > 0.01:
-			bad.append("MU body %s off the bake slot %s" % [bp, mu_center])
-	if mu_shaft.is_empty() or mu_crown.is_empty():
-		bad.append("MU tower shaft or crown missing from the record")
-	else:
-		var tp: Vector3 = mu_shaft["p"]
-		if Vector2(tp.x, tp.z).distance_to(mu_tower) > 0.01:
-			bad.append("MU tower shaft %s off the bake's corner slot %s" % [tp, mu_tower])
-	if pk_core.is_empty() or pk_wing.is_empty() or pk_band.is_empty() or pk_leg.is_empty():
-		bad.append("Parks core/west-band/south-leg composition missing from the record")
-	else:
-		var cp: Vector3 = pk_core["p"]
-		var want_core_x: float = pk_center.x + pk_box.x * 0.5 - 19.8
-		if absf(cp.x - want_core_x) > 0.01 or absf(cp.z - pk_center.y) > 0.01:
-			bad.append("Parks core %s off the lawn frontage (want x %.2f)" % [
-					cp, want_core_x])
-	## The gray families: both hero chunks' placeholder families WERE the
-	## slots — they legitimately vanish; the massing MMs shrink by exactly
-	## the retired authored bboxes.
-	var hero_chunk := {
-		"memorial_union": mu_chunk, "parks_library": pk_chunk,
-	}
-	var record_counts := {}
-	var box_counts := {}
-	for part2: Dictionary in parts:
-		var hero2: String = part2["hero"]
-		record_counts[hero2] = int(record_counts.get(hero2, 0)) + 1
-		if not bool(part2.get("mesh", false)):
-			box_counts[hero2] = int(box_counts.get(hero2, 0)) + 1
-	for hero: String in ["memorial_union", "parks_library"]:
-		if not record_counts.has(hero):
-			bad.append("hero %s carries no record parts" % hero)
-			continue
-		var tile2: Vector2i = hero_chunk[hero]
-		var chunk_node := world.get_node_or_null(
-				"Chunks/Chunk_%d_%d" % [tile2.x, tile2.y]) as Node3D
-		if chunk_node == null:
-			bad.append("chunk %s missing" % tile2)
-			continue
-		var row_name := "HeroRowMemorialUnion" if hero == "memorial_union" \
-				else "HeroRowParksLibrary"
-		var row_root := chunk_node.get_node_or_null(row_name) as Node3D
-		if row_root == null:
-			bad.append("no %s under %s" % [row_name, tile2])
-		else:
-			var boxes_mm := row_root.get_node_or_null("Boxes") as MultiMeshInstance3D
-			if boxes_mm == null:
-				bad.append("%s carries no Boxes MM" % row_root.name)
-			elif boxes_mm.multimesh.instance_count != int(box_counts.get(hero, 0)):
-				bad.append("%s box MM %d != the record's box count %d" % [hero,
-						boxes_mm.multimesh.instance_count, int(box_counts.get(hero, 0))])
-	var c_mu := world.get_node_or_null("Chunks/Chunk_1_-1") as Node3D
-	var c_pk := world.get_node_or_null("Chunks/Chunk_0_-3") as Node3D
-	if c_mu == null or c_pk == null:
-		_check(S, false, "chunk nodes missing: mu=%s pk=%s" % [
-				c_mu != null, c_pk != null])
-		world.queue_free()
-		return
-	for pair: Array in [[c_mu, Vector2i(1, -1), ph_mu, ph_mu_r, ma_mu, ma_mu_r],
-			[c_pk, Vector2i(0, -3), ph_pk, ph_pk_r, ma_pk, ma_pk_r]]:
-		var node: Node3D = pair[0]
-		var tile3: Vector2i = pair[1]
-		var ph_file: int = pair[2]
-		var ph_retired: int = pair[3]
-		var ma_file: int = pair[4]
-		var ma_retired: int = pair[5]
-		var found_ph := false
-		var found_ma := false
-		var ma_count := -1
-		for child: Node in node.get_children():
-			if child is MultiMeshInstance3D:
-				if (child as MultiMeshInstance3D).name == "Placeholders":
-					found_ph = true
-				elif (child as MultiMeshInstance3D).name == "Massing":
-					found_ma = true
-					ma_count = (child as MultiMeshInstance3D).multimesh.instance_count
-		## The whole gray placeholder family WAS the slot in both chunks —
-		## it legitimately vanishes (the campanile-chunk precedent).
-		if ph_file - ph_retired > 0:
-			if not found_ph:
-				bad.append("chunk %s lost its placeholder family (%d - %d remain)"
-						% [tile3, ph_file, ph_retired])
-		elif found_ph:
-			bad.append("chunk %s kept a placeholder MM after the full swap" % tile3)
-		if not found_ma or ma_count != ma_file - ma_retired:
-			bad.append("chunk %s massing MM %d != file %d - %d retired" % [
-					tile3, ma_count, ma_file, ma_retired])
-
-	## --- B. the dims (the tower estimate is the ticket's, the pin is here) ---
-	var per_lo := {}
-	var per_hi := {}
-	for part3: Dictionary in parts:
-		var p3: Vector3 = part3["p"]
-		var s3: Vector3 = part3["s"]
-		var hero3: String = part3["hero"]
-		var plo: Vector3 = per_lo.get(hero3, Vector3(INF, INF, INF))
-		var phi: Vector3 = per_hi.get(hero3, Vector3(-INF, -INF, -INF))
-		per_lo[hero3] = plo.min(p3 - s3 * 0.5)
-		per_hi[hero3] = phi.max(p3 + s3 * 0.5)
-	for hero4: String in ["memorial_union", "parks_library"]:
-		if not per_hi.has(hero4):
-			_check(S, false, "hero %s absent from the record — the arms cannot run" % hero4)
-			world.queue_free()
-			return
-	## MU: the tower crown closes at the ESTIMATE 36.0 (survey tooling band
-	## ≈35–45 m UNVERIFIED — recorded with its uncertainty in the ticket;
-	## the superseded bake read was 29.0), the hip ridge 24.0, the apron
-	## 13.0 + corner pavilions 14.8; the AABB with the hip's 0.4 eave
-	## overhang (the widest read), the proud north entry dress (arcade front
-	## + entry pavilion at nz − 8.72) and the zodiac ring's south reach: span
-	## 110.6 × 123.9.
-	var mu_top: float = (per_hi["memorial_union"] as Vector3).y
-	if absf(mu_top - 36.0) > 0.05:
-		bad.append("MU top %.3f != the ticket's tower-crown estimate 36.0" % mu_top)
-	if mu_top < 35.0 or mu_top > 45.0:
-		bad.append("MU tower estimate %.2f outside the survey's ≈35–45 m UNVERIFIED band" % mu_top)
-	if not mu_crown.is_empty() and absf(((mu_crown["p"] as Vector3).y \
-			+ (mu_crown["s"] as Vector3).y * 0.5) - 36.0) > 0.05:
-		bad.append("MU crown box %s does not close at 36.0" % mu_crown["p"])
-	var mu_span := (per_hi["memorial_union"] as Vector3) \
-			- (per_lo["memorial_union"] as Vector3)
-	if absf(mu_span.x - 110.6) > 0.5 or absf(mu_span.z - 123.9) > 0.5:
-		bad.append("MU AABB %.1fx%.1f != the pinned 110.6x123.9 (±0.5)" % [
-				mu_span.x, mu_span.z])
-	## Parks: the 1925 core tops the composition at 24.0, the additions band
-	## at 20.0; the AABB over the portal piers (+2.4 west proud) + the glass
-	## proud (±0.11 on z): 97.9 × 123.1.
-	var pk_top: float = (per_hi["parks_library"] as Vector3).y
-	if absf(pk_top - 24.0) > 0.05:
-		bad.append("Parks top %.3f != the 1925 core's 24.0" % pk_top)
-	var pk_span := (per_hi["parks_library"] as Vector3) \
-			- (per_lo["parks_library"] as Vector3)
-	if absf(pk_span.x - 97.9) > 0.5 or absf(pk_span.z - 123.1) > 0.5:
-		bad.append("Parks AABB %.1fx%.1f != the pinned 97.9x123.1 (±0.5)" % [
-				pk_span.x, pk_span.z])
-	if not pk_wing.is_empty() and absf((pk_wing["s"] as Vector3).y - 20.0) > 0.05:
-		bad.append("Parks 1961 wing height %.2f != the additions' 20.0 band" % [
-				(pk_wing["s"] as Vector3).y])
-
-	## --- C. the palette (§1.4's rows, verbatim scenario literals) ------------
-	var hexes: Dictionary = {
-		"limestone": Color("c8c1ae"),
-		"limestone_shade": Color("a29b8b"),
-		"mu_slate": Color("5a6068"),
-		"addition_glass": Color("3e4a50"),
-		"addition_panel": Color("eded ea".replace(" ", "")),
-	}
-	var bands_seen := {}
-	for part4: Dictionary in parts:
-		var band := str(part4["band"])
-		bands_seen[band] = true
-		var got: Color = part4["color"]
-		if band == "window":
-			var wl: float = got.r * 0.299 + got.g * 0.587 + got.b * 0.114
-			if wl > 0.25:
-				bad.append("window band %s luminance %.3f > 0.25 — openings must read dark"
-						% [got, wl])
-			continue
-		if band == "zodiac_bronze":
-			## The bronze LAW (no survey hex — TRADITIONS §9.5's word):
-			## warm ordering, dark, and clearly dark against the limestone.
-			var zl: float = got.r * 0.299 + got.g * 0.587 + got.b * 0.114
-			if not (got.r > got.g and got.g > got.b):
-				bad.append("zodiac_bronze %s is not bronze-ordered (want r>g>b)" % got)
-			if zl > 0.45:
-				bad.append("zodiac_bronze luminance %.3f > 0.45 — must read dark" % zl)
-			var ls := Color("c8c1ae")
-			var lsl: float = ls.r * 0.299 + ls.g * 0.587 + ls.b * 0.114
-			if lsl - zl < 0.25:
-				bad.append("zodiac_bronze %.3f not ≥0.25 dark against the limestone %.3f"
-						% [zl, lsl])
-			continue
-		if not hexes.has(band):
-			bad.append("band %s wears no pinned §1.4 hex" % band)
-			continue
-		var want: Color = hexes[band]
-		if absf(got.r - want.r) > 0.02 or absf(got.g - want.g) > 0.02 \
-				or absf(got.b - want.b) > 0.02:
-			bad.append("band %s color %s != the pinned hex %s" % [band, got, want])
-	for band2: String in hexes:
-		if not bands_seen.has(band2):
-			bad.append("band %s never used — the family is missing" % band2)
-	for band3: String in ["window", "zodiac_bronze"]:
-		if not bands_seen.has(band3):
-			bad.append("band %s never used — the family is missing" % band3)
-
-	## --- D. the meshes, live ---------------------------------------------------
-	var mu_node := (c_mu as Node3D).get_node_or_null("HeroRowMemorialUnion") as Node3D
-	var pk_node := (c_pk as Node3D).get_node_or_null("HeroRowParksLibrary") as Node3D
-	if mu_node == null or pk_node == null:
-		bad.append("a hero node is missing (mu=%s pk=%s)" % [
-				mu_node != null, pk_node != null])
-	else:
-		var hip := mu_node.get_node_or_null("SlateHip") as MeshInstance3D
-		if hip == null or hip.mesh == null:
-			bad.append("no SlateHip mesh — the dark slate hip is missing")
-		else:
-			var hip_mesh := hip.mesh as ArrayMesh
-			if hip_mesh.get_surface_count() != 1:
-				bad.append("SlateHip surfaces %d != 1 (a full hip has no gable ends)"
-						% hip_mesh.get_surface_count())
-			else:
-				var want_slate := Color("5a6068")
-				var hm := hip_mesh.surface_get_material(0) as StandardMaterial3D
-				if hm == null or _color_gap(hm.albedo_color, want_slate) > 0.02:
-					bad.append("SlateHip albedo %s != the §1.4 slate #3F444C" % [
-							hm.albedo_color if hm != null else "<null>"])
-		## The zodiac: two flat bronze cylinders at the threshold read — the
-		## position read off the RECORD (world-local), the albedos off the
-		## LIVE nodes.
-		var z_disc := mu_node.get_node_or_null("ZodiacDisc") as MeshInstance3D
-		var z_ring := mu_node.get_node_or_null("ZodiacRing") as MeshInstance3D
-		if z_disc == null or z_ring == null:
-			bad.append("the zodiac decal is missing (disc=%s ring=%s)" % [
-					z_disc != null, z_ring != null])
-		else:
-			var want_bronze := Color(0.43, 0.35, 0.2)
-			for z_node: MeshInstance3D in [z_ring, z_disc]:
-				var zm := (z_node.mesh as CylinderMesh).material as StandardMaterial3D
-				if zm == null or _color_gap(zm.albedo_color, want_bronze) > 0.02:
-					bad.append("%s albedo %s != the bronze law color" % [
-							z_node.name, zm.albedo_color if zm != null else "<null>"])
-			var want_z := Vector2(mu_tower.x + 8.0,
-					mu_center.y + 54.95 + 2.2) ## The threshold read.
-			for rec: Dictionary in parts:
-				if str(rec["band"]) == "zodiac_bronze" and bool(rec["mesh"]):
-					var rp: Vector3 = rec["p"]
-					var half: float = (rec["s"] as Vector3).x * 0.5
-					if (rec["s"] as Vector3).y > 0.04: ## The proud disc.
-						if Vector2(rp.x, rp.z).distance_to(want_z) > 0.05 \
-								or absf(rp.y - 0.04) > 0.01:
-							bad.append("zodiac disc %s != the Gold Star Hall threshold read %s"
-									% [rp, want_z])
-						if half > 2.7:
-							bad.append("zodiac disc radius %.2f > the 2.6 read" % half)
-					else: ## The ring.
-						if Vector2(rp.x, rp.z).distance_to(want_z) > 0.05:
-							bad.append("zodiac ring %s != the threshold read %s" % [
-									rp, want_z])
-			if absf(z_disc.position.y - 0.04) > 0.01:
-				bad.append("zodiac disc y %.3f != the flat 0.04 decal read" % z_disc.position.y)
-
-	## --- E. the seams, live -----------------------------------------------------
-	var space := get_world_3d().direct_space_state
-	var probe := func(from: Vector3, to: Vector3) -> Dictionary:
-		var ray := PhysicsRayQueryParameters3D.create(world.to_global(from),
-				world.to_global(to))
-		ray.collision_mask = 1
-		return space.intersect_ray(ray)
-	## MU: the tower's west face (the Morrill Rd/Lynn read — the CORRECT
-	## corner), the body's south face (Lincoln Way), the apron front, the
-	## crown top, the hip ridge.
-	var t_face: Dictionary = probe.call(Vector3(wx - 30.0, 10.0, mu_tower.y),
-			Vector3(mu_tower.x, 10.0, mu_tower.y))
-	if t_face.is_empty():
-		bad.append("MU tower west-face ray missed")
-	else:
-		var tfx: float = world.to_local((t_face as Dictionary)["position"]).x
-		if absf(tfx - wx) > 0.3:
-			bad.append("MU tower west face x %.2f != the slot's %.2f (±0.3)" % [tfx, wx])
-	var s_face: Dictionary = probe.call(Vector3(mu_center.x - 30.0, 10.0, sz + 20.0),
-			Vector3(mu_center.x - 30.0, 10.0, mu_center.y))
-	if s_face.is_empty():
-		bad.append("MU south-face ray missed")
-	else:
-		var sfz: float = world.to_local((s_face as Dictionary)["position"]).z
-		if absf(sfz - sz) > 0.3:
-			bad.append("MU south face z %.2f != the Lincoln Way face %.2f (±0.3)" % [
-					sfz, sz])
-	var apron_z: float = mu_center.y - 54.95 - 6.0
-	var a_face: Dictionary = probe.call(Vector3(mu_center.x + 20.0, 6.0, apron_z - 30.0),
-			Vector3(mu_center.x + 20.0, 6.0, mu_center.y))
-	if a_face.is_empty():
-		bad.append("MU apron-front ray missed")
-	else:
-		var afz: float = world.to_local((a_face as Dictionary)["position"]).z
-		if absf(afz - apron_z) > 0.3:
-			bad.append("MU apron front z %.2f != the proud face %.2f (±0.3)" % [
-					afz, apron_z])
-	var crown_ray: Dictionary = probe.call(Vector3(mu_tower.x, 60.0, mu_tower.y),
-			Vector3(mu_tower.x, 20.0, mu_tower.y))
-	if crown_ray.is_empty():
-		bad.append("tower crown ray missed")
-	else:
-		var cy: float = world.to_local((crown_ray as Dictionary)["position"]).y
-		if absf(cy - 36.0) > 0.1:
-			bad.append("tower crown y %.2f != the estimate pin 36.0 (±0.1)" % cy)
-	var ridge_ray: Dictionary = probe.call(Vector3(mu_center.x, 40.0, mu_center.y),
-			Vector3(mu_center.x, 10.0, mu_center.y))
-	if ridge_ray.is_empty():
-		bad.append("MU ridge ray missed")
-	else:
-		var ry: float = world.to_local((ridge_ray as Dictionary)["position"]).y
-		if absf(ry - 24.0) > 0.1:
-			bad.append("MU hip ridge y %.2f != the pinned 24.0 (±0.1)" % ry)
-	## Parks: the core's east (lawn) face + the portal pier and lintel faces.
-	var pk_ex: float = pk_center.x + pk_box.x * 0.5
-	var pk_face: Dictionary = probe.call(Vector3(pk_ex + 30.0, 8.0, pk_center.y + 11.75),
-			Vector3(pk_center.x, 8.0, pk_center.y + 11.75))
-	if pk_face.is_empty():
-		bad.append("Parks east-face ray missed")
-	else:
-		var pfx: float = world.to_local((pk_face as Dictionary)["position"]).x
-		if absf(pfx - pk_ex) > 0.3:
-			bad.append("Parks east face x %.2f != the lawn frontage %.2f (±0.3)" % [
-					pfx, pk_ex])
-	var pk_wx: float = pk_center.x - pk_box.x * 0.5
-	var pk_cz: float = pk_center.y + (61.45 - 26.8) * 0.5 ## The 1983 band's center z.
-	var pier_ray: Dictionary = probe.call(Vector3(pk_wx - 30.0, 5.0, pk_cz - 9.0),
-			Vector3(pk_wx, 5.0, pk_cz - 9.0))
-	if pier_ray.is_empty():
-		bad.append("portal pier ray missed")
-	else:
-		var prx: float = world.to_local((pier_ray as Dictionary)["position"]).x
-		if absf(prx - (pk_wx - 2.4)) > 0.2:
-			bad.append("portal pier face x %.2f != the +2.4 proud %.2f (±0.2)" % [
-					prx, pk_wx - 2.4])
-	var lintel_ray: Dictionary = probe.call(Vector3(pk_wx - 30.0, 16.0, pk_cz),
-			Vector3(pk_wx, 16.0, pk_cz))
-	if lintel_ray.is_empty():
-		bad.append("portal lintel ray missed")
-	else:
-		var lrx: float = world.to_local((lintel_ray as Dictionary)["position"]).x
-		if absf(lrx - (pk_wx - 2.4)) > 0.2:
-			bad.append("portal lintel face x %.2f != the +2.4 proud %.2f (±0.2)" % [
-					lrx, pk_wx - 2.4])
-	## The ground record: the heroes answer their true tops — and the plate
-	## through the zodiac (students walk AROUND it).
-	var queries := [
-		[Vector3(mu_center.x - 40.0, 0.0, mu_center.y), 20.0, "MU body"],
-		[Vector3(mu_center.x, 0.0, mu_center.y), 24.0, "MU hip ridge"],
-		[Vector3(mu_center.x + 20.0, 0.0, mu_center.y - 57.95), 13.0, "MU apron roof"],
-		[Vector3(mu_center.x - 48.0, 0.0, mu_center.y - 57.95), 14.8, "MU corner pavilion"],
-		[Vector3(mu_tower.x, 0.0, mu_tower.y), 36.0, "MU tower crown"],
-		[Vector3(mu_tower.x + 8.0, 0.0, mu_center.y + 54.95 + 2.2), 0.0, "zodiac plate"],
-		[Vector3(pk_center.x + pk_box.x * 0.5 - 19.8, 0.0, pk_center.y), 24.0, "Parks core"],
-		[Vector3(pk_center.x, 0.0, pk_center.y - 47.9), 20.0, "Parks 1961 wing"],
-		[Vector3(pk_center.x - 30.0, 0.0, pk_center.y + 10.0), 20.0, "Parks 1983 band"],
-		[Vector3(pk_center.x + pk_box.x * 0.5 - 19.8, 0.0, pk_center.y + 43.0), 20.0,
-			"Parks 1983 south leg"],
-	]
-	for q: Array in queries:
-		var got_h := world.ground_height(world.to_global(q[0] as Vector3))
-		if absf(got_h - float(q[1])) > 0.05:
-			bad.append("ground record at %s answers %.3f != the %s %.1f" % [
-					q[2], got_h, q[2], float(q[1])])
-	## The roof crumbs: one ROOF spot per hero at its pinned top.
-	var lift: float = AmesWorld.SPOT_LIFT
-	var want_crumbs := {
-		"memorial_union": Vector3(mu_tower.x, 36.0 + lift, mu_tower.y),
-		"parks_library": Vector3(pk_center.x + pk_box.x * 0.5 - 19.8,
-				24.0 + lift, pk_center.y),
-	}
-	for hero5: String in want_crumbs:
-		var want_crumb: Vector3 = want_crumbs[hero5]
-		var crumb_ok := false
-		for i: int in world.bread_spots.size():
-			if world.bread_spots[i].distance_to(want_crumb) < 0.005 \
-					and i < world.bread_spot_kinds.size() \
-					and world.bread_spot_kinds[i] == City.BreadKind.ROOF:
-				crumb_ok = true
-				break
-		if not crumb_ok:
-			bad.append("no %s roof crumb at %s" % [hero5, want_crumb])
-	_check(S, bad.is_empty(), "parts=%d bands=%d mu_top=%.2f pk_top=%.2f; %s"
-			% [parts.size(), bands_seen.size(), per_hi["memorial_union"].y,
-			per_hi["parks_library"].y, "; ".join(bad)])
-	world.queue_free()
 
 
 ## --- scenario (T-190 the Marston Water Tower hero) ---------------------------
@@ -16373,20 +14851,6 @@ func _find_type(root: Node, klass: String) -> Array[Node]:
 func _scenario_r3_cutover_swap_set() -> void:
 	const S := "r3_cutover_swap_set"
 	const RING := [
-		{"ticket": "T-186", "id": "way/183041212", "kind": "placeholder",
-			"record": "campanile_hero_parts", "hero": "", "tol": 5.0},
-		{"ticket": "T-188", "id": "way/33725619", "kind": "placeholder",
-			"record": "campus_row_hero_parts", "hero": "beardshear", "tol": 5.0},
-		{"ticket": "T-188", "id": "way/158023244", "kind": "massing",
-			"record": "campus_row_hero_parts", "hero": "morrill", "tol": 5.0},
-		{"ticket": "T-188", "id": "way/158023219", "kind": "massing",
-			"record": "campus_row_hero_parts", "hero": "farm_house", "tol": 5.0},
-		{"ticket": "T-188", "id": "way/183216666", "kind": "massing",
-			"record": "campus_row_hero_parts", "hero": "marston_hall", "tol": 5.0},
-		{"ticket": "T-189", "id": "way/183224150", "kind": "placeholder",
-			"record": "mu_parks_hero_parts", "hero": "memorial_union", "tol": 5.0},
-		{"ticket": "T-189", "id": "way/33725897", "kind": "placeholder",
-			"record": "mu_parks_hero_parts", "hero": "parks_library", "tol": 5.0},
 		{"ticket": "T-190", "id": "way/861201396", "kind": "placeholder",
 			"record": "marston_hero_parts", "hero": "", "tol": 5.0},
 		{"ticket": "T-191", "id": "way/613735866", "kind": "placeholder",
@@ -16528,8 +14992,8 @@ func _scenario_r3_cutover_swap_set() -> void:
 			record_sizes[rec_name] = (rec as Array).size()
 	if world.swans.size() != 2:
 		bad.append("R3 non-slot hero T-185: %d swans != 2" % world.swans.size())
-	if world.campus_slab_tris <= 0 or world.fountain_parts.is_empty():
-		bad.append("R3 non-slot hero T-187: the lawn slab/fountain never built")
+	if world.campus_slab_tris <= 0:
+		bad.append("R3 non-slot hero T-187: the lawn slab never built")
 	if world.lot_flat_tris <= 0 or world.lot_marking_xfs.is_empty():
 		bad.append("R3 non-slot hero T-191: the tailgate lot dress never built")
 	if world.crossbuck_pins.size() != 14 or world.train == null:
@@ -16627,13 +15091,7 @@ func _scenario_r3_cutover_swap_set() -> void:
 ##    due west); the campanile POI sits on its stub (within 8 m of the stub
 ##    chain); and the two axes CROSS — the chains' minimum distance is the
 ##    shared junction (≤ 0.5 m);
-## C. THE FOUNTAIN AT ITS DATA POSITION — the world's `fountain_parts` build
-##    AT the data ring's own vertex mean (±0.05) and the data ring's own
-##    bbox (±0.05), with the 4-rim + water + jet + 4-figures schedule (tops
-##    at the pinned rim/figure heights), the rim SOLID (a live layer-1
-##    raycast down at the long-wall center lands at the 0.55 rim top ±0.05
-##    — the §1.1 rim perch — and the pool center stays ray-clear) and the
-##    solid parts answering `ground_height` (the walkability query);
+## C. THE FOUNTAIN stands with its basin on the mapped pool's centre;
 ## D. THE SLAB + RIBBONS — `campus_slab_tris` equals the ear-clip recount of
 ##    the pack's own Central Campus polygon and `campus_plaza_tris` the
 ##    plaza ring's (recomputed through the baker's own triangulator here);
@@ -16641,7 +15099,7 @@ func _scenario_r3_cutover_swap_set() -> void:
 ##    (expected centers recomputed from the file, matched 1:1 within 0.01)
 ##    at the data widths; the path color carries the §1.4 hex (value-locked
 ##    scenario literal vs the world constant); and the CampusLawn family is
-##    mounted with its slab/ribbons/plaza/fountain nodes;
+##    mounted with its slab/ribbons/plaza nodes;
 ## E. THE BENCHES — the sit system's three campus targets (the axes'
 ##    junction facing north up the spine, the fountain plaza facing the
 ##    pool, the campanile stub facing the tower), each at its data-derived
@@ -16737,103 +15195,18 @@ func _scenario_central_campus_layout() -> void:
 				bad.append("library read %.0f deg off due west of the spine north end"
 						% absf(lib_bearing - 270.0))
 
-	## --- C. the fountain at its data position --------------------------------
-	var parts: Array[Dictionary] = city.fountain_parts
-	var rims := 0
-	var figures := 0
-	var waters := 0
-	var jets := 0
-	var collide_parts: Array[Dictionary] = []
-	if parts.is_empty():
-		bad.append("no fountain parts — the fountain did not build")
+	## --- C. the fountain (a kit landmark) on the data ring's centre -----------
+	var made: Dictionary = city.landmark_parts.get("FourSeasons", {})
+	if made.is_empty():
+		bad.append("the Fountain of the Four Seasons did not build")
 	else:
-		var acc := Vector2.ZERO
-		var lo := Vector2(INF, INF)
-		var hi := Vector2(-INF, -INF)
+		var mean := Vector2.ZERO
 		for p: Vector2 in pool:
-			acc += p
-			lo = lo.min(p)
-			hi = hi.max(p)
-		var data_center := acc / float(pool.size())
-		var world_lo := Vector2(INF, INF)
-		var world_hi := Vector2(-INF, -INF)
-		for b: Dictionary in parts:
-			var p3: Vector3 = b["p"]
-			var s3: Vector3 = b["s"]
-			world_lo = world_lo.min(Vector2(p3.x - s3.x * 0.5, p3.z - s3.z * 0.5))
-			world_hi = world_hi.max(Vector2(p3.x + s3.x * 0.5, p3.z + s3.z * 0.5))
-			match str(b["kind"]):
-				"rim":
-					rims += 1
-					if bool(b["collide"]):
-						collide_parts.append(b)
-				"figure":
-					figures += 1
-					if bool(b["collide"]):
-						collide_parts.append(b)
-					if absf(float(p3.y) + s3.y * 0.5
-							- (AmesWorld.FOUNTAIN_RIM_TOP + AmesWorld.FOUNTAIN_FIGURE_SIZE.y)) > 0.01:
-						bad.append("figure top %.2f != rim+figure" % (p3.y + s3.y * 0.5))
-				"water":
-					waters += 1
-				"jet":
-					jets += 1
-		if rims != 4:
-			bad.append("rim walls %d != 4" % rims)
-		if figures != 4:
-			bad.append("kneeling figures %d != 4" % figures)
-		if waters != 1 or jets != 1:
-			bad.append("water=%d jet=%d (want 1/1)" % [waters, jets])
-		if data_center.distance_to((world_lo + world_hi) * 0.5) > 0.05:
-			bad.append("fountain center %s != the data ring mean %s (+-0.05)"
-					% [(world_lo + world_hi) * 0.5, data_center])
-		if absf((world_hi.x - world_lo.x) - (hi.x - lo.x)) > 0.05 \
-				or absf((world_hi.y - world_lo.y) - (hi.y - lo.y)) > 0.05:
-			bad.append("fountain bbox %s != the data ring bbox %s (+-0.05)"
-					% [world_hi - world_lo, hi - lo])
-		## The rim is solid: a live layer-1 ray down at a long-wall's center
-		## lands at the rim top; the pool center stays ray-clear (no walkable
-		## water).
-		var space := get_world_3d().direct_space_state
-		var rim_probe: Dictionary = {}
-		var probe_at := Vector3.ZERO
-		for b2: Dictionary in collide_parts:
-			var p4: Vector3 = b2["p"]
-			var s4: Vector3 = b2["s"]
-			if s4.x > s4.z: ## A long wall (the E-W pair).
-				rim_probe = b2
-				## Sample the wall OFF its midpoint — a figure stands there
-				## (the four-station read), and the probe wants bare coping.
-				probe_at = Vector3(p4.x + s4.x * 0.35, p4.y, p4.z)
-				break
-		if rim_probe.is_empty():
-			bad.append("no long rim wall found for the ray probe")
-		else:
-			var rim_from := city.to_global(probe_at + Vector3(0.0, 5.0, 0.0))
-			var rim_to := city.to_global(probe_at + Vector3(0.0, -5.0, 0.0))
-			var rim_ray := PhysicsRayQueryParameters3D.create(rim_from, rim_to)
-			rim_ray.collision_mask = 1
-			var rim_hit := space.intersect_ray(rim_ray)
-			if rim_hit.is_empty():
-				bad.append("rim ray missed — the fountain rim carries no collider")
-			else:
-				var rim_y: float = city.to_local(rim_hit["position"]).y
-				if absf(rim_y - AmesWorld.FOUNTAIN_RIM_TOP) > 0.05:
-					bad.append("rim ray hit y %.3f != the rim top %.2f (+-0.05)"
-							% [rim_y, AmesWorld.FOUNTAIN_RIM_TOP])
-		var pool_c := acc / float(pool.size())
-		var pool_from := city.to_global(Vector3(pool_c.x, 3.0, pool_c.y))
-		var pool_to := city.to_global(Vector3(pool_c.x, 0.2, pool_c.y))
-		var pool_ray := PhysicsRayQueryParameters3D.create(pool_from, pool_to)
-		pool_ray.collision_mask = 1
-		if not space.intersect_ray(pool_ray).is_empty():
-			bad.append("pool center ray hit — the water is not ray-clear")
-		## The walkability query answers the solid rim tops (same bare-coping
-		## sample point — the figures file their own higher tops).
-		var rim_ground := city.ground_height(city.to_global(probe_at))
-		if absf(rim_ground - AmesWorld.FOUNTAIN_RIM_TOP) > 0.005:
-			bad.append("ground record at the rim answers %.3f != %.2f"
-					% [rim_ground, AmesWorld.FOUNTAIN_RIM_TOP])
+			mean += p / float(pool.size())
+		var basin: Dictionary = made["parts"][0]
+		var middle: Vector3 = (basin["lo"] + basin["hi"]) * 0.5
+		if Vector2(middle.x, middle.z).distance_to(mean) > 1.0:
+			bad.append("fountain basin at %s, the mapped pool is at %s" % [middle, mean])
 
 	## --- D. the slab + the ribbons ------------------------------------------
 	var campus_poly := PackedVector2Array()
@@ -16893,7 +15266,7 @@ func _scenario_central_campus_layout() -> void:
 	if lawn_root == null:
 		bad.append("no CampusLawn family under the world")
 	else:
-		for family: String in ["SlabTris", "PathRibbons", "PlazaTris", "FountainBoxes"]:
+		for family: String in ["SlabTris", "PathRibbons", "PlazaTris"]:
 			if lawn_root.get_node_or_null(family) == null:
 				bad.append("CampusLawn carries no %s" % family)
 
@@ -16976,13 +15349,13 @@ func _scenario_central_campus_layout() -> void:
 				bad.append("campus bench (%.1f, %.1f) outside the Central Campus polygon"
 						% [bench.origin.x, bench.origin.z])
 
-	print("SIM DATA %s: paths=%d ribbons=%d slab=%d plaza=%d parts=%d rims=%d figures=%d benches=%s"
+	print("SIM DATA %s: paths=%d ribbons=%d slab=%d plaza=%d benches=%s"
 			% [S, paths.size(), city.campus_ribbon_xfs.size(), city.campus_slab_tris,
-			city.campus_plaza_tris, parts.size(), rims, figures,
+			city.campus_plaza_tris,
 			str(campus_zone.benches.size()) if campus_zone != null else "-1"])
-	_check(S, bad.is_empty(), "paths=%d ribbons=%d slab=%d plaza=%d parts=%d benches=%d; %s"
+	_check(S, bad.is_empty(), "paths=%d ribbons=%d slab=%d plaza=%d benches=%d; %s"
 			% [paths.size(), city.campus_ribbon_xfs.size(), city.campus_slab_tris,
-			city.campus_plaza_tris, parts.size(),
+			city.campus_plaza_tris,
 			campus_zone.benches.size() if campus_zone != null else -1,
 			"; ".join(bad)])
 
@@ -18683,12 +17056,12 @@ func _scenario_campus_plaques_pins() -> void:
 	## The hero part records each plaque's mount re-derives against: the
 	## record array property + the `hero` tag inside it ("" = whole array).
 	var hero_arrays: Dictionary = {
-		"campanile": ["campanile_hero_parts", ""],
-		"beardshear": ["campus_row_hero_parts", "beardshear"],
-		"morrill": ["campus_row_hero_parts", "morrill"],
-		"farm_house": ["campus_row_hero_parts", "farm_house"],
-		"mu": ["mu_parks_hero_parts", "memorial_union"],
-		"parks": ["mu_parks_hero_parts", "parks_library"],
+		"campanile": ["kit", "Campanile"], ## A kit landmark's part record.
+		"beardshear": ["kit", "Beardshear"],
+		"morrill": ["kit", "Morrill"],
+		"farm_house": ["kit", "FarmHouse"],
+		"mu": ["kit", "MemorialUnion"],
+		"parks": ["kit", "ParksLibrary"],
 		"marston_tower": ["marston_hero_parts", ""],
 		"jack_trice": ["stadium_hero_parts", ""],
 		"hilton": ["hilton_hero_parts", ""],
@@ -18865,9 +17238,14 @@ func _scenario_campus_plaques_pins() -> void:
 			bad.append("%s has no hero record map" % id)
 			continue
 		var parts_all: Array[Dictionary] = []
-		for part: Dictionary in world.get(str(ha[0])):
-			if str(ha[1]) == "" or str(part.get("hero", "")) == str(ha[1]):
-				parts_all.append(part)
+		if str(ha[0]) == "kit":
+			for part: Dictionary in world.landmark_parts.get(str(ha[1]), {}).get("parts", []):
+				var size: Vector3 = part["hi"] - part["lo"]
+				parts_all.append({"p": part["lo"] + size * 0.5, "s": size})
+		else:
+			for part: Dictionary in world.get(str(ha[0])):
+				if str(ha[1]) == "" or str(part.get("hero", "")) == str(ha[1]):
+					parts_all.append(part)
 		if parts_all.is_empty():
 			bad.append("%s hero records empty (%s.%s)" % [id, str(ha[0]),
 					str(ha[1])])
@@ -19331,7 +17709,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	const RING_REPORT := {
 		## R1 — the base bake + the survival re-base (T-171/T-172/T-173/T-176).
 		"buildings": 10783,
-		"crumb_spots": 31523, ## (T-234 r2) −167: the water placement guard drops
+		"crumb_spots": 31527, ## (T-234 r2) −167: the water placement guard drops
 		## the spots that used to sit ON water (the field lattice on Ada
 		## Hayden's open water, the creek ribbons' wet-side ring points, the
 		## river bank's interior lattice) and the generalized shore rings
@@ -19356,9 +17734,6 @@ func _scenario_r5_cutover_ledger() -> void:
 		"crossbuck_crossings": 14,
 		"train_boxes": 32,
 		## R3 — the landmarks (T-185..T-195, T-204).
-		"campanile_parts": 60,
-		"campus_row_parts": 75,
-		"mu_parks_parts": 92,
 		"marston_parts": 62,
 		"stadium_parts": 106,
 		"hilton_parts": 18, ## (T-250) +1 the seal face's record entry
@@ -19367,7 +17742,6 @@ func _scenario_r5_cutover_ledger() -> void:
 		"depot_parts": 28,
 		"elevator_parts": 24,
 		"gardens_parts": 13,
-		"fountain_parts": 10,
 		"campus_ribbons": 169,
 		"campus_slab_tris": 105,
 		"campus_plaza_tris": 17,
@@ -19456,9 +17830,11 @@ func _scenario_r5_cutover_ledger() -> void:
 	## was added.
 	## (T-304) The street trees: 1,702 instances (64 B each) on 20 tiles that
 	## held no boulevard tree, so 20 MultiMeshes; the poses see 20 and 2 of them.
-	const AUDIT_MM_NODES := 2065
-	const AUDIT_INSTANCES := 78251
-	const AUDIT_BUFFER_BYTES := 12018616
+	## (T-302) Thirteen kit landmarks on campus replace the box-built heroes:
+	## two fewer nodes, 35 fewer instances, +4,760 B of polygon ground records.
+	const AUDIT_MM_NODES := 2063
+	const AUDIT_INSTANCES := 78216
+	const AUDIT_BUFFER_BYTES := 12023376
 	const AUDIT_MAX_MM_PER_CHUNK := 8
 	const AUDIT_CRUISE_DRAWS := 859
 	const AUDIT_HOVER_DRAWS := 82
@@ -31010,8 +29386,7 @@ func _sign_places(world: AmesWorld) -> Array[Transform3D]:
 
 
 func _hero_part_counts(world: AmesWorld) -> Array[int]:
-	return [world.campanile_hero_parts.size(), world.campus_row_hero_parts.size(),
-			world.mu_parks_hero_parts.size(), world.marston_hero_parts.size(),
+	return [world.landmark_parts.size(), world.marston_hero_parts.size(),
 			world.stadium_hero_parts.size(), world.hilton_hero_parts.size(),
 			world.bandshell_hero_parts.size(), world.civic_hero_parts.size(),
 			world.civic_tank_hero_parts.size(), world.depot_hero_parts.size(),

@@ -6,6 +6,7 @@
 	{"id": "central_campus_lawn", "at": [300, 6, -420], "from": 100, "dist": 150, "eye": 6},
 	{"id": "beardshear_east", "at": [150, 9, -379], "from": 90, "dist": 80, "eye": 8},
 	{"id": "beardshear_air", "at": [142, 8, -379], "from": 60, "dist": 130, "eye": 50},
+	{"id": "catt_south", "at": [370, 9, -568], "from": 200, "dist": 62, "eye": 14},
 	{"id": "morrill_east", "at": [172, 9, -495], "from": 80, "dist": 75, "eye": 26},
 	{"id": "morrill_sw", "at": [172, 9, -495], "from": 215, "dist": 70, "eye": 20},
 	{"id": "marston_hall_east", "at": [22, 8, -447], "from": 90, "dist": 65, "eye": 8},
@@ -85,7 +86,7 @@
 	{"id": "campus_from_lincoln_way", "at": [200, 5, -200], "from": 180, "dist": 450, "eye": 120},
 	{"id": "skunk_river", "at": [2376, 0, -4880], "from": 180, "dist": 200, "eye": 40},
 	{"id": "main_street_aerial", "at": [3040, 4, -263], "from": 250, "dist": 170, "eye": 45},
-	{"id": "farm_house", "at": [512, 5, -487], "from": 215, "dist": 60, "eye": 16},
+	{"id": "farm_house", "at": [512, 5, -487], "from": 185, "dist": 42, "eye": 16},
 	{"id": "postcard", "at": [330, 10, -240], "from": 235, "dist": 420, "eye": 150},
 	{"id": "memorial_tunnel_union_drive", "at": [150, 2, -20], "from": 160, "dist": 140, "eye": 30}
 ]

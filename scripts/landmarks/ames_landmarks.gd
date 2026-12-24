@@ -15,6 +15,18 @@ extends RefCounted
 
 const ALL: Array[Script] = [
 	preload("res://scripts/landmarks/hansen_ag.gd"),
+	preload("res://scripts/landmarks/campanile.gd"),
+	preload("res://scripts/landmarks/beardshear.gd"),
+	preload("res://scripts/landmarks/curtiss.gd"),
+	preload("res://scripts/landmarks/mackay.gd"),
+	preload("res://scripts/landmarks/catt.gd"),
+	preload("res://scripts/landmarks/marston.gd"),
+	preload("res://scripts/landmarks/morrill.gd"),
+	preload("res://scripts/landmarks/farm_house.gd"),
+	preload("res://scripts/landmarks/four_seasons.gd"),
+	preload("res://scripts/landmarks/lawn_flagpole.gd"),
+	preload("res://scripts/landmarks/memorial_union.gd"),
+	preload("res://scripts/landmarks/parks_library.gd"),
 ]
 
 static var _replaced: Dictionary = {}

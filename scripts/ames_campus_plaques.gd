@@ -63,103 +63,79 @@ const PLAQUES: Array[Dictionary] = [
 		"id": "campanile",
 		"text": "Campanile — 1897",
 		"hero": "campanile",
-		"face": "S", ## The plinth's plain brick face, toward the MU approach.
-		"plane": -291.08, ## The plinth box south face (c.y + 3.35).
-		"wall_u": 340.17, ## The footprint center.
-		"mount_y": 1.1, ## On the 2.0 m plinth, clear of the trim ring (y ≤ 0.25).
-		"letter": 0.22, ## 8.668 × 0.22 = 1.91 ≤ 2.0 — the slab face-fit.
+		"face": "S",
+		"plane": -291.4,
+		"wall_u": 340.2,
+		"mount_y": 1.8,
+		"letter": 0.22,
 		"band": Vector3.ZERO,
 		"staged": false,
-		"note": "LANDMARKS C1 (built 1897, 33.5 m on the 16×16 ft base). The "
-			+ "hero's entrance arch owns the WEST face (T-186's schedule), so "
-			+ "the plaque takes the plinth's plain south face at the "
-			+ "footprint center, under the shaft (the probe's box walk).",
+		"note": "On the brick base, under the shaft's south face.",
 	},
 	{
 		"id": "beardshear",
 		"text": "Beardshear Hall — 1906",
 		"hero": "beardshear",
-		"face": "E", ## The lawn frontage — the dome's entrance side (C3).
-		"plane": 164.96, ## The portico pavilion face (ex + 2.2, T-188).
-		"wall_u": -378.61, ## The entry bay center (the portico's own z).
-		"mount_y": 5.4, ## ABOVE the entry door slab (its glass tops 4.1),
-			## flanked clear of the columns (their inner faces ±1.1 from u).
-		"letter": 0.16, ## 11.278 × 0.16 = 1.80 ≤ 2.0 — the column gap law.
+		"face": "E",
+		"plane": 159.5,
+		"wall_u": -378.6,
+		"mount_y": 8.9,
+		"letter": 0.16,
 		"band": Vector3.ZERO,
 		"staged": false,
-		"note": "LANDMARKS C3 (completed 1906, the green dome over the EAST "
-			+ "entrance). The portico carries 4 columns (9 m, z −383.71 and "
-			+ "−377.41 faces) flanking the entry door slab (z −379.71..−377.51, "
-			+ "to 4.1 m): between-column gaps are 1.9 m — under the slab — so "
-			+ "the plaque hangs above the door on the pavilion face, the "
-			+ "carved-name position the real facade uses.",
+		"note": "On the wall behind the columns, over the main door.",
 	},
 	{
 		"id": "morrill",
 		"text": "Morrill Hall — 1891",
 		"hero": "morrill",
-		"face": "W", ## The campus E row fronts the quad on its west wall.
-		"plane": 158.03, ## The hero brick box west face (the probe's walk).
-		"wall_u": -494.61, ## The footprint center.
-		"mount_y": 2.2, ## On the 9.6 m wall, below the slate roof band.
-		"letter": 0.22, ## 9.041 × 0.22 = 1.99 ≤ 2.0 — the slab face-fit.
+		"face": "W",
+		"plane": 158.1,
+		"wall_u": -494.61,
+		"mount_y": 2.9,
+		"letter": 0.22,
 		"band": Vector3.ZERO,
 		"staged": false,
-		"note": "LANDMARKS C8 (built 1891, second-oldest). The west wall is "
-			+ "the quad-facing street wall (C8's Central Campus E row read); "
-			+ "the T-188 turret rides the SE corner, clear of the patch.",
+		"note": "On the west brick wall, above the limestone base.",
 	},
 	{
 		"id": "farm_house",
 		"text": "Farm House — 1860–61",
 		"hero": "farm_house",
-		"face": "S", ## The main block's south gable wall, next to the wing.
-		"plane": -483.76, ## The main brick box south face.
-		"wall_u": 504.9, ## The 4.9 m strip west of the south wing (x ≤ 507.42).
-		"mount_y": 2.9, ## 1.5 above the knoll top (1.4) — porch-eye height.
-		"letter": 0.16, ## 11.188 × 0.16 = 1.79 ≤ 2.0 — the slab face-fit.
+		"face": "S",
+		"plane": -479.1,
+		"wall_u": 510.3,
+		"mount_y": 2.3,
+		"letter": 0.16,
 		"band": Vector3.ZERO,
 		"staged": false,
-		"note": "LANDMARKS C9 (built 1860–61, NHL 1966). The real front porch "
-			+ "owns the west face (the probe's porch-post row + the door/window "
-			+ "trim crowd it — no 2.2 m clear patch between the posts), so the "
-			+ "plaque takes the main block's south wall in the strip the south "
-			+ "wing leaves open (the wing starts at x 507.42).",
+		"note": "On the porch wall, west of the front door.",
 	},
 	{
 		"id": "mu",
 		"text": "Memorial Union — 1928",
 		"hero": "mu",
-		"face": "S", ## Lincoln Way — the front door of campus (2229 Lincoln Way).
-		"plane": -43.56, ## The entry apron's OWN proud face (the apron box
-			## reaches 0.02 past the main block's −43.58 — the clip law mounts
-			## on the outermost face).
-		"wall_u": 313.02, ## The entry bay under the corner tower (the apron).
-		"mount_y": 2.4, ## On the 4.6 m entry apron band.
-		"letter": 0.22, ## 11.150 × 0.22 = 2.45 ≤ 2.6 — the widened slab.
+		"face": "S",
+		"plane": -43.6,
+		"wall_u": 352.0,
+		"mount_y": 4.1,
+		"letter": 0.22,
 		"band": Vector3(2.8, 0.6, 0.1),
 		"staged": false,
-		"note": "LANDMARKS C5 (opened Sept 23, 1928; 2229 Lincoln Way at "
-			+ "Morrill/Lynn). The T-189 entry apron (x 311.52..314.52, to 4.6 m, "
-			+ "proud 0.02 of the main block) IS the entrance bay — the plaque "
-			+ "rides the apron's own outer face (−43.56), the plane the clip "
-			+ "law mounts on.",
+		"note": "On the canopy over the Lincoln Way door.",
 	},
 	{
 		"id": "parks",
 		"text": "Parks Library — 1925",
 		"hero": "parks",
-		"face": "E", ## The entry bay facing Morrill Rd / the campanile axis.
-		"plane": 157.4, ## The entry bay's outer door-slab face (probe walk).
-		"wall_u": -593.85, ## The bay's own z center.
-		"mount_y": 2.6, ## On the 5.5 m entry slab, above eye height.
-		"letter": 0.22, ## 9.928 × 0.22 = 2.18 ≤ 2.6 — the widened slab.
+		"face": "E",
+		"plane": 157.0,
+		"wall_u": -598.5,
+		"mount_y": 2.6,
+		"letter": 0.22,
 		"band": Vector3(2.8, 0.6, 0.1),
 		"staged": false,
-		"note": "LANDMARKS C4 (the 1925 limestone original, named Parks 1984). "
-			+ "The T-189 east entry bay (z −595.55..−592.15) faces the "
-			+ "campanile axis across the lawn; the plaque rides the bay's "
-			+ "outermost face (the door slab reaching x 157.40).",
+		"note": "On the east wing, facing Morrill Road.",
 	},
 	{
 		"id": "marston_tower",

@@ -90,8 +90,8 @@ const HOME_NOTE_SECONDS := 2.5 ## (T-087, folded from T-100) Game-time seconds t
 @export var boot_paint_frames: int = 1
 
 @export_group("Compatibility light") ## Light levels for the web renderer while the sun casts shadows; every other case uses the pair in main.tscn. Check with tests/tools/colour_check.tscn.
-@export_range(0.0, 1.15) var compat_sun_energy: float = 0.26
-@export_range(0.0, 1.0) var compat_ambient_energy: float = 0.38
+@export_range(0.0, 1.15) var compat_sun_energy: float = 0.18
+@export_range(0.0, 1.0) var compat_ambient_energy: float = 0.45
 
 @export_group("Web warm-up diet") ## (T-129, leg 3) Feature-tagged web-only overrides — experiments, each kept only if its trace delta proves it. No desktop setting moves: the diet applies only when the game runs on the web build (via the T-126 `Game.is_web()` seam) AND boots stepped.
 @export var web_diet_enabled: bool = true ## Master switch for the web-only overrides below.

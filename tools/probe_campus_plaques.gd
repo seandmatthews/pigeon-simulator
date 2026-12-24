@@ -11,12 +11,6 @@ const WORLD_SCENE: PackedScene = preload("res://scenes/ames_world.tscn")
 
 ## hero key -> [record array property name, hero tag ("" = the whole array)]
 const HEROES: Dictionary = {
-	"campanile": ["campanile_hero_parts", ""],
-	"beardshear": ["campus_row_hero_parts", "beardshear"],
-	"morrill": ["campus_row_hero_parts", "morrill"],
-	"farm_house": ["campus_row_hero_parts", "farm_house"],
-	"mu": ["mu_parks_hero_parts", "memorial_union"],
-	"parks": ["mu_parks_hero_parts", "parks_library"],
 	"marston_tower": ["marston_hero_parts", ""],
 	"jack_trice": ["stadium_hero_parts", ""],
 	"hilton": ["hilton_hero_parts", ""],
@@ -26,12 +20,6 @@ const HEROES: Dictionary = {
 
 ## The committed bake body ids (massing/placeholder) the heroes superseded.
 const BAKE_IDS: Dictionary = {
-	"campanile": "way/183041212",
-	"beardshear": "way/33725619",
-	"morrill": "way/158023244",
-	"farm_house": "way/158023219",
-	"mu": "way/183224150",
-	"parks": "way/33725897",
 	"marston_tower": "way/861201396",
 	"jack_trice": "way/613735866",
 	"hilton": "way/180651868",
