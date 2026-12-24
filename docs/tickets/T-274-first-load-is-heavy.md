@@ -15,7 +15,10 @@ looking at a loading screen.
 1. **Owner:** turn on `encode zstd br gzip` for the games site in Caddy on the box. T-269
    estimated about 12 MB after this.
 2. Check that chunk JSON is compressed too, and record real transfer sizes.
-3. If it is still over budget, build a custom web template without unused engine modules.
+3. **Owner:** in the same Caddy block, serve `chunks/*` with `Cache-Control: public,
+   max-age=31536000, immutable` (their names change with their content since T-271) and
+   `index.html` with `no-cache`.
+4. If it is still over budget, build a custom web template without unused engine modules.
 
 ## Acceptance criteria
 

@@ -18,6 +18,11 @@ when `OS.has_feature("web")` is true. T-271's and T-272's bugs passed every gate
 3. Add an exported-build smoke test: headless browser, muted, loads the page, starts a run
    and flies until new chunks mount.
 
+Since T-271 and T-272: items 1 and 2 exist (`AmesChunkFetcher.base_url_override`,
+`tests/chunk_http_server.gd`, row `chunk_download_failures`). For item 3, Chrome for Testing's
+`chrome-headless-shell` runs on the box with `--use-angle=gl-egl --ignore-gpu-blocklist
+--mute-audio`; it needs `libasound2t64`. A one-off run of it found a freeze every gate missed.
+
 ## Acceptance criteria
 
 - [ ] A Gate 1b scenario boots the spawn area over HTTP and mounts more chunks in flight

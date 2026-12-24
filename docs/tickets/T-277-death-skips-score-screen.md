@@ -1,6 +1,6 @@
 # T-277 — Flapping as you starve skips the score screen
 
-- **Status:** doing · **Category:** gameplay · **Value (1-5):** 4 · **Risk (1-5):** 1
+- **Status:** done · **Category:** gameplay · **Value (1-5):** 4 · **Risk (1-5):** 1
 - **Depends on:** T-010
 - **Refs:** adversarial review 2026-12-23 · `scripts/game_over_screen.gd` `_open`, `_unhandled_input`
 
@@ -19,12 +19,23 @@ because a focused button also reacts to Space. Do the same for the victory scree
 
 ## Acceptance criteria
 
-- [ ] Mashing flap through the end of a run leaves the score screen open for at least 0.8 s
-- [ ] Holding flap through the end does not restart until it is released and pressed again
-- [ ] After the lockout, one press restarts, on keyboard, pad and touch
-- [ ] A sim scenario covers mash and hold, for starvation and victory, and fails on today's code
+- [x] Mashing flap through the end of a run leaves the score screen open for at least 0.8 s
+- [x] Holding flap through the end does not restart until it is released and pressed again
+- [x] After the lockout, one press restarts, on keyboard, pad and touch
+- [x] A sim scenario covers mash and hold, for starvation and victory, and fails on today's code
 
 ## Verification
 
 Gate 1b, plus one pilot run. The harness holds key presses back while the game is paused,
 so send real key events with `xdotool` on the box.
+
+## Result
+
+- `GameOverScreen.input_lockout` is 0.8 s. The buttons are disabled for that long. Space and
+  the pad's A restart only once they have been released after it.
+- R, M, a click or a tap work as soon as the lockout ends, even with flap still held.
+- Sim row `score_screen_survives_flap_mash` covers both endings with keyboard, pad and touch
+  events. It fails with the old behaviour put back.
+- Real browser, exported build, Space pressed about 8 times a second through starvation: the
+  screen stayed up 906 to 934 ms each time. This replaced the pilot run with `xdotool`.
+- Gates 1, 1b (215 checks) and 2 (58 fps) pass on the box at `06d5b690`.

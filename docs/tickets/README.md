@@ -18,14 +18,14 @@ first, then the game itself, then the code. Severity: **A** broken or badly hurt
 | ID | Ticket | Area | Severity | Depends on | Status |
 | -- | ------ | ---- | -------- | ---------- | ------ |
 | T-270 | [The paid pigeon model is downloadable from the public repo](T-270-paid-pigeon-out-of-public-repo.md) | platform | A | T-229 | blocked (GitHub support must purge old commits) |
-| T-271 | [A map chunk that fails to load leaves a hole in the town](T-271-failed-chunks-leave-holes.md) | platform | A | T-228 | doing |
-| T-272 | [The web build loses downtown's cornices and most rooftop bread](T-272-web-build-missing-cornices-and-roof-bread.md) | platform | A | T-228 | doing |
+| T-271 | [A map chunk that fails to load leaves a hole in the town](T-271-failed-chunks-leave-holes.md) | platform | A | T-228 | done |
+| T-272 | [The web build loses downtown's cornices and most rooftop bread](T-272-web-build-missing-cornices-and-roof-bread.md) | platform | A | T-228 | done |
 | T-273 | [The web streaming path has no automated test](T-273-streaming-has-no-tests.md) | dev-tooling | B | T-228 | proposed |
 | T-274 | [The first web load is several times over its budget](T-274-first-load-is-heavy.md) | platform | B | T-228, T-269 | proposed (server step is the owner's) |
 | T-275 | [Check that visitors over IPv4 get a valid certificate](T-275-check-certificate-from-outside.md) | platform | A? | — | proposed (needs a check from outside) |
 | T-276 | [The public play link still serves the game from before Ames](T-276-public-link-serves-old-game.md) | platform | B | T-270, T-271, T-272 | proposed (after its blockers) |
-| T-277 | [Flapping as you starve skips the score screen](T-277-death-skips-score-screen.md) | gameplay | A | T-010 | doing |
-| T-278 | [Restarting mid-run throws away a new high score](T-278-high-score-lost-on-restart.md) | gameplay | A | T-073 | doing |
+| T-277 | [Flapping as you starve skips the score screen](T-277-death-skips-score-screen.md) | gameplay | A | T-010 | done |
+| T-278 | [Restarting mid-run throws away a new high score](T-278-high-score-lost-on-restart.md) | gameplay | A | T-073 | done |
 | T-279 | [A new player who only presses Space sinks or gets stuck on a wall](T-279-space-only-flight-fails-new-players.md) | flight-control | A | T-015, T-133, T-262 | proposed (feel: owner playtest) |
 | T-280 | [Building and ground colours are washed out: sRGB values used as linear](T-280-building-colours-washed-out.md) | visual-design | A | T-237 (same bug, fixed for one landmark) | proposed |
 | T-281 | [Most of the town is empty: 24 people in 42 square kilometres](T-281-empty-town-people-near-the-bird.md) | gameplay | A | T-181, T-267 | proposed |
