@@ -20,12 +20,12 @@ found many that are a plain box, turned the wrong way, or the wrong colour.
 
 ## Acceptance criteria
 
-- [ ] Every landmark in the audit has a verdict from its after picture, and none is worse than "recognizable"
-- [ ] Every kit landmark keeps the shared laws (Gate 1b `landmarks`)
-- [ ] Heights, plans and colours name their source in the landmark's own file; estimates say so
-- [ ] Before and after pictures are saved with this ticket
-- [ ] Gates 1, 1b and 2 green on the box
-- [ ] Owner playtest line added
+- [ ] Every landmark in the audit has a verdict from its after picture, and none is worse than "recognizable" — verdicts below; nine entries stay plain for want of a photograph
+- [x] Every kit landmark keeps the shared laws (Gate 1b `landmarks`)
+- [x] Heights, plans and colours name their source in the landmark's own file; estimates say so
+- [x] Before and after pictures are saved with this ticket
+- [ ] Gates 1, 1b and 2 green on the box — each run by hand on the working tree; `box.py gate` on a pushed ref is not run
+- [x] Owner playtest line added
 
 ## Record
 
@@ -111,3 +111,32 @@ black streets and roofs. The USGS aerials show pale concrete streets and roofs o
 - `DISTRICT_GROUND` is lighter in the neighborhoods, Campustown and the Lincoln Way strip. Streets are `#78797C`
   and `ROOF_SHINGLES` holds those four roof colours. Every bake count is unchanged.
 - Fog, void and plate moved with the ground and still meet without a seam: (124,156,88) from foreground to haze.
+
+**The public library, the Cranford and St. John's (2026-12-24).** The last three landmarks that were still plain
+blocks, found while judging the after pictures.
+
+- The library's Douglas front follows the architect's rendering and its 6th Street front a 1954 photograph. No
+  photograph of the finished building was found, so the brick behind and the heights are estimates.
+- The Cranford follows one 1960s photograph; St. John's three partial ones. Heights are estimates.
+- The tile at Lincoln Way and Stanton holds more landmarks, so the most MultiMeshes in a tile is 12, up from 10.
+
+## Verdicts
+
+Judged by the builder from [the before and after pictures](../references/t-302-landmarks/) (`before-after-*.jpg`,
+`after-only-*.jpg`), against the audit's photographs. **Named** means the shape alone names it; **reads** means its
+real outline, colour and windows are there but a stranger to Ames would need the setting.
+
+| Area | Named | Reads | Still plain |
+| ---- | ----- | ----- | ----------- |
+| Central campus | Campanile, Central Campus, Beardshear, Curtiss, MacKay, Catt, Marston, Morrill, Farm House, Marston Water Tower | Carver, Pearson, Ross, Heady | |
+| Union and library | Memorial Union, Fountain of the Four Seasons, Parks Library, Lake LaVerne | | |
+| West and north campus | campus power plant, Friley, Helser, College of Design, Molecular Biology, Student Innovation Center | State Gym, Beyer, Agronomy, Howe, Hoover, Black, Gerdin, Gilman, Hach, Lied, Armory | |
+| South-east campus | Reiman Gardens, Maple-Willow-Larch, Wallace and Wilson, Frederiksen Court | Vet Med, Kildee, Hansen, Martin, Eaton, Buchanan, Arboretum | University Village, Greek houses |
+| Iowa State Center | Jack Trice, Hilton, Stephens, Scheman, Fisher, football complex, East Gateway bridge, the lots | | |
+| Campustown | clock tower, Fire Station 2, Legacy Tower, 23 Twenty, Cyclone Plaza, the Cranford, St. John's | Kingland, The Edge, Memorial Lutheran, Welch Avenue | University Towers, Brickstone, The Foundry, the bars' own fronts |
+| Downtown | Main Street, Sheldon-Munn, City Hall, Municipal Building, Masonic Temple, Methodist church, depot, Bandshell, power plant, public library | | Tribune building |
+| Around town | water towers, Hickory Park, Ames High, Ada Hayden | Mary Greeley, McFarland, Brookside | North Grand Mall, South Duff stores |
+
+- The plain ones have their true outlines, heights and windows, but no photograph of them was found.
+- The grain elevators stay: T-195 put them there on purpose. Downtown's real one came down in 1979.
+- A blind naming test by a fresh reviewer is not done yet: its usage limit was reached.

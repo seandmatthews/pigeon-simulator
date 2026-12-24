@@ -16515,11 +16515,11 @@ func _scenario_r5_cutover_ledger() -> void:
 	## (T-302) The rest of campus and four in town: 939 fewer instances and 17 fewer
 	## nodes for 7 more draws at cruise. The East Gateway bridge covers 8 stalls.
 	const AUDIT_MM_NODES := 2044
-	const AUDIT_INSTANCES := 76947
-	const AUDIT_BUFFER_BYTES := 11877856
-	const AUDIT_MAX_MM_PER_CHUNK := 10
-	const AUDIT_CRUISE_DRAWS := 871
-	const AUDIT_HOVER_DRAWS := 86
+	const AUDIT_INSTANCES := 76921
+	const AUDIT_BUFFER_BYTES := 11875424
+	const AUDIT_MAX_MM_PER_CHUNK := 12 ## (T-302) Lincoln Way at Stanton: three landmarks share a tile.
+	const AUDIT_CRUISE_DRAWS := 874
+	const AUDIT_HOVER_DRAWS := 87
 	## The T-173 budgets, re-stated (the budget row's own consts — its
 	## re-pins re-pin here).
 	const DRAW_BUDGET := 2100

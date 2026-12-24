@@ -55,6 +55,7 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-245 — STOP reads from the road: `-5.2,3.2,117.3,180`.
 - [ ] T-258 — creek and path bends close cleanly: `-360.8,24,232.1,135`, `-709.2,16,563.9,-135`.
 - [ ] T-280 — overall colour on desktop **and** web: bright summer greens, blue horizon (was cream), stone and brick that read as themselves: `0,120,-200,0`, `2900,90,-250,0`.
+- [ ] T-302 — name every landmark at a glance, and the town reads bright: `340,60,-150,0` (campus), `0,45,60,180` (Campustown), `2900,60,-150,0` (downtown), `1190,90,1350,0` (stadium).
 
 ## Hosted build
 
