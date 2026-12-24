@@ -4548,6 +4548,8 @@ func _scenario_ames_world_api_seam() -> void:
 	var doc: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, "chunk_0_0.json")
 	var tallest: Dictionary = {}
 	for b: Dictionary in doc.get("massing", []):
+		if AmesLandmarks.replaces(str(b.get("id", ""))):
+			continue ## A kit-built landmark stands there, with its own roof height.
 		if tallest.is_empty() or float(b["p"][1]) + float(b["s"][1]) * 0.5 \
 				> float(tallest["p"][1]) + float(tallest["s"][1]) * 0.5:
 			tallest = b
@@ -17088,7 +17090,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	const RING_REPORT := {
 		## R1 — the base bake + the survival re-base (T-171/T-172/T-173/T-176).
 		"buildings": 10783,
-		"crumb_spots": 31523, ## (T-234 r2) −167: the water placement guard drops
+		"crumb_spots": 31516, ## (T-234 r2) −167: the water placement guard drops
 		## the spots that used to sit ON water (the field lattice on Ada
 		## Hayden's open water, the creek ribbons' wet-side ring points, the
 		## river bank's interior lattice) and the generalized shore rings
@@ -17209,11 +17211,13 @@ func _scenario_r5_cutover_ledger() -> void:
 	## held no boulevard tree, so 20 MultiMeshes; the poses see 20 and 2 of them.
 	## (T-302) Thirteen kit landmarks on campus replace the box-built heroes:
 	## two fewer nodes, 35 fewer instances, +4,760 B of polygon ground records.
+	## (T-302) Campustown: three landmarks share one tile, so its MultiMeshes go
+	## from 8 to 10; seven boxes and their trim (46 instances) left.
 	const AUDIT_MM_NODES := 2061
-	const AUDIT_INSTANCES := 78148
-	const AUDIT_BUFFER_BYTES := 12029432
-	const AUDIT_MAX_MM_PER_CHUNK := 8
-	const AUDIT_CRUISE_DRAWS := 858
+	const AUDIT_INSTANCES := 78102
+	const AUDIT_BUFFER_BYTES := 12024984
+	const AUDIT_MAX_MM_PER_CHUNK := 10
+	const AUDIT_CRUISE_DRAWS := 860
 	const AUDIT_HOVER_DRAWS := 82
 	## The T-173 budgets, re-stated (the budget row's own consts — its
 	## re-pins re-pin here).

@@ -48,3 +48,11 @@ check remains, as `tailgate_lots`.
   building gone, a plaza in its place, and the way's outline on the north club. The club and plaza are built.
 - The real seats, end zones and scoreboard carry the university's marks. Ours read AMES, IOWA and JACK TRICE.
 - The stadium's south steps cover 26 stalls: parked cars 8,937, tents 192, RVs 47, tables 107.
+
+**Campustown (2026-12-24).** The clock tower, Fire Station 2, the petrol canopy, Welch Avenue's lampposts and
+banners, Legacy Tower, Cyclone Plaza, 23 Twenty Lincoln, The Edge and Memorial Lutheran's spire are built.
+
+- The spire is an estimate: no photograph of it was found.
+- The petrol station carries no brand name.
+- `ames_world_api_seam` read the tallest box of one tile, and that box is now a landmark. It reads the tallest box
+  still drawn. One tile holds three landmarks, so the most MultiMeshes in a tile is 10, up from 8.
