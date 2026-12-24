@@ -1,6 +1,6 @@
 # T-294 — Parking boot & collider optimization (`_build_parking`: 1,397 ms → <200 ms)
 
-- **Status:** doing · **Category:** code-optimization · **Value (1-5):** 4 · **Risk (1-5):** 2
+- **Status:** done · **Category:** code-optimization · **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** T-225, T-182, T-243
 - **Refs:** `scripts/ames_parking.gd` (`_index_runs`, `_runs_near`, `_street_candidates`, `_near_rail`, `_guarded_stall`), `scripts/ames_world.gd` (`_build_lot_car_colliders`), `scripts/ames_baker.gd` (`slab_edges`, `in_indexed_ring`), `tools/probe_boot_breakdown.gd`, T-282, T-287.
 
@@ -24,7 +24,7 @@ Gate 1 profiling on the Intel HD 530 basement box measured `city_visuals_4` (`_b
 - [x] `_build_lot_car_colliders()` preserves exact T-243 body + cabin `FLORA_LAYER` collision coverage without instantiating two `CollisionShape3D` nodes per car
 - [x] `city_visuals_4` (`_build_parking`) drops from **1,397 ms** to **< 250 ms** on the basement box (before/after recorded here) — **143 ms**, from 1,366 by the same probe
 - [x] All parking and lot-car collision Gate 1b scenarios (`ames_parking_census`, T-243 lot-car solid checks, T-241 bus depot) pass unchanged — all PASS, and every census number they print is the same. Two reads are not literally "unchanged", and neither moves an output: the T-243 counting arm now reads the server's shape list (the requirement — two boxes per kept stall, the body/cabin mix, layer 64 / mask 0 — is the same), and `prop_guard_ok` now takes the T-249 core-box cut (below)
-- [ ] Gate 1 + Gate 1b + Gate 2 green on the basement box
+- [x] Gate 1 + Gate 1b + Gate 2 green on the basement box — `box.py gate 7c90d41`: GATE1 PASS, GATE1B PASS checks=207 (206 + this ticket's row), GATE2 PASS ok=true fps=58 floor=30
 
 ## Verification
 
