@@ -20,6 +20,14 @@ class_name AmesDataPack
 ## class's pinned constants, which `ames_data_integrity` keeps in lockstep
 ## with the pack.
 ##
+## Pack v5 (T-303): every building may carry `yaw` and `parts` (its walls —
+## `building_parts()` / `building_yaw()` read them, and answer the bounding
+## box when a building has neither, which is most of the town), `height_src`,
+## and the facts fields `wall`, `trim`, `roof`, `windows`. They ride the
+## whole pack Dictionary like every other field, so the binary cache carries
+## them with no encoding change — its stamp (the JSON's SHA-256) is what
+## retires a cache baked before them.
+##
 ## Facing convention: compass degrees, 0 = north (−Z), 90 = east (+X);
 ## `facing_to_yaw()` converts to a Godot `rotation.y`.
 
@@ -313,6 +321,25 @@ static func building_by_id(id: String) -> Dictionary:
 		if str(b.get("id", "")) == id:
 			return b
 	return {}
+
+
+## (T-303) A building's walls as `[x, z, w, d]` rectangles in world meters,
+## largest first: the pack's `parts` when it carries them, else its
+## bounding box once (a building that IS its box stores no `parts`). Each
+## is `building_yaw(b)` about +Y; read both through these two.
+static func building_parts(b: Dictionary) -> Array:
+	var parts: Variant = b.get("parts")
+	if parts != null:
+		return parts
+	var c: Array = b.get("centroid", [0.0, 0.0])
+	var s: Array = b.get("bbox_m", [0.0, 0.0])
+	return [[float(c[0]), float(c[1]), float(s[0]), float(s[1])]]
+
+
+## (T-303) A building's yaw in radians — Godot's rotation about +Y of the
+## frame its parts are measured in; 0 when the pack stores none.
+static func building_yaw(b: Dictionary) -> float:
+	return float(b.get("yaw", 0.0))
 
 
 ## Nearest street centerline to a world position (y ignored). Returns

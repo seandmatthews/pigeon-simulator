@@ -1,0 +1,513 @@
+id,name,storeys,height_m,wall_material,wall_hex,trim_hex,roof_form,roof_hex,window_style,confidence,source
+relation/11697605,College of Design,5,20.0,brick_brown,#6E4A3A,#4A3E30,flat,#B9B6AC,punched,guess,https://iowastatedaily.com/118721/news/history-on-campus-design-building-and-king-pavilion
+relation/14386885,Coover Hall,4,17,mixed,#96503C,#8E9296,flat,#A2A29C,ribbon,photo,https://commons.wikimedia.org/wiki/File:CooverHalladdition_Iowa_State_University.JPG
+relation/14386886,Seed Science Building,3,12.0,brick_tan,#B39B7C,#D3CABB,flat,#A19C94,punched,guess,
+relation/14669595,Times Square Corner,3,10,brick_red,#9A5546,#D8D0C0,flat,#B9B7B1,storefront,text,https://www.apartments.com/207-stanton-ave-ames-ia/gqdl5rx
+relation/14680048,Alpha Phi,3,10.0,brick_red,#9A4A34,#E9E4D4,gable,#55524C,punched,guess,
+relation/14724836,Bickford of Ames,2,6.5,siding,#E3D9C4,#8C7358,hip,#6E675E,punched,guess,
+relation/2507887,Food Sciences Building,3,13,limestone,#B2A999,#C4BDAE,flat,#B9B7B1,punched,photo,https://commons.wikimedia.org/wiki/File:Food_Sciences_Building
+relation/2507889,Lagomarcino Hall,3,13,brick_red,#A25448,#D8D0C0,flat,#B9B7B1,punched,guess,
+relation/2507890,Martin Residence Hall,4,14.0,brick_red,#9A4A34,#D9D2C0,gable,#5E7D72,punched,photo,https://commons.wikimedia.org/wiki/File:Martin_Residence_Hall
+relation/2507891,Science Hall,4,17,brick_red,#9A5240,#C9BFA8,flat,#A2A29C,punched,photo,https://commons.wikimedia.org/wiki/File:Science_Hall_south.jpg
+relation/2560369,Ames City Hall,3,12.5,brick_red,#8E5440,#D8D3C4,flat,#B4B0A8,punched,guess,
+relation/3324395,Collegiate United Methodist Church,2,13.0,brick_tan,#B09B7E,#E4DFD4,gable,#5A564E,arched,guess,
+relation/3377215,Collegiate Presbyterian Church,2,15,brick_red,#96503F,#D8D2C4,gable,#4F4B47,arched,guess,
+way/102239924,Winning Solutions,1,6.0,metal,#AFAAA2,#8C8578,flat,#B4B0A8,few,guess,
+way/102239926,Greater Iowa Credit Union,1,5.5,brick_tan,#BFA98C,#4E4238,flat,#B7B3AB,storefront,guess,
+way/102239928,Greater Iowa Credit Union,1,5.5,brick_tan,#BFA98C,#4E4238,flat,#B7B3AB,storefront,guess,
+way/102239931,All Star Auto Glass,1,5.0,metal,#AFAAA2,#8C8578,flat,#B4B0A8,few,guess,
+way/102723486,Fareway,1,6.0,concrete,#CBC3B0,#C23B2E,flat,#B9B5AC,storefront,photo,docs/references/ames-survey/images/misc/04-fareway-storefront.jpg
+way/103156212,Motor Pool,1,5.0,metal,#A2A69E,#84887E,flat,#ACA89F,few,guess,
+way/103156214,800 Lincoln Way,3,12.5,limestone,#C4BEAF,#A89C88,flat,#B4B0A8,punched,guess,
+way/103156216,Building 4,1,5.0,metal,#A2A69E,#84887E,flat,#ACA89F,few,guess,
+way/103156217,Building 6,1,5.5,metal,#AFAAA2,#8C8578,flat,#B4B0A8,few,guess,
+way/103156218,Repair Shop,1,5.0,metal,#9FA6AC,#7A8086,flat,#A6A29A,few,guess,
+way/103156220,Building 5,1,5.0,metal,#A2A69E,#84887E,flat,#ACA89F,few,guess,
+way/103156221,Village Inn,1,5.5,brick_brown,#7A5642,#E3DACC,mansard,#5E4A3C,storefront,guess,
+way/103156222,Warehouse,2,9.0,brick_red,#8E5440,#C4BEAF,flat,#B4B0A8,few,guess,
+way/104148087,Staples,1,7.5,concrete,#D3D3D0,#1F5CA8,flat,#C4C2BC,storefront,guess,
+way/1052515108,Bergstrom Football Complex,2,20.0,stucco,#C9B29A,#8E9296,gable,#DCD9D3,few,photo,Wikimedia Commons photo reviewed 2026-12-24
+way/1052515109,Bergstrom Indoor Training Facility,2,13,mixed,#B3AA9D,#8E9297,gable,#C9CBCD,few,photo,https://commons.wikimedia.org/wiki/File:Bergstrom_Iowa_State_University.jpg
+way/1084341229,Northwest Bank,1,5.5,brick_tan,#BFA98C,#4E4238,flat,#B7B3AB,storefront,guess,
+way/1084988322,Story Construction Warehouse,1,6.0,metal,#A2A8AD,#7E8489,flat,#ACA89F,few,guess,
+way/1085452399,Varsity Carwash,1,4.0,metal,#B7B3AB,#8A8E90,flat,#B0ACA4,few,guess,
+way/1089111012,Ames High School,2,9.5,brick_red,#8A4A38,#6E7073,flat,#B4B0A8,punched,guess,
+way/1098315342,Unitarian Universalist Fellowship of Ames,1,7.0,siding,#B0A48C,#E9E4D4,dome,#9AA0A6,ribbon,text,https://uufames.org/history
+way/1101564268,Clock Tower Place,4,14.0,brick_tan,#B29B7E,#C9C4B8,flat,#9C9890,storefront,guess,
+way/1104010118,Dave's Auto & Truck Service,1,5.0,metal,#AFAAA2,#8C8578,flat,#B4B0A8,few,guess,
+way/1104010119,Cyclone Country Kennel Club,1,5.0,metal,#AFAAA2,#8C8578,flat,#B4B0A8,few,guess,
+way/1104010161,Ames City Electric Administration,1,4.5,brick_tan,#B7A088,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/1104795179,Ames Church of the Nazarene,1,6.5,brick_tan,#B5A284,#DDD3C0,gable,#6E675E,punched,guess,
+way/1104795180,CelebrationsWarehouse,1,5.0,metal,#AFA796,#84887E,flat,#A8A49C,few,guess,
+way/1104795188,Finesse Self Storage,1,4.0,metal,#AFAAA2,#8C8578,flat,#B4B0A8,none,guess,
+way/114045689,First Federal Savings Bank,1,6.0,brick_tan,#BCA98E,#4E4238,flat,#B7B3AB,storefront,guess,
+way/1191304900,Vintage Cooperative of Ames,3,10.0,siding,#D8CFBE,#4E3E30,gable,#8A8378,punched,text,https://www.wilkusarch.com/vintage-cooperative-of-ames
+way/1200655798,Take 5 Car Wash,1,4.5,metal,#AFAAA2,#B4322C,flat,#B4B0A8,none,guess,
+way/1212918380,Kappa Kappa Gamma,3,11,brick_red,#9A5040,#EFEDE6,gable,#57534E,punched,guess,
+way/122268115,Curtiss Hall,3,15,limestone,#CDC3AD,#B9AE96,flat,#A7A7A1,punched,photo,https://commons.wikimedia.org/wiki/File:Campus_of_Iowa_State_University_121.jpg
+way/1337602599,Wasabi,1,4.8,brick_tan,#B7A288,#55503F,flat,#B7B3AB,storefront,guess,
+way/1353295731,Therkildsen Industrial Engineering Building,4,19,glass,#8FA8B8,#4A443E,flat,#8F9293,curtain,text,https://www.iowaregents.edu/news/newsletter/board-of-regents-news/may-31---june-2-2022-meeting-preview/isu-therkildsen-industrial-engineering-building
+way/1557704182,Fitch Family Aquatic Center,1,7.0,concrete,#C9BCA4,#2F6E9E,flat,#B4B0A8,few,guess,
+way/1569210622,LeBaron Hall,3,13,mixed,#D8D0BF,#8A7355,flat,#A7A7A1,curtain,photo,"https://commons.wikimedia.org/wiki/File:LeBaron_Hall,_Iowa_State_University.jpg"
+way/158023211,Atanasoff Hall,3,13,concrete,#B7B3AC,#A5A29B,flat,#B9B7B1,few,photo,https://commons.wikimedia.org/wiki/File:Atanasoff_Hall
+way/158023212,Beyer Hall,3,12.0,brick_tan,#B79E7C,#D6CEC0,flat,#A5A09A,punched,guess,
+way/158023213,Biorenewables Research Laboratory,5,20.0,mixed,#7E4038,#3C3A38,flat,#8F8C88,curtain,text,https://architizer.com/projects/biorenewables-complex-at-iowa-state-university/
+way/158023214,Catt Hall,3,17,brick_red,#A2564A,#CFC5B0,hip,#4C4F52,arched,photo,https://commons.wikimedia.org/wiki/File:Campus_of_Iowa_State_University_102.jpg
+way/158023217,Durham Center,4,16,concrete,#B6B2A9,#8F8D86,flat,#8F9293,punched,photo,https://commons.wikimedia.org/wiki/File:Durham_Center_east.jpg
+way/158023219,Farm House Museum,2,9.0,stucco,#7F7B70,#F1EDE3,gable,#7A7066,punched,photo,https://commons.wikimedia.org/wiki/File:Farm_House_Museum_south_sign.jpg
+way/158023222,Friley Residence Hall,5,17,brick_red,#A5523C,#E2DBCC,gable,#56524C,punched,photo,https://commons.wikimedia.org/wiki/File:Friley_Hall
+way/158023223,Gerdin Business Building,3,14,concrete,#C9BFA8,#8A7355,flat,#ABABA5,punched,photo,https://commons.wikimedia.org/wiki/File:Gerdin.jpg
+way/158023224,Hoover Hall,3,14,brick_red,#A0503F,#7D8B95,flat,#A6A6A0,ribbon,photo,https://commons.wikimedia.org/wiki/File:Campus_of_Iowa_State_University_27.jpg
+way/158023231,Jischke Honors Building,2,10,brick_red,#A0503C,#DDD4C2,hip,#5E5B57,storefront,photo,https://commons.wikimedia.org/wiki/File:Jishcke_Honors_North.JPG
+way/158023234,LeBaron Hall,3,12.0,concrete,#E3DDCB,#6E5A3A,flat,#B9B6AC,curtain,photo,https://commons.wikimedia.org/wiki/File:LeBaron_Hall
+way/158023238,MacKay Hall,3,13.0,limestone,#D8D2BC,#C4B896,flat,#B9B6AC,punched,text,https://historicexhibits.lib.iastate.edu/buildings/mackay.html
+way/158023244,Morrill Hall,3,16,brick_red,#A5553C,#D8CBB0,hip,#4C4F52,punched,photo,docs/references/ames-survey/images/campus/13-morrill-hall-winter.jpg
+way/158023252,Palmer Building,3,12.0,brick_tan,#AF9B7E,#D4CBBB,flat,#A19C94,punched,guess,
+way/158023259,Ross Hall,7,26.0,concrete,#B0A696,#6E5644,flat,#96928C,ribbon,text,https://www.fpm.iastate.edu/maps/buildings/floorplan.asp?id=111
+way/158023268,Snedecor Hall,3,13,brick_red,#A25448,#D6CEBE,flat,#B9B7B1,punched,photo,https://commons.wikimedia.org/wiki/File:Snedecor_Hall_north.jpg
+way/158023274,Sweeney Hall,4,17,brick_red,#96503C,#A5A09A,flat,#A19A93,ribbon,photo,https://commons.wikimedia.org/wiki/File:Sweeney_Hall.jpg
+way/158023277,Town Engineering Building,5,20,brick_red,#A85846,#B9B5AC,flat,#B9B7B1,punched,photo,https://commons.wikimedia.org/wiki/File:Town_Engineering_Building
+way/158023282,Union Drive Community Center,2,12.0,brick_tan,#B29E82,#C9C4B8,flat,#9C9890,storefront,guess,
+way/162982460,Office and Lab Building,2,8.5,brick_red,#9A4A34,#D8D2BC,flat,#B9B6AC,punched,photo,https://commons.wikimedia.org/wiki/File:Office_and_Lab_south.jpg
+way/162986350,Armory,2,11.0,brick_tan,#B09778,#D2C8B8,barrel,#8F857A,few,guess,
+way/162989415,Willow Residence Hall,8,28,concrete,#B7AA92,#A99D8B,flat,#98938A,punched,photo,https://www.housing.iastate.edu/halls/willow/
+way/162989419,Larch Residence Hall,10,35.0,concrete,#CDBB9A,#8A8880,flat,#B9B6AC,punched,photo,iowastatedaily.com/189561 (10-floor hall); https://www.housing.iastate.edu/halls/willow/ (same MWL precast grid)
+way/162989420,Maple Residence Hall,8,28.0,brick_tan,#B0997C,#D5CDBD,flat,#A19C94,punched,guess,
+way/162990259,Maple-Willow-Larch Commons,3,11.0,brick_tan,#B49B7A,#D6CDBB,flat,#A7A29A,storefront,guess,
+way/162993229,Forker Building,3,13,brick_red,#A25448,#D9D2C2,flat,#B9B7B1,punched,photo,https://commons.wikimedia.org/wiki/File:Forker_Hall_south_entrance.jpg
+way/162993480,Enrollment Services Center,3,15.0,brick_tan,#B39C7E,#E9E4D6,mixed,#57534D,punched,text,https://iowastatedaily.com/57630/app-content/throwback-thursday-enrollment-services-center/
+way/162993592,Iowa State University Alumni Center,3,15,brick_brown,#6B4438,#C8BFAE,flat,#A2A29C,arched,photo,https://commons.wikimedia.org/wiki/File:Alumni_center_Iowa_State_University.jpg
+way/180649660,Scheman Building,3,14,concrete,#A7A7A2,#7D8B95,flat,#A9A9A3,curtain,photo,https://commons.wikimedia.org/wiki/File:Schemanbuilding.jpg
+way/180650428,Southeast Concessions,1,5.0,concrete,#C9B48E,#8A8880,flat,#B9B6AC,few,photo,docs/references/ames-survey/images/stadium/09-south-endzone-exterior-wide.jpg
+way/180650616,Northeast Concessions,1,6,concrete,#A8A49A,#7C786E,flat,#9B9B95,few,guess,
+way/180651868,Hilton Coliseum,5,27.0,concrete,#B9B2A4,#4A4038,dome,#A8A49C,few,photo,docs/references/ames-survey/images/stadium/22-hilton-coliseum-drum-facade-2018.jpg
+way/180654035,Fisher Theater,3,12,concrete,#A8A8A2,#6E747A,flat,#A2A29C,few,photo,https://commons.wikimedia.org/wiki/File:Fisher_theater_Iowa_State_University.JPG
+way/180654356,Stephens Auditorium,4,24,concrete,#CFC6B4,#E2DCD0,mixed,#B5B3AE,curtain,photo,https://commons.wikimedia.org/wiki/File:Stephensauditorium.jpg
+way/180763711,Northwest Concessions,1,5,concrete,#AFACA4,#96938B,flat,#B4B2AE,few,guess,
+way/180763713,Southwest Concessions,1,5,concrete,#AFACA4,#96938B,flat,#B4B2AE,few,guess,
+way/180764674,Reiman Maintenance Building,1,5.0,metal,#9EA1A3,#B7BABC,flat,#8F9294,few,guess,
+way/180765068,Reiman Gardens Conservatory,1,10.0,glass,#DDE6EA,#7C9EC4,barrel,#7C9EC4,curtain,photo,docs/references/ames-survey/images/nature/11-reiman-conservatory-wing-roof.jpg
+way/180765069,Reiman Gardens Mahlstede Center,1,5,siding,#6E5844,#C9C0B0,hip,#5E5B57,few,photo,https://commons.wikimedia.org/wiki/File:RG_Mahlestede_Building.jpg
+way/180765077,Reiman Gardens Hunziker House,2,9,siding,#DCD5C4,#9C9484,gable,#77746E,few,guess,
+way/183039624,Press Box,2,8,metal,#9B9C9E,#4A443E,flat,#6E6D6B,few,guess,
+way/183186372,Heady Hall,4,15.0,brick_tan,#B29B7E,#D5CDBD,flat,#A19C94,punched,guess,
+way/183186375,East Hall,4,15,brick_red,#A05546,#D8D0C0,flat,#B9B7B1,punched,text,https://emanderson811.github.io/day-edition/texts/buildings/056day-east-hall/
+way/183187336,Bessey Hall,5,19.0,brick_tan,#B29B7E,#D5CDBD,flat,#A19C94,punched,guess,
+way/183187337,Landscape Architecture Building,2,10.0,concrete,#B3AA98,#8A7E6E,flat,#9C9791,ribbon,guess,
+way/183187396,Hamilton Hall,2,9.0,brick_red,#9A4A34,#D8D2BC,flat,#B9B6AC,punched,guess,https://fpm.iastate.edu/maps/buildings/building.asp?id=49
+way/183187995,Agronomy Hall,4,17,brick_red,#8E5440,#3F3B36,flat,#9A9A94,ribbon,photo,https://commons.wikimedia.org/wiki/File:Agronomy_Hall_southeast.jpg
+way/183189042,Forestry Greenhouse,1,7,metal,#C7CBCD,#B9BDC0,gable,#D2D6D8,few,guess,
+way/183189044,Plant Pathology Greenhouse,1,4.0,glass,#9FB6C0,#DCE1E3,gable,#BFD0D6,curtain,guess,
+way/183189168,United States Department of Agriculture Greenhouse,1,4.0,glass,#9FB6C0,#DCE1E3,gable,#BFD0D6,curtain,guess,
+way/183189176,Agronomy Greenhouse,1,5,glass,#93ACBB,#EDEDEB,gable,#9FC0CE,curtain,text,https://emanderson811.github.io/day-edition/texts/buildings/006day-agronomy-greenhouse/
+way/183191043,General Services Building,2,9.5,brick_red,#8A4A3C,#5A352C,flat,#93938D,punched,photo,https://commons.wikimedia.org/wiki/File:Generalservices.jpg
+way/183191045,Iowa State University Power Plant,3,16,brick_red,#9C5346,#B9AFA0,flat,#8C8C86,few,photo,https://commons.wikimedia.org/wiki/File:Isupowerplant.jpg
+way/183192306,Fredrickson Court Community Center,1,7.0,siding,#EFEDE4,#8E4B38,gable,#55524C,punched,guess,
+way/183193746,Frederiksen Court 51,3,11.0,siding,#E9E7E1,#8E4B38,gable,#55524C,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/183193751,Frederiksen Court 53,3,11.0,siding,#E9E7E1,#F2F0EA,gable,#6C6C6A,punched,photo,Wikimedia Commons photo reviewed 2026-12-24
+way/183193754,Frederiksen Court 52,3,11.0,siding,#E9E7E1,#E8E6E0,gable,#6E6E69,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/183193990,Frederiksen Court 23,3,11.0,siding,#E9E7E1,#8E4B38,gable,#55524C,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/183193991,Frederiksen Court 12,3,11.0,siding,#E9E7E1,#E8E6E0,gable,#6E6E69,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/183194108,Frederiksen Court 22,3,11.0,siding,#E9E7E1,#EFEEE9,gable,#6B655F,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/183194115,Frederiksen Court 11,3,11.0,siding,#E9E7E1,#E8E6E0,gable,#6E6E69,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/183194160,Frederiksen Court 13,3,11.0,siding,#E9E7E1,#EFEEE9,gable,#6B655F,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/183194161,Frederiksen Court 21,3,11.0,siding,#E9E7E1,#F2F0EA,gable,#6C6C6A,punched,photo,Wikimedia Commons photo reviewed 2026-12-24
+way/183194927,Frederiksen Court 34,3,11.0,siding,#E9E7E1,#EFEEE9,gable,#6B655F,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/183194938,Frederiksen Court 42,3,11.0,siding,#E9E7E1,#EFEEE9,gable,#6B655F,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/183195478,Frederiksen Court 32,3,11.0,siding,#E9E7E1,#F2F0EA,gable,#6C6C6A,punched,photo,Wikimedia Commons photo reviewed 2026-12-24
+way/183195491,Frederiksen Court 74,3,11.0,siding,#E9E7E1,#F2F0EA,gable,#6C6C6A,punched,photo,Wikimedia Commons photo reviewed 2026-12-24
+way/183195498,Frederiksen Court 63,3,11.0,siding,#E9E7E1,#8E4B38,gable,#55524C,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/183195507,Frederiksen Court 41,3,11.0,siding,#E9E7E1,#F2F0EA,gable,#6C6C6A,punched,photo,Wikimedia Commons photo reviewed 2026-12-24
+way/183195575,Frederiksen Court 72,3,11.0,siding,#E9E7E1,#8E4B38,gable,#55524C,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/183195582,Frederiksen Court 71,3,11.0,siding,#E9E7E1,#8E4B38,gable,#55524C,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/183195593,Frederiksen Court 73,3,11.0,siding,#E9E7E1,#EFEEE9,gable,#6B655F,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/183195763,Frederiksen Court 61,3,11.0,siding,#E9E7E1,#E8E6E0,gable,#6E6E69,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/183195764,Frederiksen Court 31,3,11.0,siding,#E9E7E1,#E8E6E0,gable,#6E6E69,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/183195765,Frederiksen Court 33,3,11.0,siding,#E9E7E1,#F2F0EA,gable,#6C6C6A,punched,photo,Wikimedia Commons photo reviewed 2026-12-24
+way/183195767,Frederiksen Court 43,3,11.0,siding,#E9E7E1,#8E4B38,gable,#55524C,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/183195768,Frederiksen Court 62,3,11.0,siding,#E9E7E1,#E8E6E0,gable,#6E6E69,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/183198848,Horse Barn,2,10,brick_red,#9C4438,#EAE7E0,gable,#6B6B66,few,photo,https://cals.iastate.edu/news/2022/facelift-iowa-states-horse-barn
+way/183199044,Transportation Services,1,6.0,metal,#B9B6AC,#8A8880,flat,#B9B6AC,few,guess,
+way/183199045,Firemanship Training,1,6,brick_red,#9A5546,#D8D0C0,flat,#B9B7B1,few,text,https://emanderson811.github.io/day-edition/texts/buildings/078day-firemanship-training/
+way/183199395,Ruminant Nutrition Laboratory,2,7.0,brick_tan,#C2A683,#8A8880,flat,#B9B6AC,few,guess,
+way/183200003,National Swine Research and Information Center,2,9.0,brick_tan,#C2A683,#E9E4D4,flat,#B9B6AC,punched,guess,https://fpm.iastate.edu/maps/buildings/building.asp?id=94
+way/183200004,National Laboratory for Agriculture and the Environment,3,13,brick_brown,#8A6752,#C9C2B2,flat,#B9B7B1,ribbon,text,https://www.ars.usda.gov/midwest-area/ames/nlae/docs/about-nlae/
+way/183200221,Crop Genome Informatics Laboratory,1,8.0,brick_tan,#B39B7C,#D9D2C4,flat,#A19C94,few,guess,
+way/183200700,Meats Laboratory,2,9,brick_red,#9E4C3E,#7A3E33,flat,#96968F,few,photo,https://ans.iastate.edu/meats-laboratory
+way/183200718,Kildee Hall,4,17.0,brick_red,#9A4A34,#D8D2BC,flat,#B9B6AC,punched,photo,https://commons.wikimedia.org/wiki/File:Kildee_Hall_at_Iowa_State_University.jpg
+way/183200917,Iowa Farm Bureau Pavilion,2,10,brick_red,#A2564A,#D8D0C0,gable,#56524C,arched,photo,https://commons.wikimedia.org/wiki/File:Iowa_farm_pavillion.jpg
+way/183201563,North Chilled Water Plant,1,10.0,metal,#9FA2A4,#B7BABC,flat,#8E9193,few,guess,
+way/183201636,Library Storage Facility,1,8.0,concrete,#C4C0B4,#8A8880,flat,#B9B6AC,none,guess,
+way/183201816,Environmental Health & Safety Services Building,2,9.0,brick_tan,#B29C80,#D3CBBB,flat,#A19C94,punched,guess,
+way/183201818,Warren Madden Building,3,11,brick_tan,#B49B78,#D5CFC2,flat,#B9B7B1,punched,text,https://www.fpm.iastate.edu/maps/buildings/building.asp?id=1
+way/183202173,Extension 4-H Building,2,9,brick_tan,#B49B78,#D5CFC2,flat,#B9B7B1,punched,text,https://en.wikipedia.org/wiki/Campus_of_Iowa_State_University
+way/183205329,Ames Lab - Warehouse,1,9.0,metal,#B9B6AC,#8A8880,flat,#B9B6AC,few,guess,
+way/183205330,Ames Lab - Mechanical Maintenance,1,8.0,metal,#B9B6AC,#8A8880,flat,#B9B6AC,few,guess,
+way/183205337,Ames Lab - Maintenance Shops,1,8.0,metal,#B9B6AC,#8A8880,flat,#B9B6AC,few,guess,
+way/183205594,Ames Lab - Construction Storage,1,8.0,metal,#B9B6AC,#8A8880,flat,#B9B6AC,few,guess,
+way/183205595,Ames Lab - Paint and AC,1,6,metal,#9AA0A4,#7C8286,gable,#A9ADA9,few,guess,
+way/183205859,Printing and Publications Building,1,5.0,metal,#B9B6AC,#8A8880,flat,#B9B6AC,few,guess,https://print.iastate.edu/aboutus/locations
+way/183206444,Advanced Machinery Systems Laboratory,1,8,metal,#9AA0A4,#7C8286,gable,#A9ADA9,few,guess,
+way/183206734,Communications Building,2,8,brick_red,#B06A4C,#DDD6C4,flat,#B9B7B1,few,photo,https://commons.wikimedia.org/wiki/File:Communications_Building
+way/183206735,Roy J. Carver Co-Lab,2,10,brick_red,#96503F,#C9C2B4,flat,#A5A5A0,punched,guess,
+way/183207516,Ames Lab - Metals Development Building,2,9.0,metal,#9EA0A2,#B5B7B9,flat,#8F9193,few,guess,
+way/183207520,Molecular Biology Building,4,18.0,brick_red,#7E3B2E,#B8A88E,flat,#B9B6AC,punched,photo,https://commons.wikimedia.org/wiki/File:Molecular_Biology_Building
+way/183213421,Hach Hall,4,17.0,brick_red,#8A4A3C,#9AA0A6,flat,#B9B6AC,punched,photo,https://commons.wikimedia.org/wiki/File:Hach_Hall
+way/183214247,Zaffarano Physics Addition,6,21.0,brick_tan,#B29B7E,#D3CBBB,flat,#A19C94,punched,text,https://www.fpm.iastate.edu/maps/buildings/rooms.asp?building=ZAFFRNO
+way/183214248,Ames Lab - Wilhelm Hall,3,13.0,brick_brown,#7D5A48,#B9AC9C,flat,#9B9690,punched,guess,
+way/183214402,Physics Hall,2,10,brick_red,#A05546,#D8D0C0,flat,#B9B7B1,punched,text,https://emanderson811.github.io/day-edition/texts/buildings/167day-physics-hall/
+way/183214584,Gilman Hall,4,16.0,brick_red,#9A4A34,#D8D2BC,flat,#B9B6AC,punched,photo,https://commons.wikimedia.org/wiki/File:Gillman_Hall
+way/183216666,Marston Hall,4,17.0,limestone,#B7B1A1,#E5E1D6,hip,#4C4842,punched,photo,docs/references/ames-survey/images/campus/16-marston-hall-facade.jpg
+way/183216667,Pearson Hall,3,12.0,brick_tan,#B09A7C,#6E5644,flat,#9E9992,ribbon,guess,
+way/183216668,Student Services,3,13.0,brick_red,#9A4A34,#D8D2BC,flat,#B9B6AC,punched,guess,https://digital.lib.iastate.edu/isulv/items/isun1568.html
+way/183217314,Black Engineering,4,14.0,brick_tan,#B99C78,#D9D2C4,flat,#A9A49C,punched,guess,
+way/183218202,Howe Hall,3,14.0,mixed,#8A4A3A,#C9C6BE,flat,#9A968E,curtain,guess,
+way/183218411,King Pavilion,2,10.0,metal,#C2C0BC,#8E8D89,flat,#9E9C98,few,guess,
+way/183219250,Human Nutritional Sciences Building,3,13,brick_tan,#B49B78,#D5CFC2,flat,#B9B7B1,punched,text,https://fpm.iastate.edu/maps/buildings/building.asp?id=58
+way/183221039,Science Hall II,4,18,mixed,#A05343,#C3B596,flat,#9C9C96,punched,photo,"https://commons.wikimedia.org/wiki/File:Science_Hall_II,_Iowa_State_University,_Ames_(48659842247).jpg"
+way/183224150,Memorial Union,5,18.0,limestone,#C8C2B2,#ADA697,hip,#4B4844,arched,photo,docs/references/ames-survey/images/campus/19-memorial-union-corner-tower.jpg
+way/183224403,State Gymnasium,2,12,brick_red,#A2564A,#D8D0C0,flat,#B9B7B1,few,text,https://emanderson811.github.io/day-edition/texts/buildings/206day-state-gym/
+way/183317249,Simon Estes Music Hall,3,12.0,concrete,#D8D2C2,#B7B0A0,flat,#A5A19B,ribbon,photo,Wikimedia Commons photo reviewed 2026-12-24
+way/183318478,Oak-Elm Residence Hall,4,15,brick_tan,#B4976F,#DDD3BF,flat,#B9B7B1,punched,text,https://fpm.iastate.edu/maps/buildings/building.asp?id=34
+way/183318868,Hixson-Lied Student Success Center,3,14,brick_red,#9C4A38,#EDE9E1,gable,#4E4A46,punched,photo,https://commons.wikimedia.org/wiki/File:Hixson-Lied_Academic_center.jpg
+way/183319184,Linden Residence Hall,5,16.0,brick_red,#9A4A34,#D8D2BC,flat,#B9B6AC,punched,guess,https://iowastatedaily.com/65464/app-content/a-history-of-iowa-states-residence-halls
+way/183319404,Barton Residence Hall,4,15,brick_red,#9C5040,#D8D2C4,flat,#A4A49E,punched,text,https://www.housing.iastate.edu/halls/barton/
+way/183319697,East Parking Deck,4,14.0,concrete,#C4C0B4,#8A8880,flat,#B9B6AC,few,guess,
+way/183323404,Helser Residence Hall,4,13.0,brick_brown,#7A4A38,#D8D2BC,flat,#B9B6AC,punched,guess,https://iowastatedaily.com/65464/app-content/a-history-of-iowa-states-residence-halls
+way/183324232,Buchanan Residence Hall,9,28,brick_tan,#C2A982,#EAE7DF,flat,#B9B7B1,punched,photo,https://commons.wikimedia.org/wiki/File:Buchanan_Hall_north.jpg
+way/183324739,Knoll,3,11,brick_brown,#6E6157,#D9D2C4,gable,#4E4B47,punched,text,https://emanderson811.github.io/day-edition/texts/buildings/122day-knoll/
+way/183332704,Knapp-Storms Dining Complex,2,9,concrete,#8B8578,#6E685C,flat,#8A8A85,ribbon,photo,https://commons.wikimedia.org/wiki/File:Knapp_Storms_Dining_ISU.JPG
+way/183332705,Wallace-Wilson Commons,2,6,concrete,#C6BBA7,#D8D2C4,flat,#B9B7B1,punched,text,https://emanderson811.github.io/day-edition/texts/buildings/224day-wallace-wilson-hall/
+way/183333365,Wilson Residence Hall,11,38.0,concrete,#CDBB9A,#6E6E70,flat,#B9B6AC,punched,photo,https://commons.wikimedia.org/wiki/File:Wilson_Hall
+way/183333371,Wallace Residence Hall,9,30,concrete,#A79B88,#998F7D,flat,#98938A,punched,photo,https://commons.wikimedia.org/wiki/File:Wallace_Hall_ISU.JPG
+way/183344075,CyRide,2,8.0,metal,#9AA0A6,#5C6468,flat,#B9B6AC,few,guess,https://www.cyride.com/home/showpublisheddocument/10492/639014175260430000
+way/183732080,Freeman Residence Hall,4,14,brick_red,#A05546,#D8D0C0,hip,#4C4F55,punched,text,https://emanderson811.github.io/day-edition/texts/buildings/083day-freeman-hall/
+way/183732085,Lyon Residence Hall,4,14.0,brick_tan,#B29B7E,#D5CDBD,flat,#A19C94,punched,guess,
+way/183734204,Roberts Residence Hall,4,14.0,brick_tan,#B29B7E,#D5CDBD,flat,#A19C94,punched,guess,
+way/183734212,Welch Residence Hall,4,15,brick_red,#9C5040,#D8D2C4,flat,#A4A49E,punched,text,https://www.housing.iastate.edu/halls/welch/
+way/183734220,Birch Residence Hall,4,14.0,brick_tan,#B29B7E,#D5CDBD,flat,#A19C94,punched,guess,
+way/183759318,Vet Med Power Plant,1,12,brick_red,#8E4B3C,#6B4036,flat,#90908A,few,guess,
+way/183760079,Veterinary Field Services,1,4,metal,#A8A7A3,#8E8D89,flat,#B4B2AE,few,guess,
+way/183761415,Veterinary Medicine,3,14,mixed,#A3543E,#E5E2DA,flat,#9B9B95,ribbon,photo,https://vetmed.iastate.edu/story/celebrating-50-years
+way/183761416,Lloyd Veterinary Medical Center,3,14.0,mixed,#E8E4D8,#6E5340,flat,#B9B6AC,ribbon,photo,https://vetmed.iastate.edu/story/celebrating-50-years
+way/183761662,Performance Evaluation Center,1,5,metal,#A8A7A3,#8E8D89,flat,#B4B2AE,few,guess,
+way/183761663,Livestock Infectious Disease Isolation Facility,1,6,metal,#A8A7A3,#8E8D89,flat,#B4B2AE,few,guess,
+way/183761724,VMRI 40,1,8,metal,#9AA0A4,#7C8286,gable,#A7ABA8,few,guess,
+way/183761725,VMRI 37,1,5.0,metal,#9EA1A3,#B7BABC,flat,#8F9294,few,guess,
+way/183761726,VMRI 29,1,8.0,concrete,#C9B48E,#8A8880,flat,#B9B6AC,few,guess,https://asw.iastate.edu/cgi-bin/acropolis/help?topic=buildings
+way/183762094,VMRI 01,1,7,brick_brown,#7A5C4C,#B4AC9E,flat,#B9B7B1,few,guess,
+way/183763232,Ames Lab - Technical and Administrative Services Facility (TASF),3,14,brick_brown,#8A5B49,#C4BCB0,flat,#A2A29C,punched,guess,
+way/183763233,Ames Lab - Spedding Hall,3,13.0,brick_brown,#7E5A48,#B9AC9E,flat,#9B9690,punched,guess,
+way/183765267,Ames ISU Ice Arena,1,15,metal,#B4B8BB,#8E9296,barrel,#B9BDC1,few,guess,
+way/183765268,South Campus Storage Facility,1,5,metal,#A3A29E,#8A8985,gable,#9DA09F,none,guess,
+way/183767367,Ames Intermodal Facility,5,17.0,concrete,#C9C4B6,#8A8880,flat,#B9B6AC,few,text,https://cyride.com/about-us/planning-documents/past-planning-projects/ames-intermodal-transportation-facility-phase-i
+way/183785559,Hub,1,8.0,brick_red,#8E5140,#E6E0D2,gable,#56524C,storefront,text,https://digital.lib.iastate.edu/projects/campuscornerstones/items/buildingprofile0016.html
+way/183867900,Family Resource Center,1,4.0,siding,#B7A088,#5C5648,gable,#6E6A62,punched,guess,
+way/183868095,118 University Village,2,6.2,siding,#D6CCB4,#6B5A46,gable,#6E675E,punched,guess,
+way/183868347,121 University Village,2,6.2,siding,#D6CCB4,#6B5A46,gable,#6E675E,punched,guess,
+way/183868351,125 University Village,2,6.5,siding,#B7A088,#5C5648,gable,#6E6A62,punched,guess,
+way/183868821,University Village 104,2,6.2,siding,#D6CCB4,#6B5A46,gable,#6E675E,punched,guess,
+way/183868822,University Village 101,2,6.2,siding,#D6CCB4,#6B5A46,gable,#6E675E,punched,guess,
+way/183868823,University Village 126,2,6.2,siding,#D6CCB4,#6B5A46,gable,#6E675E,punched,guess,
+way/183869544,Sckhilletter-University Village Laundromat,1,4.5,brick_tan,#C2AC8E,#DDD3C0,flat,#B3AFA6,punched,guess,
+way/183870431,Horticulture Hall,3,13,limestone,#C4BCA8,#9A968C,mixed,#ADABA4,few,photo,https://commons.wikimedia.org/wiki/File:Horticulture_Hall_ISU_A.JPG
+way/183872630,Schilletter-University Village Community Center,1,4.5,brick_tan,#C2AC8E,#DDD3C0,flat,#B3AFA6,punched,guess,
+way/186726454,Cinemark Movies 12,2,12.0,stucco,#C9BCA4,#4A3A3A,flat,#B4B0A8,few,guess,
+way/189403550,Ames Center,1,4.5,brick_tan,#B7A088,#C4BEAF,flat,#B4B0A8,storefront,guess,
+way/189412698,Jethro's BBQ,1,6.5,brick_brown,#6E4A38,#2E2A26,flat,#B4B0A8,storefront,guess,
+way/196539690,Grandstay Residential Suites,2,6.8,siding,#D9CDB4,#5A4636,mansard,#6E5C4A,punched,guess,
+way/196539693,Old Chicago,1,6.5,brick_brown,#7A5644,#2E2A26,flat,#B4B0A8,storefront,guess,
+way/196541291,Applebee's,1,5.5,mixed,#A98A70,#E3DACC,mansard,#5C564E,storefront,guess,
+way/196541292,Red Lobster,1,6.0,brick_red,#8E5440,#D8D3C4,mansard,#4A4A46,storefront,guess,
+way/196541966,Hickory Park,2,8.5,siding,#E8E4DA,#2E5E44,gable,#4A4A46,storefront,guess,
+way/196544320,Advance Auto Parts,1,6.0,metal,#C9BCA4,#B4322C,flat,#B4B0A8,few,guess,
+way/196544321,Wendy's,1,6.0,brick_red,#8E5440,#D8D3C4,mansard,#4A4A46,storefront,guess,
+way/196545537,O'Reilly Auto Parts,1,6.0,metal,#C9BCA4,#B4322C,flat,#B4B0A8,storefront,guess,
+way/196546800,Bike World,1,4.5,brick_red,#8A5446,#DFD6C4,flat,#B3AFA6,storefront,guess,
+way/196546801,CarX,1,5.0,metal,#C9BCA4,#2E4E86,flat,#B4B0A8,few,guess,
+way/196546803,Panera Bread,1,6.0,brick_red,#8E5440,#D8D3C4,flat,#B4B0A8,storefront,guess,
+way/196546807,Perkins,1,6.5,brick_red,#8E5440,#D8D3C4,mansard,#4A4A46,storefront,guess,
+way/196622334,Dublin Bay,1,5.0,brick_red,#8A5446,#DFD6C4,flat,#B3AFA6,storefront,guess,
+way/196622335,Earl May,1,6.0,metal,#C9BCA4,#3A6E3A,flat,#B4B0A8,few,guess,
+way/219124288,Troxel Hall,2,11.0,glass,#A9B4B0,#E8EAE6,flat,#B7B5B1,curtain,photo,Wikimedia Commons photo reviewed 2026-12-24
+way/226914404,Sukup Hall,2,13.0,mixed,#8A4A3A,#9AA0A4,flat,#8E928F,punched,text,https://www.fpm.iastate.edu/maps/buildings/rooms.asp?building=SUKUP
+way/231380160,Frederiksen Court 24,3,11.0,siding,#E9E7E1,#EFEEE9,gable,#6B655F,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/231380167,Frederiksen Court 35,3,11.0,siding,#E9E7E1,#F2F0EA,gable,#6C6C6A,punched,photo,Wikimedia Commons photo reviewed 2026-12-24
+way/231380170,Frederiksen Court 36,3,11.0,siding,#E9E7E1,#EFEEE9,gable,#6B655F,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/231380173,Frederiksen Court 81,3,11.0,siding,#E9E7E1,#8E4B38,gable,#55524C,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/231380176,Frederiksen Court 82,3,11.0,siding,#E9E7E1,#F2F0EA,gable,#6C6C6A,punched,photo,Wikimedia Commons photo reviewed 2026-12-24
+way/231380180,Frederiksen Court 83,3,11.0,siding,#E9E7E1,#8E4B38,gable,#55524C,punched,photo,https://commons.wikimedia.org/wiki/File:Frederiksen_Court_building.jpg
+way/231767123,Eaton Residence Hall,4,14.0,brick_red,#8E4C3E,#DCD6C8,flat,#A3A09A,punched,guess,
+way/231767150,Ames Fire Department Station 2,2,8.5,brick_brown,#6E4A3F,#4A3226,flat,#8A8A85,few,photo,docs/references/ames-survey/images/campustown/04-fire-station-2-welch-ave.jpg
+way/234344475,Central State Bank Ames,1,5.5,brick_tan,#B5A284,#3E3A32,flat,#B7B3AB,storefront,guess,
+way/236094027,Materials Lab,2,8.0,concrete,#C4BEAF,#8C8578,flat,#B4B0A8,few,guess,
+way/236094028,South Wing,1,5.0,metal,#A2A69E,#84887E,flat,#ACA89F,few,guess,
+way/236094029,Hub at Oak and Grand,1,6.0,metal,#AFAAA2,#7A4646,flat,#B4B0A8,storefront,guess,
+way/236094031,Hy-Vee Gas,1,3.5,brick_tan,#C2AC8E,#6B4A90,flat,#B3AFA6,storefront,guess,
+way/236094032,Casey's General Store,1,4.5,stucco,#DDD3BC,#2E6B44,mansard,#3E6B50,storefront,guess,
+way/236094033,Repair Shop Annex,1,5.0,metal,#AFAAA2,#8C8578,flat,#B4B0A8,few,guess,
+way/236094039,Auction Building,1,4.8,metal,#A6ADB2,#868C90,flat,#A8A49C,few,guess,
+way/236094043,Buildings & Grounds Shop,1,5.0,metal,#AFAAA2,#8C8578,flat,#B4B0A8,few,guess,
+way/236094051,Sign Shop,1,4.8,metal,#A6ADB2,#868C90,flat,#A8A49C,few,guess,
+way/236094052,District 1 Office,1,4.8,brick_tan,#B0A184,#84887E,flat,#A8A49C,punched,guess,
+way/236410771,Grandon Funeral & Cremation,1,5.0,brick_brown,#7A5644,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/236410772,TS Bank,1,5.5,brick_tan,#B9A78C,#3E3A32,flat,#B7B3AB,storefront,guess,
+way/236410773,Express Pawn,1,4.8,brick_red,#8A5446,#DFD6C4,flat,#B3AFA6,storefront,guess,
+way/236410775,Alfred's Carpet & Decorating,1,5.0,brick_tan,#B9A78C,#55503F,flat,#B7B3AB,storefront,guess,
+way/236410780,McDonald's,1,5.5,mixed,#8A5A46,#C8371E,flat,#B7B3AB,storefront,guess,
+way/236410781,Story County Human Services,1,4.5,brick_tan,#B7A088,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/236410782,Arnold Motor Supply,1,6.0,concrete,#C4BEAF,#2E4E86,flat,#B4B0A8,storefront,guess,
+way/236410784,Wild Water Car Wash & Pet Wash,1,4.5,metal,#AFAAA2,#2F6E9E,flat,#B4B0A8,few,guess,
+way/236410786,Laura's Cabinet Gallery,1,5.5,brick_red,#8A5446,#DFD6C4,flat,#B3AFA6,storefront,guess,
+way/236410790,EZPAWN,1,4.8,brick_red,#8A5446,#DFD6C4,flat,#B3AFA6,storefront,guess,
+way/236565187,Time Out,2,7.0,brick_red,#8E5440,#C4BEAF,flat,#B4B0A8,storefront,guess,
+way/236565195,Ames Probation Parole Administration Building,1,4.5,brick_tan,#B7A088,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/236565197,HPC,1,4.5,brick_red,#8A5446,#DFD6C4,flat,#B3AFA6,storefront,guess,
+way/236780158,Midas,1,5.0,metal,#C9C5BD,#D9A61E,flat,#B5B1A8,few,guess,
+way/236780163,Alliance Ames Brazilian JiuJitsu,1,4.5,brick_red,#8A5446,#DFD6C4,flat,#B3AFA6,storefront,guess,
+way/236800162,Legacy Tower,10,36,concrete,#C7BBA6,#D9D4C9,flat,#8F9293,punched,text,https://sbaarchitecture.com/legacy-towers
+way/236800163,Cranford Building,4,14,brick_red,#9A5040,#D8D0C0,gable,#56524C,storefront,text,https://www.cityofames.org/files/assets/city/v/1/planning/documents/historical-surveys/nhp-fourth-ward-ames-iowa-2007.pdf
+way/237254809,North Grand Mall,1,7.5,brick_brown,#7A5C46,#D8CCB4,flat,#B9B5AC,few,guess,
+way/237817455,George White Chevrolet,1,7.0,mixed,#BFC5CB,#1F4E79,flat,#B0AFAB,storefront,guess,
+way/237817456,ReNew Community Church,1,5.5,metal,#B4B0A6,#8A8E90,flat,#A8A49C,few,guess,
+way/237817459,Community & Family Resources,1,5.5,brick_tan,#B9A78C,#55503F,flat,#B7B3AB,storefront,guess,
+way/237817462,Mid-Iowa Community Action,1,5.0,brick_tan,#B9A78C,#55503F,flat,#B7B3AB,storefront,guess,
+way/237817466,Sherwin-Williams,1,4.5,metal,#C9BCA4,#2E4E86,flat,#B4B0A8,storefront,guess,
+way/237817470,First American Bank,1,6.0,brick_tan,#BCA98E,#4E4238,flat,#B7B3AB,storefront,guess,
+way/237817471,Pet Medical Center of Ames,1,5.0,stucco,#C9BCA4,#5C5648,flat,#B4B0A8,storefront,guess,
+way/237817473,Swift Stop,1,4.5,concrete,#C9C2B2,#B03A2E,flat,#B9B5AC,storefront,guess,
+way/237817477,Ortho2,1,5.5,brick_tan,#BCA98E,#55503F,flat,#B7B3AB,storefront,guess,
+way/237834119,Ames Municipal Power Plant,3,16.0,mixed,#8A5A48,#9AA0A6,flat,#A8A49C,ribbon,guess,
+way/237834127,Ames History Museum,2,8.5,brick_red,#8E5440,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/237834133,Body of Christ Church,2,8.5,brick_red,#8A5446,#DFD6C4,flat,#AFAEA8,punched,guess,
+way/237834137,Dog·Eared Books,2,8.5,brick_red,#8A5446,#DFD6C4,flat,#AFAEA8,punched,guess,
+way/237834140,American Legion Hall,2,8.0,brick_red,#8E5440,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/237834142,Ames Tile Showroom,2,8.0,brick_red,#8E5440,#C4BEAF,flat,#B4B0A8,storefront,guess,
+way/237834143,Sam's Place,2,8.0,brick_red,#8A5446,#DFD6C4,flat,#AFAEA8,punched,guess,
+way/237834144,Sportsman Lounge,1,4.8,brick_red,#8A5446,#DFD6C4,flat,#B3AFA6,storefront,guess,
+way/237834146,Municipal Building,3,12.0,brick_red,#7E3B2E,#D9D2C0,flat,#B3AFA6,punched,photo,docs/references/ames-survey/images/downtown/02-municipal-building.jpg
+way/237834152,Masonic Temple Building,3,12.0,brick_tan,#A67B5B,#8C8578,flat,#B4B0A8,punched,photo,docs/references/ames-survey/images/downtown/03-octagon-masonic-building.jpg
+way/238398078,ACACIA,3,11,brick_red,#9A5040,#E3DCCD,gable,#57534E,punched,guess,
+way/238398079,Alpha Tau Omega,3,11,brick_red,#9A5040,#E3DCCD,gable,#57534E,punched,guess,
+way/238398080,Beta Theta Pi,2,10,brick_red,#8E4F41,#DAD4C8,gable,#55524D,punched,guess,
+way/238398081,Phi Delta Theta,3,12.0,brick_tan,#B39B7C,#E7E2D6,gable,#6B6459,punched,guess,
+way/238398082,Phi Kappa Theta,3,10.0,brick_red,#9A4A34,#E9E4D4,gable,#55524C,punched,guess,
+way/238398083,Pi Kappa Alpha,3,12.0,brick_tan,#B39B7C,#E7E2D6,gable,#6B6459,punched,guess,
+way/238454547,Heuss Printing Inc,1,5.5,metal,#AFAAA2,#8C8578,flat,#B4B0A8,few,guess,
+way/238454551,Wandling Engineering,1,5.0,brick_tan,#B7A088,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/238454553,Mike's Body & Frame,1,5.0,metal,#9CA3A8,#7E8489,gable,#8A9096,few,guess,
+way/238454556,Precision Auto Clinic,1,4.8,metal,#9CA3A8,#7E8489,flat,#A8A49C,few,guess,
+way/241365810,Chamberlain Lofts,6,20,brick_red,#9A5546,#8E9297,flat,#8F9293,ribbon,text,https://www.resdevelopmentinc.com/
+way/241365816,BNC Field House,1,6.0,brick_brown,#7A4A38,#D8D2BC,flat,#B9B6AC,storefront,guess,https://bncfieldhouse.com/contact-us
+way/241365820,Cy's Roost,2,10,brick_brown,#7A5A4A,#4A3A30,flat,#8A8A85,storefront,text,docs/references/ames-survey/images/IMAGE_INDEX.md
+way/241365821,Macubana,2,9.0,brick_red,#8E5140,#E6E0D2,flat,#9C9890,storefront,guess,
+way/241720026,Members 1st Community Credit Union,1,5.0,brick_tan,#B9A78C,#3E3A32,flat,#B7B3AB,storefront,guess,
+way/241720030,Everts Flowers Home Gifts,2,8.0,brick_red,#8E5440,#C4BEAF,flat,#B4B0A8,storefront,guess,
+way/241720033,10Fold Architecture + Engineering,1,4.5,brick_tan,#B7A088,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/241720034,Montgomery Ward Building,2,9.0,brick_red,#8E5440,#C4BEAF,flat,#B4B0A8,storefront,guess,
+way/241720035,The Sheldon-Munn,4,15.5,brick_brown,#7A5644,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/241720042,English Bulldog Cigar Lounge,1,4.8,brick_red,#8A5446,#DFD6C4,flat,#B3AFA6,storefront,guess,
+way/241720047,U.S. Bank,1,4.5,brick_tan,#B7A088,#C4BEAF,flat,#B4B0A8,storefront,guess,
+way/241720048,Wells Fargo,1,6.0,stucco,#D8CBAE,#4A3524,flat,#B3AFA6,storefront,guess,
+way/241725992,Alpha Delta Pi,3,11,brick_red,#9C5040,#E5E1D8,gable,#55524D,punched,guess,
+way/241725993,Alpha Gamma Delta,3,11,brick_red,#96503F,#E5E1D8,gable,#55524D,punched,guess,
+way/241725994,Alpha Gamma Rho,3,11,brick_red,#96503F,#E5E1D8,gable,#55524D,punched,guess,
+way/241725995,Alpha Omicron Pi,3,10.0,siding,#EFEDE4,#E9E4D4,gable,#55524C,punched,guess,
+way/241725996,Beta Sigma Psi,3,10,brick_red,#9A5040,#E3DCCD,gable,#57534E,punched,guess,
+way/241725997,Chi Omega,3,12.0,brick_tan,#B39B7C,#E7E2D6,gable,#6B6459,punched,guess,
+way/241725998,Delta Delta Delta,3,10.0,siding,#EFEDE4,#E9E4D4,gable,#55524C,punched,guess,
+way/241726000,Delta Zeta,3,10.0,siding,#EFEDE4,#E9E4D4,gable,#55524C,punched,guess,
+way/241726001,Gamma Phi Beta,3,11,brick_tan,#B39A74,#EFEDE6,gable,#57534E,punched,guess,
+way/241726003,Kappa Delta,3,11,brick_red,#9A5040,#EFEDE6,gable,#57534E,punched,guess,
+way/241726004,Pi Beta Phi,3,12,brick_red,#96503F,#E5E1D8,gable,#55524D,punched,guess,
+way/241726005,Sigma Kappa,3,10.0,brick_red,#9A4A34,#E9E4D4,gable,#55524C,punched,guess,
+way/241726006,Sigma Phi Epsilon,3,12.0,brick_red,#6E3E34,#C9BEB2,gable,#4A453F,punched,photo,Wikimedia Commons photo reviewed 2026-12-24
+way/241726007,Sigma Pi,3,10.0,siding,#EFEDE4,#E9E4D4,gable,#55524C,punched,guess,
+way/241726008,Tau Kappa Epsilon,3,10.0,brick_red,#9A4A34,#E9E4D4,gable,#55524C,punched,guess,
+way/241726009,University Lutheran Center,3,12.0,brick_tan,#B09B7E,#DCD6C8,gable,#5A564E,storefront,guess,
+way/242895553,Concessions,1,5,concrete,#AFACA4,#96938B,flat,#B4B2AE,none,guess,
+way/242895555,Locker Rooms,1,5,concrete,#AFACA4,#96938B,flat,#B4B2AE,few,guess,
+way/243723646,Casey's General Store,1,4.5,stucco,#DDD3BC,#2E6B44,mansard,#3E6B50,storefront,guess,
+way/244329932,CenturyLink,1,5,concrete,#C0BCB2,#A8A49B,flat,#B4B2AE,few,guess,
+way/244329939,Brickstone Place,6,20,brick_red,#8E5A48,#C9C2B4,flat,#9C9C96,punched,text,https://skydb.net/building/260418554/brickstone-place/
+way/244329945,Pi Kappa Phi,3,10.0,brick_red,#9A4A34,#E9E4D4,gable,#55524C,punched,guess,https://npgallery.nps.gov/GetAsset/cef4417f-75cf-42a1-a657-727cd0d714bc
+way/246079544,The Annex of Collegiate United Methodist Church and Wesley Foundation,2,8.0,brick_red,#9A4A34,#E9E4D4,gable,#55524C,punched,guess,
+way/246079545,U.S. Bank,2,9.0,brick_brown,#7A4A38,#D8D2BC,flat,#B9B6AC,storefront,guess,
+way/246079551,The Resort,3,12.0,brick_tan,#B29B7E,#C9C4B8,flat,#9C9890,storefront,guess,
+way/246079553,Lighthouse Campus Fellowship,1,5,siding,#C9BFA8,#9B917C,gable,#5E5B55,few,guess,
+way/246252165,Delta Upsilon,3,11,brick_red,#9A5040,#E3DCCD,gable,#57534E,punched,guess,
+way/246252166,Farm House,3,11.0,brick_red,#8E4B38,#EDEAE2,gable,#55524C,punched,guess,
+way/246252167,Kappa Sigma,3,11,brick_red,#8E4F41,#DAD4C8,gable,#55524D,punched,guess,
+way/246252168,Delta Chi,3,11,brick_red,#9A5040,#E3DCCD,gable,#57534E,punched,guess,
+way/246252169,Phi Gamma Delta (FIJI),3,11.0,brick_red,#8E4B38,#E9E4D4,gable,#55524C,punched,text,https://aifiji.com/history
+way/246252170,Theta Chi,3,12.0,brick_tan,#B39B7C,#E7E2D6,gable,#6B6459,punched,guess,
+way/246252176,Stanton Heights,6,20.0,concrete,#CDBB9A,#8A8880,flat,#B9B6AC,punched,guess,https://skydb.net/building/614365673/stanton-heights/
+way/246252178,St Thomas Aquinas Church & Catholic Student Center,2,15,brick_brown,#8A5A46,#C9C2B4,gable,#57534E,few,guess,
+way/246557466,Cyclone Plaza,9,27,mixed,#D8D6D1,#A9A7A2,flat,#6E6D6B,punched,photo,https://sbaarchitecture.com/cyclone-plaza
+way/247519137,Kappa Alpha Theta,3,12.0,brick_tan,#B39B7C,#E7E2D6,gable,#6B6459,punched,guess,
+way/247519143,Phi Kappa Psi,3,12.0,brick_tan,#B39B7C,#E7E2D6,gable,#6B6459,punched,guess,
+way/247519146,Sigma Alpha Epsilon,3,10.0,brick_red,#9A4A34,#E9E4D4,gable,#55524C,punched,guess,
+way/247519149,First Baptist Church of Ames,2,10,brick_red,#9A5040,#D8D0C0,gable,#4E4B47,arched,text,https://www.cityofames.org/files/assets/city/v/1/planning/documents/historical-surveys/nhp-fourth-ward-ames-iowa-2007.pdf
+way/247519152,St. John's by the Campus Episcopal Church of Ames,2,13.0,brick_brown,#7E5E48,#E4DFD4,gable,#4E4A44,arched,guess,
+way/247519155,Memorial Lutheran Church,2,14.0,brick_tan,#A98F72,#E6E1D6,gable,#55514B,arched,guess,
+way/247526930,Alpha Sigma Phi,3,11,brick_red,#96503F,#E5E1D8,gable,#55524D,punched,guess,
+way/247526936,Spruce Pointe,4,13.0,siding,#B0A48C,#8A8880,flat,#6E6A62,punched,guess,https://apartmentfinder.com/Iowa/Ames-Apartments/Spruce-Pointe-Apartments
+way/247526941,Delta Gamma,3,11,brick_red,#9A5040,#EFEDE6,gable,#57534E,punched,guess,
+way/247526943,Cardinal Terrace,3,11.0,siding,#D9CDB4,#E9E4D4,gable,#6E6A62,punched,guess,https://apartmentfinder.com/Iowa/Ames-Apartments/Cardinal-Terrace-Apartments-rthhcz3
+way/247526947,University Towers,10,32,concrete,#9A8874,#A99D8B,flat,#98938A,punched,photo,https://commons.wikimedia.org/wiki/File:ISU_Towers.jpg
+way/247526954,Delta Sigma Phi,3,11,brick_red,#9A5040,#E3DCCD,gable,#57534E,punched,guess,
+way/247526958,Chamberlynn Professional Building,2,9.0,brick_tan,#B39B7C,#D9D2C4,flat,#A19C94,storefront,guess,
+way/247526960,Alpha Chi Omega,3,11,brick_red,#9C5040,#E5E1D8,gable,#55524D,punched,guess,
+way/251728632,Collegiate Presbyterian Church,2,9,brick_red,#9A5040,#D8D0C0,gable,#4E4B47,arched,text,https://www.cityofames.org/files/assets/city/v/1/planning/documents/historical-surveys/nhp-fourth-ward-ames-iowa-2007.pdf
+way/254335400,Town Center,3,11.0,brick_red,#8E5440,#C4BEAF,flat,#B4B0A8,storefront,guess,
+way/254335401,Sweet Carolines,1,4.8,brick_red,#8A5446,#DFD6C4,flat,#B3AFA6,storefront,guess,
+way/254335409,The Boulder Tap House,1,5.5,stucco,#B7A088,#2E2A26,flat,#B4B0A8,storefront,guess,
+way/254335410,Amescars.com,1,5.0,metal,#AFAAA2,#8C8578,flat,#B4B0A8,few,guess,
+way/254335412,Diamond Vogel Paint Store,1,4.5,brick_tan,#B7A088,#D96A2A,flat,#B4B0A8,storefront,guess,
+way/254335413,Ames Tire Shop,1,5.0,concrete,#C4BEAF,#8C8578,flat,#B4B0A8,few,guess,
+way/254335414,WG Provisions Fulfillment,1,5.0,metal,#ADA79B,#84887E,flat,#A8A49C,few,guess,
+way/254335415,Overflow Thrift Store,1,4.5,metal,#A9A79F,#84887E,flat,#A8A49C,few,guess,
+way/254335416,Tobacco Outlet Plus,1,4.5,concrete,#C4BEAF,#8C8578,flat,#B4B0A8,storefront,guess,
+way/254335418,Jiffy Lube,1,5.5,stucco,#D8CCAE,#7A2A2A,flat,#B5B1A8,storefront,guess,
+way/254335419,Custom Steel Service,1,6.0,metal,#AFAAA2,#8C8578,flat,#B4B0A8,few,guess,
+way/254335421,Industrial Plating Company,1,6.5,metal,#AFAAA2,#8C8578,flat,#B4B0A8,few,guess,
+way/255604119,McFarland Clinic,6,23.0,mixed,#A99F8E,#8FA3AD,flat,#AFAEA8,ribbon,text,https://doi.org/10.31274/etd-180810-2592
+way/255605672,Medical Arts Building,3,11.5,brick_tan,#B7A088,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/258828172,First National Bank,1,5.0,brick_tan,#B5A284,#3E3A32,flat,#B7B3AB,storefront,guess,
+way/258828174,Ace Hardware,1,6.0,metal,#C9BCA4,#B4322C,flat,#B4B0A8,storefront,guess,
+way/258839611,Swift Stop,1,4.5,concrete,#C9C2B2,#B03A2E,flat,#B9B5AC,storefront,guess,
+way/258839612,Walgreens,1,7.5,stucco,#C9BCA4,#3A5A70,flat,#B4B0A8,few,guess,
+way/258976037,Consamus & Hampton Dental Clinic,1,4.5,brick_tan,#B7A088,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/259063602,Grand Avenue Baptist Church,2,9.0,brick_tan,#B7A088,#5C5648,gable,#6E6A62,few,guess,
+way/259212233,Community Choice Credit Union,1,5.0,brick_tan,#B9A78C,#3E3A32,flat,#B7B3AB,storefront,guess,
+way/259249457,Welch Crown Center,4,13.0,brick_brown,#7A4A38,#D8D2BC,flat,#B9B6AC,storefront,guess,https://mapcarta.com/W259249457
+way/260004449,Stonebrook Community Church,1,8.0,siding,#D9CFBA,#7C7263,gable,#6F695F,few,guess,
+way/260308165,Premier Credit Union,1,4.5,brick_tan,#B7A088,#C4BEAF,flat,#B4B0A8,storefront,guess,
+way/260496177,The Roosevelt,2,8.5,brick_red,#8E5440,#D8D3C4,flat,#B4B0A8,punched,photo,docs/references/ames-survey/images/misc/03-roosevelt-school.jpg
+way/260524827,Main Street Station,1,5.0,brick_red,#8A5446,#DFD6C4,flat,#B3AFA6,storefront,guess,
+way/260524828,Dollar Tree,1,6.5,concrete,#CFC6B2,#2E7D46,flat,#C4C2BC,storefront,guess,
+way/260524829,LOF Xpress Oil Change,1,5.0,metal,#B7AE9C,#84887E,flat,#ACA89F,few,guess,
+way/260815732,Ames Parks & Recreation Administration Office,1,5,brick_red,#8E5244,#D5CFC2,flat,#9C9C96,few,guess,
+way/262264538,Historic Tribune Building,2,9.0,brick_red,#8A4E3E,#D8CFBE,flat,#ADA9A0,punched,text,https://www.amestrib.com/story/news/2021/04/09/iowa-historic-renovation-projects-new-ames-tribune-building-owners-share-their-plans-nelson-electric/7137235002/
+way/262264540,First National Bank of Ames,2,9.0,brick_tan,#B7A088,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/265650772,North Grand Christian Church,1,6.5,siding,#C9BCA4,#5C5648,gable,#6E6A62,few,guess,
+way/265728169,Wheatsfield Cooperative,1,5.5,mixed,#6E5A4C,#CFC6B4,gable,#5A544C,storefront,text,https://vault.amesnews.net/gov/city/CouncilPackets/2008/121608CouncilAgenda/12.pdf
+way/265728171,House of Refuge Church,2,7.0,siding,#D8D3C4,#8C8578,gable,#6E6A62,punched,guess,
+way/265728172,Knapp-Tedesco Insurance,2,8.0,brick_red,#8E5440,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/269752151,Durham Bandshell,1,9.0,brick_red,#8C3A2E,#CFE3DC,barrel,#5E8B7E,few,photo,docs/references/ames-survey/images/downtown/05-durham-bandshell-front.jpg
+way/272522416,Adelante,2,10.0,brick_tan,#B39B7C,#E7E2D6,gable,#5A564E,punched,guess,
+way/272522421,Planned Parenthood - Ames Health Center,1,5,stucco,#C9C2B4,#9C9484,flat,#9C9C96,few,guess,
+way/272522424,Campus View,3,10,brick_tan,#B39A74,#DDD6C6,flat,#B9B7B1,punched,guess,
+way/278142644,Ames Christian School,1,5.5,brick_red,#8A5244,#DDD3C0,gable,#7A7268,punched,guess,
+way/292313666,Delta Tau Delta,3,11,brick_red,#9A5040,#E3DCCD,gable,#57534E,punched,guess,
+way/292313667,Triangle Fraternity,3,11,brick_brown,#8A5B49,#DAD4C8,flat,#9C9C96,punched,guess,
+way/301331311,US Army Reserve,1,6.5,concrete,#C4B49A,#6E6252,flat,#ABA79E,few,guess,
+way/301331560,VisionBank,1,5.5,brick_tan,#B9A78C,#4E4238,flat,#B7B3AB,storefront,guess,
+way/305573354,Elings Hall,4,17,brick_red,#9A5140,#4A443E,flat,#8F9293,curtain,text,https://www.cals.iastate.edu/news/2014/isu-dedicates-elings-hall-and-sukup-hall-new-home-department-agricultural-biosystems
+way/305573355,Sukup Atrium,1,15.0,glass,#8FA9B4,#3A3C3E,flat,#90908E,curtain,guess,
+way/310110055,Maplewood Apartments,3,10.0,brick_brown,#7A5644,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/310111056,Ames Post Office,2,9.5,limestone,#CCC3B0,#DED6C6,flat,#B3AFA6,punched,text,https://sah-archipedia.org/buildings/IA-01-CE012
+way/312090995,Hokel Machine Supply,1,6.0,metal,#AFAAA2,#8C8578,flat,#B4B0A8,few,guess,
+way/33725618,Carver Hall,4,16.0,brick_tan,#C2A683,#E9E4D4,flat,#B9B6AC,punched,guess,
+way/33725619,Beardshear Hall,4,19.0,limestone,#C3B69B,#E9E3D4,hip,#4E4A44,punched,photo,docs/references/ames-survey/images/campus/01-beardshear-portico-columns.jpg
+way/33725868,Laboratory Of Mechanics,3,14.0,brick_red,#8E5240,#E3DED2,mansard,#6B5F55,arched,photo,Wikimedia Commons photo reviewed 2026-12-24
+way/33725897,Parks Library,5,21,limestone,#D6CBB5,#B7AA92,flat,#A5A5A0,curtain,photo,https://commons.wikimedia.org/wiki/File:Campus_of_Iowa_State_University_32.jpg
+way/33726001,Lied Recreation Center,2,16,mixed,#B8BCC0,#A6231F,gable,#B9BDC1,ribbon,photo,https://commons.wikimedia.org/wiki/File:LiedRecreation.jpg
+way/338476422,AutoZone,1,6.0,stucco,#E8E4DC,#C23B1E,flat,#C4C2BC,storefront,guess,
+way/338476423,Texas Roadhouse,1,6.0,siding,#D9C9A8,#9C8E76,gable,#6E675E,storefront,guess,
+way/356310583,713,3,10.0,siding,#B7A088,#5C5648,flat,#B4B0A8,punched,guess,
+way/371941160,U-Haul,1,5.5,metal,#C8C4BC,#D95B1E,flat,#B9B5AC,few,guess,
+way/377558124,The Foundry,4,14,brick_brown,#7A5C4C,#3E3B37,flat,#8F9293,storefront,guess,
+way/377558125,23 Twenty Lincoln,7,26.0,mixed,#9A4A34,#E5E0D2,flat,#B9B6AC,punched,text,https://mcshaneconstruction.com/portfolio/23-twenty-lincoln
+way/377558129,Kingland Building,3,13.0,brick_tan,#C2A683,#4A3E30,flat,#B9B6AC,storefront,text,https://www.desmoinesregister.com/story/money/business/development/2014/07/24/development-booms-ames-campustown/13077297/
+way/377558130,Geoffroy Hall,7,25.0,brick_red,#8A4A3C,#B7B3AB,flat,#8E8C88,punched,text,https://www.housing.iastate.edu/halls/geoffroy
+way/42501390,Jacobson Athletic Building,4,17,brick_brown,#7E4B3A,#C8BFAE,flat,#A6A6A0,punched,guess,
+way/42501405,Thielen Student Health Center,3,11,brick_tan,#B49B78,#D5CFC2,flat,#B9B7B1,punched,text,https://en.wikipedia.org/wiki/Campus_of_Iowa_State_University
+way/472658738,Walmart Supercenter,1,9.0,concrete,#C9BBA1,#6E7B8B,flat,#C4C2BC,storefront,guess,
+way/479976960,Christina Reiman Butterfly Wing,1,7,glass,#8FA8B8,#EDEDEB,gable,#9FC0CE,curtain,photo,docs/references/ames-survey/images/nature/11-reiman-conservatory-wing-roof.jpg
+way/486943472,The Edge,7,24.0,mixed,#9A4A34,#E5E0D2,flat,#B9B6AC,punched,text,https://mcshaneconstruction.com/portfolio/the-edge
+way/499161009,Advanced Teaching and Research Building,5,22,mixed,#A9553F,#D8D3C6,flat,#9E9E98,ribbon,text,https://ppem.iastate.edu/files/inline-files/iowa_state_entomology_newsletter_2019.pdf
+way/499168444,Student Innovation Center,4,17.0,glass,#AFC4D6,#4A3E30,flat,#B9B6AC,curtain,text,https://inside.iastate.edu/article/2017/01/12/center
+way/519341366,600 Fifth,3,11.5,brick_red,#8A5446,#DFD6C4,flat,#AFAEA8,punched,guess,
+way/519341370,Pyle Office Park,2,8.0,brick_brown,#7A5644,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/519341371,Pyle Office Park,2,8.2,brick_tan,#B7A288,#55503F,flat,#AFAEA8,punched,guess,
+way/519341372,Ames Elks Lodge,1,5.5,brick_tan,#B7A088,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/519341373,Friedrich Iowa Realty,1,4.8,brick_tan,#B7A288,#55503F,flat,#B7B3AB,storefront,guess,
+way/528465180,Heartland Baptist Church,1,6.0,siding,#C9BCA4,#5C5648,gable,#6E6A62,storefront,guess,
+way/571374559,Wallaby's Bar and Grille,2,8.0,brick_tan,#B7A088,#5C5648,flat,#B4B0A8,storefront,guess,
+way/613735866,Jack Trice Stadium,6,25.0,concrete,#B3AC9E,#C8102E,flat,#8E8B84,few,photo,docs/references/ames-survey/images/stadium/20-jack-trice-west-facade-gate4-2006.jpg
+way/613735869,Sukup Endzone,2,15.0,mixed,#C9B48E,#6E6E70,flat,#9AA0A6,curtain,photo,docs/references/ames-survey/images/stadium/02-sukup-endzone-club-exterior.jpg
+way/652095881,Darul Arqum Islamic Centre,1,7.0,stucco,#D9CDB4,#E9E4D4,dome,#D9D6CC,few,guess,https://en.wikipedia.org/wiki/Darul_Arqum_Islamic_Center
+way/718052513,Ames United Church of Christ,2,10.0,brick_red,#7E4234,#C4BEAF,gable,#6E6A62,arched,guess,
+way/772218124,Saint Cecilia School,1,5.5,brick_red,#8A5244,#DDD3C0,flat,#B3AFA6,punched,guess,
+way/774663109,Ames Public Library,2,9.5,mixed,#6B4A3B,#33322E,flat,#B9B5AC,curtain,text,https://www.amestrib.com/story/news/local/2012/06/22/ames-public-library-to-get/27323589007/
+way/774663111,Southpoint Centre,1,5.0,stucco,#C9BCA4,#7A4646,flat,#B4B0A8,storefront,guess,
+way/774664015,Pyle's Town Centre,2,8.0,brick_red,#8E5440,#C4BEAF,flat,#B4B0A8,storefront,guess,
+way/774665656,Boys & Girls Club,1,5.5,brick_tan,#B49B7C,#8A9096,flat,#AFAEA8,punched,guess,
+way/782468183,En-Tire Car Care,1,5.0,concrete,#C4BEAF,#8C8578,flat,#B4B0A8,few,guess,
+way/782468457,Vision 4 Less,1,5.0,metal,#C9BCA4,#2F6E9E,flat,#B4B0A8,storefront,guess,
+way/782468506,Safelite AutoGlass,1,5.0,metal,#C9BCA4,#2E4E86,flat,#B4B0A8,storefront,guess,
+way/782468691,CenturyLink,2,8.0,brick_tan,#B7A088,#C4BEAF,flat,#B4B0A8,few,guess,
+way/782468914,Bernard Firm,2,7.0,siding,#D8D3C4,#8C8578,gable,#6E6A62,punched,guess,
+way/782468950,Celebrations Party & Rental Store,1,5.5,brick_tan,#B9A78C,#55503F,flat,#B7B3AB,storefront,guess,
+way/782468965,YSS Family Counseling and Clinic,2,7.5,brick_tan,#B7A088,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/782469021,Mark Hansen Auto Repair Service,1,4.8,metal,#9CA3A8,#7E8489,flat,#A8A49C,few,guess,
+way/782469022,Orning Glass Company,1,5.0,concrete,#C4BEAF,#8C8578,flat,#B4B0A8,storefront,guess,
+way/782469168,Magic Mufflers & Brakes,1,4.8,metal,#9CA3A8,#7E8489,flat,#A8A49C,few,guess,
+way/805223843,Campus Flats,3,11,brick_red,#8F4F41,#D5CFC2,flat,#9C9C96,punched,guess,
+way/825085680,Somerset Clubhouse,1,5.0,siding,#D9CFBA,#8C7358,hip,#6E675E,punched,guess,
+way/830930328,Theta Xi,3,11,brick_red,#96503F,#E5E1D8,gable,#55524D,punched,guess,
+way/830930329,The Stritz,3,11.0,brick_tan,#B99B72,#4A3E30,hip,#6E6A62,storefront,text,https://stritzelapartments.com/the-stritz
+way/830930330,Alpha Kappa Lambda,3,12.0,brick_tan,#B39B7C,#E7E2D6,gable,#6B6459,punched,guess,
+way/840622960,Bessey Hall Addition,4,16.0,mixed,#C2A683,#AFC4D6,flat,#B9B6AC,ribbon,guess,https://news.las.iastate.edu/2017/10/03/bessey-hall-addition-expands-student-and-research-lab-space
+way/840743112,Stark Performance Center,4,20,mixed,#C4BCB0,#E8E8E6,flat,#B2B2AC,curtain,photo,https://substancearchitecture.com/projects/athletics/iowa-state-university-stark-performance-center/
+way/845858330,Hansen Agriculture Student Learning Center,2,12.0,metal,#D8D4CA,#7A4A38,gable,#B5B2AC,few,guess,
+way/845871555,SE Recreation Complex Service Building,1,5,metal,#9AA0A4,#7C8286,gable,#A9ADA9,few,guess,
+way/845880897,ALDI,1,7.0,metal,#C9BCA4,#2F6E9E,flat,#B4B0A8,few,guess,
+way/845905293,Meeker Elementary School,2,9.0,brick_red,#96523E,#9A9A94,flat,#B4B0A8,punched,guess,
+way/845905482,Fellows Elementary School,2,9.0,brick_red,#96523E,#9A9A94,flat,#B4B0A8,punched,guess,
+way/846165246,Chick-fil-A,1,5.5,brick_brown,#8A624E,#E8E0CC,flat,#B7B3AB,storefront,guess,
+way/846579827,Ames Community School District Office,2,8.5,brick_red,#8E5440,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/846579894,Harbor Freight Tools,1,8.0,concrete,#C9BCA4,#D96A2A,flat,#B4B0A8,few,guess,
+way/846579895,Shoe Carnival,1,7.5,metal,#C4BEAF,#B4322C,flat,#B4B0A8,few,guess,
+way/846579897,Kohl's,1,8.0,concrete,#D2C6AE,#7A5C46,flat,#C4C2BC,storefront,guess,
+way/847010333,Northwood Preschool Center,1,4.5,brick_red,#96523E,#9A9A94,flat,#B4B0A8,punched,guess,
+way/852963437,Union on Lincoln Way,6,18,brick_red,#9C5546,#DDD6C6,flat,#B9B7B1,punched,guess,
+way/853543660,Veenker Maintenance Shed,1,4.5,metal,#AFAAA2,#8C8578,gable,#8C8578,none,guess,
+way/853550254,Northridge Village,3,10.0,mixed,#B7A088,#8C8578,flat,#B4B0A8,punched,guess,
+way/853984663,CenturyLink,2,8.0,brick_brown,#7A5644,#C4BEAF,flat,#B4B0A8,few,guess,
+way/853984664,Zions Agricultural Finance,1,4.5,brick_tan,#B7A088,#C4BEAF,flat,#B4B0A8,storefront,guess,
+way/853984672,BMO,1,5.0,limestone,#C4BEAF,#8C8578,flat,#B4B0A8,storefront,guess,
+way/853984674,"Payer, Hunziker, Rhodes & Peters, LLP",2,8.0,brick_red,#8E5440,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/853984682,Mercer Advisors Wealth Management,2,8.0,brick_red,#8E5440,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/853984690,Great Harvest Bakery and Café,2,7.5,brick_red,#8E5440,#C4BEAF,flat,#B4B0A8,storefront,guess,
+way/853984696,First Christian Church,1,8.0,brick_red,#8E5440,#C4BEAF,gable,#6E6A62,arched,guess,
+way/853984820,US Federal Highway Administration,1,4.5,brick_tan,#B7A088,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/853984833,Adams Funeral Home,2,8.5,brick_red,#7E4638,#D8CFBE,flat,#ADA9A0,punched,guess,
+way/853984836,Ames First United Methodist Church,2,11.0,limestone,#C4BEAF,#8C8578,gable,#6E6A62,arched,guess,
+way/853984850,"New Point Law Firm, plc",2,7.0,siding,#D8D3C4,#8C8578,gable,#6E6A62,punched,guess,
+way/853984853,Holy Transfiguration Orthodox Church,1,8.0,brick_red,#7E4234,#C4BEAF,gable,#6E6A62,arched,guess,
+way/854022870,Ames Water Meter Division & Laboratory Services,2,8.0,brick_tan,#B49B7C,#8A9096,flat,#AFAEA8,punched,guess,
+way/854022911,Ames Outdoor Supply,1,5.0,metal,#A2A69E,#84887E,flat,#ACA89F,few,guess,
+way/854022912,WCI Pools & Spas,1,6.0,metal,#AFAAA2,#7A4646,flat,#B4B0A8,storefront,guess,
+way/854679177,University Child Care Center at Veterinary Medicine,1,5,siding,#D9D3C6,#8C8578,hip,#7C7C76,few,guess,
+way/854983953,Courtyard,3,11.0,stucco,#B7A088,#5C5648,flat,#B4B0A8,punched,guess,
+way/855616112,The Crawford,3,11.0,brick_red,#8E4B38,#E9E4D4,flat,#B9B6AC,punched,text,https://thecrawfordames.com
+way/875624645,Shagbark Shelter,1,3.5,siding,#6E5644,#3A3630,gable,#4A4A46,few,guess,
+way/905641420,The Phoenix,3,11.0,brick_red,#8A5446,#DFD6C4,flat,#AFAEA8,storefront,guess,
+way/917962142,Optimae LifeServices,2,8.0,brick_red,#8E5440,#C4BEAF,flat,#B4B0A8,punched,guess,
+way/918074884,Howe's Welding & Metal Fabrication,1,5.0,metal,#969CA1,#7E8489,gable,#8A9096,few,guess,
+way/918074893,Comfort Inn & Suites Ames near ISU Campus,3,10.0,stucco,#B7A088,#5C5648,flat,#B4B0A8,punched,guess,
+way/919933057,Iowa House,3,11,brick_red,#8E5647,#DAD4C8,mixed,#6B6864,punched,text,https://en.wikipedia.org/wiki/Sigma_Sigma%E2%80%93Delta_Chi_Fraternity_House
+way/923990475,Clubhouse,1,5.0,siding,#D9CFBA,#8C7358,hip,#6E675E,punched,guess,
+way/930836768,Kocimski Auditorium,2,9.0,concrete,#E3DDCB,#6E5A3A,flat,#B9B6AC,ribbon,photo,https://commons.wikimedia.org/wiki/File:Music_Hall
+way/931902030,Torrent Brewing Company,1,5.0,brick_red,#8A5446,#DFD6C4,flat,#B3AFA6,storefront,guess,
+way/964840705,phClean - Ames,1,4.5,metal,#A9A79F,#84887E,flat,#A8A49C,few,guess,
+way/980798844,Conley's Trucking,1,5.5,metal,#A2A69E,#84887E,flat,#A8A49C,few,guess,
+way/98658302,La Casa Maya,1,5.0,stucco,#C9BCA4,#B4322C,flat,#B4B0A8,storefront,guess,
+way/98658304,Hy-Vee,1,7.0,brick_brown,#7A5844,#4C3A2C,flat,#B5B1A8,storefront,guess,
+way/98658309,Days Inn by Wyndham Ames,2,7.0,stucco,#DCCB9E,#6B5A3E,flat,#B5B1A8,punched,guess,
+way/98658327,Culver's,1,5.5,stucco,#E2D6BC,#3A5A8C,mansard,#3E5A82,storefront,guess,
+way/99790506,Books-A-Million,1,7.0,brick_tan,#C2AE92,#8A3B2E,flat,#C0BEB8,storefront,guess,
+way/99790507,South Duff Plaza,1,6.0,stucco,#C9BCA4,#B4322C,flat,#B4B0A8,storefront,guess,
+way/99790508,Best Buy,1,8.0,concrete,#3E4C5C,#9AA4AE,flat,#C4C2BC,storefront,guess,
