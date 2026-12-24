@@ -4874,10 +4874,10 @@ func _scenario_ames_skeleton_palette() -> void:
 	# --- 1. the pinned district ground palette -----------------------------
 	var want_ground := {
 		"campus": Color(0.467, 0.627, 0.31), ## #77A04F campus lawn green.
-		"campustown": Color(0.518, 0.494, 0.447), ## #847E72 scruffy gray.
+		"campustown": Color(0.612, 0.58, 0.518), ## #9C9484 worn concrete.
 		"downtown": Color(0.741, 0.706, 0.635), ## #BDB4A2 concrete sidewalk.
-		"lincolnway": Color(0.333, 0.322, 0.298), ## #55524C strip asphalt.
-		"residential": Color(0.38, 0.46, 0.3), ## #61754D the plate seed.
+		"lincolnway": Color(0.6, 0.584, 0.541), ## #99958A sunlit strip lots.
+		"residential": Color(0.486, 0.612, 0.345), ## #7C9C58 the plate seed.
 	}
 	if (AmesBaker.DISTRICT_GROUND.keys() as Array).size() != want_ground.size():
 		bad.append("DISTRICT_GROUND keys %s != the pinned five" % str(AmesBaker.DISTRICT_GROUND.keys()))
@@ -4890,7 +4890,7 @@ func _scenario_ames_skeleton_palette() -> void:
 	# (Every chunk shares the bake's one colors dict; checking all of them
 	# makes a half-written bake fail the same night.)
 	var want_colors := {
-		"ribbons": Color(0.29, 0.29, 0.31), ## asphalt.
+		"ribbons": Color(0.471, 0.475, 0.486), ## #78797C pale street concrete.
 		"lane_quads": Color(0.78, 0.7, 0.353), ## #C7B35A centerline yellow.
 		"water_tris": Color(0.122, 0.251, 0.361), ## #1F405C lake blue — LaVerne's tint, the family default (T-235).
 		"shore_quads": Color(0.498, 0.671, 0.333), ## #7FAB55 mown shore lawn.
@@ -4899,7 +4899,7 @@ func _scenario_ames_skeleton_palette() -> void:
 		"ballast_quads": Color(0.545, 0.522, 0.471), ## #8B8578 gravel.
 		"tie_quads": Color(0.29, 0.267, 0.227), ## #4A443A tie stripe.
 		"trail_quads": Color(0.725, 0.663, 0.518), ## #B9A984 §2 prairie/gravel trail (T-205).
-		"ground_quads": Color(0.38, 0.46, 0.3), ## never-fired fallback (cells carry per-cell colors).
+		"ground_quads": Color(0.486, 0.612, 0.345), ## never-fired fallback (cells carry per-cell colors).
 	}
 	var chunks := 0
 	var lane_count := 0
@@ -16450,7 +16450,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT
 	## committed tree — the T-207 v6 bake).
 	const BAKE_SCHEMA := "ames_chunks/v7"
-	const BAKE_SHA256 := "b3a7b9d82c7c80c13e6196e99b4fa1d21158d0d4dfd9d046796f3921e82a7f79" ## (T-305 re-pin: the two city tanks moved, 4 tiles changed; T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
+	const BAKE_SHA256 := "c6d55b4c946acf66490c5d7e30c9b04ee8eb84a11fc9098786efcf920dcca89e" ## (T-302 re-pin: brighter ground, streets and shingles, every count unchanged; T-305 re-pin: the two city tanks moved, 4 tiles changed; T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
 	const BAKE_TILES := 555
 	const MANIFEST_TOTALS := {
 		"massing": 10783, "roofs": 12870, "dress": 8201, "trees": 8891,
@@ -27538,14 +27538,8 @@ func _scenario_edge_cue_engages_before_seam() -> void:
 ## (255,49,31) near -> (255,81,42) far with metallic_specular 0) while the
 ## flat void matches one colour at one angle — so the plate's material is
 ## UNSHADED (renders its district albedo flat, angle-independent), and the
-## void/fog are red-matched to the plate's screen (the sky consumes its
-## colour as raw linear, the plate's albedo is sRGB-converted first — the
-## pipelines disagree only in red: ground_bottom/fog_light R 0.381 ==
-## albedo R 0.427 == (119,147,89) on screen). Scans after the close: the
-## centre 650 m frames read flat (119,147,89) through the seam region on all
-## four axes, the near-edge 650 m pose steps (1,0,0), the cue-line 60 m pose
-## 2-9 levels (the 9 is the void gradient's own tail at one column, not the
-## seam), the 200 m-from-1-km pose 3-5 levels. The massing fade constants
+## void and fog carry the same colour. A column down the far view reads one
+## value, within a level, from the foreground to the haze. The fade constants
 ## are re-pinned beside it; the VISUAL read stays the Gate 3 line.
 func _scenario_world_edge_fog_pins() -> void:
 	var main_res: MainGame = MAIN_SCENE.instantiate()
@@ -27553,8 +27547,8 @@ func _scenario_world_edge_fog_pins() -> void:
 	var sky_mat := env.sky.sky_material as ProceduralSkyMaterial
 	var fog_on: bool = env.fog_enabled
 	var depth_mode: bool = env.fog_mode == Environment.FOG_MODE_DEPTH
-	var tint_ok: bool = env.fog_light_color.is_equal_approx(Color(0.381, 0.46, 0.3, 1.0)) \
-			and absf(env.fog_aerial_perspective) < 0.01 ## The tint stands alone — no sky-colour blend into the fog light. (T-244 r3) The fog terminal EQUALS the flat void AND the plate's own screen: the sky consumes its colour as raw linear while the plate's albedo is sRGB-converted first, so the two pipelines disagree per channel — the red needed its own match (0.381 linear sky == 0.427 sRGB albedo == (119,147,89) on screen); G/B agree at (0.46, 0.3).
+	var tint_ok: bool = env.fog_light_color.is_equal_approx(Color(0.486, 0.612, 0.345, 1.0)) \
+			and absf(env.fog_aerial_perspective) < 0.01 ## The tint stands alone — no sky-colour blend into the fog light. The fog's far end, the void and the plate are one colour on screen, the residential ground's: (124,156,88) from foreground to haze (T-302).
 	var begin_ok: bool = absf(env.fog_depth_begin - 2000.0) < 0.01 \
 			and env.fog_depth_begin >= AmesWorld.MASSING_RANGE_END ## ≤ 2 km stays clear — and the massing band never competes with fog.
 	var end_ok: bool = absf(env.fog_depth_end - 2400.0) < 0.01 \
@@ -27565,7 +27559,7 @@ func _scenario_world_edge_fog_pins() -> void:
 	var sky_marriage_ok: bool = sky_mat != null \
 			and sky_mat.ground_horizon_color.is_equal_approx(sky_mat.sky_horizon_color) \
 			and sky_mat.ground_horizon_color.is_equal_approx(Color(0.8, 0.89, 0.94, 1.0)) \
-			and sky_mat.ground_bottom_color.is_equal_approx(Color(0.381, 0.46, 0.3, 1.0)) \
+			and sky_mat.ground_bottom_color.is_equal_approx(Color(0.486, 0.612, 0.345, 1.0)) \
 			and absf(sky_mat.ground_curve - 0.01) < 0.005 ## The void law (T-244 r2, the r3 red-match): the horizon is one pale blue on both sides of the true horizon, and the ground gradient is compressed (curve 0.01) so the void reaches the plate's screen colour within ~7 degrees of the horizon and stays flat through every seam angle (-6.1 north to -42 near-edge): pixel scans across the seams — the centre 650 m frames read flat (119,147,89) through the seam region on all four axes, the near-edge 650 m pose (seam 713/749 m out) steps (1,0,0) levels onto the plate.
 	var band_ok: bool = absf(AmesWorld.MASSING_RANGE_END - 1800.0) < 0.01 \
 			and absf(AmesWorld.MASSING_RANGE_FADE - 250.0) < 0.01 ## The fade band the ticket leans on.

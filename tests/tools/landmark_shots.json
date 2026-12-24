@@ -3,7 +3,7 @@
 	{"id": "campanile_air", "at": [340, 12, -294], "from": 140, "dist": 130, "eye": 55},
 	{"id": "campanile_top", "at": [340, 28, -294], "from": 170, "dist": 28, "eye": 30},
 	{"id": "central_campus_air", "at": [300, 0, -420], "from": 150, "dist": 420, "eye": 170},
-	{"id": "central_campus_lawn", "at": [300, 6, -420], "from": 100, "dist": 150, "eye": 6},
+	{"id": "central_campus_lawn", "at": [270, 10, -420], "from": 100, "dist": 130, "eye": 14},
 	{"id": "beardshear_east", "at": [150, 9, -379], "from": 90, "dist": 80, "eye": 8},
 	{"id": "beardshear_air", "at": [142, 8, -379], "from": 60, "dist": 130, "eye": 50},
 	{"id": "catt_south", "at": [370, 9, -568], "from": 200, "dist": 62, "eye": 14},

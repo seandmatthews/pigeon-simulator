@@ -104,3 +104,10 @@ stadium, so Hilton and Stephens stood in bare grass. `TRACED_LOTS` in the distil
 - `ames_traffic_calm` wants cars seen standing in 60 of 270 samples. Those samples covered 22 s, about one signal
   cycle, not the 90 s its comment said, so one start phase met no red light (5 of 270). It watches 90 s now at the
   same rate, 240 of 1,080. Twelve runs, six of them on the code before this ticket, gave 712 to 965.
+
+**Brighter town (2026-12-24).** The after pictures showed bright landmarks on dark olive and brown ground, with
+black streets and roofs. The USGS aerials show pale concrete streets and roofs of grey, brown, slate and tan.
+
+- `DISTRICT_GROUND` is lighter in the neighborhoods, Campustown and the Lincoln Way strip. Streets are `#78797C`
+  and `ROOF_SHINGLES` holds those four roof colours. Every bake count is unchanged.
+- Fog, void and plate moved with the ground and still meet without a seam: (124,156,88) from foreground to haze.

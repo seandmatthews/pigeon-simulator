@@ -187,10 +187,10 @@ const TIE_Y := 0.12 ## Tie stripe (T-174): box tops at 0.13, over the ballast to
 ## T-173 plate color, unchanged.
 const DISTRICT_GROUND: Dictionary = {
 	"campus": Color(0.467, 0.627, 0.31), ## #77A04F campus lawn green.
-	"campustown": Color(0.518, 0.494, 0.447), ## #847E72 scruffy gray.
+	"campustown": Color(0.612, 0.58, 0.518), ## #9C9484 worn concrete.
 	"downtown": Color(0.741, 0.706, 0.635), ## #BDB4A2 concrete sidewalk.
-	"lincolnway": Color(0.333, 0.322, 0.298), ## #55524C strip asphalt.
-	"residential": Color(0.38, 0.46, 0.3), ## #61754D residential seed (= the plate).
+	"lincolnway": Color(0.6, 0.584, 0.541), ## #99958A sunlit strip lots.
+	"residential": Color(0.486, 0.612, 0.345), ## #7C9C58 residential seed (= the plate).
 }
 
 ## Flat family colors (T-174 additions). The lake kept the §1.2 olive-brown
@@ -423,15 +423,13 @@ const SCREEN_H := 1.6
 const PENTHOUSE_MAX := 8.0
 const PENTHOUSE_H := 2.5
 
-## Variant-set colors (survey hexes, not the gray masses'). (T-239) The mid
-## and dark shingles are LIFTED off the survey's §1.10 tail — #43434A →
-## #4B4B52 and #3A3A3E → #45454B, the deviation recorded in the ticket: two
-## thirds of the stock hashed onto the two darkest entries and whole blocks
-## read burnt from the air. The head keeps its hex.
+## Variant-set colors. The aerial shows the town's house roofs as an even mix
+## of grey, brown, slate and tan; near-black ones read burnt from the air.
 const ROOF_SHINGLES: Array[Color] = [
-	Color(0.306, 0.306, 0.322), ## #4E4E52 weathered shingle (§1.10 head).
-	Color(0.294, 0.294, 0.322), ## #4B4B52 mid shingle (was #43434A).
-	Color(0.271, 0.271, 0.294), ## #45454B dark shingle (was #3A3A3E).
+	Color(0.549, 0.533, 0.51), ## #8C8882 weathered grey, the big roofs' own.
+	Color(0.478, 0.416, 0.369), ## #7A6A5E brown.
+	Color(0.4, 0.416, 0.447), ## #666A72 slate.
+	Color(0.604, 0.498, 0.408), ## #9A7F68 tan.
 ]
 ## (T-239) A footprint past this many m² always wears the weathered head:
 ## a dark shingle over a school- or church-scale plane read as a hole from
@@ -533,7 +531,7 @@ const TREE_TRUNK_SEGMENTS := 6
 
 
 ## lawn; asphalt = city.gd's COLOR_ASPHALT; ballast gravel gray).
-const COLOR_ASPHALT := Color(0.29, 0.29, 0.31)
+const COLOR_ASPHALT := Color(0.471, 0.475, 0.486) ## #78797C: Ames paves in pale concrete.
 ## (T-235) The lake family color — a BLUE-GREEN, the default every lake
 ## takes. The survey §1.2 pick was the olive-brown #46543F; the 2026-12-04
 ## QA pass found it read as wet pavement at bird height and as bare ground
