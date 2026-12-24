@@ -59,3 +59,4 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-129, T-131 — Fly responds at once, with one loading screen that fades into a playable world.
 - [ ] T-219 — **ears:** ambience and flaps play from the first run, and Muted survives a reload.
 - [ ] T-126 — on a phone and in a browser, no dead Quit button anywhere.
+- [ ] T-299 — cold-cache browser session: first flap, poop, splat, water skim and updraft approach run without a shader-compile freeze.

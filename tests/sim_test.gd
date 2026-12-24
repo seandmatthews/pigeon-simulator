@@ -272,6 +272,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_elevator_cluster_dims) ## T-195 — the SE grain-elevator cluster: the 1:1 slot swap (the styled silo bank + headhouse + bins + leg tower), the 30–40 m band assertion (the honesty pin), the composition + closed palette vs the Iowa refs, the walk-parity ground record, the live seams.
 	await _run_scenario(_scenario_reiman_gardens_dims) ## T-204 — the south-gate set piece: the QA-split conservatory at its whole 59 × 88 dims with the Hughes glasshouse a NAMED 465 m² volume inside, the wing-roof massing, the canopy at the recorded estimate, 8 ambient butterflies (≤ 12), the placed plaque slot, the playable roof/ridge/walk reads.
 	await _run_scenario(_scenario_wildlife_train_trims) ## T-298 — the train's cursor seek is the old walk exactly and its cull box follows it; the swans and butterflies draw in nine shared calls where they drew seventy, their geometry what it was.
+	await _run_scenario(_scenario_shader_prewarm) ## T-299 — the boot shader prewarm covers dynamic VFX + custom shaders, shares AmesUpdrafts.stream_shader(), and leaves zero leaked nodes or group entries after stepped boot.
 	await _run_scenario(_scenario_r3_cutover_swap_set) ## T-196 — the R3 cutover: the ring's swap set complete (every hero ticket's slot swapped, zero orphan placeholders at hero positions), the supersede identity against the ring table, the honest LOD0 remainder intact.
 	await _run_scenario(_scenario_sign_text_legibility) ## T-197 — the sign capability: typology scenes at their pinned dims and letter heights, faces on the bundled OFL font at cap-true pixel sizes, the legibility budget locked per typology.
 	await _run_scenario(_scenario_credits_screen_content) ## T-197 — the credits screen: the three attribution classes (OSM, photos, font) live on the title screen.
@@ -31534,6 +31535,76 @@ func _slow_route_point(train: AmesTrain, s: float) -> Dictionary:
 		acc += seg
 	var last := route[route.size() - 1]
 	return {"p": last, "dir": (last - route[route.size() - 2]).normalized()}
+
+
+## (T-299) WebGL2 shader prewarm: verifies that ShaderPrewarm mounts every
+## dynamic VFX / custom shader probe (particles, poop ball + decal, splash
+## ring, shared AmesUpdrafts STREAM_SHADER, lit/unlit sign + Label3D) with
+## zero physics nodes, and that a full stepped Main boot completes prewarming
+## and frees the rig synchronously with zero leaked nodes in `juice_effects`,
+## `poops`, or the scene tree.
+func _scenario_shader_prewarm() -> void:
+	const S := "shader_prewarm"
+	var bad := PackedStringArray()
+	var want_probes: Array[String] = [
+		"SplatBurst", "FeatherPoof", "DustPuff",
+		"PoopBall", "PoopSplat", "SplashRing",
+		"UpdraftStream", "SignLit", "SignUnlit", "SignLabel",
+	]
+	var juice_before := get_tree().get_nodes_in_group("juice_effects").size()
+	var poops_before := get_tree().get_nodes_in_group("poops").size()
+	var rig := ShaderPrewarm.new()
+	if rig.probe_count() != want_probes.size():
+		bad.append("probe_count=%d want %d" % [rig.probe_count(), want_probes.size()])
+	for pname: String in want_probes:
+		if rig.get_node_or_null(pname) == null:
+			bad.append("missing probe %s" % pname)
+	if not rig.find_children("*", "CollisionObject3D", true, false).is_empty():
+		bad.append("prewarm rig carries physics CollisionObject3D nodes")
+	var updraft_node := rig.get_node_or_null("UpdraftStream") as MultiMeshInstance3D
+	if updraft_node == null or not (updraft_node.material_override is ShaderMaterial):
+		bad.append("UpdraftStream probe missing ShaderMaterial")
+	elif not is_same((updraft_node.material_override as ShaderMaterial).shader,
+			AmesUpdrafts.stream_shader()):
+		bad.append("UpdraftStream probe does not share AmesUpdrafts.stream_shader()")
+	for pname: String in ["SplatBurst", "FeatherPoof", "DustPuff"]:
+		var gp := rig.get_node_or_null(pname) as GPUParticles3D
+		if gp == null or gp.process_material == null or gp.draw_pass_1 == null or not gp.emitting:
+			bad.append("%s particle probe incomplete" % pname)
+	rig.free()
+	## Stepped-boot lifecycle check: mounts on the camera across paint frames,
+	## then removes and frees itself synchronously before `boot_finished`.
+	var stepped: MainGame = MAIN_SCENE.instantiate()
+	stepped.position = Vector3(-7500.0, 0.0, 7500.0)
+	var finished := [false]
+	stepped.boot_finished.connect(func() -> void: finished[0] = true)
+	get_tree().root.add_child(stepped)
+	for _i in 900:
+		await get_tree().physics_frame
+		if finished[0]:
+			break
+	if not finished[0]:
+		bad.append("stepped Main did not emit boot_finished within budget")
+	if not stepped.shader_prewarm_done:
+		bad.append("shader_prewarm_done is false after stepped boot")
+	if stepped.shader_prewarm_probes != want_probes.size():
+		bad.append("shader_prewarm_probes=%d want %d" % [
+				stepped.shader_prewarm_probes, want_probes.size()])
+	if stepped._shader_prewarm != null:
+		bad.append("_shader_prewarm handle not cleared after boot")
+	if not stepped.find_children("ShaderPrewarm", "", true, false).is_empty():
+		bad.append("ShaderPrewarm node leaked in stepped Main tree")
+	if get_tree().get_nodes_in_group("juice_effects").size() != juice_before:
+		bad.append("juice_effects group grew during shader prewarm")
+	if get_tree().get_nodes_in_group("poops").size() != poops_before:
+		bad.append("poops group grew during shader prewarm")
+	get_tree().root.remove_child(stepped)
+	stepped.free()
+	print("SIM DATA %s: probes=%d stepped_done=%s leaked_juice=%d leaked_poops=%d" % [
+			S, want_probes.size(), str(finished[0]),
+			get_tree().get_nodes_in_group("juice_effects").size() - juice_before,
+			get_tree().get_nodes_in_group("poops").size() - poops_before])
+	_check(S, bad.is_empty(), "; ".join(bad))
 
 
 ## (T-262) the lift row — legs a-g. The harness stages a column through

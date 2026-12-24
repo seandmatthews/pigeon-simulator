@@ -16,19 +16,26 @@ extends MeshInstance3D
 @export var ring_flat: float = 0.16 ## The torus tube's flattening (y scale) — a ripple, not a donut.
 
 
+## (T-299) Shared factory so the boot shader prewarm compiles the exact same
+## material feature permutation (alpha + emission) that runtime rings use.
+static func make_material(alpha: float) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.82, 0.9, 1.0, alpha)
+	mat.roughness = 0.5
+	mat.emission_enabled = true
+	mat.emission = Color(0.45, 0.6, 0.75)
+	mat.emission_energy_multiplier = 0.06
+	return mat
+
+
 func _ready() -> void:
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.29
 	torus.outer_radius = 0.33
 	torus.rings = 24
 	torus.ring_segments = 12
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.82, 0.9, 1.0, ring_fade)
-	mat.roughness = 0.5
-	mat.emission_enabled = true
-	mat.emission = Color(0.45, 0.6, 0.75)
-	mat.emission_energy_multiplier = 0.06
+	var mat := make_material(ring_fade)
 	torus.material = mat
 	mesh = torus
 	scale = Vector3(0.35, ring_flat, 0.35)
