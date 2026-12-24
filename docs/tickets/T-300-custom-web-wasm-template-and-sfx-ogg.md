@@ -1,6 +1,6 @@
 # T-300 — Custom trimmed Godot 4.7 Web WASM template & `.wav`→`.ogg` SFX diet
 
-- **Status:** doing · **Category:** platform · **Value (1-5):** 4 · **Risk (1-5):** 2
+- **Status:** done (Gate 3 browser/audio check pending) · **Category:** platform · **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** T-269, T-274
 - **Refs:** `tools/web-template/custom.py`, `tools/web-template/build_template.sh`, `tools/deploy-web.sh`, `tools/gen_sfx.py`, `scripts/sfx.gd`, `assets/generated/*.ogg`, `assets/CREDITS.md`, `T-223`, `T-274`.
 
@@ -30,7 +30,8 @@
 - [x] The 7 generated `.wav` SFX converted to `.ogg` (`oggenc -q 5`), `scripts/sfx.gd`, `tools/gen_sfx.py`, and `assets/CREDITS.md` updated, old `.wav`/`.wav.import` files removed, and new `.ogg.import` files committed:
   - Source SFX assets: **240,210 → 44,503 B (-81.5%, -195.7 KB)** (`coo_idle` 33,118→4,968, `coo_waddle` 17,684→4,323, `coo_smug` 41,938→5,488, `splat_2` 14,156→5,820, `splat_3` 9,746→5,340, `stinger_win` 57,374→9,956, `stinger_lose` 66,194→8,608)
   - Exported Web `index.pck`: **8,056,760 B raw / 3,222,287 B gzip / 3,277,124 B zstd** (note: the old `.wav.import` files already used Godot QOA compression mode 2, so the `.pck` delta over T-295's `8,041,756 B` is mostly offset by T-298/T-299 new scripts while repo/audio RAM drops cleanly)
-- [ ] Gate 1 + Gate 1b + Gate 2 green on the basement box, plus live browser smoke test on `/pigeon-simulator/testing/` (browser & audio ear check logged in `docs/PLAYTEST.md`)
+- [x] Gate 1 + Gate 1b + Gate 2 green on the basement box — `box.py gate ames/campaign` (`400b8be`): GATE1 PASS, GATE1B PASS checks=212, GATE2 PASS ok=true fps=58 floor=30
+- [ ] Live browser smoke test on `/pigeon-simulator/testing/` + ears check on the 7 `.ogg` SFX — pending Gate 3 playtest after deploy (logged in `docs/PLAYTEST.md`)
 
 ## Verification
 
