@@ -1,6 +1,6 @@
 # T-292 — Water boot triangulation (`_build_water`: 1,789 ms → <50 ms)
 
-- **Status:** doing · **Category:** code-optimization · **Value (1-5):** 5 · **Risk (1-5):** 1
+- **Status:** done · **Category:** code-optimization · **Value (1-5):** 5 · **Risk (1-5):** 1
 - **Depends on:** T-225, T-234
 - **Refs:** `scripts/ames_world.gd` (`_build_water`, `_queue_prism_faces`, `_queue_ribbon_faces`), `scripts/ames_baker.gd` (`_triangulate`), `tools/probe_boot_breakdown.gd`, T-287 (if `ames_world.gd` splits first), T-295 (the pack parse this ticket found).
 
@@ -21,8 +21,8 @@ Gate 1 profiling on the Intel HD 530 basement box measured `city_visuals_0` (`_b
 
 - [x] `_build_water()` no longer invokes pure-GDScript ear-clipping at runtime and removes per-triangle/per-edge temporary `PackedVector3Array` allocations
 - [ ] ~~`city_visuals_0` boot slice drops to **< 150 ms** on the basement box (measured and recorded here before/after)~~ — struck 2026-12-24: the target was written against a wrong attribution. Measured, water's own work is **51.5 ms** (was ~520 ms), and the rest of the cold slice is the data pack's one-time JSON parse, which is T-295's criterion — see the Record.
-- [ ] All water-related Gate 1b scenarios (including `water_is_not_ground` and shore/creek tests) pass unchanged
-- [ ] Gate 1 + Gate 1b + Gate 2 green on the basement box
+- [x] All water-related Gate 1b scenarios (including `water_is_not_ground` and shore/creek tests) pass unchanged — `water_is_not_ground`, `skunk_river_present` and the new row all PASS, none of their assertions touched
+- [x] Gate 1 + Gate 1b + Gate 2 green on the basement box — `box.py gate ab0773f`: GATE1 PASS, GATE1B PASS checks=205 (204 + this ticket's row), GATE2 PASS ok=true fps=58 floor=30
 
 ## Verification
 
