@@ -5,7 +5,7 @@
 # (or via tools/web-template/build_template.sh inside emscripten/emsdk Docker).
 #
 # Drops ~35-50% of index.wasm raw size (and Safari WASM compile time / RAM) by
-# disabling 2D physics, Navigation2D/3D, XR, Jolt, glTF/FBX runtime importers,
+# disabling Navigation2D/3D, XR, Jolt, glTF/FBX runtime importers,
 # HarfBuzz/ICU advanced text shaping, multiplayer/WebRTC/WebSocket, and unused
 # image/video codecs while keeping every runtime feature Pigeon Simulator uses.
 
@@ -31,7 +31,6 @@ d3d12 = "no"
 metal = "no"
 
 # --- Disabled subsystems -----------------------------------------------------
-disable_physics_2d = "yes"
 disable_navigation_2d = "yes"
 disable_navigation_3d = "yes"
 disable_xr = "yes"
@@ -47,6 +46,14 @@ module_mbedtls_enabled = "yes"          # HashingContext SHA-256 chunk verificat
 
 # 3D physics (GodotPhysics3D — project default).
 module_godot_physics_3d_enabled = "yes"
+
+# 2D physics: the touch controls. TouchScreenButton and CircleShape2D are compiled
+# out with `disable_physics_2d`, and a TouchScreenButton asks the 2D physics server
+# whether a finger is on it: without this module the buttons draw but never press.
+module_godot_physics_2d_enabled = "yes"
+
+# FastNoiseLite: the camera shake (chase_camera.gd).
+module_noise_enabled = "yes"
 
 # Fonts & UI text (Latin + ASCII + simple symbols — fallback server skips ~10 MB ICU/HarfBuzz).
 module_freetype_enabled = "yes"

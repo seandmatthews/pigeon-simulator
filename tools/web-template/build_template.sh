@@ -10,7 +10,7 @@
 ##
 ## Defaults:
 ##   GODOT_VERSION=4.7.2-stable
-##   EMSDK_IMAGE=emscripten/emsdk:4.0.10
+##   EMSDK_IMAGE=emscripten/emsdk:4.0.11
 ##   WORK_DIR=$HOME/godot-build
 ##   OUT_ZIP=${1:-$WORK_DIR/out/web_nothreads_release.zip}
 

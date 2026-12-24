@@ -138,7 +138,7 @@ build_web() {
 		log "Using custom Web release template: $tpl"
 		presets_bak="$WORK/export_presets.cfg.bak"
 		cp "$presets" "$presets_bak"
-		python3 - "$presets" "$tpl" <<'PY'
+		python - "$presets" "$tpl" <<'PY'
 import sys
 p, tpl = sys.argv[1], sys.argv[2]
 txt = open(p, "r", encoding="utf-8").read()

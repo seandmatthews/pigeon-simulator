@@ -23,6 +23,10 @@ Since T-271 and T-272: items 1 and 2 exist (`AmesChunkFetcher.base_url_override`
 `chrome-headless-shell` runs on the box with `--use-angle=gl-egl --ignore-gpu-blocklist
 --mute-audio`; it needs `libasound2t64`. A one-off run of it found a freeze every gate missed.
 
+Since T-300: run item 3 on the trimmed template too, and tap the touch buttons
+(`Emulation.setTouchEmulationEnabled`, `Input.dispatchTouchEvent`). The first trimmed template
+passed every gate and could not start a run.
+
 ## Acceptance criteria
 
 - [ ] A Gate 1b scenario boots the spawn area over HTTP and mounts more chunks in flight

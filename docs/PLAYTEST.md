@@ -60,4 +60,4 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-219 — **ears:** ambience and flaps play from the first run, and Muted survives a reload.
 - [ ] T-126 — on a phone and in a browser, no dead Quit button anywhere.
 - [ ] T-299 — cold-cache browser session: first flap, poop, splat, water skim and updraft approach run without a shader-compile freeze.
-- [ ] T-300 — **ears + browser:** verify the 7 `.ogg`-converted SFX (`coo_*`, `splat_2/3`, `stinger_*`) sound clean and the trimmed Web WASM template (`~/godot-build/out/web_nothreads_release.zip`) boots and plays cleanly on desktop and iOS Safari.
+- [ ] T-300 — **ears + browser:** verify the 7 `.ogg`-converted SFX (`coo_*`, `splat_2/3`, `stinger_*`) sound clean and the trimmed Web WASM template (`~/godot-build/out/web_nothreads_release.zip`) boots and plays cleanly on iOS Safari, touch buttons included.
