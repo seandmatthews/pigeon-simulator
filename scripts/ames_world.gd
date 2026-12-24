@@ -381,6 +381,7 @@ var _buffer_bytes: int = 0
 ## and `home_rect_half()` derive from it.
 var _bounds_min := Vector3.ZERO
 var _bounds_max := Vector3.ZERO
+var landmark_parts: Dictionary = {} ## Kit-built landmark name -> {bounds, parts, perch, walls, triangles}, for the gates.
 ## (T-176) Roof-crumb staging, filled while each chunk is built (the parsed
 ## chunk doc is only in hand there) and consumed by `generate_step_finish`:
 ## authored + large-filler massing tops, and the per-hero tallest placeholder
@@ -922,6 +923,10 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	## box filled in its own bus yard. The true outline files its own render,
 	## collision, ground record and roof crumb in `_build_cyride_hero`.
 	_hero_ids[CYRIDE_HERO_ID] = true
+	for landmark: Script in AmesLandmarks.ALL: ## The kit-built landmarks hide what they replace.
+		for replaced: String in landmark.get_script_constant_map()["REPLACES"]:
+			_hero_ids[replaced] = true
+	landmark_parts = {}
 	_bounds_from_manifest()
 	_build_static_root()
 	_build_ground_plate()
@@ -3558,7 +3563,7 @@ func _collect_roof_spots(chunk: Dictionary) -> void:
 					float(m["p"][1]) + float(m["s"][1]) * 0.5, float(m["p"][2])))
 	for ph: Dictionary in chunk.get("placeholders", []):
 		var hero_id := str(ph.get("id", ""))
-		if not _hero_ids.has(hero_id) or hero_id == CAMPANILE_HERO_ID \
+		if not _hero_ids.has(hero_id) or AmesLandmarks.replaces(hero_id) or hero_id == CAMPANILE_HERO_ID \
 				or hero_id == BEARDSHEAR_HERO_ID \
 				or hero_id == MU_HERO_ID or hero_id == PARKS_HERO_ID \
 				or hero_id == MARSTON_TOWER_HERO_ID \
@@ -3775,7 +3780,45 @@ func _mount_chunk(entry: Dictionary, tile: Vector2i, chunk: Dictionary) -> void:
 	_build_elevator_hero(chunk_root, chunk, center, chunk_body) ## (T-195) the SE cluster rides its carrier chunk.
 	_build_reiman_hero(chunk_root, chunk, center, chunk_body) ## (T-204) the gardens conservatory rides its carrier chunk.
 	_build_cyride_hero(chunk_root, chunk, center, chunk_body) ## (T-241) the CyRide depot rides its carrier chunk.
+	_build_landmarks(chunk_root, tile, center, chunk_body)
 	_collect_fabric_row_slots(chunk) ## (T-192) the frontage-row walk, while the doc is in hand.
+
+
+## Mounts the kit-built landmarks (`scripts/landmarks/`) this tile carries:
+## their two draws, their colliders on the tile's own `world` body, their
+## standing surfaces, their roof crumb and the part record the gate reads.
+func _build_landmarks(chunk_root: Node3D, tile: Vector2i, center: Vector3,
+		chunk_body: StaticBody3D) -> void:
+	var body := chunk_body
+	var span := Vector2.ONE * AmesBaker.CHUNK_SIZE
+	for landmark: Script in AmesLandmarks.within(Rect2(Vector2(tile) * span, span)):
+		if body == null:
+			body = chunk_root.get_node_or_null("Placeholders") as StaticBody3D
+		if body == null:
+			body = StaticBody3D.new()
+			body.name = "Placeholders"
+			body.collision_layer = 1 ## world
+			body.collision_mask = 0
+			chunk_root.add_child(body)
+		var facts := landmark.get_script_constant_map()
+		var kit := LandmarkKit.new()
+		landmark.call("build", kit)
+		kit.commit(str(facts["NAME"]), chunk_root, center, body, _facade_mesh)
+		for surface: Dictionary in kit.tops:
+			var ring: PackedVector2Array = surface["ring"]
+			var lo := Vector2.INF
+			var hi := -Vector2.INF
+			for p: Vector2 in ring:
+				lo = lo.min(p)
+				hi = hi.max(p)
+			_ground_polys.append({"ring": ring, "lo": lo, "hi": hi, "top": surface["top"]})
+			_buffer_bytes += ring.size() * 2 * 4
+		if kit.perch.is_finite() and not (facts["REPLACES"] as Array).is_empty():
+			_hero_roof_tops[str(facts["REPLACES"][0])] = kit.perch
+		landmark_parts[str(facts["NAME"])] = {
+			"bounds": kit.bounds(), "parts": kit.parts, "perch": kit.perch,
+			"walls": kit.walls.size(), "triangles": kit.verts.size() / 3,
+		}
 
 
 ## One vertex-color unit-box MultiMesh from the chunk's massing entries
@@ -3869,7 +3912,8 @@ func _placeholders_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 ## place that is decided. Fades WITH the massing (a roof beyond its walls'
 ## fade band would float).
 func _roofs_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
-	var roofs: Array = chunk.get("roofs", [])
+	var roofs: Array = (chunk.get("roofs", []) as Array).filter(func(roof: Dictionary) -> bool:
+		return not AmesLandmarks.replaces(str(roof.get("id", ""))))
 	if roofs.is_empty():
 		return null
 	var mm := _new_multimesh(roofs.size(), _prism_mesh)
@@ -3920,7 +3964,8 @@ func _dress_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 	## box, and that box is the bus yard now — the slab roofed the buses.
 	var kept: Array[int] = []
 	for i in dress.size():
-		if not DRESS_SUPERSEDED_IDS.has(str((dress[i] as Dictionary).get("id", ""))):
+		var dressed := str((dress[i] as Dictionary).get("id", ""))
+		if not DRESS_SUPERSEDED_IDS.has(dressed) and not AmesLandmarks.replaces(dressed):
 			kept.append(i)
 	if kept.is_empty():
 		return null
@@ -4240,6 +4285,8 @@ func _build_chunk_colliders(chunk_root: Node3D, chunk: Dictionary, center: Vecto
 	chunk_root.add_child(body)
 	for e: Dictionary in entries:
 		var pid := str(e.get("id", ""))
+		if AmesLandmarks.replaces(pid):
+			continue ## The kit-built landmark files its own shapes.
 		if pid == CAMPANILE_HERO_ID:
 			## (T-186) The hero's own collision supersedes the placeholder
 			## boxes 1:1 (same body, same layer-1 `world` class) — the build
@@ -5269,7 +5316,7 @@ func _row_band_color(band: String) -> Color:
 ## The placeholder-family passes (render, collision, ground record, roof
 ## spots) skip these ids so a hero never renders twice.
 func _row_superseded_placeholder(id: String) -> bool:
-	return id == CAMPANILE_HERO_ID or id == BEARDSHEAR_HERO_ID \
+	return AmesLandmarks.replaces(id) or id == CAMPANILE_HERO_ID or id == BEARDSHEAR_HERO_ID \
 			or id == MU_HERO_ID or id == PARKS_HERO_ID \
 			or id == MARSTON_TOWER_HERO_ID \
 			or id == JACK_TRICE_HERO_ID or id == HILTON_HERO_ID \

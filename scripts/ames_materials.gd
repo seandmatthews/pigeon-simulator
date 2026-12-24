@@ -338,6 +338,14 @@ static func ground() -> ShaderMaterial:
 	return _shared("ground", GROUND_CODE)
 
 
+## The kit-built landmarks' own: matte, one-sided, and with the ground bias, so a
+## landmark's plaza or pond can sit in the same mesh as its walls.
+static func landmark() -> ShaderMaterial:
+	var mat := _shared("landmark", GROUND_CODE.replace("render_mode cull_disabled;\n", ""))
+	mat.set_shader_parameter("specular", 0.2)
+	return mat
+
+
 static func water(roughness: float) -> ShaderMaterial:
 	var mat := _shared("water", GROUND_CODE)
 	mat.set_shader_parameter("roughness", roughness)
@@ -381,6 +389,15 @@ static func facade_custom(entry: Dictionary, height: float) -> Color:
 			else [0, 1, 2, 0][(roll / 7) % 4]
 	return Color(height / float(storeys), float(STYLES[style]),
 			float(trim * 8 + roof), variety)
+
+
+## The same four numbers for a wall that states its look outright.
+static func facade_facts(height: float, storeys: int, style: String, trim: Color,
+		roof: Color, variety: float) -> Color:
+	assert(STYLES.has(style), "no facade style named %s" % style)
+	return Color(height / float(maxi(storeys, 1)), float(STYLES.get(style, 0)),
+			float(_nearest(TRIMS, [trim.r, trim.g, trim.b]) * 8
+					+ _nearest(ROOFS, [roof.r, roof.g, roof.b])), variety)
 
 
 static func _district_style(district: String, gabled: bool, storeys: int,

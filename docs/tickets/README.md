@@ -648,6 +648,7 @@ passed **204 PASS / 0 FAIL / 0 SCRIPT ERROR**, and Web `index.pck` dropped from
 
 | ID | Ticket | Category | Value | Risk | Status |
 | -- | ------ | -------- | ----- | ---- | ------ |
+| T-302 | [Every Ames landmark is recognizable](T-302-landmarks-recognizable.md) | visual-design | 5 | 3 | doing |
 | T-304 | [The old neighborhoods get their street trees](T-304-street-trees.md) | visual-design | 4 | 2 | done |
 
 ## Performance follow-up — boot freezes, runtime churn & WASM diet (2026-12-23)

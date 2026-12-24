@@ -232,6 +232,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_ames_world_api_seam) ## T-173 — the city API over chunk data; the corridor is flyable.
 	await _run_scenario(_scenario_ames_ground_plate_fast_dive) ## T-254 r1 — the top-speed dive lands on the live plate, at the lawn-line seat.
 	await _run_scenario(_scenario_hero_mesh_winding) ## T-239 — no hero mesh triangle winds toward its own normal (the inside-out loft law).
+	await _run_scenario(_scenario_landmarks) ## T-302 — every kit-built landmark: mounted once, its old block gone, as tall as sourced, landable at its crumb, off the roads, within its triangle budget.
 	await _run_scenario(_scenario_ribbon_joint_miter) ## T-258 — creek and trail quads meet on the outside of every bend (the mitered joint).
 	await _run_scenario(_scenario_ames_skeleton_palette) ## T-174 — the baked dressing: pinned per-district ground colors, lane dashes, shore band, tie stripe.
 	await _run_scenario(_scenario_ames_placeholder_dims) ## T-175 — the placeholders at their survey dims: authored slots, venue fixups, hero AABBs, the ranking's water/green/rail landmarks.
@@ -1464,6 +1465,87 @@ func _scenario_skunk_river_present() -> void:
 			S, river_tris, inside_area, pack_area, band_quads, caps, access_d, ring.size(),
 			river.get("width_m"), river_tiles])
 	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## The laws every kit-built landmark (`AmesLandmarks.ALL`) keeps, whatever it
+## looks like: its node stands in the world exactly once; the buildings it
+## stands in for are real and no longer answer as places to stand; it reaches
+## its declared HEIGHT and does not sink into the ground; its roof crumb lies on
+## something the bird can both query and touch; it leaves the roads clear; and
+## it stays cheap. Looks are judged from photographs, not here.
+func _scenario_landmarks() -> void:
+	const S := "landmarks"
+	const MOST_TRIANGLES := 8000
+	var bad: PackedStringArray = PackedStringArray()
+	var world := _city as AmesWorld
+	if world == null:
+		_check(S, false, "the harness world is not an AmesWorld")
+		return
+	var known := {}
+	for b: Dictionary in AmesDataPack.buildings():
+		known[str(b["id"])] = true
+	for poi: Dictionary in AmesDataPack.pois():
+		known[str(poi["id"])] = true
+	var names := {}
+	var space := world.get_world_3d().direct_space_state
+	for landmark: Script in AmesLandmarks.ALL:
+		var facts := landmark.get_script_constant_map()
+		var title := str(facts.get("NAME", landmark.resource_path.get_file()))
+		if names.has(title):
+			bad.append("two landmarks are named %s" % title)
+			continue
+		names[title] = true
+		var found := world.find_children("Hero%s" % title, "Node3D", true, false).size()
+		var record: Dictionary = world.landmark_parts.get(title, {})
+		if found != 1 or record.is_empty():
+			bad.append("%s stands %d times, want once" % [title, found])
+			continue
+		for id: String in facts["REPLACES"]:
+			if not known.has(id):
+				bad.append("%s replaces %s, which the pack does not hold" % [title, id])
+		var bounds: AABB = record["bounds"]
+		if absf(bounds.end.y - float(facts["HEIGHT"])) > 0.5:
+			bad.append("%s is %.1f m tall, its HEIGHT says %.1f" % [title, bounds.end.y, facts["HEIGHT"]])
+		if bounds.position.y < -1.0:
+			bad.append("%s starts %.1f m under the ground" % [title, -bounds.position.y])
+		if int(record["triangles"]) > MOST_TRIANGLES:
+			bad.append("%s has %d triangles, budget %d" % [title, record["triangles"], MOST_TRIANGLES])
+		var perch: Vector3 = record["perch"]
+		if not perch.is_finite():
+			bad.append("%s names no roof crumb" % title)
+		else:
+			var stood := world.ground_height(world.to_global(perch))
+			if absf(stood - perch.y) > 0.3:
+				bad.append("%s crumb at %.1f m, the standing surface there is %.1f" % [title, perch.y, stood])
+			var from := world.to_global(perch + Vector3.UP * 5.0)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+					from, world.to_global(perch + Vector3.DOWN * 3.0), 1))
+			if hit.is_empty() or absf(world.to_local(hit["position"]).y - perch.y) > 0.6:
+				bad.append("%s has nothing solid under its crumb" % title)
+		if not bool(facts.get("SPANS_ROAD", false)):
+			var on_road := _landmark_on_road(world, bounds)
+			if on_road != Vector2.INF:
+				bad.append("%s stands on the road at %s" % [title, on_road])
+	print("SIM DATA landmarks: %d built" % names.size())
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## The first point of any street centerline inside `bounds` where something
+## stands more than half a metre up, or `Vector2.INF`.
+func _landmark_on_road(world: AmesWorld, bounds: AABB) -> Vector2:
+	var area := Rect2(bounds.position.x, bounds.position.z, bounds.size.x, bounds.size.z)
+	for street: Dictionary in AmesDataPack.streets():
+		var run: Array = street.get("points", [])
+		for k: int in run.size() - 1:
+			var a := Vector2(run[k][0], run[k][1])
+			var b := Vector2(run[k + 1][0], run[k + 1][1])
+			if not Rect2(a, Vector2.ZERO).expand(b).grow(0.1).intersects(area):
+				continue
+			for step: int in ceili(a.distance_to(b) / 3.0) + 1:
+				var p := a.move_toward(b, step * 3.0)
+				if area.has_point(p) and world.ground_height(world.to_global(Vector3(p.x, 0.0, p.y))) > 0.5:
+					return p
+	return Vector2.INF
 
 
 ## (T-206) The filler-dressing law over the committed chunks — pure data (beside

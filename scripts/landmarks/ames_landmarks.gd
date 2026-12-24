@@ -1,0 +1,38 @@
+class_name AmesLandmarks
+extends RefCounted
+## The list of kit-built landmarks, one script each in this folder. To add one:
+## write `scripts/landmarks/<name>.gd` in the shape of `hansen_ag.gd` and add it
+## to `ALL`. The world mounts it with the map tile its `AT` falls in, and hides
+## the plain blocks, roofs and trim of every building id it `REPLACES`.
+##
+## A landmark script declares:
+## - `NAME`: PascalCase, unique; its node is `Hero<NAME>`.
+## - `AT`: Vector2, world x and z; the place that decides which tile carries it.
+## - `REPLACES`: Array[String], the pack building or placeholder ids it stands in for.
+## - `HEIGHT`: metres from the ground to its highest point, as sourced or
+##   estimated. The gate holds the build to it.
+## - `static func build(kit: LandmarkKit) -> void`
+
+const ALL: Array[Script] = [
+	preload("res://scripts/landmarks/hansen_ag.gd"),
+]
+
+static var _replaced: Dictionary = {}
+
+
+## True when a kit-built landmark stands in for this building id.
+static func replaces(id: String) -> bool:
+	if _replaced.is_empty():
+		for landmark: Script in ALL:
+			for replaced: String in landmark.get_script_constant_map()["REPLACES"]:
+				_replaced[replaced] = true
+	return _replaced.has(id)
+
+
+## The landmarks whose `AT` falls inside the given world rectangle.
+static func within(tile: Rect2) -> Array[Script]:
+	var out: Array[Script] = []
+	for landmark: Script in ALL:
+		if tile.has_point(landmark.get_script_constant_map()["AT"]):
+			out.append(landmark)
+	return out
