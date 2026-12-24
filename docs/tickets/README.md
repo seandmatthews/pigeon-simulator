@@ -15,7 +15,7 @@ first, then the game itself, then the code. Severity: **A** broken or badly hurt
 
 | ID | Ticket | Area | Severity | Depends on | Status |
 | -- | ------ | ---- | -------- | ---------- | ------ |
-| T-270 | [The paid pigeon model is downloadable from the public repo](T-270-paid-pigeon-out-of-public-repo.md) | platform | A | T-229 | doing (separate thread) |
+| T-270 | [The paid pigeon model is downloadable from the public repo](T-270-paid-pigeon-out-of-public-repo.md) | platform | A | T-229 | blocked (GitHub support must purge old commits) |
 | T-271 | [A map chunk that fails to load leaves a hole in the town](T-271-failed-chunks-leave-holes.md) | platform | A | T-228 | proposed |
 | T-272 | [The web build loses downtown's cornices and most rooftop bread](T-272-web-build-missing-cornices-and-roof-bread.md) | platform | A | T-228 | proposed |
 | T-273 | [The web streaming path has no automated test](T-273-streaming-has-no-tests.md) | dev-tooling | B | T-228 | proposed |
