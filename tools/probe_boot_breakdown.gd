@@ -550,15 +550,15 @@ func _parking() -> void:
 			_since(t0), parking.lots.size(), cands])
 	t0 = Time.get_ticks_usec()
 	var stalls := 0
+	var raw_total := 0
 	for lot: AmesParking.Lot in parking.lots:
+		raw_total += lot.stalls_raw
 		var near: Array = parking._street_candidates(lot)
-		for xf: Transform3D in lot.stalls:
-			parking._guarded_stall(xf.origin.x, xf.origin.z, Vector2(0.0, 1.0), 1, near)
+		for xf: Transform3D in lot.stalls + lot.gaps:
+			parking._guarded_stall(xf.origin.x, xf.origin.z, near)
 			stalls += 1
-		for xf: Transform3D in lot.gaps:
-			parking._guarded_stall(xf.origin.x, xf.origin.z, Vector2(0.0, 1.0), 1, near)
-			stalls += 1
-	print("BREAKDOWN name=parking.guard_kept_stalls ms=%.1f stalls=%d" % [_since(t0), stalls])
+	print("BREAKDOWN name=parking.guard_kept_stalls ms=%.1f stalls=%d raw_candidates=%d segments=%d" % [
+			_since(t0), stalls, raw_total, cands])
 	_world._district_ctx = {}
 	_timed("parking.district_context_build", func() -> void: AmesBaker._build_context())
 	t0 = Time.get_ticks_usec()
@@ -568,6 +568,7 @@ func _parking() -> void:
 	t0 = Time.get_ticks_usec()
 	AmesParking.new(_world, graph)
 	print("BREAKDOWN name=parking.derivation_rerun ms=%.1f" % _since(t0))
+	_parking_stages(AmesParking.new(_world, graph))
 	## The world's half: the queues, the two bucketed families, the colliders.
 	t0 = Time.get_ticks_usec()
 	var bodies: Array[Transform3D] = []
@@ -593,18 +594,74 @@ func _parking() -> void:
 	var before := Performance.get_monitor(Performance.OBJECT_COUNT)
 	t0 = Time.get_ticks_usec()
 	_world._build_lot_car_colliders(root)
+	## (T-294) The shapes read off the physics server; no CollisionShape3D
+	## node stands under a lot body any more.
 	var shapes := 0
+	var shape_nodes := 0
 	for lot_body: Node in root.get_children():
-		if lot_body.name.begins_with("Probe") or not (lot_body is StaticBody3D):
+		if not (lot_body is StaticBody3D):
 			continue
-		shapes += lot_body.get_child_count()
-	print("BREAKDOWN name=parking.colliders ms=%.1f shapes=%d nodes_added=%d" % [
-			_since(t0), shapes,
+		shapes += PhysicsServer3D.body_get_shape_count((lot_body as StaticBody3D).get_rid())
+		shape_nodes += lot_body.get_child_count()
+	print("BREAKDOWN name=parking.colliders ms=%.1f server_shapes=%d shape_nodes=%d nodes_added=%d" % [
+			_since(t0), shapes, shape_nodes,
 			Performance.get_monitor(Performance.OBJECT_COUNT) - before])
 	root.queue_free()
 
 
 ## --- helpers -----------------------------------------------------------------
+
+
+## `_dress_lots`' cost per stage, each re-run on a throwaway parking object
+## with its inputs reset first, so the re-run builds what the real one did.
+func _parking_stages(p: AmesParking) -> void:
+	var walk_ms := 0.0
+	var lattice := 0
+	var in_poly := 0
+	var t0 := Time.get_ticks_usec()
+	for lot: AmesParking.Lot in p.lots:
+		lattice += int((lot.aabb.size.x if lot.aabb.size.x < lot.aabb.size.y else lot.aabb.size.y) / 12.5 + 1.0) \
+				* int((lot.aabb.size.y if lot.aabb.size.x < lot.aabb.size.y else lot.aabb.size.x) / 2.6 + 1.0)
+		in_poly += lot.stalls_raw
+		p._stalls_for(lot)
+	walk_ms = _since(t0)
+	print("BREAKDOWN name=parking.stage_stalls_for_all_lots ms=%.1f in_polygon=%d lattice~=%d" % [
+			walk_ms, in_poly, lattice])
+	var lake := p._lake
+	p._lake = PackedVector2Array()
+	t0 = Time.get_ticks_usec()
+	p._build_lake()
+	var lake_ms := _since(t0)
+	p._lake = lake
+	var rail := p._rail_segs
+	var buckets := p._rail_buckets
+	p._rail_segs = PackedVector2Array()
+	p._rail_buckets = {}
+	t0 = Time.get_ticks_usec()
+	p._build_rail_segs()
+	var rail_ms := _since(t0)
+	p._rail_segs = rail
+	p._rail_buckets = buckets
+	var boxes := p._run_boxes
+	var streets := p._street_buckets
+	p._run_boxes = []
+	p._street_buckets = {}
+	t0 = Time.get_ticks_usec()
+	p._run_aabb(p._graph, 0)
+	var runs_ms := _since(t0)
+	p._run_boxes = boxes
+	p._street_buckets = streets
+	var curb := p._curb_runs
+	p._curb_runs = {}
+	t0 = Time.get_ticks_usec()
+	p._mark_curb_runs()
+	var curb_ms := _since(t0)
+	p._curb_runs = curb
+	t0 = Time.get_ticks_usec()
+	p._depot_rects()
+	var depot_ms := _since(t0)
+	print("BREAKDOWN name=parking.stage_build ms lake=%.1f rail=%.1f run_boxes=%.1f curb_mark=%.1f depot_rects=%.1f" % [
+			lake_ms, rail_ms, runs_ms, curb_ms, depot_ms])
 
 
 func _since(t0_usec: int) -> float:

@@ -2025,6 +2025,52 @@ static func _dedup_consecutive(pts: PackedVector2Array) -> PackedVector2Array:
 	return out
 
 
+## (T-293, T-294) A ring's edges bucketed by z-slab of height `slab`: slab
+## index → the ring vertices whose edge back to the PREVIOUS vertex can
+## straddle a height inside that slab. An edge straddles z when z lies in
+## [min, max) of its two heights, so every slab from floor(min) to floor(max)
+## (inclusive) gets it — a superset that can only add edges the exact test
+## then rejects. Bucketed by the later vertex so `in_indexed_ring` reads each
+## edge in `_point_in_ring`'s own operand order and answers it bit for bit.
+## The water rings use this per body (T-293) and the parking stall lattice
+## per lot polygon (T-294).
+static func slab_edges(ring: PackedVector2Array, slab: float) -> Dictionary:
+	var height := maxf(slab, 0.001)
+	var buckets: Dictionary = {}
+	var n := ring.size()
+	for i: int in n:
+		var a := ring[i].y
+		var b := ring[(i - 1 + n) % n].y
+		for s: int in range(floori(minf(a, b) / height), floori(maxf(a, b) / height) + 1):
+			var bucket: PackedInt32Array = buckets.get(s, PackedInt32Array())
+			bucket.append(i)
+			buckets[s] = bucket
+	return buckets
+
+
+## (T-293, T-294) Even-odd over the query's slab of a ring's edges — the
+## crossing test of the `_in_polygon` even-odd that `AmesWorld` and
+## `AmesParking` both read (each edge from its later vertex back to its
+## previous one, `x < (xj − xi)·(z − zi)/(zj − zi) + xi`), on the same
+## vertices in the same order, so it answers that test identically: the edges
+## left out are exactly those that cannot straddle z and would have failed
+## its first half. (`_point_in_ring` below writes the same intercept with the
+## operands swapped; this is not claimed to match it bit for bit.)
+static func in_indexed_ring(x: float, z: float, ring: PackedVector2Array,
+		slabs: Dictionary, slab: float) -> bool:
+	var edges: PackedInt32Array = slabs.get(floori(z / maxf(slab, 0.001)), PackedInt32Array())
+	var inside := false
+	var n := ring.size()
+	for k: int in edges.size():
+		var i := edges[k]
+		var a := ring[i]
+		var b := ring[(i - 1 + n) % n]
+		if (a.y > z) != (b.y > z) \
+				and x < (b.x - a.x) * (z - a.y) / (b.y - a.y) + a.x:
+			inside = not inside
+	return inside
+
+
 ## Even-odd point-in-ring (ray cast) — the creek-over-lake skip rule's probe:
 ## TRUE when `p` sits inside ANY one ring's boundary, so a lake basin OR the
 ## island loop both count (the whole basin paints no creek ribbon).

@@ -2516,11 +2516,21 @@ func _build_parking() -> void:
 ## cars 9, citizens 1, poop 13), so the staged fleet in a lot's gap slots and
 ## every splat/favor read keep passing through — on layer 1 the dressing
 ## boxes would fuse with the real fleet's neighbors.
+## (T-294) The boxes ride the physics server directly: one StaticBody3D per
+## lot and two shapes per kept stall added to its body, where this used to
+## build 17,478 CollisionShape3D nodes (a quarter of the world's nodes) for
+## the same collision. The server does not own a shape — it drops one from
+## every body the moment its resource is freed — so every body keeps the two
+## BoxShape3D resources alive itself (as meta), for exactly as long as it
+## lives: a build can never orphan an earlier one's shapes.
 func _build_lot_car_colliders(root: Node3D) -> void:
 	var body_box := BoxShape3D.new()
 	body_box.size = AmesParking.DRESS_BODY_SIZE
 	var cabin_box := BoxShape3D.new()
 	cabin_box.size = AmesParking.DRESS_CABIN_SIZE
+	var shapes: Array[BoxShape3D] = [body_box, cabin_box]
+	var body_at := Transform3D(Basis.IDENTITY, Vector3(0.0, AmesParking.DRESS_BODY_CY, 0.0))
+	var cabin_at := Transform3D(Basis.IDENTITY, Vector3(0.0, AmesParking.DRESS_CABIN_CY, 0.0))
 	for lot: AmesParking.Lot in parking.lots:
 		if lot.stalls.is_empty():
 			continue
@@ -2529,17 +2539,13 @@ func _build_lot_car_colliders(root: Node3D) -> void:
 		body.collision_layer = FLORA_LAYER ## flora
 		body.collision_mask = 0
 		root.add_child(body)
+		## The same transforms the render queues ride: the stall's own, times
+		## the box's seat.
+		var rid := body.get_rid()
 		for xf: Transform3D in lot.stalls:
-			var body_shape := CollisionShape3D.new()
-			body_shape.shape = body_box
-			body_shape.transform = xf * Transform3D(
-					Basis.IDENTITY, Vector3(0.0, AmesParking.DRESS_BODY_CY, 0.0))
-			body.add_child(body_shape)
-			var cabin_shape := CollisionShape3D.new()
-			cabin_shape.shape = cabin_box
-			cabin_shape.transform = xf * Transform3D(
-					Basis.IDENTITY, Vector3(0.0, AmesParking.DRESS_CABIN_CY, 0.0))
-			body.add_child(cabin_shape)
+			PhysicsServer3D.body_add_shape(rid, body_box.get_rid(), xf * body_at)
+			PhysicsServer3D.body_add_shape(rid, cabin_box.get_rid(), xf * cabin_at)
+		body.set_meta("lot_car_shapes", shapes) ## Keeps the shapes alive with the body.
 
 
 ## One colored dressing family: a MultiMeshInstance3D of the given
@@ -3346,43 +3352,18 @@ func _register_ring(body_idx: int, ring_idx: int, ring: PackedVector2Array) -> v
 		"lo": bounds["lo"], "hi": bounds["hi"]})
 
 
-## (T-293) A ring's edges bucketed by z-slab: slab index → the ring vertices
-## whose edge back to the PREVIOUS vertex can straddle a height inside that
-## slab. An edge straddles z when z lies in [min, max) of its two heights, so
-## every slab from floor(min) to floor(max) (inclusive) gets it — a superset
-## that can only add edges the exact test then rejects. Bucketed by the later
-## vertex so the test below reads each edge in `_in_polygon`'s own operand
-## order and answers it bit for bit.
+## (T-293) A ring's edges bucketed by z-slab for the water queries —
+## `AmesBaker.slab_edges` at WATER_SLAB (the shared helper's own note says
+## why the bucketing is exact).
 static func _slab_edges(ring: PackedVector2Array) -> Dictionary:
-	var slabs: Dictionary = {}
-	var n := ring.size()
-	for i: int in n:
-		var a := ring[i].y
-		var b := ring[(i - 1 + n) % n].y
-		for s: int in range(floori(minf(a, b) / WATER_SLAB), floori(maxf(a, b) / WATER_SLAB) + 1):
-			var bucket: PackedInt32Array = slabs.get(s, PackedInt32Array())
-			bucket.append(i)
-			slabs[s] = bucket
-	return slabs
+	return AmesBaker.slab_edges(ring, WATER_SLAB)
 
 
 ## (T-293) Even-odd over the query's slab of a ring's edges — `_in_polygon`'s
-## own crossing test on the same vertices in the same order, so it answers
-## identically: the edges left out are exactly those that cannot straddle z
-## and would have failed the test's first half.
+## own crossing test, answered identically (see `AmesBaker.in_indexed_ring`).
 static func _in_indexed_ring(x: float, z: float, ring: PackedVector2Array,
 		slabs: Dictionary) -> bool:
-	var edges: PackedInt32Array = slabs.get(floori(z / WATER_SLAB), PackedInt32Array())
-	var inside := false
-	var n := ring.size()
-	for k: int in edges.size():
-		var i := edges[k]
-		var a := ring[i]
-		var b := ring[(i - 1 + n) % n]
-		if (a.y > z) != (b.y > z) \
-				and x < (b.x - a.x) * (z - a.y) / (b.y - a.y) + a.x:
-			inside = not inside
-	return inside
+	return AmesBaker.in_indexed_ring(x, z, ring, slabs, WATER_SLAB)
 
 
 ## Registers one creek segment (inflated by its half width) into the cells

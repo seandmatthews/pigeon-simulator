@@ -248,6 +248,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_ames_parking_census) ## T-182 — the parking census: the lot stock matches the data, the curb re-target, the dressing at its caps, the fleet's lot staging, the blinker reach, the T-147 probe.
 	await _run_scenario(_scenario_cyride_depot_yard) ## T-241 — the CyRide depot stands on its true outline and its yard parks the buses.
 	await _run_scenario(_scenario_parking_lot_asphalt) ## T-249 — every dressed lot is painted; no car stands on grass, none past the core box.
+	await _run_scenario(_scenario_parking_boot_speedup) ## T-294 — the parking guards decide what the whole-list walks decided (curb marking, street, rail, the chain) and the derivation fits its boot budget; lot-car shapes ride the server.
 	await _run_scenario(_scenario_ames_economy_pins) ## T-183 — the economy scale: the M2 favor pins diff-proven across the build, the favor benches live at their pack-derived positions with the share loop closing, the reach gate at the spend targets.
 	await _run_scenario(_scenario_laverne_swans) ## T-185 — the LaVerne shore read + the two ambient swans: exactly 2, always in the water, the yield law, the shore polish, the dims re-pin.
 	await _run_scenario(_scenario_campanile_hero_dims) ## T-186 — the campanile hero: the 1:1 slot swap, the 33.5 m stack, the live collision class + open arcades, the pinned crumb.
@@ -3016,6 +3017,10 @@ func _scenario_static_prop_collision() -> void:
 	if parking_root == null:
 		bad.append("no Parking root — the world did not build")
 	else:
+		## (T-294) The lot cars' boxes ride the physics server directly — no
+		## CollisionShape3D node stands under a lot body any more — so the
+		## count reads each body's own shape list off the server: the same
+		## two boxes per kept stall, the same body/cabin mix.
 		for node: Node in parking_root.find_children("LotCars_*",
 				"StaticBody3D", true, false):
 			lot_bodies += 1
@@ -3023,22 +3028,20 @@ func _scenario_static_prop_collision() -> void:
 			if sb.collision_layer != FLORA_BIT or sb.collision_mask != 0:
 				bad.append("%s layer/mask %d/%d want %d/0" % [sb.name,
 						sb.collision_layer, sb.collision_mask, FLORA_BIT])
-			for c: Node in sb.get_children():
-				if c is CollisionShape3D \
-						and (c as CollisionShape3D).shape != null:
-					lot_shapes += 1
-					var box := (c as CollisionShape3D).shape as BoxShape3D
-					if box == null:
-						bad.append("%s carries a non-box shape" % sb.name)
-					elif box.size == AmesParking.DRESS_BODY_SIZE:
-						lot_body_boxes += 1
-					elif box.size == AmesParking.DRESS_CABIN_SIZE:
-						lot_cabin_boxes += 1
-					else:
-						bad.append("%s box %s is neither the render body %s nor the render cabin %s"
-								% [sb.name, box.size,
-								AmesParking.DRESS_BODY_SIZE,
-								AmesParking.DRESS_CABIN_SIZE])
+			var rid := sb.get_rid()
+			for i: int in PhysicsServer3D.body_get_shape_count(rid):
+				lot_shapes += 1
+				## The server answers a box with its half extents.
+				var size: Vector3 = PhysicsServer3D.shape_get_data(
+						PhysicsServer3D.body_get_shape(rid, i)) * 2.0
+				if size == AmesParking.DRESS_BODY_SIZE:
+					lot_body_boxes += 1
+				elif size == AmesParking.DRESS_CABIN_SIZE:
+					lot_cabin_boxes += 1
+				else:
+					bad.append("%s shape %d is %s — neither the render body %s nor the render cabin %s"
+							% [sb.name, i, str(size), AmesParking.DRESS_BODY_SIZE,
+							AmesParking.DRESS_CABIN_SIZE])
 	## One solid per STALL-BEARING lot (a kept-stall-less lot builds no body).
 	var want_lot_bodies := 0
 	for lot_x: AmesParking.Lot in world.parking.lots:
@@ -30700,6 +30703,330 @@ func _slow_water_index(world: AmesWorld, p: Vector2) -> int:
 ## the box read, so a busy box does not trip it while any one of the three
 ## costs coming back does. The gate box is the bar.
 const SURVIVAL_BUDGET_MS := 300.0
+
+
+## (T-294) The parking derivation's fast paths decide what their slow
+## predecessors decided, and the slice fits its boot budget. A fresh resident
+## world, against twins of the pre-T-294 reads:
+##   A. THE CURB MARKING — the marked run set equals the old marking rebuilt
+##      here: the district runs, plus every run a curb bay sits within reach
+##      of, found through every run's whole box and polyline.
+##   B. THE STREET GUARD — at every lattice point of every dressed lot, in
+##      its polygon or out of it, the lot's segment list answers the old
+##      whole-run candidate list.
+##   C. THE RAIL GUARD — along every rail segment, on it, inside its clear
+##      zone and outside it, and past both ends: the bucket answers a walk of
+##      every segment.
+##   D. THE LAKE GUARD's ground — no grid point round Lake LaVerne that lies
+##      strictly outside the ring's vertex bounds reads inside the ring.
+##   E. THE CHAIN — `prop_guard_ok` at every in-polygon lattice point equals
+##      the stall chain composed here from its slow parts, the T-249 core
+##      box included. (The pre-T-294 prop chain lacked that one guard; on
+##      the committed bake the two differ at 144 out-of-core lattice points
+##      and at no prop site — the T-208 pins do not move.)
+##   F. THE COLLIDERS — each lot body carries two server shapes per kept
+##      stall at the stalls' own transforms and no CollisionShape3D node; and
+##      the bodies built first still carry theirs after a second build.
+##   G. THE BUDGET — the derivation plus the collider build, re-run on the
+##      standing world, stays under PARKING_BUDGET_MS (wall time, the
+##      `traffic_placement_budget` law). G and F's node count are the legs
+##      that are red without the change.
+func _scenario_parking_boot_speedup() -> void:
+	const S := "parking_boot_speedup"
+	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	world.position = Vector3(0.0, 0.0, -8000.0) ## Own space: clear of every other instanced world here.
+	add_child(world)
+	await get_tree().physics_frame
+	var parking: AmesParking = world.parking
+	var graph: AmesTrafficGraph = world.traffic_graph
+	if parking == null or graph == null:
+		_check(S, false, "no parking or no traffic graph on the resident world")
+		world.queue_free()
+		return
+	var bad := PackedStringArray()
+	var first := ""
+	## --- A: the curb marking -------------------------------------------------
+	var boxes: Array[Rect2] = []
+	for r: int in graph.run_count():
+		var pts := graph.run_points(r)
+		var box := Rect2(pts[0], Vector2.ZERO)
+		for i: int in range(1, pts.size()):
+			box = box.expand(pts[i])
+		boxes.append(box)
+	var want_curb := {}
+	for r: int in graph.run_count():
+		if AmesParking.CURB_DISTRICTS.has(graph.run_district(r)):
+			want_curb[r] = true
+	for lot: Dictionary in AmesDataPack.parking():
+		if not AmesParking.CURB_BAY_KINDS.has(str(lot.get("kind", ""))):
+			continue
+		var poly: Array = lot.get("polygon", [])
+		if poly.size() < 3:
+			continue
+		var bay: Vector2 = AmesParking._bbox_center(poly)
+		for r: int in graph.run_count():
+			if want_curb.has(r):
+				continue
+			var reach := graph.run_half_width(r) + AmesParking.CURB_BAY_PROBE
+			if not boxes[r].grow(reach).has_point(bay):
+				continue
+			if _slow_poly_dist2(parking, bay, graph.run_points(r)) <= reach * reach:
+				want_curb[r] = true
+	var curb_misses := 0
+	for r: int in graph.run_count():
+		if parking.run_is_curb(r) != want_curb.has(r):
+			curb_misses += 1
+	if curb_misses > 0:
+		bad.append("%d runs are marked curb differently from the whole-list walk" % curb_misses)
+	## --- B, E: every lot's lattice, the street guard and the whole chain ----
+	var lattice_n := 0
+	var street_near := 0
+	var street_misses := 0
+	var in_poly_n := 0
+	var chain_pass := 0
+	var chain_misses := 0
+	for lot: AmesParking.Lot in parking.lots:
+		var old_runs := _slow_street_candidates(graph, lot, boxes)
+		var new_segs: Array = parking.street_guard_candidates(lot)
+		for p: Vector2 in _lot_lattice(lot):
+			lattice_n += 1
+			var want_near := _slow_street_near(parking, p, old_runs)
+			if want_near:
+				street_near += 1
+			if parking._near_street(p.x, p.y, new_segs) != want_near:
+				street_misses += 1
+				if first == "":
+					first = "street guard at (%.2f, %.2f) in lot %s" % [p.x, p.y, lot.id]
+			if not parking._in_polygon(p.x, p.y, lot.polygon):
+				continue
+			in_poly_n += 1
+			var passes := _slow_guard_ok(world, parking, old_runs, p.x, p.y)
+			if passes:
+				chain_pass += 1
+			if parking.prop_guard_ok(p.x, p.y, new_segs) != passes:
+				chain_misses += 1
+				if first == "":
+					first = "the guard chain at (%.2f, %.2f) in lot %s" % [p.x, p.y, lot.id]
+	if street_misses > 0:
+		bad.append("%d of %d lattice points read the street guard differently from the whole-run list (first %s)"
+				% [street_misses, lattice_n, first])
+	if chain_misses > 0:
+		bad.append("%d of %d in-polygon lattice points read the guard chain differently from its slow parts (first %s)"
+				% [chain_misses, in_poly_n, first])
+	if street_near == 0 or in_poly_n == 0 or chain_pass == 0:
+		bad.append("the lattice reads no asphalt (%d), no in-polygon point (%d) or no passing stall (%d) — the legs are vacuous"
+				% [street_near, in_poly_n, chain_pass])
+	## --- C: the rail guard ---------------------------------------------------
+	var segs: PackedVector2Array = parking._rail_segs
+	var clear2 := AmesParking.RAIL_CLEAR * AmesParking.RAIL_CLEAR
+	var rail_samples := 0
+	var rail_near := 0
+	var rail_misses := 0
+	var i := 0
+	while i < segs.size():
+		var a := segs[i]
+		var b := segs[i + 1]
+		var along := b - a
+		if along.length_squared() > 1e-9:
+			var dir := along.normalized()
+			var across := Vector2(-dir.y, dir.x)
+			var samples: Array[Vector2] = [a - dir * 3.0, a - dir * 7.0, b + dir * 3.0, b + dir * 7.0]
+			for t: float in [0.0, 0.5, 1.0]:
+				var base := a.lerp(b, t)
+				for d: float in [0.0, 2.0, 5.0, 5.9, 6.1, 8.0, 12.0]:
+					samples.append(base + across * d)
+					samples.append(base - across * d)
+			for p: Vector2 in samples:
+				rail_samples += 1
+				var want := false
+				var j := 0
+				while j < segs.size():
+					if parking._seg_dist2(p.x, p.y, segs[j], segs[j + 1]) <= clear2:
+						want = true
+						break
+					j += 2
+				if want:
+					rail_near += 1
+				if parking._near_rail(p.x, p.y) != want:
+					rail_misses += 1
+		i += 2
+	if rail_misses > 0:
+		bad.append("%d of %d rail samples read differently from the walk of every segment" % [rail_misses, rail_samples])
+	if rail_near == 0:
+		bad.append("no rail sample reads near the rail — the leg is vacuous")
+	## --- D: outside the lake's bounds is outside the lake --------------------
+	var lake: PackedVector2Array = parking._lake
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for q: Vector2 in lake:
+		lo = lo.min(q)
+		hi = hi.max(q)
+	var band_samples := 0
+	var lake_misses := 0
+	var lx := ceilf((lo.x - 12.0) / 2.5) * 2.5
+	while lx <= hi.x + 12.0:
+		var lz := ceilf((lo.y - 12.0) / 2.5) * 2.5
+		while lz <= hi.y + 12.0:
+			if lx < lo.x or lx > hi.x or lz < lo.y or lz > hi.y:
+				band_samples += 1
+				if parking._in_polygon(lx, lz, lake):
+					lake_misses += 1
+			lz += 2.5
+		lx += 2.5
+	if lake_misses > 0:
+		bad.append("%d of %d points outside Lake LaVerne's bounds read inside it" % [lake_misses, band_samples])
+	## --- G: the budget, a second derivation and collider build --------------
+	var t0 := Time.get_ticks_usec()
+	var again := AmesParking.new(world, graph)
+	var scratch := Node3D.new()
+	world.add_child(scratch)
+	world._build_lot_car_colliders(scratch)
+	var build_ms := float(Time.get_ticks_usec() - t0) / 1000.0
+	if again.dressed_car_count() != parking.dressed_car_count() \
+			or again.lot_count() != parking.lot_count() \
+			or again.curb_run_count() != parking.curb_run_count():
+		bad.append("a second derivation dresses %d cars / %d lots / %d curb runs, the first %d / %d / %d" % [
+				again.dressed_car_count(), again.lot_count(), again.curb_run_count(),
+				parking.dressed_car_count(), parking.lot_count(), parking.curb_run_count()])
+	if build_ms > PARKING_BUDGET_MS:
+		bad.append("the derivation and collider build took %.1f ms > budget %.1f" % [build_ms, PARKING_BUDGET_MS])
+	## --- F: the colliders, on the first build's bodies and the second's -----
+	for root: Node in [world.get_node_or_null("Parking"), scratch]:
+		if root == null:
+			bad.append("no Parking root to read the colliders from")
+			continue
+		var by_id := {}
+		for lot_x: AmesParking.Lot in parking.lots:
+			## The engine sanitizes node names (a pack id carries "/"); ask it.
+			var probe := Node.new()
+			probe.name = "LotCars_%s" % lot_x.id
+			by_id[probe.name] = lot_x
+			probe.free()
+		var shapes := 0
+		var shape_nodes := 0
+		for body: Node in root.find_children("LotCars_*", "StaticBody3D", true, false):
+			shape_nodes += body.find_children("*", "CollisionShape3D", true, false).size()
+			var sb := body as StaticBody3D
+			var lot_x: AmesParking.Lot = by_id.get(sb.name)
+			if lot_x == null:
+				bad.append("%s matches no dressed lot" % sb.name)
+				continue
+			var rid := sb.get_rid()
+			shapes += PhysicsServer3D.body_get_shape_count(rid)
+			if PhysicsServer3D.body_get_shape_count(rid) != lot_x.stalls.size() * 2:
+				continue ## The count is reported below; no shape index to read.
+			for k: int in lot_x.stalls.size():
+				for half: int in 2:
+					var want: Transform3D = lot_x.stalls[k] * Transform3D(Basis.IDENTITY, Vector3(0.0,
+							AmesParking.DRESS_BODY_CY if half == 0 else AmesParking.DRESS_CABIN_CY, 0.0))
+					var got := PhysicsServer3D.body_get_shape_transform(rid, k * 2 + half)
+					if not got.is_equal_approx(want):
+						bad.append("%s shape %d sits at %s, want the stall's own seat %s" % [sb.name, k * 2 + half, got, want])
+						break
+		if shapes != parking.dressed_car_count() * 2:
+			bad.append("%s carries %d server shapes != 2 x the %d kept stalls" % [root.name, shapes, parking.dressed_car_count()])
+		if shape_nodes != 0:
+			bad.append("%s builds %d CollisionShape3D nodes under its lot bodies" % [root.name, shape_nodes])
+	scratch.queue_free()
+	print("SIM DATA %s: curb runs %d of %d; %d lattice points (%d in polygon, %d on asphalt, %d pass), street misses %d, chain misses %d; %d rail samples (%d near), misses %d; %d lake band samples, misses %d; second derivation + colliders %.1f ms (budget %.1f)" % [
+			S, parking.curb_run_count(), graph.run_count(), lattice_n, in_poly_n, street_near, chain_pass,
+			street_misses, chain_misses, rail_samples, rail_near, rail_misses, band_samples, lake_misses,
+			build_ms, PARKING_BUDGET_MS])
+	_check(S, bad.is_empty(), "; ".join(bad))
+	world.queue_free()
+
+
+## (T-294) The pre-T-294 asphalt candidates for one lot: every run whose
+## reach-grown centerline box overlaps the lot's box, whole (`[reach, points]`).
+func _slow_street_candidates(graph: AmesTrafficGraph, lot: AmesParking.Lot,
+		boxes: Array[Rect2]) -> Array:
+	var out: Array = []
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for p: Vector2 in lot.polygon:
+		lo = lo.min(p)
+		hi = hi.max(p)
+	var bbox := Rect2(lo, hi - lo)
+	for r: int in graph.run_count():
+		var reach := graph.run_half_width(r) + AmesParking.STREET_CLEAR
+		if boxes[r].grow(reach).intersects(bbox):
+			out.append([reach, graph.run_points(r)])
+	return out
+
+
+## (T-294) The pre-T-294 asphalt test at one point over a whole-run candidate
+## list — the system's own `_seg_dist2`, so the comparison is exact.
+func _slow_street_near(parking: AmesParking, p: Vector2, runs: Array) -> bool:
+	for cand: Array in runs:
+		if _slow_poly_dist2(parking, p, cand[1]) <= float(cand[0]) * float(cand[0]):
+			return true
+	return false
+
+
+func _slow_poly_dist2(parking: AmesParking, p: Vector2, pts: PackedVector2Array) -> float:
+	var best := INF
+	for i: int in pts.size() - 1:
+		best = minf(best, parking._seg_dist2(p.x, p.y, pts[i], pts[i + 1]))
+	return best
+
+
+## (T-294) Every lattice point of a lot's stall grid — the same walk
+## `_stalls_for` makes, before the polygon clip.
+func _lot_lattice(lot: AmesParking.Lot) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for p: Vector2 in lot.polygon:
+		lo = lo.min(p)
+		hi = hi.max(p)
+	var long_x := (hi.x - lo.x) >= (hi.y - lo.y)
+	var row_start := lo.y if long_x else lo.x
+	var row_end := hi.y if long_x else hi.x
+	var along_start := lo.x if long_x else lo.y
+	var along_end := hi.x if long_x else hi.y
+	var row_pos := row_start
+	while row_pos + AmesParking.LOT_STALL_DEPTH * 0.5 <= row_end:
+		var row_center := row_pos + AmesParking.LOT_STALL_DEPTH * 0.5
+		var u := along_start + AmesParking.LOT_STALL_PITCH * 0.5
+		while u <= along_end:
+			out.append(Vector2(u if long_x else row_center, row_center if long_x else u))
+			u += AmesParking.LOT_STALL_PITCH
+		row_pos += AmesParking.LOT_STALL_DEPTH + AmesParking.LOT_AISLE
+	return out
+
+
+## (T-294) The pre-T-294 guard chain at one point, composed of its slow
+## parts: the core box, the whole lake ring, the ground, a walk of every rail
+## segment, the whole-run asphalt list.
+func _slow_guard_ok(world: AmesWorld, parking: AmesParking, runs: Array,
+		x: float, z: float) -> bool:
+	var core := AmesDataPack.core_rect()
+	if core.has_area() and not core.has_point(Vector2(x, z)):
+		return false
+	if parking._in_polygon(x, z, parking._lake):
+		return false
+	if world.ground_height(world.to_global(Vector3(x, 0.0, z))) > AmesParking.GROUND_COVER_MAX:
+		return false
+	var segs: PackedVector2Array = parking._rail_segs
+	var clear2 := AmesParking.RAIL_CLEAR * AmesParking.RAIL_CLEAR
+	var j := 0
+	while j < segs.size():
+		if parking._seg_dist2(x, z, segs[j], segs[j + 1]) <= clear2:
+			return false
+		j += 2
+	return not _slow_street_near(parking, Vector2(x, z), runs)
+
+
+## The T-294 boot budget (ms) for the parking derivation (`AmesParking.new`)
+## plus the lot-car collider build on a standing world — the
+## `traffic_placement_budget` law. Measured on the gate box after the change:
+## 162 ms in `tools/probe_boot_breakdown.tscn` and the parking slice whole
+## 143 ms, down from 1,366 (the stall lattice testing every lot polygon's
+## whole outline at ~19,000 points, `_run_aabb` rebuilt per lot × run pair,
+## whole-run and whole-rail walks per stall, 17,478 collider nodes)
+## — 2026-12-24. The pin keeps about 1.5x the box read: any one of those
+## costs coming back trips it, a busy box does not. The gate box is the bar.
+const PARKING_BUDGET_MS := 250.0
 
 
 ## (T-262) the lift row — legs a-g. The harness stages a column through
