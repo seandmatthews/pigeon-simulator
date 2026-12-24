@@ -43,6 +43,24 @@ func living_tourists() -> Array[Tourist]:
 	return _tourists.duplicate()
 
 
+## (T-297) True while some living tourist stands within `range_m` (flat) of
+## `origin` AND the flat `flat_fwd` dotted with the flat origin→tourist offset
+## is positive — the coach hint's question, answered by one pass over
+## `_tourists` that allocates nothing. The same test `living_tourists()`
+## callers ran over a rebuilt list; this does not rebuild one. (A splatted
+## tourist is recycled, never freed, so the list holds no dead entries in
+## play; the validity guard is the file's usual one.)
+func any_living_ahead(origin: Vector3, flat_fwd: Vector3, range_m: float) -> bool:
+	for tourist: Variant in _tourists:
+		if not is_instance_valid(tourist):
+			continue
+		var to_tourist: Vector3 = (tourist as Node3D).global_position - origin
+		to_tourist.y = 0.0
+		if to_tourist.length() <= range_m and flat_fwd.dot(to_tourist) > 0.0:
+			return true
+	return false
+
+
 ## Wipes and re-seeds the whole population (first boot, city regeneration).
 ## (T-181) On the Ames world (`city.ped_zones` set by the build) the
 ## population IS the zone crowd: the visitor zones' caps (the Welch strip the

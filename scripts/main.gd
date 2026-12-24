@@ -235,6 +235,10 @@ var _last_bread_target: BreadCrumb = null
 ## the first bread frame and across restart_run's reset, so the eat→re-aim
 ## moment (memory freed but the latch set) still counts as a change.
 var _drew_bread_target: bool = false
+## (T-297) What the bread label last showed — the word and the rounded
+## metres. `_aim_bread_pointer` writes the label only when this would change.
+var _pointer_what: String = ""
+var _pointer_metres: int = -1
 ## (T-265) Mobile dynamic 3D resolution governor state.
 var _gov_active: bool = false
 var _gov_elapsed: float = 0.0
@@ -810,13 +814,19 @@ func _update_bread_pointer() -> void:
 ## has no honest direction — normalized() would be a NaN — so the last drawn
 ## direction is kept instead. The widget reads no camera: behind-lens and
 ## degenerate-unprojection hazards do not exist for a pigeon-frame instrument.
+## (T-297) The label is written only when what it would say changes — the
+## rounded metres and the word — not every frame.
 func _aim_bread_pointer(target: Vector3, what: String, distance: float) -> void:
 	bread_pointer.visible = true
 	bread_globe.visible = true
 	var to_target := target - player.global_position
 	if to_target.length_squared() < 0.0001:
 		return ## Zero-delta: keep the last drawn direction — never a NaN.
-	bread_pointer.text = "%s %d m" % [what, roundi(distance)]
+	var metres := roundi(distance)
+	if what != _pointer_what or metres != _pointer_metres:
+		_pointer_what = what
+		_pointer_metres = metres
+		bread_pointer.text = "%s %d m" % [what, metres]
 	bread_globe.aim(player.global_transform.basis.inverse() * to_target.normalized())
 
 
@@ -885,21 +895,16 @@ func _update_hint() -> void:
 
 ## True while some living tourist stands within `range_m` (flat) of the pigeon
 ## AND ahead-ish of its nose — the flat forward vector dotted with the flat
-## pigeon→tourist offset stays positive. A scan over the tourist spawner's
-## living set, the same API the splat scenarios and the autoplay's lead pilot
-## read; the dot test keeps the lesson pointed where the player is heading.
+## pigeon→tourist offset stays positive. The dot test keeps the lesson pointed
+## where the player is heading. (T-297) The scan is `TouristSpawner.any_living_ahead`'s
+## one allocation-free pass; it used to go through `living_tourists()`, which
+## builds two arrays a call, sixty times a second until the first splat.
 func _tourist_ahead_within(range_m: float) -> bool:
 	var flat_fwd := -player.transform.basis.z
 	flat_fwd.y = 0.0
 	if flat_fwd.length_squared() < 0.0001:
 		return false
-	flat_fwd = flat_fwd.normalized()
-	for tourist in tourist_spawner.living_tourists():
-		var to_tourist := tourist.global_position - player.global_position
-		to_tourist.y = 0.0
-		if to_tourist.length() <= range_m and flat_fwd.dot(to_tourist) > 0.0:
-			return true
-	return false
+	return tourist_spawner.any_living_ahead(player.global_position, flat_fwd.normalized(), range_m)
 
 
 ## The hunger bar mirrors Game.hunger.changed — the number stays on the stats

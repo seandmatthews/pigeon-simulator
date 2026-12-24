@@ -170,30 +170,52 @@ func _physics_process(_delta: float) -> void:
 	_update_visuals()
 
 
+## (T-297) Rays cast by the last march — the harness's read of its cost.
+var last_march_rays: int = 0
+
+## (T-297) The world plate's underside: its top is y = 0 and it is
+## `PLATE_THICKNESS` 4 m deep (AmesWorld; duplicated here so the reticle
+## stays decoupled, the `dim_alpha` precedent). No surface on the world layer
+## lies below it, and the arc only falls — so once a step ends under this
+## line, no later step can hit anything. The plate's own side walls reach
+## down to it, which is why the line is its underside and not nearer the top.
+const FLOOR_Y := -4.0
+
+
 ## The march (the T-046 shape): exact arc points at t and t + step (no Euler
 ## accumulation — every segment endpoint lies ON the analytic arc), one world
 ## ray per step, first hit seats the reticle on the surface along its normal.
 ## No hit within the lifetime (a lob past the city edge) unpins — the honest
-## "no predicted ground" answer.
+## "no predicted ground" answer. (T-297) A lob off the world used to spend
+## its whole 12 s horizon, 120 rays, learning that; it now stops at the
+## first step that ends below the plate's underside.
 func _march(step: float) -> void:
 	var s := maxf(step, 0.005) ## A non-positive step would never advance.
 	var t := 0.0
 	var space := get_world_3d().direct_space_state
 	_ray_query.collision_mask = world_mask
+	var rays := 0
 	while t < _max_lifetime:
 		var t_next := minf(t + s, _max_lifetime)
-		_ray_query.from = _point_at(t)
-		_ray_query.to = _point_at(t_next)
+		var p_from := _point_at(t)
+		var p_next := _point_at(t_next)
+		_ray_query.from = p_from
+		_ray_query.to = p_next
+		rays += 1
 		var hit := space.intersect_ray(_ray_query)
 		if not hit.is_empty():
 			var normal: Vector3 = hit["normal"]
 			global_transform = Transform3D(_basis_from_normal(normal),
 					hit["position"] + normal * surface_lift)
 			_pinned = true
+			last_march_rays = rays
 			if _mode == Mode.LIVE: ## (T-158) The tell rides LIVE re-marches only — a seated live pin asks what stands under it; FROZEN never queries.
 				_query_tell()
 			return
+		if p_next.y < FLOOR_Y:
+			break ## Under the plate: nothing below can be hit, and it only falls.
 		t = t_next
+	last_march_rays = rays
 	_pinned = false
 	if _mode == Mode.LIVE: ## (T-158) No predicted ground, no target claim — neutral until the next seated pin.
 		_set_tell(-1)

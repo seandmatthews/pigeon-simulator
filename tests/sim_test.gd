@@ -326,6 +326,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_reticle_frozen_pin_matches_damped_fall) ## T-105 — bare rig, direct instantiation, no Main alive.
 	await _run_scenario(_scenario_reticle_main_lifecycle) ## T-105 — real-Main rig, the T-077 parked pattern.
 	await _run_scenario(_scenario_reticle_live_refresh_lock) ## T-110 — the tuned live cadence, bare-rig value lock.
+	await _run_scenario(_scenario_hud_reticle_trims) ## T-297 — the bread label writes only on change, the coach scan equals the rebuilt-list scan, the reticle march seats the same pin and stops under the plate off the world.
 	await _run_scenario(_scenario_poop_ready_indicator_tracks_cooldown) ## T-077 — unpaused tree, no live Main, like the poop block.
 	await _run_scenario(_scenario_car_blinkers_sit_on_the_body) ## T-162 — the lamps sit on the paint body.
 	await _run_scenario(_scenario_car_wheels_seated) ## T-256 — the four wheel seats mirror about the centre plane, every tire seated in its arch.
@@ -21751,6 +21752,155 @@ func _scenario_reticle_live_refresh_lock() -> void:
 	_check("reticle_live_refresh_30hz",
 			is_equal_approx(hz, 30.0) and ticks == 2,
 			"hz=%.1f ticks=%d (want 30.0 / 2)" % [hz, ticks])
+
+
+## (T-297) Three per-frame trims, each held to what it replaced.
+##   A. THE BREAD LABEL — `_aim_bread_pointer` writes the label only when the
+##      word or the rounded metres change, and what it keeps always reads
+##      back as the label's own text.
+##   B. THE COACH SCAN — `TouristSpawner.any_living_ahead` answers what the
+##      old rebuilt-list scan answered, at a spread of origins and headings
+##      over a live crowd.
+##   C. THE RETICLE MARCH — over the bare rig's ground the pin is exactly the
+##      arc's first hit (a twin of the march that never stops early seats the
+##      same point); off the world, the march ends under the plate's
+##      underside in a fraction of the horizon's rays and unpins, where the
+##      twin walks all 120.
+func _scenario_hud_reticle_trims() -> void:
+	const S := "hud_reticle_trims"
+	var bad := PackedStringArray()
+	## --- C, on the bare rig --------------------------------------------------
+	var reticle: PoopReticle = POOP_RETICLE_SCENE.instantiate() as PoopReticle
+	reticle.player_path = _player.get_path()
+	add_child(reticle)
+	await _wait_frames(3)
+	_player.reset_flight(Vector3(0.0, 150.0, 0.0))
+	await _wait_frames(4) ## A refresh lands within two ticks of the move.
+	var ground_rays := reticle.last_march_rays
+	var ground_pin := reticle.global_position
+	var twin_pin := _slow_march_pin(reticle)
+	var twin_ground_rays := _twin_march_rays
+	var ground_ok := reticle._pinned and reticle.visible \
+			and twin_pin.is_equal_approx(ground_pin)
+	_player.reset_flight(Vector3(5000.0, 150.0, 0.0)) ## Far past the rig's 200 m plate.
+	await _wait_frames(4)
+	var void_rays := reticle.last_march_rays
+	var twin_void := _slow_march_pin(reticle)
+	var twin_void_rays := _twin_march_rays
+	var void_ok := not reticle._pinned and not reticle.visible \
+			and void_rays < 60 and twin_void.x == INF
+	if not ground_ok:
+		bad.append("over the ground the pin is %s (pinned=%s), the never-stopping march seats %s" % [
+				ground_pin, reticle._pinned, twin_pin])
+	if not void_ok:
+		bad.append("off the world: pinned=%s rays=%d (want under 60), the twin %s" % [
+				reticle._pinned, void_rays, twin_void])
+	reticle.free()
+	_player.reset_flight(Vector3(0.0, 25.0, 0.0))
+	## --- A and B, on a live Main ---------------------------------------------
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(7500.0, 0.0, 7500.0) ## Own space, clear of every other instanced world.
+	add_child(main_game)
+	await _wait_frames(4)
+	var pigeon: Player = main_game.player
+	var pointer: Label = main_game.bread_pointer
+	main_game._aim_bread_pointer(pigeon.global_position + Vector3(0.0, 0.0, -10.53), "bread", 10.53)
+	var label_first: String = pointer.text
+	main_game._aim_bread_pointer(pigeon.global_position + Vector3(0.0, 0.0, -10.56), "bread", 10.56)
+	var label_same := pointer.text == label_first and label_first == "bread 11 m"
+	main_game._aim_bread_pointer(pigeon.global_position + Vector3(0.0, 0.0, -11.5), "bread", 11.5)
+	var label_moved := pointer.text == "bread 12 m"
+	main_game._aim_bread_pointer(pigeon.global_position + Vector3(0.0, 0.0, -3.0), "city", 3.0)
+	var label_word := pointer.text == "city 3 m"
+	var label_kept := "%s %d m" % [main_game._pointer_what, main_game._pointer_metres] == pointer.text
+	if not (label_same and label_moved and label_word and label_kept):
+		bad.append("the label: same=%s moved=%s word=%s kept=%s ('%s')" % [
+				label_same, label_moved, label_word, label_kept, pointer.text])
+	var spawner: TouristSpawner = main_game.tourist_spawner
+	var scan_misses := 0
+	var scan_hits := 0
+	for k: int in 32:
+		## Origins round the spawn a crowd's distance out, headings and ranges
+		## spread so some read a tourist ahead and most do not.
+		var origin := pigeon.global_position \
+				+ Vector3(cos(k * 0.7) * 150.0, 0.0, sin(k * 1.3) * 150.0)
+		var flat_fwd := Vector3(cos(k * 0.4), 0.0, sin(k * 0.4))
+		var range_m := 20.0 + float(k) * 8.0
+		## The old scan, verbatim over the rebuilt list.
+		var want := false
+		for tourist: Tourist in spawner.living_tourists():
+			var to_tourist := tourist.global_position - origin
+			to_tourist.y = 0.0
+			if to_tourist.length() <= range_m and flat_fwd.dot(to_tourist) > 0.0:
+				want = true
+				break
+		if want:
+			scan_hits += 1
+		if spawner.any_living_ahead(origin, flat_fwd, range_m) != want:
+			scan_misses += 1
+	if scan_misses > 0:
+		bad.append("%d of 32 origins read the crowd differently from the rebuilt-list scan" % scan_misses)
+	if scan_hits == 0:
+		bad.append("no origin reads a tourist ahead — the scan leg is vacuous")
+	## The lesson itself, through the real slot: airborne and facing a living
+	## tourist inside coach_range, the hint reads COACH_POOP; turned round, the
+	## plain air hint. The tourist is the one nearest the spawn, well inside
+	## the town, where no edge cue owns the line.
+	var facing: Tourist = null
+	var best := INF
+	for tourist: Tourist in spawner.living_tourists():
+		var d2 := tourist.global_position.distance_squared_to(main_game.city.spawn_point)
+		if d2 < best:
+			best = d2
+			facing = tourist
+	var d := facing.global_position - pigeon.global_position
+	d.y = 0.0
+	d = d.normalized()
+	var stand := facing.global_position - d * 15.0 + Vector3(0.0, 3.0, 0.0)
+	var yaw_deg := rad_to_deg(atan2(-d.x, -d.z))
+	pigeon.reset_flight(main_game.to_local(stand), yaw_deg) ## reset_flight takes a parent-local position.
+	await _wait_frames(3)
+	var facing_text: String = main_game.hint_label.text
+	var coached: bool = not pigeon.is_grounded and facing_text == main_game.COACH_POOP
+	pigeon.reset_flight(main_game.to_local(stand), yaw_deg + 180.0)
+	await _wait_frames(3)
+	var away_text: String = main_game.hint_label.text
+	var turned: bool = not pigeon.is_grounded and away_text == main_game.HINT_AIR
+	if not (coached and turned):
+		bad.append("the coach hint: facing a tourist read '%s', turned away read '%s'" % [
+				facing_text, away_text])
+	main_game.free()
+	Game.hunger.player = null ## The autoload's clock outlives this scene instance.
+	Game.reset_run()
+	print("SIM DATA %s: over the ground the march cast %d rays (its never-stopping twin %d) and both seat %s; off the world %d rays (the twin %d); %d of 32 origins read a tourist ahead" % [
+			S, ground_rays, twin_ground_rays, ground_pin, void_rays, twin_void_rays, scan_hits])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-297) The reticle's march as it ran before the floor stop — every step
+## of the horizon, no early end — returning where it seats the pin from the
+## reticle's own last release, or an infinite point when nothing is hit. The
+## rays it cast are left in `_twin_march_rays`.
+var _twin_march_rays := 0
+
+
+func _slow_march_pin(reticle: PoopReticle) -> Vector3:
+	var space := reticle.get_world_3d().direct_space_state
+	var t := 0.0
+	_twin_march_rays = 0
+	while t < reticle._max_lifetime:
+		var t_next := minf(t + reticle.live_march_step, reticle._max_lifetime)
+		var query := PhysicsRayQueryParameters3D.create(reticle._point_at(t),
+				reticle._point_at(t_next), reticle.world_mask)
+		_twin_march_rays += 1
+		var hit := space.intersect_ray(query)
+		if not hit.is_empty():
+			var normal: Vector3 = hit["normal"]
+			return hit["position"] + normal * reticle.surface_lift
+		t = t_next
+	return Vector3(INF, INF, INF)
 
 
 ## The F readiness glyph (T-077), through the REAL main scene: airborne with a
