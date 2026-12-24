@@ -85,7 +85,7 @@
 	{"id": "campus_from_lincoln_way", "at": [200, 5, -200], "from": 180, "dist": 450, "eye": 120},
 	{"id": "skunk_river", "at": [2376, 0, -4880], "from": 180, "dist": 200, "eye": 40},
 	{"id": "main_street_aerial", "at": [3040, 4, -263], "from": 250, "dist": 170, "eye": 45},
-	{"id": "farm_house", "at": [95, 5, -450], "from": 120, "dist": 60, "eye": 20},
+	{"id": "farm_house", "at": [512, 5, -487], "from": 215, "dist": 60, "eye": 16},
 	{"id": "postcard", "at": [330, 10, -240], "from": 235, "dist": 420, "eye": 150},
 	{"id": "memorial_tunnel_union_drive", "at": [150, 2, -20], "from": 160, "dist": 140, "eye": 30}
 ]

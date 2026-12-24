@@ -270,7 +270,7 @@ Instant-read test: the biggest single open green in town with a spike and a dome
 | Marston lattice legs | `#C9C9C4` |
 | Morrill brick | `#A8503A` sunlit / `#7C3A2B` shade |
 | Morrill slate roof (patterned + red banding) | `#3F444C` + `#8C4A3C` |
-| Farm House brick | `#9A4A34`, white trim `#EDEAE2` |
+| Farm House stucco | `#7F7B70`, white trim `#F1EDE3` |
 | Quad lawn | `#5F7F42`; paths `#C9C3B4` |
 | MU/parks 1950s–80s addition glass | `#3E4A50` dark frames + white panels |
 
@@ -295,9 +295,9 @@ Instant-read test: the biggest single open green in town with a spike and a dome
 4. **Morrill Hall** — Romanesque red brick, **round corner turret with conical slate
    roof**, patterned slate hip roof with red banding, limestone base course, tall
    round-arched windows (`campus/13`).
-5. **Farm House** — 2-story red brick farmhouse, white trim, front porch, on a knoll
-   (`campus/15-farm-house-historic-bw.jpg` is archival B&W only; colors red brick +
-   white trim per LANDMARKS C9).
+5. **Farm House** — 2-story farmhouse, weathered grey stucco over brick, white trim, columned
+   front porch, on a knoll (`campus/15-farm-house-historic-bw.jpg` is archival B&W;
+   colors from colour photographs, LANDMARKS C9).
 6. **Memorial Union north face** — long pale limestone facade closing the MU–MacKay
    axis: arcade of round-arched windows, dark slate hip roof, stone balustrade with
    corner pavilions, central arched entry (`campus/18`).
