@@ -354,6 +354,8 @@ Ames. A 1M-gal tower on **North Dakota Avenue** (near Ontario St) was
 removed starting Aug 11, 2015. The city's new water treatment plant
 (open-house Apr 19, 2025) is 15 MGD and serves ISU too. Generic
 mushroom-bulb tanks; paint "AMES" on them.
+Seen on USGS aerials (public domain), 2026-12-24, in game metres: BRET at
+(566, -3801) on Bloomington Road; a second at (-669, 1315) by State Avenue.
 Sources: https://www.cityofames.org/My-Government/Departments/Water-Pollution-Control/History-of-Ames-Water;
 City of Ames Facebook post (BRET).
 

@@ -2,7 +2,7 @@
 	"aabb": {
 		"max": [
 			3569.83,
-			30.0,
+			11.4,
 			768.0
 		],
 		"min": [
@@ -88,7 +88,7 @@
 		"lawn_tris": 0,
 		"massing": 7,
 		"occluders": 7,
-		"placeholders": 3,
+		"placeholders": 0,
 		"ribbons": 10,
 		"roofs": 1,
 		"shore_quads": 0,
@@ -738,65 +738,7 @@
 			667.85
 		]
 	],
-	"placeholders": [
-		{
-			"c": [
-				0.45,
-				0.45,
-				0.46
-			],
-			"id": "city_water_tank_east",
-			"p": [
-				3480.0,
-				8.0,
-				620.0
-			],
-			"part": "stem",
-			"s": [
-				3.0,
-				16.0,
-				3.0
-			]
-		},
-		{
-			"c": [
-				0.9,
-				0.9,
-				0.88
-			],
-			"id": "city_water_tank_east",
-			"p": [
-				3480.0,
-				22.0,
-				620.0
-			],
-			"part": "bulb",
-			"s": [
-				20.0,
-				12.0,
-				20.0
-			]
-		},
-		{
-			"c": [
-				0.9,
-				0.9,
-				0.88
-			],
-			"id": "city_water_tank_east",
-			"p": [
-				3480.0,
-				29.0,
-				620.0
-			],
-			"part": "cap",
-			"s": [
-				7.0,
-				2.0,
-				7.0
-			]
-		}
-	],
+	"placeholders": [],
 	"ribbons": [
 		{
 			"q": [

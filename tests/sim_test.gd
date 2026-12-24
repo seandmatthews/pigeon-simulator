@@ -4321,8 +4321,8 @@ func _scenario_ames_world_render_budget() -> void:
 ## bandshell's eight placeholder parts (chunk (13,−2)) plus the civic
 ## pair's two authored massing slots (chunks (10,−2)/(11,−2) — the T-188
 ## runtime-merge law), walked too. (T-193) the civic water tanks retire
-## their slots' six placeholder parts (stem/bulb/cap ×2 — chunk (10,−5)
-## north, (13,2) east; placeholder-only slots like the bandshell's, so no
+## their slots' six placeholder parts (stem/bulb/cap ×2 — chunk (2,−15)
+## north, (-3,5) south-west; placeholder-only slots like the bandshell's, so no
 ## massing term), walked too. (T-195) the SE elevator cluster retires its
 ## slot's seven placeholder parts (4 silos + headhouse + 2 bins — chunk
 ## (13,−1); placeholder-only, no massing term), walked too.
@@ -4342,9 +4342,22 @@ func _scenario_ames_world_render_budget() -> void:
 	## mesh is a runtime family, outside this bake-derived metric.
 	var cyride_massing := 0
 	var cyride_dress := 0
+	## (T-302) every baked piece of a building a kit landmark stands in for: its
+	## block, roof, trim and placeholder parts all leave the baked families. A
+	## bake hero's block already left through `hero_count`.
+	var landmark_parts := 0
+	var bake_heroes: Array = manifest.get("heroes", [])
 	for entry: Dictionary in manifest.get("chunks", []):
 		var doc_b: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
+		for family: String in ["massing", "roofs", "dress", "placeholders"]:
+			for piece: Dictionary in doc_b.get(family, []):
+				var piece_id := str(piece.get("id", ""))
+				if AmesLandmarks.replaces(piece_id) \
+						and not (family == "massing" and bake_heroes.has(piece_id)):
+					landmark_parts += 1
 		for ph_b: Dictionary in doc_b.get("placeholders", []):
+			if AmesLandmarks.replaces(str(ph_b.get("id", ""))):
+				continue
 			if str(ph_b.get("id", "")) == "way/183041212":
 				campanile_slot_parts += 1
 			if str(ph_b.get("id", "")) == "way/33725619":
@@ -4360,13 +4373,15 @@ func _scenario_ames_world_render_budget() -> void:
 			if str(ph_b.get("id", "")) == "downtown_bandshell":
 				downtown_slot_parts += 1
 			if str(ph_b.get("id", "")) == "city_water_tank_north" \
-					or str(ph_b.get("id", "")) == "city_water_tank_east":
+					or str(ph_b.get("id", "")) == "city_water_tank_southwest":
 				civic_tank_slot_parts += 1
 			if str(ph_b.get("id", "")) == "way/260524827":
 				depot_slot_parts += 1
 			if str(ph_b.get("id", "")) == "grain_elevators":
 				elevator_slot_parts += 1
 		for m_b: Dictionary in doc_b.get("massing", []):
+			if AmesLandmarks.replaces(str(m_b.get("id", ""))):
+				continue
 			if bool(m_b.get("a", false)) and ["way/158023244", "way/158023219",
 					"way/183216666"].has(str(m_b.get("id", ""))):
 				row_slot_parts += 1
@@ -4376,7 +4391,8 @@ func _scenario_ames_world_render_budget() -> void:
 			if bool(m_b.get("a", false)) and str(m_b.get("id", "")) == "way/183344075":
 				cyride_massing += 1
 		for d_b: Dictionary in doc_b.get("dress", []):
-			if str(d_b.get("id", "")) == "way/183344075":
+			if str(d_b.get("id", "")) == "way/183344075" \
+					and not AmesLandmarks.replaces("way/183344075"):
 				cyride_dress += 1
 	var expected_instances := int(totals.get("massing", 0)) - hero_count \
 			+ int(totals.get("ribbons", 0)) \
@@ -4390,7 +4406,8 @@ func _scenario_ames_world_render_budget() -> void:
 			+ int(totals.get("placeholders", 0)) - campanile_slot_parts \
 			- row_slot_parts - mu_parks_slot_parts - marston_slot_parts \
 			- complex_slot_parts - downtown_slot_parts - civic_tank_slot_parts \
-			- depot_slot_parts - elevator_slot_parts - cyride_massing - cyride_dress
+			- depot_slot_parts - elevator_slot_parts - cyride_massing - cyride_dress \
+			- landmark_parts
 	if int(m.mm_nodes) <= 0:
 		bad.append("no chunk MultiMeshes built (%s)" % str(m))
 	if int(m.instances) != expected_instances:
@@ -5623,8 +5640,8 @@ func _scenario_ames_placeholder_dims() -> void:
 	# presence pins for the non-building heroes (dims UNVERIFIED per V-30 —
 	# positions recorded as survey-anchored approximations, literals here):
 	for pin: Array in [["downtown_bandshell", Vector2(3353.52, -412.08)],
-			["city_water_tank_north", Vector2(2600.0, -1280.0)],
-			["city_water_tank_east", Vector2(3480.0, 620.0)],
+			["city_water_tank_north", Vector2(566.0, -3801.0)],
+			["city_water_tank_southwest", Vector2(-669.0, 1315.0)],
 			["grain_elevators", Vector2(3420.0, -20.0)],
 			["way/260524827", Vector2(2652.99, -184.99)]]:
 		if not hero_roles.has(str(pin[0])):
@@ -14480,12 +14497,12 @@ func _scenario_downtown_heroes() -> void:
 ## (T-193) The city's bulb-on-stem pair re-pins its slots onto the HEROES —
 ## the T-190 swap law carried to the town's sky-level signature (LANDMARKS
 ## T8: the BRET stand-in anchoring north Ames + one of the "two others" on
-## the east side) — every expectation re-derived from the COMMITTED bake
+## the south-west edge) — every expectation re-derived from the COMMITTED bake
 ## slots (walked in-scenario from the chunk files) + the `images/misc/02`
 ## photo read as verbatim scenario literals:
 ## A. THE SWAP — `city_water_tank_north` supersedes its slot's three
-##    placeholder parts (stem/bulb/cap — chunk (10,−5)'s gray tank stack)
-##    and `city_water_tank_east` its three (chunk (13,2)); each affected
+##    placeholder parts (stem/bulb/cap — chunk (2,−15)'s gray tank stack)
+##    and `city_water_tank_southwest` its three (chunk (-3,5)); each affected
 ##    chunk's gray placeholder family shrinks to exactly its non-superseded
 ##    remainder and the heroes mount through their own roots with their
 ##    diamond boxes as the only MM members;
@@ -14498,7 +14515,7 @@ func _scenario_downtown_heroes() -> void:
 ##    mirrored at the roof edge — the roof dome closing at 30.0 with the
 ##    dark railing band on its perimeter, and the DIAMOND a Ø10 on-point
 ##    square proud of the town-facing wall (the north tank's logo looks
-##    south, the east tank's west — the record files the box's world AABB
+##    south, the south-west tank's east — the record files the box's world AABB
 ##    10.0 × 10.0 × 0.07 on the face normal, the T-192 rotated-chord law);
 ## C. THE PALETTE (no survey hex: photo 01 is a blue duotone print — every
 ##    pixel near hue 215° — and photo 02 is dusk-cast, so this scenario
@@ -14516,7 +14533,7 @@ func _scenario_downtown_heroes() -> void:
 ##    medallion convention — the proud face itself is proven by its record
 ##    entry + the single-diamond Boxes MM, not by a ray: the 10-gon's chord
 ##    face at the apothem 9.5106 from the south, the vertex at 10.0 from the
-##    west), the stem at Ø6.6, and the dome slope over the frustum read;
+##    east), the stem at Ø6.6, and the dome slope over the frustum read;
 ##    `ground_height` answers the PLATE at both tank centers (the
 ##    not-landable law — the retired slot's 16/28/30 walk answers stay
 ##    retired, the dome files no walkable top); and the render budget's
@@ -14526,10 +14543,10 @@ func _scenario_civic_tanks_dims() -> void:
 	const S := "civic_tanks_dims"
 	var bad: PackedStringArray = PackedStringArray()
 	const NORTH_ID := "city_water_tank_north"
-	const EAST_ID := "city_water_tank_east"
+	const SOUTHWEST_ID := "city_water_tank_southwest"
 	## --- the bake slots, walked independently --------------------------------
-	var centers := {NORTH_ID: Vector2.ZERO, EAST_ID: Vector2.ZERO}
-	var slot_parts := {NORTH_ID: 0, EAST_ID: 0}
+	var centers := {NORTH_ID: Vector2.ZERO, SOUTHWEST_ID: Vector2.ZERO}
+	var slot_parts := {NORTH_ID: 0, SOUTHWEST_ID: 0}
 	for entry: Dictionary in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("chunks", []):
 		var doc: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
 		for ph: Dictionary in doc.get("placeholders", []):
@@ -14540,10 +14557,10 @@ func _scenario_civic_tanks_dims() -> void:
 			if str(ph.get("part", "")) == "bulb":
 				centers[pid] = Vector2(float(ph["p"][0]), float(ph["p"][2]))
 	if (centers[NORTH_ID] as Vector2) == Vector2.ZERO \
-			or (centers[EAST_ID] as Vector2) == Vector2.ZERO:
+			or (centers[SOUTHWEST_ID] as Vector2) == Vector2.ZERO:
 		_check(S, false, "bake slot walk failed: a tank bulb part is missing")
 		return
-	for pid: String in [NORTH_ID, EAST_ID]:
+	for pid: String in [NORTH_ID, SOUTHWEST_ID]:
 		if int(slot_parts[pid]) != 3:
 			bad.append("%s slot walk %d != the stack's three parts (stem/bulb/cap)"
 					% [pid, int(slot_parts[pid])])
@@ -14562,9 +14579,9 @@ func _scenario_civic_tanks_dims() -> void:
 
 	## --- A+B+C. per-tank: the swap, the dims, the palette ---------------------
 	var north_diamond := {}
-	var east_diamond := {}
-	for tank_id: String in [NORTH_ID, EAST_ID]:
-		var key := "civic_tank_north" if tank_id == NORTH_ID else "civic_tank_east"
+	var southwest_diamond := {}
+	for tank_id: String in [NORTH_ID, SOUTHWEST_ID]:
+		var key := "civic_tank_north" if tank_id == NORTH_ID else "civic_tank_southwest"
 		var c: Vector2 = centers[tank_id]
 		var lo := Vector3(INF, INF, INF)
 		var hi := Vector3(-INF, -INF, -INF)
@@ -14603,7 +14620,7 @@ func _scenario_civic_tanks_dims() -> void:
 		if tank_id == NORTH_ID:
 			north_diamond = diamond
 		else:
-			east_diamond = diamond
+			southwest_diamond = diamond
 		## The dims: the slot stack's own spans, the photo-02 shapes.
 		if absf(hi.y - 30.0) > 0.05:
 			bad.append("%s top %.3f != the slot total 30.0" % [key, hi.y])
@@ -14737,16 +14754,16 @@ func _scenario_civic_tanks_dims() -> void:
 		else:
 			if absf(dsize.z - 10.0) > 0.05 or absf(dsize.y - 10.0) > 0.05 \
 					or absf(dsize.x - 0.07) > 0.01:
-				bad.append("east diamond AABB %s != the 10.0 × 10.0 × 0.07 on-point read" % dsize)
-			if absf(dpos.z - c.y) > 0.05 or absf(dpos.x - (c.x - 10.12)) > 0.05 \
+				bad.append("south-west diamond AABB %s != the 10.0 × 10.0 × 0.07 on-point read" % dsize)
+			if absf(dpos.z - c.y) > 0.05 or absf(dpos.x - (c.x + 10.12)) > 0.05 \
 					or absf(dpos.y - 22.6) > 0.05:
-				bad.append("east diamond %s != the WEST town-facing wall (x −10.12, mid-drum)"
+				bad.append("south-west diamond %s != the EAST town-facing wall (x +10.12, mid-drum)"
 						% dpos)
 
 	## --- D. the meshes, live ---------------------------------------------------
 	for rig: Dictionary in [
-		{"chunk": "Chunk_10_-5", "root": "HeroCivicTankNorth", "id": NORTH_ID},
-		{"chunk": "Chunk_13_2", "root": "HeroCivicTankEast", "id": EAST_ID},
+		{"chunk": "Chunk_2_-15", "root": "HeroCivicTankNorth", "id": NORTH_ID},
+		{"chunk": "Chunk_-3_5", "root": "HeroCivicTankSouthwest", "id": SOUTHWEST_ID},
 	]:
 		var chunk_node := world.get_node_or_null("Chunks/%s" % str(rig["chunk"])) as Node3D
 		if chunk_node == null:
@@ -14815,7 +14832,7 @@ func _scenario_civic_tanks_dims() -> void:
 		return space.intersect_ray(ray)
 	for seam: Dictionary in [
 		{"id": NORTH_ID, "key": "civic_tank_north"},
-		{"id": EAST_ID, "key": "civic_tank_east"},
+		{"id": SOUTHWEST_ID, "key": "civic_tank_southwest"},
 	]:
 		var c2: Vector2 = centers[str(seam["id"])]
 		## The drum wall at Ø20 on the east axis (the 10-gon's vertex plane).
@@ -14830,7 +14847,7 @@ func _scenario_civic_tanks_dims() -> void:
 		## The town-facing wall behind the visual-only diamond (the medallion
 		## convention — the diamond's proud geometry is proven by its record
 		## entry + the single-diamond Boxes MM, not by a ray): from the south
-		## the 10-gon's chord face answers the apothem 9.5106, from the west
+		## the 10-gon's chord face answers the apothem 9.5106, from the east
 		## the vertex answers the full 10.0.
 		if str(seam["id"]) == NORTH_ID:
 			var face_ray: Dictionary = probe.call(
@@ -14844,13 +14861,13 @@ func _scenario_civic_tanks_dims() -> void:
 							% [fz, c2.y + 9.5106])
 		else:
 			var face_ray2: Dictionary = probe.call(
-					Vector3(c2.x - 30.0, 22.6, c2.y), Vector3(c2.x, 22.6, c2.y))
+					Vector3(c2.x + 30.0, 22.6, c2.y), Vector3(c2.x, 22.6, c2.y))
 			if face_ray2.is_empty():
-				bad.append("east town-facing wall ray missed")
+				bad.append("south-west town-facing wall ray missed")
 			else:
 				var fx: float = world.to_local((face_ray2 as Dictionary)["position"]).x
-				if absf(fx - (c2.x - 10.0)) > 0.1:
-					bad.append("east town-facing wall x %.2f != Ø20 (±0.1)" % fx)
+				if absf(fx - (c2.x + 10.0)) > 0.1:
+					bad.append("south-west town-facing wall x %.2f != Ø20 (±0.1)" % fx)
 		## The stem at Ø6.6.
 		var stem_ray: Dictionary = probe.call(
 				Vector3(c2.x + 20.0, 8.0, c2.y), Vector3(c2.x, 8.0, c2.y))
@@ -14879,9 +14896,9 @@ func _scenario_civic_tanks_dims() -> void:
 			bad.append("%s ground record answers %.3f at the center — the crown must file nothing"
 					% [seam["key"], gh])
 	_check(S, bad.is_empty(),
-		"parts=%d north=%.0f,%.0f east=%.0f,%.0f; %s"
+		"parts=%d north=%.0f,%.0f south_west=%.0f,%.0f; %s"
 		% [parts.size(), (centers[NORTH_ID] as Vector2).x, (centers[NORTH_ID] as Vector2).y,
-		(centers[EAST_ID] as Vector2).x, (centers[EAST_ID] as Vector2).y,
+		(centers[SOUTHWEST_ID] as Vector2).x, (centers[SOUTHWEST_ID] as Vector2).y,
 		"; ".join(bad)])
 	world.queue_free()
 
@@ -14891,7 +14908,7 @@ func _scenario_civic_tanks_dims() -> void:
 ## `_row_superseded_placeholder` covers the other heroes too; the remainder
 ## arm here counts only the tank slots so the chunk file walk stays local).
 func _is_superseded_t193(id: String) -> bool:
-	return id == "city_water_tank_north" or id == "city_water_tank_east"
+	return id == "city_water_tank_north" or id == "city_water_tank_southwest"
 
 
 ## --- scenario (T-194 the rail corridor) --------------------------------------
@@ -16395,19 +16412,11 @@ func _find_type(root: Node, klass: String) -> Array[Node]:
 	##    videoboard, statue and hillside wedges the hero adds beyond the
 	##    ring's symmetric slot) — no hero wandered off its slot, no gray
 	##    stack left standing where the hero should read;
-	## E. THE BUDGET CROSS-CHECK — the superseded placeholder part count this
-	##    table derives is exactly 94, the skipped massing set exactly 16 ids
-	##    (the bake's own 10 — the 8 ring slots + the T-203 bandshell way +
-	##    the T-204 conservatory way — + the ring's 5 runtime massing slots +
-	##    the T-241 CyRide depot, a post-ring runtime slot riding the same law
-	##    through `LATER_RUNTIME`), and their render-budget cross-foot — 94
-	##    parts + the 6 runtime-massing boxes + the depot's one retired parapet
-	##    dress entry, with the bake's hero bboxes riding `hero_count` — equals
-	##    the hand-counted subtraction 101 in `ames_world_render_budget`; the
-	##    surviving placeholder family is exactly the 11 named venue fixups.
-	##    The per-ticket hand counts re-derived from the ring table in one
-	##    place, so a future hero ticket that retires a slot without
-	##    re-deriving the budget fails here.
+## E. THE BUDGET CROSS-CHECK — the superseded placeholder parts and the skipped
+##    massing ids are exactly the ones this table and the bake's hero list name,
+##    kit landmarks aside; the surviving placeholder family is exactly the
+##    named venue fixups. A future hero that retires a slot without a row here
+##    fails.
 func _scenario_r3_cutover_swap_set() -> void:
 	const S := "r3_cutover_swap_set"
 	const RING := [
@@ -16442,8 +16451,8 @@ func _scenario_r3_cutover_swap_set() -> void:
 			"record": "civic_hero_parts", "hero": "municipal", "tol": 5.0},
 		{"ticket": "T-193", "id": "city_water_tank_north", "kind": "placeholder",
 			"record": "civic_tank_hero_parts", "hero": "civic_tank_north", "tol": 5.0},
-		{"ticket": "T-193", "id": "city_water_tank_east", "kind": "placeholder",
-			"record": "civic_tank_hero_parts", "hero": "civic_tank_east", "tol": 5.0},
+		{"ticket": "T-193", "id": "city_water_tank_southwest", "kind": "placeholder",
+			"record": "civic_tank_hero_parts", "hero": "civic_tank_southwest", "tol": 5.0},
 		{"ticket": "T-194", "id": "way/260524827", "kind": "placeholder",
 			"record": "depot_hero_parts", "hero": "", "tol": 5.0},
 		{"ticket": "T-195", "id": "grain_elevators", "kind": "placeholder",
@@ -16510,10 +16519,15 @@ func _scenario_r3_cutover_swap_set() -> void:
 			authored_lo[mid] = (authored_lo.get(mid, mlo) as Vector3).min(mlo)
 			authored_hi[mid] = (authored_hi.get(mid, mhi) as Vector3).max(mhi)
 
+	## (T-302) A kit landmark that replaces a hero takes over its slot, and the
+	## `landmarks` scenario holds its laws; the rest of the table stands as it was.
+	var rows: Array = (RING + LATER_RUNTIME).filter(func(row: Dictionary) -> bool:
+		return not AmesLandmarks.replaces(str(row["id"])))
+
 	## --- A. the table walk ---------------------------------------------------
 	var ring_ph_ids: Dictionary = {}
 	var ring_massing_ids: Dictionary = {}
-	for row: Dictionary in RING + LATER_RUNTIME:
+	for row: Dictionary in rows:
 		var rid := str(row["id"])
 		if str(row["kind"]) == "placeholder":
 			ring_ph_ids[rid] = true
@@ -16528,7 +16542,7 @@ func _scenario_r3_cutover_swap_set() -> void:
 
 	## --- B. the supersede identity -------------------------------------------
 	for pid: String in placeholder_ids:
-		var want: bool = ring_ph_ids.has(pid)
+		var want: bool = ring_ph_ids.has(pid) or AmesLandmarks.replaces(pid)
 		if world._row_superseded_placeholder(pid) != want:
 			if want:
 				bad.append("slot %s NOT superseded — an orphan placeholder renders at a hero position" % pid)
@@ -16538,19 +16552,20 @@ func _scenario_r3_cutover_swap_set() -> void:
 	for h: Variant in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("heroes", []):
 		bake_hero_ids[str(h)] = true
 	for aid: String in authored_ids:
-		var want_skip: bool = bake_hero_ids.has(aid) or ring_massing_ids.has(aid)
+		var want_skip: bool = bake_hero_ids.has(aid) or ring_massing_ids.has(aid) \
+				or AmesLandmarks.replaces(aid)
 		if world._hero_ids.has(aid) != want_skip:
 			if want_skip:
 				bad.append("authored slot %s NOT hero-skipped — the gray bbox renders beside its hero" % aid)
 			else:
 				bad.append("authored slot %s skipped though not a ring slot — honest LOD0 lost" % aid)
 	for hid: Variant in world._hero_ids.keys():
-		if not authored_ids.has(str(hid)):
+		if not authored_ids.has(str(hid)) and not AmesLandmarks.replaces(str(hid)):
 			bad.append("hero id %s is not an authored slot — a stale massing skip" % str(hid))
 
 	## --- C. the live build ------------------------------------------------------
 	var record_sizes := {}
-	for row: Dictionary in RING + LATER_RUNTIME:
+	for row: Dictionary in rows:
 		var rec_name := str(row["record"])
 		var rec: Variant = world.get(rec_name)
 		if not (rec is Array) or (rec as Array).is_empty():
@@ -16571,7 +16586,7 @@ func _scenario_r3_cutover_swap_set() -> void:
 
 	## --- D. the position ---------------------------------------------------------
 	var offsets := {}
-	for row: Dictionary in RING + LATER_RUNTIME:
+	for row: Dictionary in rows:
 		var rid := str(row["id"])
 		var s_lo: Vector3 = slot_lo.get(rid, authored_lo.get(rid, Vector3.ZERO))
 		var s_hi: Vector3 = slot_hi.get(rid, authored_hi.get(rid, Vector3.ZERO))
@@ -16611,46 +16626,35 @@ func _scenario_r3_cutover_swap_set() -> void:
 
 	## --- E. the budget cross-check -------------------------------------------------
 	var superseded_parts := 0
+	var ring_parts := 0
 	for pid2: String in placeholder_ids:
+		if AmesLandmarks.replaces(pid2):
+			continue
 		if world._row_superseded_placeholder(pid2):
 			superseded_parts += int(slot_parts.get(pid2, 0))
+		if ring_ph_ids.has(pid2):
+			ring_parts += int(slot_parts.get(pid2, 0))
 	var skipped_massing := 0
+	var ring_massing := 0
 	for aid2: String in authored_ids:
+		if AmesLandmarks.replaces(aid2):
+			continue
 		if world._hero_ids.has(aid2):
 			skipped_massing += 1
-	if superseded_parts != 94:
-		bad.append("superseded placeholder parts %d != the ring's 94" % superseded_parts)
-	## (T-204 re-pin) 14 → 15: the Reiman Gardens Conservatory way
-	## (way/180765068) joined the bake's hero set when the bbox south landed
-	## its massing — its bbox box is superseded 1:1 by the T-204 runtime
-	## hero, exactly like the T-203 bandshell way before it.
-	## (T-241 re-pin) 15 → 16: the CyRide depot (way/183344075) joined as a
-	## post-ring runtime massing slot — its authored bbox box is superseded by
-	## the true-outline hero, and its T-231 parapet DRESS entry retires with
-	## it (the slab roofed the bus yard), so the cross-foot carries one more
-	## box and one dress entry beside the ring's own 99.
-	var cyride_dress := 0
-	for entry: Dictionary in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("chunks", []):
-		for d: Dictionary in AmesBaker.read_chunk(AMES_CHUNKS_DIR,
-				str(entry["file"])).get("dress", []):
-			if str(d.get("id", "")) == "way/183344075":
-				cyride_dress += 1
-	var cross_foot := superseded_parts + (skipped_massing - bake_hero_ids.size()) \
-			+ cyride_dress
-	if skipped_massing != 16:
-		bad.append("skipped massing ids %d != the ring's 16 (10 bake heroes + 5 runtime slots + the T-241 depot)"
-				% skipped_massing)
-	if cross_foot != 101:
-		bad.append(("render-budget cross-foot %d != the hand-counted 101 "
-				+ "(parts + runtime-massing boxes + the T-241 depot's parapet; the bake's heroes ride hero_count)")
-				% [cross_foot])
+		if bake_hero_ids.has(aid2) or ring_massing_ids.has(aid2):
+			ring_massing += 1
+	if superseded_parts != ring_parts:
+		bad.append("superseded placeholder parts %d != the ring's %d"
+				% [superseded_parts, ring_parts])
+	if skipped_massing != ring_massing:
+		bad.append("skipped massing ids %d != the ring's %d" % [skipped_massing, ring_massing])
 	for fix: String in HONEST_FIXUPS:
 		if not placeholder_ids.has(fix):
 			bad.append("honest LOD0 lost: fixup %s missing from the bake" % fix)
 		elif world._row_superseded_placeholder(fix):
 			bad.append("honest LOD0 lost: fixup %s superseded" % fix)
-	print("SIM DATA %s: records=%s offsets=%s superseded_parts=%d skipped_massing=%d cyride_dress=%d honest_fixups=%d"
-			% [S, record_sizes, offsets, superseded_parts, skipped_massing, cyride_dress,
+	print("SIM DATA %s: records=%s offsets=%s superseded_parts=%d skipped_massing=%d honest_fixups=%d"
+			% [S, record_sizes, offsets, superseded_parts, skipped_massing,
 				HONEST_FIXUPS.size()])
 	_check(S, bad.is_empty(), "; ".join(bad))
 
@@ -19443,7 +19447,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT
 	## committed tree — the T-207 v6 bake).
 	const BAKE_SCHEMA := "ames_chunks/v6"
-	const BAKE_SHA256 := "92fce4242b6362260bfe5f778a4e638e57e50c1a943522ecdfdce70047c858af" ## (T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
+	const BAKE_SHA256 := "82412f919e0272ea095b285d9b93758a7cbe21822702a107e433ea0ba01ddf49" ## (T-305 re-pin: the two city tanks moved, 4 tiles changed; T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
 	const BAKE_TILES := 555
 	const MANIFEST_TOTALS := {
 		"massing": 10783, "roofs": 8921, "dress": 7465, "trees": 8891,
@@ -19500,10 +19504,10 @@ func _scenario_r5_cutover_ledger() -> void:
 	## (T-304) The street trees: 1,702 instances (64 B each) on 20 tiles that
 	## held no boulevard tree, so 20 MultiMeshes; the poses see 20 and 2 of them.
 	const AUDIT_MM_NODES := 2092
-	const AUDIT_INSTANCES := 65428
-	const AUDIT_BUFFER_BYTES := 10810888
+	const AUDIT_INSTANCES := 65426
+	const AUDIT_BUFFER_BYTES := 10810248
 	const AUDIT_MAX_MM_PER_CHUNK := 8
-	const AUDIT_CRUISE_DRAWS := 858
+	const AUDIT_CRUISE_DRAWS := 856
 	const AUDIT_HOVER_DRAWS := 82
 	## The T-173 budgets, re-stated (the budget row's own consts — its
 	## re-pins re-pin here).

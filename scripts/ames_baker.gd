@@ -624,8 +624,8 @@ const VENUE_FIXUP_SIZE := Vector3(12.0, 8.0, 10.0)
 
 ## Survey-anchored approximations (V-30 UNVERIFIED — no OSM mapping exists;
 ## recorded here so a survey fix re-pins one constant):
-const CITY_TANK_NORTH_POS := Vector2(2600.0, -1280.0) ## BRET stand-in — north Ames (LANDMARKS T8).
-const CITY_TANK_EAST_POS := Vector2(3480.0, 620.0) ## One of T8's "two others", east side.
+const CITY_TANK_NORTH_POS := Vector2(566.0, -3801.0) ## The Bloomington Road tank, read off USGS aerials (T-305).
+const CITY_TANK_SOUTHWEST_POS := Vector2(-669.0, 1315.0) ## The tank by State Avenue, read off USGS aerials (T-305).
 const ELEVATOR_CLUSTER_POS := Vector2(3420.0, -20.0) ## SE along the UP line (LANDMARKS T7).
 
 ## Ring segmentation: the bowl reads round from 36 axis-aligned chord boxes,
@@ -793,8 +793,8 @@ static func bake_to_dir(out_dir: String) -> Dictionary:
 	for part: Dictionary in _water_tank_parts(CITY_TANK_NORTH_POS, "city_water_tank_north"):
 		(_chunk_at(tiles, _chunk_of(CITY_TANK_NORTH_POS.x, CITY_TANK_NORTH_POS.y))
 				["placeholders"] as Array).append(part)
-	for part: Dictionary in _water_tank_parts(CITY_TANK_EAST_POS, "city_water_tank_east"):
-		(_chunk_at(tiles, _chunk_of(CITY_TANK_EAST_POS.x, CITY_TANK_EAST_POS.y))
+	for part: Dictionary in _water_tank_parts(CITY_TANK_SOUTHWEST_POS, "city_water_tank_southwest"):
+		(_chunk_at(tiles, _chunk_of(CITY_TANK_SOUTHWEST_POS.x, CITY_TANK_SOUTHWEST_POS.y))
 				["placeholders"] as Array).append(part)
 	for part: Dictionary in _elevator_parts(ELEVATOR_CLUSTER_POS):
 		(_chunk_at(tiles, _chunk_of(ELEVATOR_CLUSTER_POS.x, ELEVATOR_CLUSTER_POS.y))

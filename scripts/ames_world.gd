@@ -508,7 +508,7 @@ var fabric_parts: Array[Dictionary] = []
 ## (T-193) The civic water tanks' part record, the T-190 law carried to the
 ## city's pair: every box and named mesh the build emitted —
 ## `{hero, band, p, s, color, collide, mesh}` in world-local (pack)
-## coordinates, `hero` one of `civic_tank_north` / `civic_tank_east`. The
+## coordinates, `hero` one of `civic_tank_north` / `civic_tank_southwest`. The
 ## diamond rides the rotated-box path (its record entry files the box's
 ## world AABB, the T-192 arch-chord law); the round families file their
 ## bounding sizes.
@@ -4329,7 +4329,7 @@ func _build_chunk_colliders(chunk_root: Node3D, chunk: Dictionary, center: Vecto
 			## shapes (the stage deck, the brick piers, the arch chords on
 			## their rotated radial bases); no capture.
 			continue
-		if pid == CITY_TANK_NORTH_HERO_ID or pid == CITY_TANK_EAST_HERO_ID:
+		if pid == CITY_TANK_NORTH_HERO_ID or pid == CITY_TANK_SOUTHWEST_HERO_ID:
 			## (T-193) The civic tank heroes supersede their slots'
 			## stem/bulb/cap placeholder parts the same 1:1 way — their builds
 			## file the shapes (the stem, the mushroom shoulder, the bulb drum
@@ -5306,8 +5306,8 @@ func _row_band_color(band: String) -> Color:
 ## heroes re-shape). The Durham Bandshell (T-192: the park POI's seven shell
 ## piers + stage deck in chunk (13,−2) are the slot the hero re-shapes at its
 ## true structure position ~35 m north). The civic water tanks (T-193: the
-## two municipal bulbs' stem/bulb/cap placeholder stacks — chunk (10,−5)
-## north and (13,2) east — are the slots the bulb-on-stem heroes re-shape).
+## two municipal bulbs' stem/bulb/cap placeholder stacks — chunk (2,−15)
+## north and (-3,5) south-west — are the slots the bulb-on-stem heroes re-shape).
 ## The depot (T-194: the 1906 C&NW depot's wall/roof/canopy stack — chunk
 ## (10,−1) — is the slot the depot hero re-shapes; its id already rides the
 ## bake's `heroes` list, so the massing term handles its bbox). The SE
@@ -5321,7 +5321,7 @@ func _row_superseded_placeholder(id: String) -> bool:
 			or id == MARSTON_TOWER_HERO_ID \
 			or id == JACK_TRICE_HERO_ID or id == HILTON_HERO_ID \
 			or id == BANDSHELL_SLOT_ID \
-			or id == CITY_TANK_NORTH_HERO_ID or id == CITY_TANK_EAST_HERO_ID \
+			or id == CITY_TANK_NORTH_HERO_ID or id == CITY_TANK_SOUTHWEST_HERO_ID \
 			or id == DEPOT_HERO_ID \
 			or id == ELEVATOR_CLUSTER_HERO_ID
 
@@ -8258,13 +8258,13 @@ func _fabric_main_z_at(pts: Array[Vector2], x: float) -> float:
 ## --- T-193 the civic water tanks (the AMES diamond in the sky) ---------------
 ## The town's sky-level signature — the city's municipal bulb-on-stem pair
 ## (LANDMARKS T8: BRET the north-skyline tank + one of the "two others" on
-## the east side), swapping the T-175 placeholder slots 1:1 on the T-186 law.
-## The bake ids `city_water_tank_north`/`city_water_tank_east` are the baker's
-## own T8 stand-ins (LANDMARKS T8's "survey-anchored approximations"), NOT
+## the south-west edge), swapping the T-175 placeholder slots 1:1 on the T-186 law.
+## The bake ids `city_water_tank_north`/`city_water_tank_southwest` are the baker's
+## own ids at the towers' true positions, read off USGS aerials (T-305), NOT
 ## manifest `heroes` — placeholder-only slots like the bandshell's — so the
 ## skip rides `_row_superseded_placeholder` alone; the two heroes supersede
-## the slots' stem/bulb/cap placeholder stacks (chunk (10,−5) north, (13,2)
-## east) through the T-190 Marston flow.
+## the slots' stem/bulb/cap placeholder stacks (chunk (2,−15) north, (-3,5)
+## south-west) through the T-190 Marston flow.
 ##
 ## The silhouette is `images/misc/02` (the dusk full tank) read at massing
 ## level: the concrete pedestal stem, the mushroom shoulder flaring out to
@@ -8275,7 +8275,7 @@ func _fabric_main_z_at(pts: Array[Vector2], x: float) -> float:
 ## SHAPE + the banding land now; the letterforms and the welcome script are
 ## R4 text — a dark diamond reads unmistakably Ames from 200 m without a
 ## single glyph). The diamond faces the town (the north tank's logo looks
-## south down its own skyline, the east tank's looks west — the game-native
+## south down its own skyline, the south-west tank's looks east — the game-native
 ## read; the photos show one face each). The stack keeps the slot's own
 ## spans EXACTLY (the T-190 law): stem part 0..16, bulb part 16..28, cap
 ## part 28..30, bulb Ø20 = the slot's 20 m box — the hero re-reads the same
@@ -8299,7 +8299,7 @@ func _fabric_main_z_at(pts: Array[Vector2], x: float) -> float:
 ## MultiMesh instances back).
 
 const CITY_TANK_NORTH_HERO_ID := "city_water_tank_north"
-const CITY_TANK_EAST_HERO_ID := "city_water_tank_east"
+const CITY_TANK_SOUTHWEST_HERO_ID := "city_water_tank_southwest"
 
 ## (T-193) The pinned palette. No survey hex (see the section header) — the
 ## constants carry this ticket's own pinned literals, the scenario re-pins
@@ -8355,13 +8355,13 @@ func _civic_tank_band_color(band: String) -> Color:
 	return TANK_BANDS.get(band, TANK_BULB_WHITE)
 
 
-## Builds the heroes found in this chunk — chunk (10,−5) carries the north
-## tank's slot, chunk (13,2) the east tank's. No-op elsewhere.
+## Builds the heroes found in this chunk — chunk (2,−15) carries the north
+## tank's slot, chunk (-3,5) the south-west tank's. No-op elsewhere.
 func _build_civic_tank_heroes(chunk_root: Node3D, chunk: Dictionary,
 		center: Vector3, chunk_body: StaticBody3D) -> void:
 	for spec: Dictionary in [
 		{"id": CITY_TANK_NORTH_HERO_ID, "hero": "civic_tank_north", "facing": "south"},
-		{"id": CITY_TANK_EAST_HERO_ID, "hero": "civic_tank_east", "facing": "west"},
+		{"id": CITY_TANK_SOUTHWEST_HERO_ID, "hero": "civic_tank_southwest", "facing": "east"},
 	]:
 		var c := Vector2.ZERO
 		var found := false
@@ -8474,7 +8474,7 @@ func _build_one_civic_tank(chunk_root: Node3D, center: Vector3,
 ## from the basis), `s` the box size in that rotated frame (side = diag/√2
 ## in the logo plane, the thin proud thickness on the face normal), `p` the
 ## box center on the tank's town-facing wall. The north tank's logo faces
-## SOUTH (+z — the town lies south of it), the east tank's faces WEST (−x);
+## SOUTH (+z — the town lies south of it), the south-west tank's faces EAST (+x);
 ## the in-plane 45° turn reads the square as the diamond at every distance.
 ## The railing: sixteen dark posts standing on the dome's rim (r 9.5,
 ## y 28.3..29.1) — POSTS, not a ring cylinder: a solid ring's top disc reads
@@ -8488,10 +8488,10 @@ func _civic_tank_diamond_boxes(c: Vector2, facing: String) -> Array[Dictionary]:
 	if facing == "south":
 		basis = Basis(Vector3(0.0, 0.0, 1.0), deg_to_rad(45.0))
 		pos = Vector3(c.x, TANK_DIAMOND_Y, c.y + TANK_BULB_RADIUS + TANK_DIAMOND_STANDOFF)
-	else: ## "west"
-		basis = Basis(Vector3(0.0, 1.0, 0.0), deg_to_rad(-90.0)) \
+	else: ## "east"
+		basis = Basis(Vector3(0.0, 1.0, 0.0), deg_to_rad(90.0)) \
 				* Basis(Vector3(0.0, 0.0, 1.0), deg_to_rad(45.0))
-		pos = Vector3(c.x - TANK_BULB_RADIUS - TANK_DIAMOND_STANDOFF, TANK_DIAMOND_Y, c.y)
+		pos = Vector3(c.x + TANK_BULB_RADIUS + TANK_DIAMOND_STANDOFF, TANK_DIAMOND_Y, c.y)
 	var out: Array[Dictionary] = []
 	out.append({
 		"band": "diamond", "basis": basis,
