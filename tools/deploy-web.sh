@@ -127,9 +127,35 @@ check_dns() {
 build_web() {
 	mkdir -p build/web
 	[ -x "$GODOT_BIN" ] || fail "Godot binary not executable: $GODOT_BIN (override with GODOT_BIN=...)"
+	local tpl="${WEB_CUSTOM_TEMPLATE:-}"
+	if [ -z "$tpl" ] && [ -f "$REPO_ROOT/build/web-template/web_nothreads_release.zip" ]; then
+		tpl="$REPO_ROOT/build/web-template/web_nothreads_release.zip"
+	fi
+	local presets="$REPO_ROOT/export_presets.cfg"
+	local presets_bak=""
+	if [ -n "$tpl" ]; then
+		[ -f "$tpl" ] || fail "WEB_CUSTOM_TEMPLATE not found: $tpl"
+		log "Using custom Web release template: $tpl"
+		presets_bak="$WORK/export_presets.cfg.bak"
+		cp "$presets" "$presets_bak"
+		python3 - "$presets" "$tpl" <<'PY'
+import sys
+p, tpl = sys.argv[1], sys.argv[2]
+txt = open(p, "r", encoding="utf-8").read()
+out = txt.replace('custom_template/release=""', f'custom_template/release="{tpl}"', 1)
+open(p, "w", encoding="utf-8").write(out)
+PY
+	fi
 	log "Exporting web build (Godot headless, ~40 s)"
+	local rc=0
 	if ! "$GODOT_BIN" --headless --path "$REPO_ROOT" --export-release "Web" \
 		build/web/index.html >"$WORK/export.log" 2>&1; then
+		rc=1
+	fi
+	if [ -n "$presets_bak" ] && [ -f "$presets_bak" ]; then
+		cp "$presets_bak" "$presets"
+	fi
+	if [ "$rc" -ne 0 ]; then
 		tail -20 "$WORK/export.log" >&2
 		fail "web export failed — full log at $WORK/export.log"
 	fi

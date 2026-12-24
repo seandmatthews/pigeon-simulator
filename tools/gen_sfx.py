@@ -1,8 +1,8 @@
-"""Generates the T-123 in-house sound effects as 16-bit mono WAVs.
+"""Generates the T-123 in-house sound effects as Ogg Vorbis (T-300).
 
 Everything here is synthesized from scratch (sines + shaped noise) so the
 license is clean by construction — no third-party recording involved. Run
-from the repo root:
+from the repo root (requires `oggenc` or `ffmpeg` on PATH):
 
     python tools/gen_sfx.py
 
@@ -13,26 +13,44 @@ outputs; levels are trimmed in the SOUNDS table, not here.
 import math
 import os
 import random
+import shutil
 import struct
+import subprocess
+import tempfile
 import wave
 
 RATE = 22050
 OUT_DIR = os.path.join("assets", "generated")
 
 
-def _write_wav(name, samples):
+def _write_ogg(name, samples):
     os.makedirs(OUT_DIR, exist_ok=True)
-    path = os.path.join(OUT_DIR, name + ".wav")
+    ogg_path = os.path.join(OUT_DIR, name + ".ogg")
     peak = max(1e-6, max(abs(s) for s in samples))
     scale = 0.85 / peak
-    with wave.open(path, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(RATE)
-        w.writeframes(b"".join(
-            struct.pack("<h", int(max(-1.0, min(1.0, s * scale)) * 32767))
-            for s in samples))
-    print("wrote %s (%.2f s)" % (path, len(samples) / RATE))
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+        wav_path = tmp.name
+    try:
+        with wave.open(wav_path, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(RATE)
+            w.writeframes(b"".join(
+                struct.pack("<h", int(max(-1.0, min(1.0, s * scale)) * 32767))
+                for s in samples))
+        if shutil.which("oggenc"):
+            subprocess.run(["oggenc", "-Q", "-q", "5", "-o", ogg_path, wav_path], check=True)
+        elif shutil.which("ffmpeg"):
+            subprocess.run(
+                ["ffmpeg", "-y", "-loglevel", "error", "-i", wav_path, "-c:a", "libvorbis", "-q:a", "5", ogg_path],
+                check=True,
+            )
+        else:
+            raise RuntimeError("Need oggenc or ffmpeg on PATH to encode Ogg Vorbis")
+    finally:
+        if os.path.exists(wav_path):
+            os.remove(wav_path)
+    print("wrote %s (%.2f s, %d bytes)" % (ogg_path, len(samples) / RATE, os.path.getsize(ogg_path)))
 
 
 def _env(i, n, attack_s=0.025, release_s=0.08):
@@ -136,13 +154,13 @@ def _stinger_lose():
 
 
 def main():
-    _write_wav("coo_idle", _coo_idle())
-    _write_wav("coo_waddle", _coo_waddle())
-    _write_wav("coo_smug", _coo_smug())
-    _write_wav("splat_2", _noise_burst(0.32, 0.09, 0.12, 85, 60, 0.9))
-    _write_wav("splat_3", _noise_burst(0.22, 0.055, 0.3, 130, 90, 0.8))
-    _write_wav("stinger_win", _stinger_win())
-    _write_wav("stinger_lose", _stinger_lose())
+    _write_ogg("coo_idle", _coo_idle())
+    _write_ogg("coo_waddle", _coo_waddle())
+    _write_ogg("coo_smug", _coo_smug())
+    _write_ogg("splat_2", _noise_burst(0.32, 0.09, 0.12, 85, 60, 0.9))
+    _write_ogg("splat_3", _noise_burst(0.22, 0.055, 0.3, 130, 90, 0.8))
+    _write_ogg("stinger_win", _stinger_win())
+    _write_ogg("stinger_lose", _stinger_lose())
 
 
 if __name__ == "__main__":

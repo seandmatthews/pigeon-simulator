@@ -55,27 +55,27 @@ const SOUNDS: Dictionary = {
 	## CREDITS.md): soft coos while grounded, a smug one after every other
 	## splat, and the two ending stingers through `play_ending()`.
 	"coo_idle": {
-		"stream": preload("res://assets/generated/coo_idle.wav"),
+		"stream": preload("res://assets/generated/coo_idle.ogg"),
 		"volume_db": -6.0,
 		"pitch_jitter": 0.06,
 	},
 	"coo_waddle": {
-		"stream": preload("res://assets/generated/coo_waddle.wav"),
+		"stream": preload("res://assets/generated/coo_waddle.ogg"),
 		"volume_db": -7.0,
 		"pitch_jitter": 0.06,
 	},
 	"coo_smug": {
-		"stream": preload("res://assets/generated/coo_smug.wav"),
+		"stream": preload("res://assets/generated/coo_smug.ogg"),
 		"volume_db": -5.0,
 		"pitch_jitter": 0.05,
 	},
 	"splat_2": {
-		"stream": preload("res://assets/generated/splat_2.wav"),
+		"stream": preload("res://assets/generated/splat_2.ogg"),
 		"volume_db": -3.0,
 		"pitch_jitter": 0.08,
 	},
 	"splat_3": {
-		"stream": preload("res://assets/generated/splat_3.wav"),
+		"stream": preload("res://assets/generated/splat_3.ogg"),
 		"volume_db": -4.0,
 		"pitch_jitter": 0.08,
 	},
@@ -83,7 +83,7 @@ const SOUNDS: Dictionary = {
 	## deeper base pitch — water, not pavement. No new file; `played_counts`
 	## records the request so the gates verify it the usual way (never ears).
 	"splash": {
-		"stream": preload("res://assets/generated/splat_2.wav"),
+		"stream": preload("res://assets/generated/splat_2.ogg"),
 		"volume_db": -4.0,
 		"pitch_jitter": 0.1,
 		"pitch": 0.8,
@@ -104,12 +104,12 @@ const SOUNDS: Dictionary = {
 		"pitch": 0.9,
 	},
 	"stinger_win": {
-		"stream": preload("res://assets/generated/stinger_win.wav"),
+		"stream": preload("res://assets/generated/stinger_win.ogg"),
 		"volume_db": -5.0,
 		"pitch_jitter": 0.0,
 	},
 	"stinger_lose": {
-		"stream": preload("res://assets/generated/stinger_lose.wav"),
+		"stream": preload("res://assets/generated/stinger_lose.ogg"),
 		"volume_db": -5.0,
 		"pitch_jitter": 0.0,
 	},
