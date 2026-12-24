@@ -89,6 +89,10 @@ const HOME_NOTE_SECONDS := 2.5 ## (T-087, folded from T-100) Game-time seconds t
 ## without editing the boot code.
 @export var boot_paint_frames: int = 1
 
+@export_group("Compatibility light") ## Light levels for the web renderer while the sun casts shadows; every other case uses the pair in main.tscn. Check with tests/tools/colour_check.tscn.
+@export_range(0.0, 1.15) var compat_sun_energy: float = 0.26
+@export_range(0.0, 1.0) var compat_ambient_energy: float = 0.38
+
 @export_group("Web warm-up diet") ## (T-129, leg 3) Feature-tagged web-only overrides — experiments, each kept only if its trace delta proves it. No desktop setting moves: the diet applies only when the game runs on the web build (via the T-126 `Game.is_web()` seam) AND boots stepped.
 @export var web_diet_enabled: bool = true ## Master switch for the web-only overrides below.
 @export var web_shadow_atlas_size: int = 2048 ## Directional shadow atlas halved from the engine default 4096 — cheaper first-shadow compile and fill on the Compatibility renderer.
@@ -249,6 +253,8 @@ var _gov_boot_scale: float = 0.75
 var _gov_low_streak: int = 0
 var _gov_high_streak: int = 0
 var _gov_shadows_shed: bool = false
+var _scene_sun_energy: float = -1.0 ## The scene file's light pair, kept by `_match_light_to_renderer`.
+var _scene_ambient_energy: float = 0.0
 ## (T-299) WebGL2 shader prewarm state — mounted on the active camera across
 ## the stepped boot's spawner paint frames, freed synchronously before flight.
 var shader_prewarm_done: bool = false
@@ -258,6 +264,7 @@ var _shader_prewarm: ShaderPrewarm = null
 
 func _ready() -> void:
 	$Sun.rotation_degrees = Vector3(-50.0, -30.0, 0.0)
+	_match_light_to_renderer()
 	if Game.world == AmesWorld.WORLD_ID: ## (T-173/T-177) the world flag: always true since the cutover — one world root.
 		_swap_to_ames_world()
 	_combo_strip_rest_color = combo_strip.get_theme_color("font_color") ## (T-151) The scene's own T-019 fill — the tint the strip restores to.
@@ -601,6 +608,27 @@ func _apply_web_diet() -> void:
 			web_shadow_atlas_size, web_max_physics_steps])
 
 
+## The scene's sun and ambient make a sunlit surface show its authored colour.
+## That holds everywhere except the web's Compatibility renderer while the sun
+## casts shadows: there the sun is a second pass added on top of the first, and
+## the same energies bleach pale walls. So that one case gets its own pair, and
+## the frame-rate governor calls this again whenever it turns shadows off or on.
+func _match_light_to_renderer() -> void:
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		return
+	var sun := get_node_or_null("Sun") as DirectionalLight3D
+	var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if sun == null or world_env == null or world_env.environment == null:
+		return
+	if _scene_sun_energy < 0.0: ## First call: keep the scene's pair to return to.
+		_scene_sun_energy = sun.light_energy
+		_scene_ambient_energy = world_env.environment.ambient_light_energy
+		world_env.environment = world_env.environment.duplicate() as Environment
+	sun.light_energy = compat_sun_energy if sun.shadow_enabled else _scene_sun_energy
+	world_env.environment.ambient_light_energy = \
+			compat_ambient_energy if sun.shadow_enabled else _scene_ambient_energy
+
+
 ## Adaptive mobile performance tier: runs only when `Game.is_mobile()` is true.
 ## Keeps 2D HUD and touch controls at native DPR while scaling 3D fill rate on
 ## high-DPI mobile screens, collapsing directional shadows to a single 65 m
@@ -680,6 +708,7 @@ func step_mobile_fps_governor(avg_fps: float) -> void:
 			var sun := get_node_or_null("Sun") as DirectionalLight3D
 			if sun != null:
 				sun.shadow_enabled = false
+				_match_light_to_renderer()
 			_gov_shadows_shed = true
 			_gov_low_streak = 0
 	elif avg_fps > mobile_governor_high_fps:
@@ -691,6 +720,7 @@ func step_mobile_fps_governor(avg_fps: float) -> void:
 				var sun := get_node_or_null("Sun") as DirectionalLight3D
 				if sun != null:
 					sun.shadow_enabled = true
+					_match_light_to_renderer()
 				_gov_shadows_shed = false
 			elif _gov_scale < _gov_boot_scale - 0.001:
 				_gov_scale = minf(_gov_boot_scale, _gov_scale + 0.05)

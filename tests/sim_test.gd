@@ -1585,8 +1585,8 @@ func _scenario_hero_mesh_winding() -> void:
 	if prism == null:
 		bad.append("no unit gable prism mesh on the world")
 	else:
-		var pmat := prism.surface_get_material(0) as StandardMaterial3D
-		if pmat == null or pmat.cull_mode != BaseMaterial3D.CULL_BACK:
+		var pmat := prism.surface_get_material(0) as ShaderMaterial
+		if pmat == null or pmat.shader.code.contains("cull_disabled"):
 			bad.append("the gable prism is not single-sided — its winding is law only while the renderer culls by it")
 		var parr: Array = prism.surface_get_arrays(0)
 		var pv: PackedVector3Array = parr[Mesh.ARRAY_VERTEX]
@@ -2136,8 +2136,8 @@ func _scenario_ames_tree_canopy() -> void:
 	const SCALE_HI := 1.18
 	const TINT_LO := 0.86
 	const TINT_HI := 1.08
-	const GROVE_LO := 0.74
-	const GROVE_HI := 0.86
+	const GROVE_LO := 0.8
+	const GROVE_HI := 0.92
 	const HUE_JITTER := 0.18
 	const SNAP := 0.002 ## The JSON round-trip tolerance (the census convention).
 	var bad: PackedStringArray = PackedStringArray()
@@ -4308,15 +4308,15 @@ func _scenario_ames_world_render_budget() -> void:
 			water_instances += w.multimesh.instance_count
 			if w.multimesh.instance_count != carries:
 				water_faults += 1
-			var wmat := (w.multimesh.mesh as ArrayMesh).surface_get_material(0) as StandardMaterial3D
+			var wmat := (w.multimesh.mesh as ArrayMesh).surface_get_material(0) as ShaderMaterial
 			if wmat == null \
-					or absf(wmat.roughness - AmesWorld.WATER_ROUGHNESS) > 1e-6 \
-					or wmat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+					or absf(float(wmat.get_shader_parameter("roughness")) - AmesWorld.WATER_ROUGHNESS) > 1e-6 \
+					or wmat.shader.code.contains("ALPHA"):
 				water_faults += 1
 			var patches := c.get_node_or_null("Patches") as MultiMeshInstance3D
 			if patches != null:
-				var pmat := (patches.multimesh.mesh as ArrayMesh).surface_get_material(0) as StandardMaterial3D
-				if pmat == null or absf(pmat.roughness - 1.0) > 1e-6:
+				var pmat := (patches.multimesh.mesh as ArrayMesh).surface_get_material(0) as ShaderMaterial
+				if pmat == null or pmat != AmesMaterials.ground():
 					water_faults += 1 ## the lawns stay matte.
 	if water_nodes != water_chunks or water_faults != 0 \
 			or water_instances != int(totals.get("water_tris", 0)):
@@ -4751,9 +4751,9 @@ func _scenario_ames_skeleton_palette() -> void:
 
 	# --- 1. the pinned district ground palette -----------------------------
 	var want_ground := {
-		"campus": Color(0.4, 0.529, 0.298), ## #66874C campus lawn green.
+		"campus": Color(0.467, 0.627, 0.31), ## #77A04F campus lawn green.
 		"campustown": Color(0.518, 0.494, 0.447), ## #847E72 scruffy gray.
-		"downtown": Color(0.627, 0.439, 0.322), ## #A07052 brick-warm sidewalk.
+		"downtown": Color(0.741, 0.706, 0.635), ## #BDB4A2 concrete sidewalk.
 		"lincolnway": Color(0.333, 0.322, 0.298), ## #55524C strip asphalt.
 		"residential": Color(0.38, 0.46, 0.3), ## #61754D the plate seed.
 	}
@@ -4771,9 +4771,9 @@ func _scenario_ames_skeleton_palette() -> void:
 		"ribbons": Color(0.29, 0.29, 0.31), ## asphalt.
 		"lane_quads": Color(0.78, 0.7, 0.353), ## #C7B35A centerline yellow.
 		"water_tris": Color(0.122, 0.251, 0.361), ## #1F405C lake blue — LaVerne's tint, the family default (T-235).
-		"shore_quads": Color(0.435, 0.561, 0.31), ## #6F8F4F mown shore lawn.
+		"shore_quads": Color(0.498, 0.671, 0.333), ## #7FAB55 mown shore lawn.
 		"creek_quads": Color(0.275, 0.4, 0.388), ## #466663 green-blue ribbons.
-		"lawn_tris": Color(0.435, 0.561, 0.31), ## #6F8F4F mown lawn.
+		"lawn_tris": Color(0.498, 0.671, 0.333), ## #7FAB55 mown lawn.
 		"ballast_quads": Color(0.545, 0.522, 0.471), ## #8B8578 gravel.
 		"tie_quads": Color(0.29, 0.267, 0.227), ## #4A443A tie stripe.
 		"trail_quads": Color(0.725, 0.663, 0.518), ## #B9A984 §2 prairie/gravel trail (T-205).
@@ -11087,7 +11087,7 @@ func _scenario_campus_row_heroes() -> void:
 		"farm_brick": Color("9a4a34"),
 		"farm_trim": Color("edeae2"),
 		"farm_roof": Color("4e4e52"),
-		"knoll": Color("5f7f42"),
+		"knoll": Color("719e4a"),
 	}
 	var bands_seen := {}
 	var dome_seen := {}
@@ -12285,9 +12285,8 @@ func _scenario_parking_lot_asphalt() -> void:
 			verts = arrays[Mesh.ARRAY_VERTEX]
 			norms = arrays[Mesh.ARRAY_NORMAL]
 			cols = arrays[Mesh.ARRAY_COLOR]
-		var mat := mesh.surface_get_material(0) as StandardMaterial3D
-		if mat == null or not mat.vertex_color_use_as_albedo \
-				or mat.cull_mode != BaseMaterial3D.CULL_DISABLED:
+		if mesh.surface_get_material(0) != AmesMaterials.ground() \
+				or not AmesMaterials.ground().shader.code.contains("cull_disabled"):
 			bad.append("LotFlats lost the vertex-color + two-sided material law")
 	if verts.is_empty() or verts.size() % 3 != 0:
 		bad.append("LotFlats carries %d vertices — not whole triangles" % verts.size())
@@ -12303,14 +12302,14 @@ func _scenario_parking_lot_asphalt() -> void:
 		if i < norms.size() and norms[i].dot(Vector3.UP) < 0.999:
 			up_bad += 1
 		if i < cols.size() \
-				and _color_gap(_linear_to_srgb(cols[i]), AmesWorld.LOT_ASPHALT) > 0.02:
+				and _color_gap(cols[i], AmesWorld.LOT_ASPHALT) > 0.02:
 			paint_bad += 1
 	if level_bad > 0:
 		bad.append("%d flat vertices left the flat level %.3f" % [level_bad, AmesWorld.LOT_FLAT_Y])
 	if up_bad > 0:
 		bad.append("%d flat normals do not point up" % up_bad)
 	if paint_bad > 0:
-		bad.append("%d flat vertices do not wear the asphalt #56585C (linear-space)" % paint_bad)
+		bad.append("%d flat vertices do not wear the asphalt #56585C (as authored)" % paint_bad)
 
 	## --- B. the recount over the retained record -----------------------------
 	var tris := 0
@@ -12793,11 +12792,11 @@ func _scenario_stadium_complex_dims() -> void:
 		if _part_min(canopy).x <= drum_hi.x - 20.0:
 			bad.append("portico canopy does not project east")
 
-	## --- C. the palette (§1.3's rows, verbatim scenario literals; since
-	## T-237 the two seat bands are the ISU brand pair carried LINEAR — the
-	## instance-color law, re-derived through the world's own transfer) -----
-	var brand_cardinal: Color = world._srgb_to_linear(Color("c8102e"))
-	var brand_gold: Color = world._srgb_to_linear(Color("f1be48"))
+	## --- C. the palette (§1.3's rows, verbatim scenario literals; the
+	## two seat bands are the ISU brand pair as authored: the shared materials
+	## convert, never the mesh) -----
+	var brand_cardinal: Color = Color("c8102e")
+	var brand_gold: Color = Color("f1be48")
 	var hexes: Dictionary = {
 		"bowl_cardinal": brand_cardinal,
 		"bowl_gold": brand_gold,
@@ -13734,13 +13733,6 @@ func _part_max(part: Dictionary) -> Vector3:
 ## The rec.709 luminance the darkness laws walk.
 func _luminance(c: Color) -> float:
 	return c.r * 0.299 + c.g * 0.587 + c.b * 0.114
-
-
-## The mesh path's linear vertex colors back to sRGB for the palette arms.
-func _linear_to_srgb(c: Color) -> Color:
-	var f := func(v: float) -> float:
-		return v * 12.92 if v <= 0.0031308 else 1.055 * pow(v, 1.0 / 2.4) - 0.055
-	return Color(f.call(c.r), f.call(c.g), f.call(c.b), c.a)
 
 
 ## --- scenario (T-192 the downtown heroes + the Main Street fabric) ----------
@@ -16785,10 +16777,10 @@ func _scenario_central_campus_layout() -> void:
 	var path_gap: Color = AmesWorld.COLOR_CAMPUS_PATH - want_path
 	if absf(path_gap.r) > 0.005 or absf(path_gap.g) > 0.005 or absf(path_gap.b) > 0.005:
 		bad.append("path color %s != the §1.4 hex #C9C3B4" % AmesWorld.COLOR_CAMPUS_PATH)
-	var want_lawn := Color(0.373, 0.498, 0.259) ## #5F7F42, the §1.4 quad lawn hex.
+	var want_lawn := Color(0.443, 0.62, 0.29) ## #719E4A, the summer quad lawn.
 	var lawn_gap: Color = AmesWorld.COLOR_QUAD_LAWN - want_lawn
 	if absf(lawn_gap.r) > 0.005 or absf(lawn_gap.g) > 0.005 or absf(lawn_gap.b) > 0.005:
-		bad.append("quad lawn color %s != the §1.4 hex #5F7F42" % AmesWorld.COLOR_QUAD_LAWN)
+		bad.append("quad lawn color %s != #719E4A" % AmesWorld.COLOR_QUAD_LAWN)
 	var lawn_root := city.get_node_or_null("CampusLawn") as Node3D
 	if lawn_root == null:
 		bad.append("no CampusLawn family under the world")
@@ -19300,7 +19292,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT
 	## committed tree — the T-207 v6 bake).
 	const BAKE_SCHEMA := "ames_chunks/v6"
-	const BAKE_SHA256 := "62c445238f3c4c25133d98a4a8cd8f69bec747680c9831968843e5929a77d6e8" ## (T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
+	const BAKE_SHA256 := "f363d6a3bea3eb0ec2dd2c3600100665630af47f99102980260f0aa3790ef411" ## (T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
 	const BAKE_TILES := 555
 	const MANIFEST_TOTALS := {
 		"massing": 10783, "roofs": 8921, "dress": 7465, "trees": 7189,
@@ -19351,9 +19343,12 @@ func _scenario_r5_cutover_ledger() -> void:
 	## ground record, filed in two tiles), −576 B (the box's 48 occluder
 	## vertices) and +272 B (the polygon ground record the true-outline hero
 	## files) = −472 B; the MultiMesh set and both poses did not move.
+	## (T-302) +172,272 B: every massing instance now carries its facade facts
+	## (16 B of instance custom data × 10,767 boxes). No node, instance or draw
+	## was added.
 	const AUDIT_MM_NODES := 2072
 	const AUDIT_INSTANCES := 63726
-	const AUDIT_BUFFER_BYTES := 10529688
+	const AUDIT_BUFFER_BYTES := 10701960
 	const AUDIT_MAX_MM_PER_CHUNK := 8
 	const AUDIT_CRUISE_DRAWS := 838
 	const AUDIT_HOVER_DRAWS := 80
@@ -30399,17 +30394,15 @@ func _scenario_world_edge_fog_pins() -> void:
 	var sky_off_ok: bool = env.fog_sky_affect < 0.01 ## (T-244 r1) The fog never paints the sky: the void past the seam is tuned on the SKY'S OWN colours instead (the ticket's fallback 3, married to the fog), so the near-edge 650 m pose — where nothing is fogged within 2 km — reads the same green family as the apron and the cut dies there too.
 	var sky_marriage_ok: bool = sky_mat != null \
 			and sky_mat.ground_horizon_color.is_equal_approx(sky_mat.sky_horizon_color) \
-			and sky_mat.ground_horizon_color.is_equal_approx(Color(0.85, 0.8, 0.7, 1.0)) \
+			and sky_mat.ground_horizon_color.is_equal_approx(Color(0.8, 0.89, 0.94, 1.0)) \
 			and sky_mat.ground_bottom_color.is_equal_approx(Color(0.381, 0.46, 0.3, 1.0)) \
-			and absf(sky_mat.ground_curve - 0.01) < 0.005 ## The void law (T-244 r2, the r3 red-match): the cream horizon the ticket names is RESTORED on both sides of the true horizon (the round-1 tree recoloured the whole sky green without an owner decision — reverted), and the ground gradient is compressed (curve 0.01) so the void reaches the plate's screen colour within ~7 degrees of the horizon and stays flat through every seam angle (-6.1 north to -42 near-edge): pixel scans across the seams — the centre 650 m frames read flat (119,147,89) through the seam region on all four axes, the near-edge 650 m pose (seam 713/749 m out) steps (1,0,0) levels onto the plate.
+			and absf(sky_mat.ground_curve - 0.01) < 0.005 ## The void law (T-244 r2, the r3 red-match): the horizon is one pale blue on both sides of the true horizon, and the ground gradient is compressed (curve 0.01) so the void reaches the plate's screen colour within ~7 degrees of the horizon and stays flat through every seam angle (-6.1 north to -42 near-edge): pixel scans across the seams — the centre 650 m frames read flat (119,147,89) through the seam region on all four axes, the near-edge 650 m pose (seam 713/749 m out) steps (1,0,0) levels onto the plate.
 	var band_ok: bool = absf(AmesWorld.MASSING_RANGE_END - 1800.0) < 0.01 \
 			and absf(AmesWorld.MASSING_RANGE_FADE - 250.0) < 0.01 ## The fade band the ticket leans on.
-	var world_probe := AmesWorld.new()
-	var plate_mat := world_probe._flat_material(AmesBaker.DISTRICT_GROUND["residential"])
+	var plate_mat := AmesMaterials.plate(AmesBaker.DISTRICT_GROUND["residential"])
 	var plate_unshaded_ok: bool = plate_mat != null \
-			and plate_mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED \
-			and plate_mat.albedo_color.is_equal_approx(AmesBaker.DISTRICT_GROUND["residential"]) ## (T-244 r3) THE PLATE IS UNSHADED: a lit slab fresnels to white at grazing REGARDLESS of metallic_specular (measured: the red-diagnostic plate brightened (255,49,31) near -> (255,81,42) far with metallic_specular 0), and that grazing boost was the low-altitude seam's cause — the unshaded slab renders its district albedo flat, angle-independent, so the matched void fuses at every angle. The helper's only caller is the plate slab; the seed stays the palette's one source of truth.
-	world_probe.free()
+			and plate_mat.shader.code.contains("render_mode unshaded") \
+			and (plate_mat.get_shader_parameter("color") as Color).is_equal_approx(AmesBaker.DISTRICT_GROUND["residential"]) ## (T-244 r3) THE PLATE IS UNSHADED: a lit slab fresnels to white at grazing REGARDLESS of metallic_specular (measured: the red-diagnostic plate brightened (255,49,31) near -> (255,81,42) far with metallic_specular 0), and that grazing boost was the low-altitude seam's cause — the unshaded slab renders its district albedo flat, angle-independent, so the matched void fuses at every angle. The seed stays the palette's one source of truth.
 	print("SIM DATA world_edge_fog_pins: on=%s depth=%s tint=%s begin=%.0f end=%.0f sky_affect=%.2f no_height=%s sky_marriage=%s plate_unshaded=%s band=%s" % [
 			fog_on, depth_mode, tint_ok, env.fog_depth_begin, env.fog_depth_end,
 			env.fog_sky_affect, no_height_falloff, sky_marriage_ok, plate_unshaded_ok, band_ok])

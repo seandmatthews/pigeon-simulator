@@ -160,9 +160,9 @@ const TIE_Y := 0.12 ## Tie stripe (T-174): box tops at 0.13, over the ballast to
 ## strip asphalt (§3.4, worn/approach aprons); residential seed = the
 ## T-173 plate color, unchanged.
 const DISTRICT_GROUND: Dictionary = {
-	"campus": Color(0.4, 0.529, 0.298), ## #66874C campus lawn green.
+	"campus": Color(0.467, 0.627, 0.31), ## #77A04F campus lawn green.
 	"campustown": Color(0.518, 0.494, 0.447), ## #847E72 scruffy gray.
-	"downtown": Color(0.627, 0.439, 0.322), ## #A07052 brick-warm sidewalk.
+	"downtown": Color(0.741, 0.706, 0.635), ## #BDB4A2 concrete sidewalk.
 	"lincolnway": Color(0.333, 0.322, 0.298), ## #55524C strip asphalt.
 	"residential": Color(0.38, 0.46, 0.3), ## #61754D residential seed (= the plate).
 }
@@ -177,7 +177,7 @@ const DISTRICT_GROUND: Dictionary = {
 ## the quarry bank the IMAGE_INDEX nature-note's pale gravel shore ("flat
 ## quarry-banked shoreline") — a survey estimate, recorded here.
 const COLOR_CREEK := Color(0.275, 0.4, 0.388) ## #466663 green-blue (T-174).
-const COLOR_SHORE := Color(0.435, 0.561, 0.31) ## #6F8F4F mown shore lawn (§1.2).
+const COLOR_SHORE := Color(0.498, 0.671, 0.333) ## #7FAB55 mown shore lawn (§1.2).
 const COLOR_LANE_MARK := Color(0.78, 0.7, 0.353) ## #C7B35A centerline yellow.
 const COLOR_TIE := Color(0.29, 0.267, 0.227) ## #4A443A tie/track stripe.
 const COLOR_TRAIL := Color(0.725, 0.663, 0.518) ## #B9A984 prairie/gravel trail (§2).
@@ -403,14 +403,14 @@ const DRESS_SCREEN := Color(0.612, 0.612, 0.58) ## #9C9C94 weathered screen conc
 ## - OAK (campus lawn + park polygons) — the open-grown broad crown over a
 ##   thick trunk (`images/campus/20`'s oaks on the lawn); PARK points tint
 ##   into the GROVE band, the §1.9 Brookside forest's darker summer read
-##   (#3E5A32 against the #55703F lawn family).
+##   (a shade under the open-lawn crowns).
 ## - BOULEVARD (everything else — the residential grids incl. campustown/
 ##   downtown/lincolnway) — the mature yard/street canopy: taller, narrower
 ##   crown on a longer trunk (`images/nature/20`'s giant over the two-story
-##   roof; §1.10 "mature canopy (summer) #55703F dominant").
+##   roof; §1.10 "mature canopy (summer)" green dominant).
 ## - SHORE (within TREE_SHORE_DIST of the Lake LaVerne ring) — the water's
 ##   low broad willow row on a short trunk (the ticket's LaVerne shore ring;
-##   crown hex is §1.9's park-mown yellow-green #7A9450 as the willow
+##   crown hex is §1.9's park-mown yellow-green, lifted, as the willow
 ##   estimate — no pinned willow hex exists, recorded here per the survey's
 ##   estimate discipline).
 ## The instance color is a per-tree VARIATION tint AROUND the archetype crown
@@ -439,17 +439,17 @@ const TREE_ARCHETYPES: Dictionary = {
 	TREE_OAK: {
 		"trunk_h": 6.0, "trunk_r": 0.45,
 		"crown_cy": 8.6, "crown_rxz": 5.0, "crown_ry": 3.2,
-		"crown_color": Color(0.333, 0.439, 0.247), ## #55703F §1.10 dominant canopy.
+		"crown_color": Color(0.42, 0.6, 0.29), ## #6B994A summer canopy.
 	},
 	TREE_BOULEVARD: {
 		"trunk_h": 8.0, "trunk_r": 0.36,
 		"crown_cy": 10.8, "crown_rxz": 4.0, "crown_ry": 3.2,
-		"crown_color": Color(0.333, 0.439, 0.247), ## #55703F dominant (narrower, taller crown).
+		"crown_color": Color(0.365, 0.561, 0.306), ## #5D8F4E narrower, taller crown, a cooler green.
 	},
 	TREE_SHORE: {
 		"trunk_h": 4.6, "trunk_r": 0.5,
 		"crown_cy": 6.8, "crown_rxz": 5.6, "crown_ry": 2.0,
-		"crown_color": Color(0.478, 0.58, 0.314), ## #7A9450 willow yellow-green (§1.9 estimate).
+		"crown_color": Color(0.627, 0.737, 0.349), ## #A0BC59 willow yellow-green.
 	},
 }
 const TREE_TRUNK_COLOR := Color(0.43, 0.38, 0.314) ## #6E6152 gray-brown bark (estimate).
@@ -461,11 +461,11 @@ const TREE_SCALE_HI := 1.18
 ## The variation tint band (multiplicative around white; the crown color is
 ## the archetype's, the tint varies it): green channel = luminance, red/blue
 ## jitter the hue. The PARK grove band darkens into the §1.9 Brookside
-## summer-forest read (#55703F × ≈0.8 ≈ #3E5A32).
+## summer-forest read (the crown × ≈0.85).
 const TREE_TINT_LO := 0.86
 const TREE_TINT_HI := 1.08
-const TREE_GROVE_LO := 0.74
-const TREE_GROVE_HI := 0.86
+const TREE_GROVE_LO := 0.8
+const TREE_GROVE_HI := 0.92
 const TREE_HUE_JITTER := 0.18 ## Red/blue spread around the luminance (±0.09).
 
 ## The shore-ring law: Lake LaVerne's pack lake entries only (the ticket's
@@ -500,7 +500,7 @@ const COLOR_WATER := Color(0.122, 0.251, 0.361) ## #1F405C lake blue (T-235; cre
 const LAKE_WATER_COLORS := {
 	"Ada Hayden Lake": Color(0.153, 0.314, 0.431), ## #27506E quarry blue (creek gap 0.154).
 }
-const COLOR_LAWN := Color(0.435, 0.561, 0.31) ## #6F8F4F mown lawn.
+const COLOR_LAWN := Color(0.498, 0.671, 0.333) ## #7FAB55 mown lawn.
 const COLOR_BALLAST := Color(0.545, 0.522, 0.471) ## #8B8578 gravel.
 const CREEK_WIDTH := 6.0
 ## Trail stripe widths by pack `kind` (T-205): the mapped cycleway loops read

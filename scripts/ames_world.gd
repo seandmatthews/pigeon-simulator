@@ -578,8 +578,8 @@ var campus_plaques: Array[Dictionary] = []
 ## dims, so the walk happens where the JSON is in hand.
 var _fabric_row_slots: Array[Dictionary] = []
 
-@onready var _matte_vc_mat: StandardMaterial3D = _make_vertex_color_material()
-@onready var _box_mesh: BoxMesh = _make_box_mesh()
+@onready var _box_mesh: BoxMesh = _make_box_mesh(AmesMaterials.matte())
+@onready var _facade_mesh: BoxMesh = _make_box_mesh(AmesMaterials.facade()) ## Building massing: the box that draws its own windows.
 @onready var _flat_quad_mesh: ArrayMesh = _make_flat_quad_mesh() ## (T-263) 2-tri top quad for flat ribbons/paint.
 @onready var _tri_mesh: ArrayMesh = _make_tri_mesh()
 @onready var _water_mesh: ArrayMesh = _make_water_mesh() ## (T-235) the lakes' own material.
@@ -3641,7 +3641,7 @@ func _build_ground_plate() -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(size.x, PLATE_THICKNESS, size.z)
 	var seed_ground: Color = AmesBaker.DISTRICT_GROUND["residential"]
-	mesh.material = _flat_material(seed_ground)
+	mesh.material = AmesMaterials.plate(seed_ground)
 	slab.mesh = mesh
 	slab.position = Vector3(center.x, -PLATE_THICKNESS * 0.5, center.z)
 	slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -3792,9 +3792,9 @@ func _massing_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 			count += 1
 	if count == 0:
 		return null
-	var mm := _new_multimesh(count)
+	var mm := _new_multimesh(count, _facade_mesh, true)
 	var buf := PackedFloat32Array()
-	buf.resize(count * 16)
+	buf.resize(count * 20)
 	var off := 0
 	for m: Dictionary in massing:
 		if _is_hero_massing(m):
@@ -3812,7 +3812,12 @@ func _massing_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 		buf[off + 13] = float(c[1])
 		buf[off + 14] = float(c[2])
 		buf[off + 15] = 1.0
-		off += 16
+		var facade := AmesMaterials.facade_custom(m, float(s[1]))
+		buf[off + 16] = facade.r
+		buf[off + 17] = facade.g
+		buf[off + 18] = facade.b
+		buf[off + 19] = facade.a
+		off += 20
 	mm.buffer = buf
 	return mm
 
@@ -4367,7 +4372,7 @@ func _file_ground_box(tiles: Dictionary, p: Array, s: Array) -> int:
 
 ## --- T-187 Central Campus: the lawn slab, the axes, the fountain -----------
 ## The lawn cluster's R3 ticket. The bake's park polygon already renders the
-## mown-lawn flat (`lawn_tris`, #6F8F4F) — this ticket owns the LAWN READ:
+## mown-lawn flat (`lawn_tris`, #7FAB55) — this ticket owns the LAWN READ:
 ## the quad-green slab tint, the pale concrete path ribbons over the committed
 ## lawn layer's walk chains (the two crossing sight axes among them), and the
 ## Four Seasons fountain as the data-position prop. All runtime dressing over
@@ -4378,9 +4383,9 @@ func _file_ground_box(tiles: Dictionary, p: Array, s: Array) -> int:
 ## the T-180/T-181/T-185 corner dresses.
 
 ## The quad lawn green — MODELING-SPECS §1.4's campus-buildings palette row
-## ("Quad lawn #5F7F42"), tinted over the bake's generic mown lawn so the
+## ("Quad lawn"), lifted for the summer palette, tinted over the bake's generic mown lawn so the
 ## biggest single open shape in town wears its own green.
-const COLOR_QUAD_LAWN := Color(0.373, 0.498, 0.259) ## #5F7F42.
+const COLOR_QUAD_LAWN := Color(0.443, 0.62, 0.29) ## #719E4A.
 ## The path ribbons' pale concrete — the same palette row ("paths #C9C3B4").
 const COLOR_CAMPUS_PATH := Color(0.788, 0.765, 0.706) ## #C9C3B4.
 ## The slab flat rides ABOVE the bake's lawn tris (box top 0.04) — at 30 mm,
@@ -4458,13 +4463,7 @@ func _campus_flat_tris(root: Node3D, node_name: String, poly: PackedVector2Array
 	for t: Vector3i in tris:
 		for idx: int in [t.x, t.y, t.z]:
 			verts.append(Vector3(poly[idx].x, tri_y, poly[idx].y))
-			## Mesh-carried vertex colors ride the shader as LINEAR values,
-			## while the MultiMesh instance-color families (the bake's flats,
-			## the ribbons, the benches) take their sRGB numbers as-is — the
-			## same hex renders washed-bright through this path otherwise
-			## (the round-1 screenshots: the tint read pale, the district
-			## cells next to it dark). Convert once, at the mesh build.
-			colors.append(_srgb_to_linear(color))
+			colors.append(color)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -4475,9 +4474,7 @@ func _campus_flat_tris(root: Node3D, node_name: String, poly: PackedVector2Array
 	arrays[Mesh.ARRAY_COLOR] = colors
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var mat := _make_vertex_color_material()
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mesh.surface_set_material(0, mat)
+	mesh.surface_set_material(0, AmesMaterials.ground())
 	var node := MeshInstance3D.new()
 	node.name = node_name
 	node.mesh = mesh
@@ -4640,14 +4637,6 @@ func _add_fountain_part(out: Array[Dictionary], kind: String, p: Vector3,
 		s: Vector3, color: Color, collide := true, ground := true) -> void:
 	out.append({"kind": kind, "p": p, "s": s, "color": color,
 			"collide": collide, "ground": ground})
-
-
-## The exact sRGB -> linear transfer (the IEC piecewise curve) — the mesh
-## path's color conversion (`Color` carries no `to_linear` in 4.7).
-func _srgb_to_linear(c: Color) -> Color:
-	var channel := func(v: float) -> float:
-		return v / 12.92 if v <= 0.04045 else pow((v + 0.055) / 1.055, 2.4)
-	return Color(channel.call(c.r), channel.call(c.g), channel.call(c.b), c.a)
 
 
 ## The pack's Central Campus polygon, ring-split (the bake's own helpers).
@@ -5049,9 +5038,7 @@ func _make_campanile_cap_mesh() -> ArrayMesh:
 	arrays[Mesh.ARRAY_INDEX] = idx
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var mat := _make_vertex_color_material()
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mesh.surface_set_material(0, mat)
+	mesh.surface_set_material(0, AmesMaterials.matte_two_sided())
 	return mesh
 
 
@@ -5143,7 +5130,7 @@ const ROW_MORRILL_BANDING := Color(0.549, 0.290, 0.235) ## #8C4A3C the slate roo
 const ROW_FARM_BRICK := Color(0.604, 0.290, 0.204) ## #9A4A34 Farm House brick (LANDMARKS C9 text — B&W-only ref).
 const ROW_FARM_TRIM := Color(0.929, 0.918, 0.886) ## #EDEAE2 Farm House white trim (C9 text).
 const ROW_FARM_ROOF := Color(0.306, 0.306, 0.322) ## #4E4E52 weathered shingle (§1.10 row — the B&W cannot pin a roof hue).
-const ROW_KNOLL := Color(0.373, 0.498, 0.259) ## #5F7F42 the quad lawn green — the knoll's dress.
+const ROW_KNOLL := COLOR_QUAD_LAWN ## the quad lawn green — the knoll's dress.
 const ROW_WINDOW := Color(0.16, 0.14, 0.125) ## The dark openings — held by luminance ≤ 0.25, not a hex.
 
 ## The band -> color table (the record and the render share this one mapping).
@@ -6408,18 +6395,10 @@ const HILTON_HERO_ID := "way/180651868"
 
 ## (T-191) The pinned palette — MODELING-SPECS §1.3's rows, verbatim EXCEPT
 ## the two seat bands (T-237, next).
-## (T-237) THE BRAND PAIR — ISU's published cardinal + gold, carried as
-## LINEAR values. Hero boxes are MultiMesh instance colors, which this
-## render takes as linear (the mesh-vertex path converts — see
-## `_srgb_to_linear` — the instance path never has). The survey's §1.3
-## photo estimates fed raw (#A6192E / #C9A94E AS linear) rendered a
-## salmon-and-cream bowl. These are `srgb_to_linear(#C8102E)` /
-## `srgb_to_linear(#F1BE48)` (`stadium_complex_dims` re-derives both). The
-## deviation from the survey table is recorded in T-237 (the survey file is
-## a reference and stays as written); the instance-color path at large is
-## T-248's question — ONLY the seat bands convert.
-const STADIUM_SEAT_CARDINAL := Color(0.5776, 0.0052, 0.0273) ## = #C8102E → linear: the seat field (dominant) + the end zones.
-const STADIUM_SEAT_GOLD := Color(0.8796, 0.5150, 0.0648) ## = #F1BE48 → linear: the section accents.
+## (T-237) THE BRAND PAIR — ISU's published cardinal + gold, brighter than the
+## survey's §1.3 photo estimates (#A6192E / #C9A94E).
+const STADIUM_SEAT_CARDINAL := Color(0.784, 0.063, 0.180) ## #C8102E: the seat field (dominant) + the end zones.
+const STADIUM_SEAT_GOLD := Color(0.945, 0.745, 0.282) ## #F1BE48: the section accents.
 const STADIUM_CONCRETE := Color(0.612, 0.612, 0.58) ## #9C9C94 the weathered bowl concrete.
 const STADIUM_PRESS_GLASS := Color(0.431, 0.482, 0.51) ## #6E7B82 the press tower glass/steel.
 const STADIUM_SUKUP_GLASS := Color(0.788, 0.776, 0.561) ## #C9C68F the pale yellow-green club glass.
@@ -7182,9 +7161,7 @@ func _build_lot_flats(root: Node3D, lots: Array[PackedVector2Array]) -> void:
 				tris += 1
 				for idx: int in [t.x, t.y, t.z]:
 					verts.append(Vector3(poly[idx].x, LOT_FLAT_Y, poly[idx].y))
-					## Mesh-carried vertex colors ride the shader as LINEAR
-					## values (the T-187 color-space law).
-					colors.append(_srgb_to_linear(LOT_ASPHALT))
+					colors.append(LOT_ASPHALT)
 	if tris == 0:
 		return
 	var arrays := []
@@ -7197,9 +7174,7 @@ func _build_lot_flats(root: Node3D, lots: Array[PackedVector2Array]) -> void:
 	arrays[Mesh.ARRAY_COLOR] = colors
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var mat := _make_vertex_color_material()
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mesh.surface_set_material(0, mat)
+	mesh.surface_set_material(0, AmesMaterials.ground())
 	var node := MeshInstance3D.new()
 	node.name = "LotFlats"
 	node.mesh = mesh
@@ -10037,7 +10012,7 @@ func _build_cyride_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
 	arrays[Mesh.ARRAY_COLOR] = cols
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, _make_vertex_color_material())
+	mesh.surface_set_material(0, AmesMaterials.matte())
 	var root := Node3D.new()
 	root.name = "HeroCyRide"
 	chunk_root.add_child(root)
@@ -10130,16 +10105,16 @@ func _push_box(verts: PackedVector3Array, norms: PackedVector3Array,
 ## bottom to top — the dark underbody, the white skirt, the gold wave band,
 ## the cardinal upper body, and the window band a hair proud of the walls so
 ## it reads on every side. Local frame: the long axis on Z, y from the
-## ground. Colours ride LINEAR (the T-187 mesh law).
+## ground.
 func _make_cyride_bus_mesh() -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()
-	_push_box(verts, norms, cols, Vector3(0.0, 0.18, 0.0), Vector3(2.3, 0.36, 11.6), _srgb_to_linear(BUS_UNDER))
-	_push_box(verts, norms, cols, Vector3(0.0, 0.73, 0.0), Vector3(2.6, 0.74, 12.2), _srgb_to_linear(BUS_WHITE))
-	_push_box(verts, norms, cols, Vector3(0.0, 1.33, 0.0), Vector3(2.6, 0.46, 12.2), _srgb_to_linear(BUS_GOLD))
-	_push_box(verts, norms, cols, Vector3(0.0, 2.42, 0.0), Vector3(2.6, 1.72, 12.2), _srgb_to_linear(BUS_CARDINAL))
-	_push_box(verts, norms, cols, Vector3(0.0, 2.46, 0.0), Vector3(2.64, 0.8, 11.4), _srgb_to_linear(BUS_GLASS))
+	_push_box(verts, norms, cols, Vector3(0.0, 0.18, 0.0), Vector3(2.3, 0.36, 11.6), BUS_UNDER)
+	_push_box(verts, norms, cols, Vector3(0.0, 0.73, 0.0), Vector3(2.6, 0.74, 12.2), BUS_WHITE)
+	_push_box(verts, norms, cols, Vector3(0.0, 1.33, 0.0), Vector3(2.6, 0.46, 12.2), BUS_GOLD)
+	_push_box(verts, norms, cols, Vector3(0.0, 2.42, 0.0), Vector3(2.6, 1.72, 12.2), BUS_CARDINAL)
+	_push_box(verts, norms, cols, Vector3(0.0, 2.46, 0.0), Vector3(2.64, 0.8, 11.4), BUS_GLASS)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -10147,7 +10122,7 @@ func _make_cyride_bus_mesh() -> ArrayMesh:
 	arrays[Mesh.ARRAY_COLOR] = cols
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, _make_vertex_color_material())
+	mesh.surface_set_material(0, AmesMaterials.matte())
 	return mesh
 
 
@@ -10190,10 +10165,11 @@ func _spawn_depot_buses(root: Node3D) -> void:
 ## --- chunk node plumbing ---------------------------------------------------
 
 
-func _new_multimesh(count: int, mesh: Mesh = null) -> MultiMesh:
+func _new_multimesh(count: int, mesh: Mesh = null, custom: bool = false) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
+	mm.use_custom_data = custom
 	mm.mesh = mesh if mesh != null else _box_mesh
 	mm.instance_count = count
 	return mm
@@ -10219,7 +10195,7 @@ func _add_chunk_mm(chunk_root: Node3D, node_name: String, mm: MultiMesh,
 	chunk_root.add_child(node)
 	_mm_count += 1
 	_instance_count += mm.instance_count
-	_buffer_bytes += mm.instance_count * (12 + 4) * 4 ## Transform + color floats.
+	_buffer_bytes += mm.instance_count * (20 if mm.use_custom_data else 16) * 4 ## Transform, color, custom floats.
 
 
 func _tile_center(tile: Vector2i) -> Vector3:
@@ -10354,10 +10330,10 @@ func _cq_truck_parts() -> int:
 ## --- shared meshes/materials ----------------------------------------------
 
 
-func _make_box_mesh() -> BoxMesh:
+func _make_box_mesh(mat: Material) -> BoxMesh:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3.ONE
-	mesh.material = _matte_vc_mat
+	mesh.material = mat
 	return mesh
 
 
@@ -10378,7 +10354,7 @@ func _make_flat_quad_mesh() -> ArrayMesh:
 	])
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, _matte_vc_mat)
+	mesh.surface_set_material(0, AmesMaterials.ground())
 	return mesh
 
 
@@ -10403,9 +10379,7 @@ func _make_tri_mesh() -> ArrayMesh:
 	])
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var mat := _make_vertex_color_material()
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mesh.surface_set_material(0, mat)
+	mesh.surface_set_material(0, AmesMaterials.ground())
 	return mesh
 
 
@@ -10415,10 +10389,7 @@ func _make_tri_mesh() -> ArrayMesh:
 ## 1.0) was why the lakes read as pavement: flat Lambert, no highlight.
 func _make_water_mesh() -> ArrayMesh:
 	var mesh := _make_tri_mesh()
-	var mat := _make_vertex_color_material()
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = WATER_ROUGHNESS
-	mesh.surface_set_material(0, mat)
+	mesh.surface_set_material(0, AmesMaterials.water(WATER_ROUGHNESS))
 	return mesh
 
 
@@ -10478,15 +10449,8 @@ func _make_prism_mesh() -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	## Single-sided (the engine default): the winding above is the audit's
 	## law, and this makes it the renderer's too.
-	mesh.surface_set_material(0, _matte_vc_mat)
+	mesh.surface_set_material(0, AmesMaterials.matte())
 	return mesh
-
-
-func _make_vertex_color_material() -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 1.0
-	return mat
 
 
 ## (T-207) The three tree archetype meshes, built from the baker's single
@@ -10595,71 +10559,11 @@ func _make_tree_mesh(spec: Dictionary) -> ArrayMesh:
 	return mesh
 
 
-## The sway shader, ONE shared ShaderMaterial for all three archetypes. The
-## engine's multimesh path multiplies the instance color INTO COLOR (mesh
-## vertex color × instance tint), so COLOR IS the albedo; the sway is a
-## vertex-shader hint — COLOR.a weights the displacement (trunk 0, crown top
-## 1), the phase derives from the instance origin (`MODEL_MATRIX[3].xz`) so
-## every tree sways off-beat with zero per-instance bake data, and the
-## instance scale carries the amplitude (taller canopies travel further).
-const TREE_SWAY_SHADER_CODE := "
-shader_type spatial;
-
-uniform float sway_amp = 0.16;
-uniform float sway_speed = 1.2;
-uniform vec2 sway_dir = vec2(0.82, 0.57);
-
-void vertex() {
-	float weight = COLOR.a;
-	if (weight > 0.001) {
-		vec2 org = MODEL_MATRIX[3].xz;
-		float phase = org.x * 0.053 + org.y * 0.041;
-		float wind = sin(TIME * sway_speed + phase)
-				+ 0.4 * sin(TIME * sway_speed * 2.63 + phase * 1.71 + 1.3);
-		VERTEX.xz += sway_dir * (wind * sway_amp * weight);
-	}
-}
-
-void fragment() {
-	ALBEDO = COLOR.rgb;
-	ROUGHNESS = 1.0;
-	SPECULAR = 0.0;
-}
-"
-
-
+## The canopy's material, shared by all three archetypes (the engine multiplies
+## the instance tint into the mesh's vertex colour). Phones skip the sway:
+## per-vertex trigonometry across 7,189 crowns.
 func _make_tree_material() -> Material:
-	if Game.is_mobile():
-		## (T-263) Mobile skips per-vertex trig sway across 7,189 crowns.
-		var static_mat := StandardMaterial3D.new()
-		static_mat.vertex_color_use_as_albedo = true
-		static_mat.roughness = 1.0
-		static_mat.metallic_specular = 0.0
-		return static_mat
-	var sh := Shader.new()
-	sh.code = TREE_SWAY_SHADER_CODE
-	var mat := ShaderMaterial.new()
-	mat.shader = sh
-	return mat
-
-
-## (T-244 r3) The ground plate's material — UNSHADED: the plate must read
-## one colour at EVERY view angle, because it meets the void (a flat sky
-## colour) at every angle from -6 degrees to grazing. A lit material cannot:
-## its fresnel term goes to 1.0 at grazing REGARDLESS of metallic_specular
-## (measured: with metallic_specular 0 the red-diagnostic plate still
-## brightened (255,49,31) near -> (255,81,42) far), so the apron rendered
-## (154-167,170-184,105-116) at 12-16 degrees against a (126,147,89) void
-## and the seam survived as a straight line at low grazing angles. Unshaded
-## renders the district albedo flat — angle-independent, shadow-free (the
-## bare apron carries nothing that casts), tonemapped+fogged like every
-## surface. The helper's only caller is the plate slab (the bake's stacked
-## flats tint their own lit materials), so the scoping is exact.
-func _flat_material(color: Color) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	return mat
+	return AmesMaterials.foliage(not Game.is_mobile())
 
 
 func _sha256(bytes: PackedByteArray) -> String:

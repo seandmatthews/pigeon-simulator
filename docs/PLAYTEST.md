@@ -54,6 +54,7 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-242 — street signs in the south: `1356,36,1190,180`, `890,7,1572,180`; McCarthy × Beach stays bare at `889,28,962,180`.
 - [ ] T-245 — STOP reads from the road: `-5.2,3.2,117.3,180`.
 - [ ] T-258 — creek and path bends close cleanly: `-360.8,24,232.1,135`, `-709.2,16,563.9,-135`.
+- [ ] T-280 — overall colour on desktop **and** web: bright summer greens, blue horizon (was cream), stone and brick that read as themselves: `0,120,-200,0`, `2900,90,-250,0`.
 
 ## Hosted build
 
