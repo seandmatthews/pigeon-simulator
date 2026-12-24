@@ -77,7 +77,9 @@ docs/references/     research and ticket evidence
 tools/bake_ames_chunks.gd` through `box.py godot` (pack → chunks). The bake writes in the
 lane: tar `data/ames/chunks` there with `run`, `pull` the archive, unpack it here. After a
 re-distill also `--script tools/bake_pack_cache.gd` the same way (pack → `ames_core.bin`,
-the cache boot reads) and `pull` `data/ames/ames_core.bin`.
+the cache boot reads) and `pull` `data/ames/ames_core.bin`. After any chunk bake, or a
+change to a hero building's roof, run `res://tools/bake_chunk_records.tscn` through `box.py
+godot` and `pull` `data/ames/chunk_records.bin`: web placement reads it.
 
 `city.gd` / `city.tscn` are the retired procedural city. `AmesWorld extends City` still
 uses them as its interface; add nothing new there.

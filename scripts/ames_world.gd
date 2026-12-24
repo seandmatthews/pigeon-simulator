@@ -613,6 +613,9 @@ var _stream_base_url: String = ""
 var _stream_sha_failures: int = 0
 var _stream_player: Node3D = null
 var _stream_scan_clock: float = 0.0
+## True when a streamed world loaded the whole town's baked records at boot:
+## chunks mounting later must not file their own a second time.
+var _records_baked: bool = false
 
 
 static func is_streamed() -> bool:
@@ -940,11 +943,52 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	for entry: Dictionary in _manifest.get("chunks", []):
 		var t := Vector2i(int(entry["cx"]), int(entry["cz"]))
 		_manifest_by_tile[t] = entry
+	_records_baked = false
 	if is_streamed():
 		_boot_chunks_queue = _spawn_region_entries()
+		var records := AmesChunkRecords.load_for(bake_sha256())
+		if not records.is_empty():
+			_set_chunk_records(records)
+			_records_baked = true
 	else:
 		_boot_chunks_queue = _manifest.get("chunks", [])
 	return true
+
+
+## The chunk bake's own identity, from its manifest.
+func bake_sha256() -> String:
+	return str(_manifest.get("total_sha256", ""))
+
+
+## Everything chunks file for later boot steps to read — see AmesChunkRecords.
+## A new record that `_mount_chunk` files and a later boot step reads belongs here.
+## The exception is `_tree_crowns` (230 KB): only the lunch benches read it, and
+## they all stand in the spawn area, whose chunks are mounted by then.
+func chunk_records() -> Dictionary:
+	var ground := {}
+	for tile: Vector2i in _chunks:
+		ground[tile] = _chunks[tile]["ground"]
+	return {
+		"ground": ground,
+		"ground_polys": _ground_polys,
+		"roof_spots": _roof_spots,
+		"hero_roof_tops": _hero_roof_tops,
+		"campanile_cap": _campanile_cap,
+		"fabric_row_slots": _fabric_row_slots,
+		"stadium_pitch_center": _stadium_pitch_center,
+	}
+
+
+func _set_chunk_records(records: Dictionary) -> void:
+	_chunks = {}
+	for tile: Vector2i in records["ground"]:
+		_chunks[tile] = {"ground": records["ground"][tile]}
+	_ground_polys.assign(records["ground_polys"])
+	_roof_spots.assign(records["roof_spots"])
+	_hero_roof_tops = records["hero_roof_tops"]
+	_campanile_cap = records["campanile_cap"]
+	_fabric_row_slots.assign(records["fabric_row_slots"])
+	_stadium_pitch_center = records["stadium_pitch_center"]
 
 
 ## (T-228) Spawn tile in chunk coordinates (from the Campanile POI anchor).
@@ -1279,7 +1323,7 @@ func _finalize_finish_report() -> void:
 	## Deterministic identity: the bake manifest's total hash — a re-bake that
 	## moves a byte moves the fingerprint, exactly the layout-fingerprint
 	## discipline the parent's seed hash serves.
-	fingerprint = str(_manifest.get("total_sha256", "")).hash()
+	fingerprint = bake_sha256().hash()
 	regenerated.emit()
 
 
@@ -3694,8 +3738,35 @@ func _build_chunk_from_text(entry: Dictionary, text: String) -> bool:
 		_stream_sha_failures += 1
 		push_error("AmesWorld: %s is not a chunk document — chunk skipped" % path)
 		return false
-	var chunk: Dictionary = parsed
 	_stream_mounted[tile] = true
+	if not _records_baked:
+		_mount_chunk(entry, tile, parsed)
+		return true
+	## The baked records already hold this chunk's. Building it files them again,
+	## so let it file into empty ones and put the town's back.
+	var chunks := _chunks
+	var ground_polys := _ground_polys
+	var roof_spots := _roof_spots
+	var hero_roof_tops := _hero_roof_tops
+	var campanile_cap := _campanile_cap
+	var fabric_row_slots := _fabric_row_slots
+	_chunks = {}
+	_ground_polys = []
+	_roof_spots = []
+	_hero_roof_tops = {}
+	_fabric_row_slots = []
+	_mount_chunk(entry, tile, parsed)
+	_chunks = chunks
+	_ground_polys = ground_polys
+	_roof_spots = roof_spots
+	_hero_roof_tops = hero_roof_tops
+	_campanile_cap = campanile_cap
+	_fabric_row_slots = fabric_row_slots
+	return true
+
+
+## Builds one verified chunk's nodes and files its records.
+func _mount_chunk(entry: Dictionary, tile: Vector2i, chunk: Dictionary) -> void:
 	var center := _tile_center(tile)
 	var chunk_root := Node3D.new()
 	chunk_root.name = "Chunk_%d_%d" % [tile.x, tile.y]
@@ -3763,7 +3834,6 @@ func _build_chunk_from_text(entry: Dictionary, text: String) -> bool:
 	_build_reiman_hero(chunk_root, chunk, center, chunk_body) ## (T-204) the gardens conservatory rides its carrier chunk.
 	_build_cyride_hero(chunk_root, chunk, center, chunk_body) ## (T-241) the CyRide depot rides its carrier chunk.
 	_collect_fabric_row_slots(chunk) ## (T-192) the frontage-row walk, while the doc is in hand.
-	return true
 
 
 ## One vertex-color unit-box MultiMesh from the chunk's massing entries

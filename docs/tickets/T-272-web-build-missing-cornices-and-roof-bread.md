@@ -1,6 +1,6 @@
 # T-272 — The web build loses downtown's cornices and most rooftop bread
 
-- **Status:** proposed · **Category:** platform · **Value (1-5):** 4 · **Risk (1-5):** 2
+- **Status:** doing · **Category:** platform · **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** T-228
 - **Refs:** adversarial review 2026-12-23 · T-176 (roof bread), T-192 (downtown fabric), T-228 · `scripts/ames_world.gd` `_collect_roof_spots`, `_append_roof_spots`, `_collect_fabric_row_slots`, `_build_downtown_fabric`
 

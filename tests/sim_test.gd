@@ -414,6 +414,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_world_edge_fog_pins) ## T-244 — the seam-swallow fog law over the real main scene's Environment (bare instantiation, nothing builds).
 	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
 	await _run_scenario(_scenario_ames_window_budget) ## T-228 — progressive chunk streaming: spawn-ring boot, flight-approach mounts, SHA-256 refusal, desktop resident unchanged.
+	await _run_scenario(_scenario_streamed_world_matches) ## T-272 — a streamed (web) town places the same bread, tables, cornices and updrafts as a resident one, and streaming the rest in adds nothing twice.
 	await _run_scenario(_scenario_dead_scenario_gate) ## T-257 — the dead-scenario selftest; LAST because it blocks the tree on the nested leaf run.
 	if _only.is_empty():
 		print("SIM SUMMARY: %d failure(s)" % _failures)
@@ -30667,6 +30668,129 @@ func _scenario_ames_window_budget() -> void:
 	sw.free()
 	AmesWorld.stream_override = prev_override
 	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-272) The web build mounts only the spawn area before it places the town's
+## bread, tables, cornices and updrafts, so placement reads the baked records
+## (AmesChunkRecords) instead of the chunks. Three laws, each world built in the
+## same spot so float rounding cannot tell them apart:
+##   A. The committed records file is exactly what a resident world files.
+##   B. A streamed world, before anything beyond the spawn area has mounted,
+##      placed everything where the resident one did.
+##   C. With every chunk streamed in, the counts still match the resident
+##      world's: each chunk's features arrived once, and only once.
+func _scenario_streamed_world_matches() -> void:
+	const AT := Vector3(-9500.0, 0.0, 9500.0)
+	## What only a mounted chunk adds; equal once all are in (law C).
+	const PER_CHUNK_REPORT: Array[String] = ["instances", "mm_nodes", "buffer_bytes",
+			"campanile_parts", "campus_row_parts", "mu_parks_parts", "marston_parts",
+			"stadium_parts", "hilton_parts", "bandshell_parts", "civic_parts",
+			"depot_parts", "elevator_parts", "gardens_parts"]
+	var bad := PackedStringArray()
+	var prev_override := AmesWorld.stream_override
+
+	AmesWorld.stream_override = 0
+	var resident := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	resident.hold_generate = true
+	resident.position = AT
+	add_child(resident)
+	resident.generate_step_ground()
+	resident.generate_step_blocks()
+	if AmesChunkRecords.encode(resident.chunk_records(), resident.bake_sha256()) \
+			!= FileAccess.get_file_as_bytes(AmesChunkRecords.PATH):
+		bad.append("%s is stale — run tools/bake_chunk_records.tscn" % AmesChunkRecords.PATH)
+	resident.generate_step_finish()
+	var want := _placement_of(resident)
+	var want_report: Dictionary = resident.last_report
+	var want_metrics := resident.render_metrics()
+	var want_parts := _hero_part_counts(resident)
+	var want_ground := _ground_samples(resident)
+	resident.free()
+
+	AmesWorld.stream_override = 1
+	var streamed := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	streamed.position = AT
+	add_child(streamed)
+	var boot_chunks := int(streamed.render_metrics()["chunk_count"])
+	if boot_chunks >= int(want_metrics["chunk_count"]):
+		bad.append("the streamed world booted with every chunk; nothing was tested")
+	for leg: String in ["at boot", "fully streamed"]:
+		var got := _placement_of(streamed)
+		for key: String in want:
+			if got[key] != want[key]:
+				bad.append("%s: %s differs (%d entries, want %d)" % [leg, key,
+						(got[key] as Array).size(), (want[key] as Array).size()])
+		if _ground_samples(streamed) != want_ground:
+			bad.append("%s: ground_height() answers differ" % leg)
+		if leg == "at boot":
+			for key: String in want_report:
+				if not PER_CHUNK_REPORT.has(key) and streamed.last_report[key] != want_report[key]:
+					bad.append("boot report: %s is %s, want %s" % [
+							key, streamed.last_report[key], want_report[key]])
+			for tile: Vector2i in streamed._manifest_by_tile:
+				streamed.stream_update_for_pos(Vector3(
+						(tile.x + 0.5) * AmesBaker.CHUNK_SIZE, 0.0,
+						(tile.y + 0.5) * AmesBaker.CHUNK_SIZE), Vector3.ZERO, 64)
+	var metrics := streamed.render_metrics()
+	for key: String in ["chunk_count", "mm_nodes", "instances"]:
+		if metrics[key] != want_metrics[key]:
+			bad.append("fully streamed: %s is %s, want %s" % [key, metrics[key], want_metrics[key]])
+	if _hero_part_counts(streamed) != want_parts:
+		bad.append("fully streamed: hero parts %s, want %s" % [_hero_part_counts(streamed), want_parts])
+	var cornices := streamed.get_node_or_null("DowntownFabric/Cornices") as MultiMeshInstance3D
+	var cornice_count := cornices.multimesh.instance_count if cornices != null else 0
+	if cornice_count == 0 or cornice_count != (streamed.chunk_records()["fabric_row_slots"] as Array).size():
+		bad.append("%d cornices are drawn" % cornice_count)
+	var roof_spots := streamed.bread_spot_kinds.count(City.BreadKind.ROOF)
+	streamed.free()
+	AmesWorld.stream_override = prev_override
+	print("SIM DATA streamed_world_matches: %d chunks at boot of %d; %d roof bread spots, %d cornices" % [
+			boot_chunks, int(want_metrics["chunk_count"]), roof_spots, cornice_count])
+	_check("streamed_world_matches", bad.is_empty(), "; ".join(bad))
+
+
+## Everything a world places once, at boot, that depends on where buildings are.
+func _placement_of(world: AmesWorld) -> Dictionary:
+	return {
+		"bread_spots": world.bread_spots.duplicate(),
+		"bread_spot_kinds": world.bread_spot_kinds.duplicate(),
+		"boot_bread_spots": world.boot_bread_spots.duplicate(),
+		"cafe_spots": world.cafe_spots.duplicate(),
+		"fabric_parts": world.fabric_parts.duplicate(true),
+		"lunch_benches": world.lunch_benches.duplicate(true),
+		"bench_seats": world._bench_seat_xfs.duplicate(),
+		"lot_cars": world._lot_body_xfs.duplicate(),
+		"tailgate_tents": world.tailgate_tent_xfs.duplicate(),
+		"tailgate_tables": world.tailgate_table_xfs.duplicate(),
+		"updraft_roofs": Array(world.updraft_roof_boxes()),
+	}
+
+
+func _hero_part_counts(world: AmesWorld) -> Array[int]:
+	return [world.campanile_hero_parts.size(), world.campus_row_hero_parts.size(),
+			world.mu_parks_hero_parts.size(), world.marston_hero_parts.size(),
+			world.stadium_hero_parts.size(), world.hilton_hero_parts.size(),
+			world.bandshell_hero_parts.size(), world.civic_hero_parts.size(),
+			world.civic_tank_hero_parts.size(), world.depot_hero_parts.size(),
+			world.elevator_hero_parts.size(), world.gardens_hero_parts.size(),
+			world.cyride_hero_parts.size()]
+
+
+## `ground_height()` every 60 m over the whole map.
+func _ground_samples(world: AmesWorld) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var lo: Vector3 = world.render_metrics()["bounds_min"]
+	var hi: Vector3 = world.render_metrics()["bounds_max"]
+	var x := lo.x
+	while x <= hi.x:
+		var z := lo.z
+		while z <= hi.z:
+			out.append(world.ground_height(world.to_global(Vector3(x, 0.0, z))))
+			z += 60.0
+		x += 60.0
+	return out
+
+
 ## --- scenarios (T-262 thermals over Ames) -----------------------------------
 
 
