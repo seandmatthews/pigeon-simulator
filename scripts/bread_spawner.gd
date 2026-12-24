@@ -100,6 +100,17 @@ var _bench_slots_dead: int = 0
 ## on it, so Engine.time_scale slows the wait with the world.
 var _bench_clock: float = 0.0
 
+## (T-296) The city's spot indices by bread kind, ascending, and the spot
+## count they were partitioned from — see `_index_spots`.
+var _spots_of_kind: Array[PackedInt32Array] = [
+	PackedInt32Array(), PackedInt32Array(), PackedInt32Array(),
+]
+var _spots_seen := -1
+## (T-296) The top-up's cost, counted where it is spent — the harness's read:
+## how many free lists were built, and over how many indices they walked.
+var free_list_builds: int = 0
+var free_indices_visited: int = 0
+
 
 func _ready() -> void:
 	if city == null and not city_path.is_empty():
@@ -209,7 +220,10 @@ func _populate() -> void:
 		var class_i: int = FILL_ORDER[order_i]
 		var picks := _free_class_indices(class_i)
 		_shuffle(picks)
-		spill = _fill_class(class_i, quotas[order_i], spill, picks, false)
+		## Every class's list is built and shuffled here whatever its fill
+		## comes to — the seeded stream is the spread.
+		spill = _fill_class(class_i, quotas[order_i], spill,
+				func() -> Array[int]: return picks, false)
 
 
 ## Replaces eaten crumbs — every `respawn_interval`, back to the class quotas:
@@ -231,15 +245,23 @@ func _populate() -> void:
 ## total now converges to the budget (Ames steady state 6 tables + 34
 ## ground at the shipped knobs) and `ames_bread_spawner` holds it there
 ## across top-up cycles.
+## (T-296) A full fleet returns before it builds anything: with no fleet
+## deficit every class's fill is capped to zero, so the pass would only scan
+## the spot list three times to spawn nothing — which it did every five
+## seconds of every flight. Past that, a class whose fill comes to nothing
+## never builds its free list at all (`_fill_class` asks for it lazily), and
+## the list is that class's own pre-partitioned indices.
 func _top_up() -> void:
 	if city == null:
+		return
+	if _fleet_deficit() <= 0:
 		return
 	var quotas := _quotas()
 	var spill := 0
 	for order_i in FILL_ORDER.size():
 		var class_i: int = FILL_ORDER[order_i]
-		var picks := _free_class_indices(class_i)
-		spill = _fill_class(class_i, quotas[order_i], spill, picks, true)
+		spill = _fill_class(class_i, quotas[order_i], spill,
+				func() -> Array[int]: return _free_class_indices(class_i), true)
 
 
 ## The spawned budget over the CURRENT crumbs: `target_count` minus the live
@@ -308,35 +330,60 @@ func _quotas() -> Array[int]:
 ## never exceed the fleet deficit except in the fleet-already-short states the
 ## old tree over-filled); the first populate's spread is byte-identical there
 ## (same shuffled list contents, same RNG consumption).
-func _fill_class(class_i: int, quota: int, spill: int, picks: Array[int],
+## (T-296) `picks` is a callable that builds the class's free list, and it
+## runs only when the class has something to fill: a class capped to nothing
+## returns without touching the spot list.
+func _fill_class(class_i: int, quota: int, spill: int, picks: Callable,
 		draw_random: bool) -> int:
 	var live := _live_per_class()
 	var want := mini(maxi(quota - live[class_i], 0) + maxi(spill, 0),
 			_fleet_deficit())
-	while want > 0 and not picks.is_empty():
-		var pick := _rng.randi_range(0, picks.size() - 1) if draw_random else 0
-		_spawn_at(picks[pick])
-		picks.remove_at(pick)
+	if want <= 0:
+		return 0
+	var free: Array[int] = picks.call()
+	while want > 0 and not free.is_empty():
+		var pick := _rng.randi_range(0, free.size() - 1) if draw_random else 0
+		_spawn_at(free[pick])
+		free.remove_at(pick)
 		want -= 1
 	return want
+
+
+## (T-296) The city's spot indices by bread kind, ascending — the partition
+## every class list reads. Built the first time the spots are read and again
+## whenever the spot list's length moves (a rebuild appends in the same
+## order from the same bake, so an equal length is the same list).
+func _index_spots() -> void:
+	if _spots_seen == city.bread_spots.size():
+		return
+	for kind: int in _spots_of_kind.size():
+		_spots_of_kind[kind] = PackedInt32Array()
+	for i: int in city.bread_spots.size():
+		var kind := city.bread_spot_kinds[i]
+		if kind >= 0 and kind < _spots_of_kind.size():
+			_spots_of_kind[kind].append(i)
+	_spots_seen = city.bread_spots.size()
 
 
 ## The indices of every spot of one kind — ascending order, so the seeded
 ## shuffle that follows is the only randomness.
 func _class_indices(kind: int) -> Array[int]:
+	_index_spots()
 	var picks: Array[int] = []
-	for i in city.bread_spots.size():
-		if city.bread_spot_kinds[i] == kind:
-			picks.append(i)
+	picks.assign(_spots_of_kind[kind])
 	return picks
 
 
-## The FREE indices of one kind — the `_top_up` draw pool.
+## The FREE indices of one kind — the `_top_up` draw pool: that kind's own
+## indices minus the occupied ones, ascending.
 func _free_class_indices(kind: int) -> Array[int]:
+	_index_spots()
+	free_list_builds += 1
+	free_indices_visited += _spots_of_kind[kind].size()
 	var picks: Array[int] = []
-	for i in city.bread_spots.size():
-		if city.bread_spot_kinds[i] == kind and not _occupied.has(i):
-			picks.append(i)
+	for i: int in _spots_of_kind[kind].size():
+		if not _occupied.has(_spots_of_kind[kind][i]):
+			picks.append(_spots_of_kind[kind][i])
 	return picks
 
 

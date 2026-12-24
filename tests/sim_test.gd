@@ -315,6 +315,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_hunger_game_over)
 	await _run_scenario(_scenario_bread_eating)
 	await _run_scenario(_scenario_bread_respawn)
+	await _run_scenario(_scenario_bread_service_trim) ## T-296 — the bread service: a full fleet tops up nothing, a refill reads only the classes it fills, and eating is unchanged (no idle ticks, airborne never, grounded at once).
 	await _run_scenario(_scenario_poop_lob)
 	await _run_scenario(_scenario_poop_grounded)
 	await _run_scenario(_scenario_poop_cooldown)
@@ -21124,6 +21125,114 @@ func _scenario_bread_respawn() -> void:
 			"initial %d → eaten down to %d → topped back up to %d (eaten_count %d)" % [
 					initial, after_eating, respawned, spawner.eaten_count])
 	spawner.free()
+
+
+## (T-296) The bread service's cost, and the behavior it must not change.
+##   A. A FULL FLEET TOPS UP NOTHING — with every crumb alive, five top-ups
+##      build no free list and visit no index. (The old pass walked the whole
+##      spot list three times every five seconds of every flight, to spawn
+##      nothing.)
+##   B. A REFILL READS ONLY WHAT IT FILLS — after one ground spot crumb is
+##      eaten, the top-up brings the fleet back to target, builds TABLE's and
+##      GROUND's lists (the two classes with a fill) and never ROOF's, and
+##      visits fewer indices than the city has spots (the old pass: three
+##      lists, three times the spots).
+##   C. EATING IS UNCHANGED — no crumb runs a physics tick while nothing is
+##      inside it; a pigeon hovering inside a crumb's radius does not eat it;
+##      the moment it grounds there, the crumb is gone.
+func _scenario_bread_service_trim() -> void:
+	const S := "bread_service_trim"
+	var spawner := BreadSpawner.new()
+	spawner.city = _city
+	add_child(spawner)
+	await _wait_frames(3)
+	var bad := PackedStringArray()
+	var fleet := spawner.living_crumbs().size()
+	## --- A ---------------------------------------------------------------
+	var builds0 := spawner.free_list_builds
+	var visited0 := spawner.free_indices_visited
+	for _i: int in 5:
+		spawner._top_up()
+	var full_fleet_builds := spawner.free_list_builds - builds0
+	var full_fleet_visited := spawner.free_indices_visited - visited0
+	if full_fleet_builds != 0 or full_fleet_visited != 0:
+		bad.append("five top-ups on a full fleet built %d free lists over %d indices" % [
+				full_fleet_builds, full_fleet_visited])
+	if spawner.living_crumbs().size() != fleet:
+		bad.append("a full fleet went from %d to %d crumbs under top-ups" % [fleet, spawner.living_crumbs().size()])
+	## --- B ---------------------------------------------------------------
+	## The spot supply by kind, for the record.
+	var kind_spots := PackedInt32Array([0, 0, 0])
+	for kind: int in _city.bread_spot_kinds:
+		kind_spots[kind] += 1
+	var victim: BreadCrumb = null
+	for crumb: BreadCrumb in spawner.living_crumbs():
+		if crumb.spot_index >= 0 and _city.bread_spot_kinds[crumb.spot_index] == City.BreadKind.GROUND:
+			victim = crumb
+			break
+	var refill_builds := 0
+	var refill_visited := 0
+	if victim == null:
+		bad.append("no ground spot crumb alive to eat")
+	else:
+		## The bookkeeping a grounded pigeon's eat triggers, without the physics.
+		spawner._on_crumb_eaten(victim.restore, victim)
+		victim.free()
+		await _wait_frames(2)
+		var builds1 := spawner.free_list_builds
+		var visited1 := spawner.free_indices_visited
+		spawner._top_up()
+		refill_builds = spawner.free_list_builds - builds1
+		refill_visited = spawner.free_indices_visited - visited1
+		if spawner.living_crumbs().size() != fleet:
+			bad.append("after one eaten crumb the top-up left %d crumbs, want %d" % [
+					spawner.living_crumbs().size(), fleet])
+		## The old pass built all three lists and walked three times the spots.
+		## The trimmed refill builds only a class that has a fill — a class
+		## ahead of ROOF in FILL_ORDER, so one list or two — and reads that
+		## class's own indices: never the whole list, and never ROOF's.
+		if refill_builds < 1 or refill_builds > 2:
+			bad.append("the refill built %d free lists, want the one or two classes that had a fill" % refill_builds)
+		if refill_visited >= _city.bread_spots.size():
+			bad.append("the refill visited %d indices — the whole spot list again" % refill_visited)
+	## --- C ---------------------------------------------------------------
+	var ticking := 0
+	var target: BreadCrumb = null
+	for crumb: BreadCrumb in spawner.living_crumbs():
+		if crumb.is_physics_processing():
+			ticking += 1
+		if target == null and crumb.spot_index >= 0 \
+				and _city.bread_spot_kinds[crumb.spot_index] == City.BreadKind.GROUND:
+			target = crumb
+	if ticking != 0:
+		bad.append("%d crumbs run a physics tick with the pigeon kilometres away" % ticking)
+	if target == null:
+		bad.append("no ground spot crumb for the eat legs")
+	else:
+		var at := target.global_position
+		_player.reset_flight(at + Vector3(0.0, 0.5, 0.0))
+		_player.velocity = Vector3(0.0, 3.0, 0.0) ## Rising: airborne, inside the radius.
+		await _wait_frames(6)
+		if not is_instance_valid(target) or target.is_queued_for_deletion():
+			bad.append("an airborne pigeon inside the radius ate the crumb")
+		elif _player.is_grounded:
+			bad.append("the hover leg grounded — the pigeon never stayed airborne")
+		elif not target.is_physics_processing():
+			bad.append("the crumb's tick is off with the pigeon inside its radius")
+		_player.reset_flight(at + Vector3(0.0, 0.5, 0.0))
+		await _await_grounded(120)
+		var grounded := _player.is_grounded
+		await _wait_frames(2)
+		if not grounded:
+			bad.append("the pigeon never grounded on the crumb")
+		elif is_instance_valid(target) and not target.is_queued_for_deletion():
+			bad.append("the grounded pigeon stood in the crumb for two ticks and did not eat it")
+	print("SIM DATA %s: fleet %d; spots ground/table/roof %d/%d/%d; five full-fleet top-ups built %d lists over %d indices; the refill built %d lists over %d indices" % [
+			S, fleet, kind_spots[City.BreadKind.GROUND], kind_spots[City.BreadKind.TABLE],
+			kind_spots[City.BreadKind.ROOF], full_fleet_builds, full_fleet_visited,
+			refill_builds, refill_visited])
+	spawner.free()
+	_check(S, bad.is_empty(), "; ".join(bad))
 
 
 ## --- scenarios (T-006 poop mechanic) ----------------------------------------

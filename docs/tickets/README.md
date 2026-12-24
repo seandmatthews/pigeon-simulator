@@ -654,7 +654,7 @@ churn, WebGL2 first-use shader compile hitches, and the stock 39.5 MB `index.was
 | T-293 | [Survival boot speedup (`_build_survival`: 1,895 ms → <150 ms)](T-293-survival-boot-speedup.md) | code-optimization | 5 | 2 | done |
 | T-294 | [Parking boot & collider optimization (`_build_parking`: 1,397 ms → <200 ms)](T-294-parking-boot-optimization.md) | code-optimization | 4 | 2 | done |
 | T-295 | [Binary runtime cache for `ames_core.json` (boot parse & Web WASM RAM)](T-295-data-pack-binary-cache.md) | platform | 4 | 2 | done |
-| T-296 | [BreadSpawner 5-second top-up stall & BreadCrumb overlap/animation trims](T-296-bread-spawner-and-crumb-perf.md) | code-optimization | 4 | 1 | proposed |
+| T-296 | [BreadSpawner 5-second top-up stall & BreadCrumb overlap/animation trims](T-296-bread-spawner-and-crumb-perf.md) | code-optimization | 4 | 1 | doing |
 | T-297 | [Per-frame HUD & aiming trims (`bread_pointer`, `living_tourists`, `PoopReticle`)](T-297-hud-and-reticle-per-frame-trims.md) | code-optimization | 3 | 1 | proposed |
 | T-298 | [Train & wildlife CPU/draw-call trims (`AmesTrain`, `Swan`, `Butterfly`)](T-298-train-and-wildlife-perf.md) | code-optimization | 3 | 1 | proposed |
 | T-299 | [WebGL2 first-use shader prewarm (eliminate first-flap/splat/updraft hitches)](T-299-webgl-shader-prewarm.md) | platform | 4 | 1 | proposed |
