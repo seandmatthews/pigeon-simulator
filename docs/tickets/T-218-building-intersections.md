@@ -179,3 +179,8 @@ Cabinet Gallery `way/236410786` 212 m² (Gilchrist Street), Memorial Union
 Street), `way/964842192` 69 m² (Northcrest Drive). Several are legitimately
 nested (a deck's own aisles, CyRide's drive-through bays); each needs the
 truth pass before it is called a defect.
+
+## Seen again (review, 2026-12-23)
+
+A bird flapping from spawn flew into an inside corner between campus buildings and hopped in
+place for more than 40 s. T-279 covers the flight side; check that corner when fixing this.

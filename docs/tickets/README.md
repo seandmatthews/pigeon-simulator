@@ -1,44 +1,45 @@
 # Tickets
 
-One file per ticket. Workflow, statuses and definition-of-done: [`AGENTS.md`](../../AGENTS.md).
-Verification gates: [`VERIFICATION.md`](../../VERIFICATION.md). Design rationale: [`DESIGN.md`](../DESIGN.md).
+One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gates:
+[`VERIFICATION.md`](../../VERIFICATION.md). Phases: [`ROADMAP.md`](../ROADMAP.md).
 
-## Current phase
+**Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below, then
+T-216, T-218, T-226, T-253, T-259, T-120 and the pre-Ames sweep tickets T-149…T-161 (check
+those against the current game first: T-290). T-213 is blocked. Next free ID: **T-292**.
 
-**M4 Ames campaign — done 2026-11-22** (branch `ames/campaign`): the resident
-world is real Ames, Iowa at every boot — R1–R5 all landed with gates green and
-the entry-hardware bar machine-checked. **Open work as of 2026-12-17:** the
-**web-mobile Option A build-out** (owner pick 2026-11-28 — T-226, T-225, T-228
-in the spike's recommended order, the owner's own pick still open; section at
-the bottom), the R6 owner-pick tickets T-218 and T-216 (each opens with an
-owner decision), the two QA remainders T-253 and T-259, T-120 and the ten
-pre-Ames sweep tickets T-149…T-161 (awaiting a staleness pass), T-213 (box
-gate runner, parked 2026-12-08 — revisit later), and the owner's deferred
-Gate-3 flights. Landed since the campaign closed: **T-261** (the box door —
-no Godot on the owner's desktop, owner rule 2026-12-18: the working tree
-ships to a lane on the box, Godot and pilot sessions run there, `--local` is
-the owner's opt-in), the **QA-pass batch**
-(2026-12-04, an eyes-on review of the whole Ames world — every ticket but
-T-253 and T-259; section below), the **owner-findings trio** T-254…T-256
-(2026-12-06: the car-sized pigeon, its flap lurch, the cars' missing right
-wheels; section below), T-260 (the bread pointer, 2026-12-15), **T-221** (the
-pigeon's map, 2026-12-16) and **T-222** (crumbs at benches, 2026-12-17 —
-merged on the owner's exception; the measured cost and the ruling are in the
-ticket). **The gate box's frame-rate margin is spent:** it printed 31 fps on
-every gate tree through 2026-12-14, 30 since T-244's tree, and the
-integration branch now carries T-222's cost and sits on the rounding edge —
-30, then 29, on two consecutive gate runs. The ticket pipeline's first step
-gates the integration branch with no re-run for a frame-rate miss, so it
-will stop some runs there until the margin is bought back or the owner
-re-decides the floor (VERIFICATION.md's gate-box section). Historical
-phases below.
+## Adversarial review (2026-12-23)
 
-**M3 waves 1–2 — owner-directed batches from the brainstorm**
-([`../IDEAS.md`](../IDEAS.md)) — wave 1 (T-121..T-126) landed 2026-10-17/18;
-wave 2 (T-127..T-129) landed 2026-10-18/19; T-130 (bigger Fly button, real
-poop distance) followed 2026-10-20. T-120 (readable touch buttons) stays
-open from the mobile phase. Phase goals and
-exit criteria: [`../ROADMAP.md`](../ROADMAP.md).
+Tickets from a full review of the game and the code, in suggested order: exposed or broken
+first, then the game itself, then the code. Severity: **A** broken or badly hurting the game,
+**B** important, **C** cleanup; **A?** means serious if confirmed.
+
+| ID | Ticket | Area | Severity | Depends on | Status |
+| -- | ------ | ---- | -------- | ---------- | ------ |
+| T-270 | [The paid pigeon model is downloadable from the public repo](T-270-paid-pigeon-out-of-public-repo.md) | platform | A | T-229 | doing (separate thread) |
+| T-271 | [A map chunk that fails to load leaves a hole in the town](T-271-failed-chunks-leave-holes.md) | platform | A | T-228 | proposed |
+| T-272 | [The web build loses downtown's cornices and most rooftop bread](T-272-web-build-missing-cornices-and-roof-bread.md) | platform | A | T-228 | proposed |
+| T-273 | [The web streaming path has no automated test](T-273-streaming-has-no-tests.md) | dev-tooling | B | T-228 | proposed |
+| T-274 | [The first web load is several times over its budget](T-274-first-load-is-heavy.md) | platform | B | T-228, T-269 | proposed (server step is the owner's) |
+| T-275 | [Check that visitors over IPv4 get a valid certificate](T-275-check-certificate-from-outside.md) | platform | A? | — | proposed (needs a check from outside) |
+| T-276 | [The public play link still serves the game from before Ames](T-276-public-link-serves-old-game.md) | platform | B | T-270, T-271, T-272 | proposed (after its blockers) |
+| T-277 | [Flapping as you starve skips the score screen](T-277-death-skips-score-screen.md) | gameplay | A | T-010 | proposed |
+| T-278 | [Restarting mid-run throws away a new high score](T-278-high-score-lost-on-restart.md) | gameplay | A | T-073 | proposed |
+| T-279 | [A new player who only presses Space sinks or gets stuck on a wall](T-279-space-only-flight-fails-new-players.md) | flight-control | A | T-015, T-133, T-262 | proposed (feel: owner playtest) |
+| T-280 | [Building and ground colours are washed out: sRGB values used as linear](T-280-building-colours-washed-out.md) | visual-design | A | T-237 (same bug, fixed for one landmark) | proposed |
+| T-281 | [Most of the town is empty: 24 people in 42 square kilometres](T-281-empty-town-people-near-the-bird.md) | gameplay | A | T-181, T-267 | proposed |
+| T-282 | [Thousands of parked cars ignore being pooped on](T-282-lot-cars-ignore-poop.md) | gameplay | A | T-182, T-208 | proposed |
+| T-283 | [One parked car can be farmed forever, and combos never stop growing](T-283-score-farming-and-endless-combo.md) | gameplay | A | T-147, T-160 | proposed |
+| T-284 | [Favor and score reward different things, and elders tax you for bread](T-284-favor-and-score-pull-apart.md) | gameplay | B | T-281, T-282, T-283 | proposed |
+| T-285 | [Nothing in the town pushes back](T-285-nothing-pushes-back.md) | gameplay | B | T-281, T-284 | proposed |
+| T-286 | [Shift is bound to a boost that does not exist](T-286-boost-does-nothing.md) | flight-control | C | — | proposed |
+| T-287 | [Split ames_world.gd: 10,509 lines doing a dozen jobs](T-287-split-ames-world.md) | code-optimization | B | T-271, T-272, T-280 | proposed |
+| T-288 | [Split sim_test.gd and stop pinning incidental numbers](T-288-split-sim-test-and-pins.md) | dev-tooling | B | — | proposed |
+| T-289 | [Remove the retired city's leftover code](T-289-remove-windrow-code.md) | code-optimization | C | T-281 | proposed |
+| T-290 | [81 finished tickets still have unticked criteria](T-290-tickets-marked-done-with-open-boxes.md) | dev-tooling | C | — | proposed |
+| T-291 | [A clean checkout can't boot, and test code ships in the release](T-291-clean-checkout-and-release-autoloads.md) | dev-tooling | C | — | proposed |
+
+The owner answered the open questions on 2026-12-23; each decision is in its ticket (T-270,
+T-276, T-283 to T-286).
 
 ## Milestone 1 — vertical slice
 

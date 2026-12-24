@@ -134,3 +134,8 @@ starting points.
 
 T-248 (the batch this was filed in; its toggle method), T-215 (the box
 floor), T-209 (the render audit).
+
+## Also seen (review, 2026-12-23)
+
+Tree crowns show a stippled shadow pattern close up in the Compatibility renderer. Judge it
+together with the wall fringe.
