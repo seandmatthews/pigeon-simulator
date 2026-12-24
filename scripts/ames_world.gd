@@ -162,8 +162,8 @@ const WATER_LAYER := 128
 const UPDRAFT_LAYER := 256
 const PLAYER_LAYER := 2
 ## (T-234) The water volumes' vertical span. The TOP face sits just under the
-## grounded bird's collider crown — the seated sphere spans y 0.045..0.305 at
-## the GROUND_SEAT rest (radius 0.13 seated 0.13 up), so a top at 0.25 keeps
+## grounded bird's collider crown — the seated sphere spans y 0.045..0.255 at
+## the GROUND_SEAT rest (radius 0.105 seated 0.105 up), so a top at 0.25 keeps
 ## the overlap alive for EVERY grounded tick over water and catches every
 ## descent through it — while a bird flying a whisker above the surface (its
 ## sphere bottom over 0.25) stays dry. The BOTTOM closes the prism under the

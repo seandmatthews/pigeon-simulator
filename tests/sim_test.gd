@@ -358,7 +358,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_pigeon_air_poses)
 	await _run_scenario(_scenario_pigeon_ground_poses)
 	await _run_scenario(_scenario_pigeon_peck)
-	await _run_scenario(_scenario_pigeon_muteassets_visual)
+	await _run_scenario(_scenario_pigeon_model_visual)
 	await _run_scenario(_scenario_pigeon_world_scale) ## T-254 — the bird's world size and ground seat, pinned.
 	await _run_scenario(_scenario_pigeon_flap_beat) ## T-255 — the flap beat is a wingbeat, not a lurch: glide-anchored edges, no slam, no body travel, no swallowed impulses.
 	await _run_scenario(_scenario_juice_splat_burst)
@@ -377,7 +377,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_web_quit_gated) ## T-126 — both branches of the quit seam through the real scenes.
 	await _run_scenario(_scenario_stepped_boot_pins) ## T-129 — the stepped city boot: ordered slices, ms trace, the sync rig defaults, the web diet.
 	await _run_scenario(_scenario_web_handoff_single_screen) ## T-131 — the web handoff shows ONE warming screen: the shell covers it, the note stands down.
-	await _run_scenario(_scenario_web_bird_bytes) ## T-229 — the bird's whole download law: the MuteAssets pigeon ≤ 1.5 MiB, the old sculpt gone.
+	await _run_scenario(_scenario_web_bird_bytes) ## T-229 — the bird's whole download law: the player pigeon ≤ 1.5 MiB, every earlier model gone.
 	await _run_scenario(_scenario_pilot_time_scale) ## T-132 — the pilot's --time-scale slows the world, not the frames; flagless boots stay 1.0.
 	await _run_scenario(_scenario_pilot_frame_step) ## T-140 — pause/step/resume + deferred presses, driven through a real recorder in session mode.
 	await _run_scenario(_scenario_dev_hunger_lock) ## T-167 — the dev-verb family on the same pilot channel: lock/refill/unlock through _execute_dev, the gate seam, live-channel flow while frozen.
@@ -4615,7 +4615,7 @@ func _scenario_ames_world_api_seam() -> void:
 ## here: the ground collider is a GRID of 512 m boxes (`AmesWorld.GROUND_TILE`,
 ## abutting exactly, 4 m deep) instead of the one world-wide slab the round-1
 ## dive crossed, and the flight move is SUBSTEPPED
-## (`Player.COLLISION_SUBSTEP_MOTION` 0.25 m — the round-2 slide happened at
+## (`Player.COLLISION_SUBSTEP_MOTION` — the round-2 slide happened at
 ## deflected 0.2-0.5 m one-tick motions; an infinite-plane ground was tried
 ## and REJECTED: it is boundless, so it surfaced 4.5 cm above the sim
 ## harness's own test-world ground line and broke every harness row that
@@ -4669,7 +4669,7 @@ func _scenario_ames_ground_plate_fast_dive() -> void:
 			## below the seat) and LINGERING (1.6-5.3 s, 24-56 m beneath the
 			## lawn). A deflected arrival may overshoot one sub-step's worth
 			## past the contact (measured: min -0.053/-0.165 for 1-3 ticks,
-			## under COLLISION_SUBSTEP_MOTION 0.25) and still settle at the
+			## at the T-254 sub-step length) and still settle at the
 			## seat — that is a landing, not a slide.
 			bad.append("drop at %s went under the plate: min y %.3f, %d under ticks (seat %.3f, flips %d)" % [
 					spot, min_y, under_ticks, AmesWorld.GROUND_SEAT, flips])
@@ -23072,32 +23072,27 @@ func _scenario_boot_splash_pinned() -> void:
 			"bg=%s show_image=%s menu_bg=%s" % [bg, show_image, menu_bg])
 
 
-## T-229's download law for the bird: the MuteAssets pigeon's whole asset
-## footprint stays tiny — the .glb (mesh + 12-bone rig + 11 clips + the
-## shared 1024² texture embedded) plus its license text together ≤ 1.5 MiB
-## (the T-108 sculpt cost ~23 MiB: a 1.64 MiB scene plus six 2048² S3TC
-## textures — 48% of the whole pck, the T-223 census), and the old sculpt's
-## assets are gone from the tree (git history is the archive, T-108
-## precedent). The ETC2/ASTC variant question lives at EXPORT time — the
-## census over the built pck records what ships; this row pins the source
-## footprint that feeds it.
+## T-229's download law for the bird: the player pigeon's whole asset folder
+## (the .glb plus the plumage texture Godot extracts beside it) stays ≤ 1.5 MiB
+## (a 23 MiB bird was once 48% of the pck). It is also the ONLY model folder: a
+## replaced bird leaves the tree, and a bought one may not sit in this public
+## repository at all (T-270).
 func _scenario_web_bird_bytes() -> void:
 	var total := 0
 	var glb_found := false
-	var dir := DirAccess.open("res://assets/models/muteassets_pigeon")
+	var dir := DirAccess.open("res://assets/models/pigeon")
 	if dir != null:
 		for f in dir.get_files():
-			var fa := FileAccess.open("res://assets/models/muteassets_pigeon/" + f, FileAccess.READ)
+			var fa := FileAccess.open("res://assets/models/pigeon/" + f, FileAccess.READ)
 			if fa != null:
 				total += fa.get_length()
 				if f.ends_with(".glb"):
 					glb_found = true
-	var old_dir := DirAccess.dir_exists_absolute("res://assets/models/pigeon_realistic")
-	var old_glb := FileAccess.file_exists("res://assets/models/pigeon_realistic/pigeon_realistic.glb")
+	var models := DirAccess.get_directories_at("res://assets/models")
 	_check("web_bird_bytes",
-			glb_found and total <= 1_572_864 and not old_dir and not old_glb,
-			"bird_bytes=%d (≤ 1572864) glb=%s old_dir=%s old_glb=%s" % [
-					total, glb_found, old_dir, old_glb])
+			glb_found and total <= 1_572_864 and models == PackedStringArray(["pigeon"]),
+			"bird_bytes=%d (≤ 1572864) glb=%s model folders=%s" % [
+					total, glb_found, models])
 
 
 ## T-126's quit seam, both branches through the REAL scenes. Desktop branch
@@ -27947,34 +27942,46 @@ func _rgb(color: Color) -> Vector3:
 	return Vector3(color.r, color.g, color.b)
 
 
-## The presentation (T-229, re-pinning the T-109 check) is the MuteAssets
-## low-poly pigeon: one skinned textured mesh instanced from
-## assets/models/muteassets_pigeon/pigeon.glb (2,060 tris, 12 bones, the
-## shared 1024² pack texture embedded) under the UNCHANGED PigeonVisual
-## drive() contract — the six contract clip names alias the pack's own clips
-## at ready (`_CLIP_SOURCES`; Dive authored on the pack rig). Palette
-## contrast for the sculpt is a Gate 3 read (VERIFICATION.md). The
-## T-026 ground-pair floors and the T-045/T-085 dark-anchor analysis were
-## properties of the old primitive palette; bring them back as a render-based
-## scenario if a future sculpt needs automated contrast.
-func _scenario_pigeon_muteassets_visual() -> void:
+## The presentation (T-270) is the project's own pigeon: one skinned textured
+## mesh instanced from assets/models/pigeon/pigeon.glb (built by
+## tools/build_pigeon.py) under the PigeonVisual drive() contract. The glb ships
+## the six contract clips by name, every clip carries a track for every bone (a
+## clip that skipped one would leave it in the last clip's pose), and the wings
+## really fold: the skinned span shut is under half the span open. Palette
+## contrast is a Gate 3 read (VERIFICATION.md).
+func _scenario_pigeon_model_visual() -> void:
 	var bird: PigeonVisual = load("res://scenes/pigeon_visual.tscn").instantiate() as PigeonVisual
 	add_child(bird)
 	var model_source := ""
 	for child in bird.get_children():
-		if child.scene_file_path.contains("muteassets_pigeon"):
+		if child.scene_file_path == "res://assets/models/pigeon/pigeon.glb":
 			model_source = child.scene_file_path
 	var mesh_count := 0
 	for mesh in bird.find_children("*", "MeshInstance3D", true, false):
 		mesh_count += 1
-	## The rig ships the six clips the presentation drives (aliased at ready).
+	## The rig ships the six clips the presentation drives.
 	var anim: AnimationPlayer = bird.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	var skel := bird.find_child("Skeleton3D", true, false) as Skeleton3D
 	var clips := 0
+	var untracked := 0
+	var spans := {}
 	if anim != null:
 		for clip_name: String in ["pigeon_glide", "pigeon_dive", "pigeon_flap",
 				"pigeon_peck", "pigeon_stand", "pigeon_waddle"]:
 			if anim.has_animation(clip_name):
 				clips += 1
+				var turned := {}
+				var clip: Animation = anim.get_animation(clip_name)
+				for ti in clip.get_track_count():
+					if clip.track_get_type(ti) == Animation.TYPE_ROTATION_3D:
+						turned[clip.track_get_path(ti).get_concatenated_subnames()] = true
+				untracked += skel.get_bone_count() - turned.size()
+				anim.play(clip_name)
+				anim.seek(0.0, true)
+				skel.force_update_all_bone_transforms()
+				spans[clip_name] = _bird_skinned_aabb(bird).size.x
+		anim.stop()
+	var folds: bool = clips == 6 and spans["pigeon_stand"] < 0.5 * spans["pigeon_glide"]
 	## The drive() contract still tracks flight poses on the retained pivots.
 	for _i in 45:
 		bird.drive(false, false, false, 1.0 / 60.0) ## Airborne: glide targets.
@@ -27983,11 +27990,12 @@ func _scenario_pigeon_muteassets_visual() -> void:
 		bird.drive(true, false, false, 1.0 / 60.0) ## Grounded: fold targets.
 	var fold_sweep: float = bird.wing_sweep
 	bird.free()
-	_check("pigeon_muteassets_visual",
-			model_source != "" and mesh_count > 0 and clips == 6
+	_check("pigeon_model_visual",
+			model_source != "" and mesh_count > 0 and clips == 6 and untracked == 0 and folds
 					and glide_sweep < 0.3 and fold_sweep > 0.7,
-			"source=%s meshes=%d clips=%d/6 glide_sweep=%.2f (< 0.3) fold_sweep=%.2f (> 0.7)" % [
-					model_source, mesh_count, clips, glide_sweep, fold_sweep])
+			"source=%s meshes=%d clips=%d/6 untracked bones=%d span open/shut=%.3f/%.3f glide_sweep=%.2f (< 0.3) fold_sweep=%.2f (> 0.7)" % [
+					model_source, mesh_count, clips, untracked, spans.get("pigeon_glide", 0.0),
+					spans.get("pigeon_stand", 0.0), glide_sweep, fold_sweep])
 
 
 ## (T-254) The bird's true CPU-skinned AABB — a skinned mesh's bind-pose AABB
