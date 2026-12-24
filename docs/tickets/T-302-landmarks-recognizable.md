@@ -39,3 +39,12 @@ gone; `landmarks` checks the replacements.
 - Shaded walls read cold grey, so the ambient light is neutral and stronger and the sun a little weaker. Sunlit
   colours still match their hex on both renderers, shadows on and off (`colour_check`, 0 failures).
 - `ground_height` files the polygon records in a grid. Walking the whole list made the survival slice 1.7 s.
+
+**Stadium and Iowa State Center (2026-12-24).** Jack Trice, the football buildings north-west of it, Hilton,
+Stephens, Scheman and Fisher are kit landmarks. `stadium_complex_dims` pinned the old boxes, so only its stall-line
+check remains, as `tailgate_lots`.
+
+- OSM way 42501390 is still named for the Jacobson building. The architect's before and after aerials show that
+  building gone, a plaza in its place, and the way's outline on the north club. The club and plaza are built.
+- The real seats, end zones and scoreboard carry the university's marks. Ours read AMES, IOWA and JACK TRICE.
+- The stadium's south steps cover 26 stalls: parked cars 8,937, tents 192, RVs 47, tables 107.

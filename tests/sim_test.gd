@@ -262,7 +262,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_laverne_swans) ## T-185 — the LaVerne shore read + the two ambient swans: exactly 2, always in the water, the yield law, the shore polish, the dims re-pin.
 	await _run_scenario(_scenario_central_campus_layout) ## T-187 — the lawn slab + the crossing axes + the fountain at its data position + the campus sit benches, all re-derived from the committed lawn layer.
 	await _run_scenario(_scenario_marston_hero_dims) ## T-190 — the Marston Water Tower hero: the 1:1 slot swap, the 51.2 m survey pin + photo-11 proportions, the white-steel palette pin, the east-facing seal medallion, the live seams.
-	await _run_scenario(_scenario_stadium_complex_dims) ## T-191 — the Jack Trice Stadium complex hero: the 1:1 slot swaps, the 183×208 N–S bowl re-pin + the N–S field assertion, the hillside/press/Sukup/statue pins, the Hilton drum re-pin with the arc roof + portico, the tailgate lot dress, the live seams.
+	await _run_scenario(_scenario_tailgate_lots) ## T-191 — the stall lines on the stadium lots, recounted from the pack.
 	await _run_scenario(_scenario_tailgate_dressing_pins) ## T-208 — the gameday lot dress: the tiered stadium-ward density (near fill > mid, far car-only), the aisle-band site lattice off the T-182 module, the pinned fill/kind/color rolls, the gentle cardinal-gold mix, the stall-gap clearance, the physics law (families visual-only, the T-243 prop solids the only bodies) + the additive law.
 	await _run_scenario(_scenario_static_prop_collision) ## T-243 — the static props are SOLID to the bird: the lot cars (body + cabin, two boxes per stall), the tailgate RVs/tents/tables and the cart/truck bodies (van + cab) at their counts on the flora layer (mask 0), every sign board still clean, ray truth at each part's face, bird-class walk-ins held short, a REAL player waddle stopped by a lot car, and the citizen class walking through.
 	await _run_scenario(_scenario_downtown_heroes) ## T-192 — the downtown heroes: the bandshell at its true OSM position (the copper arch over the mint shells), the City Hall + Municipal civic pair's 1:1 slot swaps with the photo-02 cartouche stone, the Main Street fabric (cornices, the maroon furniture run, the blue banners, the neon blade seeds), the live seams.
@@ -3277,8 +3277,8 @@ func _scenario_static_prop_collision() -> void:
 	if tg_shapes != tg_want_shapes:
 		bad.append("prop solid boxes %d != the site record's %d (flags and poles stay out)"
 				% [tg_shapes, tg_want_shapes])
-	if tg_want_shapes != 48 + 109 + 193:
-		bad.append("the tailgate site record carries %d solids, want the pinned 350 (48 RV + 109 tables + 193 tents)"
+	if tg_want_shapes != 47 + 107 + 192:
+		bad.append("the tailgate site record carries %d solids, want the pinned 346 (47 RV + 107 tables + 192 tents)"
 				% tg_want_shapes)
 
 	# --- 2. the cart and the truck: one PropBody each, boards clean ----------
@@ -5674,7 +5674,7 @@ func _scenario_ames_placeholder_landable() -> void:
 	await get_tree().physics_frame
 	## Collider probes through the REAL physics space: horizontal rays into
 	## the shaft's west face (mid-shaft, y 15) and the bowl's south rim
-	## (y 10, under the 14 m ring) must hit at the survey geometry.
+	## (y 22, the rim band: below it the deck stands on open steel) must hit at the survey geometry.
 	var space := get_world_3d().direct_space_state
 	var shaft_from := world.to_global(Vector3(cam_center.x - 20.0, 15.0, cam_center.y))
 	var shaft_to := world.to_global(Vector3(cam_center.x, 15.0, cam_center.y))
@@ -5695,8 +5695,8 @@ func _scenario_ames_placeholder_landable() -> void:
 	## survey ellipse 183 × 208 puts the outer ring at that offset
 	## 104·√(1−(60/91.5)²) ≈ 78.6 m off center plus the ring's outward half
 	## width → the hit lands ≈ 1088.8, band ±4.)
-	var rim_from := world.to_global(Vector3(bowl_c.x - 60.0, 10.0, bowl_c.y + 140.0))
-	var rim_to := world.to_global(Vector3(bowl_c.x - 60.0, 10.0, bowl_c.y))
+	var rim_from := world.to_global(Vector3(bowl_c.x - 60.0, 22.0, bowl_c.y + 140.0))
+	var rim_to := world.to_global(Vector3(bowl_c.x - 60.0, 22.0, bowl_c.y))
 	var rim_ray := PhysicsRayQueryParameters3D.create(rim_from, rim_to)
 	rim_ray.collision_mask = 1
 	var rim_hit := space.intersect_ray(rim_ray)
@@ -9085,7 +9085,7 @@ func _scenario_ames_parking_census() -> void:
 				rail_ok = false
 	dress_ok = dress_ok and poly_ok and ground_ok \
 			and int(parking.dressed_car_count()) == kept_total \
-			and kept_total == 8963 and int(parking.dressed_tailgate()) == 3284 \
+			and kept_total == 8937 and int(parking.dressed_tailgate()) == 3258 \
 			and gap_total > 0 and gap_total < kept_total
 	var park_root := _city.get_node_or_null("Parking")
 	var body_nodes := _family_mm_nodes(park_root, "LotBodies")
@@ -11066,630 +11066,19 @@ static func _point_in_tri_xz(p: Vector2, a: Vector3, b: Vector3, c: Vector3) -> 
 			or (ab <= 0.0000001 and bc <= 0.0000001 and ca <= 0.0000001)
 
 
-## --- scenario (T-191 the Jack Trice Stadium complex) -------------------------
+## --- scenario (T-191 the tailgate lots) ---------------------------------------
 
 
-## (T-191) The stadium complex re-pins its slots onto the HEROES — the
-## T-186 swap law carried to the town's biggest silhouette set (the #1 and
-## #2 from-the-air reads), every expectation re-derived from the COMMITTED
-## bake slots (walked in-scenario from the chunk files) + the pack + the
-## survey docs as verbatim scenario literals:
-## A. THE SWAP — `way/613735866` (the bowl) supersedes its slot's 39 baked
-##    placeholder parts (36 ring segments + 2 berms + the pitch across
-##    chunks (4,3)/(4,4) — walked, not trusted) and `way/180651868` (the
-##    drum) its 13 (12 segments + the roof across (4,0)/(5,0)); every
-##    affected chunk's gray placeholder family shrinks to exactly its
-##    non-superseded remainder and the massing families shrink by the
-##    retired bbox entries.
-## B. THE DIMS (the T-175 rows re-pinned on the heroes' own records) — the
-##    bowl ring union 183 × 208 ±2 (V-09, measured 183.1 × 208.1 on the
-##    bake's chord schedule) and the drum union 138 × 105 ±2 (§1.3);
-##    THE FIELD ORIENTATION assertion: the pitch rides the slot's
-##    53 × 113 with its LONG axis N–S (s.z 113 > s.x 53, z growing
-##    southward — the V-09 ground truth, the Wikipedia misquote
-##    corrected), centered on the bowl; the hillside reach law re-pinned
-##    (the berm union's north edge past the ring's north edge, both NE/NW
-##    sides present); the press tower entirely in the west half, west face
-##    ON the ring face, topping at the 29.0 roof; the Sukup hint south
-##    (top 22.0), the videoboard north at the V-11 24.2 × 11.0 (top 29.0,
-##    on the Jacobson mass); the statue bands at the recorded plaza
-##    offset, pedestal top 1.32, the figure topping ~2.9 (presence, the
-##    simplified dignified read).
-## C. THE PALETTE — §1.3's rows verbatim ±0.02 (cardinal #A6192E, gold
-##    #C9A94E, bowl + press concrete #9C9C94, press glass #6E7B82, Sukup
-##    glass #C9C68F, field grass #4E7A3A, markings #E8E8E2, Hilton
-##    concrete #A69E8F + streaks #8C857A, lot asphalt #56585C) + the
-##    darkness laws where the survey pins no hex (videoboard ≤ 0.25, the
-##    statue bronze/stone ≤ 0.35 — the dignity read, Hilton seal ≤ 0.45 —
-##    the medallion law).
-## D. THE MESHES, LIVE — the Hilton arc-roof slab node + the seal disc
-##    turned to face EAST (the University Blvd approach read), albedos off
-##    the live nodes.
-## E. THE SEAMS, LIVE — layer-1 rays answer the south rim band at x −60
-##    (the landable row's own re-derivation, band ±4), the north wall's
-##    outer face at the ring envelope, the press tower's west face, the
-##    berm crest; `ground_height` answers the pitch 0.6, the berm steps
-##    6.0/10.5, the south deck 16.0, the press roof 29.0, the Sukup top
-##    22.0, the videoboard top 29.0, the statue pedestal 1.32, the drum
-##    wall 20.0, the drum roof 23.0 and the canopy 9.2; the roof crumbs —
-##    the stadium's re-pins at the press-tower roof (the superseded
-##    ring-top read's new anchor, recorded in-ticket), Hilton's
-##    byte-identical at the drum roof top.
-## F. THE TAILGATE LOTS — the stall-marking count equals the recount of the
-##    coarse grid over the census §3 tailgate box (the literals
-##    lat < 42.0225, lon −93.6445…−93.6260 — re-derived from the pack's
-##    parking layer, never through the world's flags), every marking
-##    transform inside the tailgate union and the marking MM mounted white.
-##    (T-249: the lot flats left this family — every dressed lot's asphalt
-##    and its color law are `parking_lot_asphalt`'s now.)
-func _scenario_stadium_complex_dims() -> void:
-	const S := "stadium_complex_dims"
+## The stadium's painted lots: every stall line stands where a recount over the
+## pack's own polygons puts it. (T-302: the bowl and the drum are kit landmarks
+## now, and `landmarks` checks those.)
+func _scenario_tailgate_lots() -> void:
+	const S := "tailgate_lots"
 	var bad: PackedStringArray = PackedStringArray()
-	const JT_ID := "way/613735866"
-	const HI_ID := "way/180651868"
-	const DIM_TOL := 2.0
-	## --- the bake slots, walked independently --------------------------------
-	var jt_center := Vector2.ZERO
-	var hi_center := Vector2.ZERO
-	var jt_parts := {}
-	var hi_parts := {}
-	var chunk_rest: Dictionary = {} ## tile -> the gray family's remainder after the swap
-	var chunk_massing: Dictionary = {} ## tile -> [file massing, non-hero massing]
-	var hero_ids := {}
-	for hid: Variant in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("heroes", []):
-		hero_ids[str(hid)] = true
-	for entry: Dictionary in AmesBaker.read_manifest(AMES_CHUNKS_DIR).get("chunks", []):
-		var tile := Vector2i(int(entry["cx"]), int(entry["cz"]))
-		var doc: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
-		var rest := 0
-		for ph: Dictionary in doc.get("placeholders", []):
-			var pid := str(ph.get("id", ""))
-			if pid == JT_ID:
-				jt_parts[str(ph.get("part", ""))] = jt_parts.get(
-						str(ph.get("part", "")), 0) + 1
-				if str(ph.get("part", "")) == "pitch":
-					jt_center = Vector2(float(ph["p"][0]), float(ph["p"][2]))
-			elif pid == HI_ID:
-				hi_parts[str(ph.get("part", ""))] = hi_parts.get(
-						str(ph.get("part", "")), 0) + 1
-				if str(ph.get("part", "")) == "roof":
-					hi_center = Vector2(float(ph["p"][0]), float(ph["p"][2]))
-			if hero_ids.has(pid):
-				continue ## The slot the hero supersedes — off the gray family.
-			rest += 1
-		chunk_rest[tile] = rest ## The gray family's remainder after the swap.
-		var ma_hero := 0
-		var ma_drawn := 0
-		for m: Dictionary in doc.get("massing", []):
-			ma_drawn += _drawn_parts(m)
-			if hero_ids.has(str(m.get("id", ""))):
-				ma_hero += _drawn_parts(m)
-		chunk_massing[tile] = [ma_drawn, ma_hero]
-	if jt_center == Vector2.ZERO or hi_center == Vector2.ZERO:
-		_check(S, false, "bake slot walk failed: pitch/roof anchors missing")
-		return
-	var jt_file: int = int(jt_parts.get("bowl", 0)) + int(jt_parts.get("berm", 0)) \
-			+ int(jt_parts.get("pitch", 0))
-	var hi_file: int = int(hi_parts.get("drum", 0)) + int(hi_parts.get("roof", 0))
-	if jt_file != 39 or int(jt_parts.get("bowl", 0)) != 36 \
-			or int(jt_parts.get("berm", 0)) != 2 or int(jt_parts.get("pitch", 0)) != 1:
-		bad.append("bake slot walk %s != the bowl's 39 parts (36+2+1)" % str(jt_parts))
-	if hi_file != 13 or int(hi_parts.get("drum", 0)) != 12 \
-			or int(hi_parts.get("roof", 0)) != 1:
-		bad.append("bake slot walk %s != the drum's 13 parts (12+1)" % str(hi_parts))
 	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
 	world.position = AMES_WORLD_OFFSET
 	add_child(world)
 	await get_tree().physics_frame
-	var jt_record := world.stadium_hero_parts
-	var hi_record := world.hilton_hero_parts
-	if jt_record.is_empty() or hi_record.is_empty():
-		_check(S, false, "no retained stadium/Hilton hero parts — the hero never built")
-		world.queue_free()
-		return
-
-	## --- A. the swap, per affected chunk --------------------------------------
-	for tile: Vector2i in [Vector2i(4, 3), Vector2i(4, 4), Vector2i(4, 0), Vector2i(5, 0)]:
-		var chunk_node := world.get_node_or_null("Chunks/Chunk_%d_%d" % [tile.x, tile.y]) as Node3D
-		if chunk_node == null:
-			bad.append("chunk %s missing" % tile)
-			continue
-		var rest: int = chunk_rest.get(tile, 0)
-		var ph_mm := chunk_node.get_node_or_null("Placeholders") as MultiMeshInstance3D
-		if rest == 0:
-			if ph_mm != null:
-				bad.append("chunk %s kept a placeholder MM after the full swap" % tile)
-		elif ph_mm == null or ph_mm.multimesh.instance_count != rest:
-			bad.append("chunk %s placeholder MM %d != the non-superseded remainder %d" % [
-					tile, ph_mm.multimesh.instance_count if ph_mm != null else -1, rest])
-		var want_ma: Array = chunk_massing.get(tile, [0, 0])
-		var ma_mm := chunk_node.get_node_or_null("Massing") as MultiMeshInstance3D
-		var want_ma_count := int(want_ma[0]) - int(want_ma[1])
-		if want_ma_count == 0:
-			if ma_mm != null:
-				bad.append("chunk %s kept a massing MM after the hero retirements" % tile)
-		elif ma_mm == null or ma_mm.multimesh.instance_count != want_ma_count:
-			bad.append("chunk %s massing MM %d != file %d - %d hero bbox" % [tile,
-					ma_mm.multimesh.instance_count if ma_mm != null else -1,
-					want_ma[0], want_ma[1]])
-	var hero_root := world.get_node_or_null("Chunks/Chunk_4_3/HeroJackTrice") as Node3D
-	if hero_root == null:
-		bad.append("no HeroJackTrice under chunk (4,3)")
-	var hilton_root := world.get_node_or_null("Chunks/Chunk_4_0/HeroHilton") as Node3D
-	if hilton_root == null:
-		bad.append("no HeroHilton under chunk (4,0)")
-
-	## --- B. the dims (the T-175 rows re-pinned on the heroes' records) --------
-	var bowl_lo := Vector3(INF, INF, INF)
-	var bowl_hi := Vector3(-INF, -INF, -INF)
-	var berm_lo := Vector3(INF, INF, INF)
-	var berm_hi := Vector3(-INF, -INF, -INF)
-	var pitch := {}
-	var deck_gold := 0
-	var press_lo := Vector3(INF, INF, INF)
-	var press_hi := Vector3(-INF, -INF, -INF)
-	var sukup := {}
-	var board := {}
-	var plaza := {}
-	var pedestal := {}
-	var bronze_lo := Vector3(INF, INF, INF)
-	var bronze_hi := Vector3(-INF, -INF, -INF)
-	for part: Dictionary in jt_record:
-		var p: Vector3 = part["p"]
-		var s: Vector3 = part["s"]
-		var band := str(part["band"])
-		if band.begins_with("bowl") or band == "bowl":
-			bowl_lo = bowl_lo.min(p - s * 0.5)
-			bowl_hi = bowl_hi.max(p + s * 0.5)
-			if band == "bowl_gold":
-				deck_gold += 1
-		elif band == "berm":
-			berm_lo = berm_lo.min(p - s * 0.5)
-			berm_hi = berm_hi.max(p + s * 0.5)
-		elif band == "pitch":
-			pitch = part
-		elif band.begins_with("press"):
-			press_lo = press_lo.min(p - s * 0.5)
-			press_hi = press_hi.max(p + s * 0.5)
-		elif band == "sukup":
-			sukup = part
-		elif band == "videoboard":
-			board = part
-		elif band == "statue_plaza":
-			plaza = part
-		elif band == "statue_stone":
-			pedestal = part
-		elif band == "statue_bronze":
-			bronze_lo = bronze_lo.min(p - s * 0.5)
-			bronze_hi = bronze_hi.max(p + s * 0.5)
-	if bowl_hi == Vector3(-INF, -INF, -INF):
-		bad.append("the bowl ring bands are missing from the record")
-	else:
-		var span := bowl_hi - bowl_lo
-		if absf(span.x - 183.0) > DIM_TOL or absf(span.z - 208.0) > DIM_TOL:
-			bad.append("bowl ring %.1fx%.1f != the survey's 183x208 (+-%.0f)" % [
-					span.x, span.z, DIM_TOL])
-	if pitch.is_empty():
-		bad.append("the pitch part is missing from the record")
-	else:
-		## THE FIELD ORIENTATION: the long axis N–S (s.z 113 > s.x 53 —
-		## z grows southward; the V-09 ground truth).
-		var ps: Vector3 = pitch["s"]
-		if absf(ps.x - 53.0) > 0.05 or absf(ps.z - 113.0) > 0.05:
-			bad.append("pitch %s != the V-09 pitch 53x113 (+-0.05)" % ps)
-		if ps.z <= ps.x:
-			bad.append("pitch long axis %s is NOT north-south — the V-09 assertion" % ps)
-		var pp: Vector3 = pitch["p"]
-		if absf(pp.x - jt_center.x) > 0.05 or absf(pp.z - jt_center.y) > 0.05:
-			bad.append("pitch center %s != the slot center %s" % [pp, jt_center])
-	if berm_hi == Vector3(-INF, -INF, -INF):
-		bad.append("the hillside (berm) band is missing from the record")
-	else:
-		if berm_lo.z >= bowl_lo.z:
-			bad.append("hillside does not reach past the north rim (%.1f >= %.1f)" % [
-					berm_lo.z, bowl_lo.z])
-		var east := false
-		var west := false
-		for part2: Dictionary in jt_record:
-			if str(part2["band"]) == "berm":
-				if (part2["p"] as Vector3).x > jt_center.x:
-					east = true
-				else:
-					west = true
-		if not (east and west):
-			bad.append("hillside lacks a NE/NW side (east=%s west=%s)" % [east, west])
-		if absf(berm_hi.y - 10.5) > 0.05:
-			bad.append("hillside crest %.2f != the stepped 10.5" % berm_hi.y)
-	if press_hi == Vector3(-INF, -INF, -INF):
-		bad.append("the press tower band is missing from the record")
-	else:
-		if press_hi.x >= jt_center.x:
-			bad.append("press tower crosses into the east half (hi.x %.1f)" % press_hi.x)
-		if absf(press_lo.x - (jt_center.x - 91.5)) > 0.05:
-			bad.append("press west face %.2f != ON the ring face %.2f" % [
-					press_lo.x, jt_center.x - 91.5])
-		if absf(press_hi.y - 29.0) > 0.05:
-			bad.append("press roof %.2f != the 3-level tower top 29.0" % press_hi.y)
-		if press_hi.y <= bowl_hi.y:
-			bad.append("press roof %.1f does not rise above the decks %.1f" % [
-					press_hi.y, bowl_hi.y])
-	if sukup.is_empty():
-		bad.append("the Sukup hint is missing from the record")
-	else:
-		if _part_min(sukup).z <= jt_center.y:
-			bad.append("Sukup hint is not at the south end")
-		if absf((sukup["p"] as Vector3).y + (sukup["s"] as Vector3).y * 0.5 - 22.0) > 0.05:
-			bad.append("Sukup top %.2f != the club band 22.0" % [
-					(sukup["p"] as Vector3).y + (sukup["s"] as Vector3).y * 0.5])
-	if board.is_empty():
-		bad.append("the videoboard is missing from the record")
-	else:
-		if _part_max(board).z >= jt_center.y:
-			bad.append("videoboard is not at the north end")
-		var bs: Vector3 = board["s"]
-		if absf(bs.x - 24.2) > 0.05 or absf(bs.y - 11.0) > 0.05 or absf(bs.z - 1.2) > 0.05:
-			bad.append("videoboard %s != the V-11 24.2x11.0 slab" % bs)
-	if plaza.is_empty() or pedestal.is_empty() or bronze_hi == Vector3(-INF, -INF, -INF):
-		bad.append("the statue bands are missing from the record (plaza=%s stone=%s bronze=%s)"
-				% [plaza.is_empty(), pedestal.is_empty(),
-				bronze_hi == Vector3(-INF, -INF, -INF)])
-	else:
-		var want_pos := Vector2(jt_center.x + 58.0, jt_center.y - 140.0)
-		var plaza_xz := Vector2((plaza["p"] as Vector3).x, (plaza["p"] as Vector3).z)
-		if plaza_xz.distance_to(want_pos) > 0.05:
-			bad.append("statue plaza %s != the recorded NE-plaza position %s" % [
-					plaza_xz, want_pos])
-		var pt_top: float = (pedestal["p"] as Vector3).y + (pedestal["s"] as Vector3).y * 0.5
-		if absf(pt_top - 1.32) > 0.05:
-			bad.append("statue pedestal top %.2f != the plinth 1.32" % pt_top)
-		if bronze_lo.y < pt_top - 0.05:
-			bad.append("statue figure sinks into the pedestal")
-		if bronze_hi.y < 2.4:
-			bad.append("statue figure top %.2f lacks presence (want >= 2.4)" % bronze_hi.y)
-	## The drum: ring union + roof overhang + portico east.
-	var drum_lo := Vector3(INF, INF, INF)
-	var drum_hi := Vector3(-INF, -INF, -INF)
-	var roof := {}
-	var canopy := {}
-	var streaks := 0
-	for part3: Dictionary in hi_record:
-		var p3: Vector3 = part3["p"]
-		var s3: Vector3 = part3["s"]
-		var band3 := str(part3["band"])
-		if band3 == "drum" or band3 == "drum_streak":
-			drum_lo = drum_lo.min(p3 - s3 * 0.5)
-			drum_hi = drum_hi.max(p3 + s3 * 0.5)
-			if band3 == "drum_streak":
-				streaks += 1
-		elif band3 == "hilton_roof" and bool(part3.get("mesh", false)):
-			roof = part3
-		elif band3 == "hilton_portico" and absf(s3.y - 1.0) < 0.05:
-			canopy = part3
-	if drum_hi == Vector3(-INF, -INF, -INF):
-		bad.append("the drum bands are missing from the record")
-	else:
-		var dspan := drum_hi - drum_lo
-		if absf(dspan.x - 138.0) > DIM_TOL or absf(dspan.z - 105.0) > DIM_TOL:
-			bad.append("drum ring %.1fx%.1f != the survey's 138x105 (+-%.0f)" % [
-					dspan.x, dspan.z, DIM_TOL])
-	if roof.is_empty():
-		bad.append("the arc roof slab is missing from the record")
-	else:
-		if (roof["p"] as Vector3).distance_to(Vector3(hi_center.x, 21.5, hi_center.y)) > 0.05:
-			bad.append("roof slab %s != the drum roof center" % roof["p"])
-		var rs: Vector3 = roof["s"]
-		if rs.x <= drum_hi.x - drum_lo.x or rs.z <= drum_hi.z - drum_lo.z:
-			bad.append("roof %s does not overhang the drum ring" % rs)
-		if absf((roof["p"] as Vector3).y + 1.5 - 23.0) > 0.05:
-			bad.append("roof top %.2f != the slot's own 23.0" % [
-					(roof["p"] as Vector3).y + 1.5])
-	if canopy.is_empty():
-		bad.append("the portico canopy is missing from the record")
-	else:
-		if _part_min(canopy).x <= drum_hi.x - 20.0:
-			bad.append("portico canopy does not project east")
-
-	## --- C. the palette (§1.3's rows, verbatim scenario literals; the
-	## two seat bands are the ISU brand pair as authored: the shared materials
-	## convert, never the mesh) -----
-	var brand_cardinal: Color = Color("c8102e")
-	var brand_gold: Color = Color("f1be48")
-	var hexes: Dictionary = {
-		"bowl_cardinal": brand_cardinal,
-		"bowl_gold": brand_gold,
-		"end_zone": brand_cardinal,
-		"goalpost": Color("e8c33c"),
-		"light_mast": Color("6b6b69"),
-		"bowl_concrete": Color("9c9c94"),
-		"berm": Color("4e7a3a"),
-		"pitch": Color("4e7a3a"),
-		"field_mark": Color("e8e8e2"),
-		"press_concrete": Color("9c9c94"),
-		"press_glass": Color("6e7b82"),
-		"sukup": Color("c9c68f"),
-		"statue_plaza": Color("9c9c94"),
-		"drum": Color("a69e8f"),
-		"drum_streak": Color("8c857a"),
-		"hilton_roof": Color("a69e8f"),
-		"hilton_portico": Color("a69e8f"),
-	}
-	var bands_seen := {}
-	for record: Array in [jt_record, hi_record]:
-		for part4: Dictionary in record:
-			var band4 := str(part4["band"])
-			bands_seen[band4] = true
-			var got: Color = part4["color"]
-			if band4 == "videoboard" or band4 == "light_head":
-				if _luminance(got) > 0.25:
-					bad.append("%s luminance %.3f > 0.25 — must read black" % [band4, _luminance(got)])
-				continue
-			if band4 == "statue_bronze" or band4 == "statue_stone":
-				if _luminance(got) > 0.35:
-					bad.append("%s luminance %.3f > 0.35 — the dignity dark law" % [
-							band4, _luminance(got)])
-				continue
-			if band4 == "hilton_seal":
-				if _luminance(got) > 0.45:
-					bad.append("hilton seal luminance %.3f > 0.45 — the medallion law" % _luminance(got))
-				continue
-			if not hexes.has(band4):
-				bad.append("band %s wears no pinned §1.3 hex" % band4)
-				continue
-			var want: Color = hexes[band4]
-			if _color_gap(got, want) > 0.02:
-				bad.append("band %s color %s != the pinned hex %s" % [band4, got, want])
-	for need: String in ["bowl_cardinal", "bowl_gold", "bowl_concrete", "berm",
-			"pitch", "field_mark", "end_zone", "goalpost", "light_mast",
-			"light_head", "press_concrete", "press_glass", "sukup",
-			"videoboard", "statue_plaza", "statue_stone", "statue_bronze",
-			"drum", "drum_streak", "hilton_roof", "hilton_portico", "hilton_seal"]:
-		if not bands_seen.has(need):
-			bad.append("band %s never used — the family is missing" % need)
-	if deck_gold < 4:
-		bad.append("gold section accents %d < 4 — the striping read is missing" % deck_gold)
-	if streaks < 2:
-		bad.append("streak panels %d < 2 — the stained-drum read is missing" % streaks)
-
-	## --- F. (T-237) THE FOOTBALL FIELD, THE GOALPOSTS, THE TOWERS ------------
-	## Re-derived off the record: the white-line grammar (two sidelines; the
-	## two end lines, the two goal lines and nine yard lines on the 10 yd
-	## pitch — exactly that set, nothing stray), the two end-zone slabs
-	## between goal and end line, both goalposts' heights, the four corner
-	## light towers outside the bowl's envelope and clear of the Hilton drum.
-	var sidelines := 0
-	var transverse: Array[float] = [] ## the cross-field lines' z off the slot center.
-	var end_zones := 0
-	var end_zone_faults := 0
-	var upright_tops: Array[float] = []
-	var crossbars := 0
-	var masts: Array[Vector3] = []
-	var heads := 0
-	var head_top := 0.0
-	for part5: Dictionary in jt_record:
-		var band5 := str(part5["band"])
-		var p5: Vector3 = part5["p"]
-		var s5: Vector3 = part5["s"]
-		if band5 == "field_mark":
-			if s5.x < 1.0:
-				sidelines += 1
-				if absf(absf(p5.x - jt_center.x) - AmesWorld.STADIUM_FIELD_HALF_W) > 0.01 \
-						or absf(p5.z - jt_center.y) > 0.01 \
-						or s5.z < AmesWorld.STADIUM_END_LINE_Z * 2.0:
-					bad.append("sideline at (%.2f, %.2f) span %.1f is off the field frame" % [
-							p5.x, p5.z, s5.z])
-			else:
-				transverse.append(p5.z - jt_center.y)
-		elif band5 == "end_zone":
-			end_zones += 1
-			var want_c := (AmesWorld.STADIUM_GOAL_LINE_Z + AmesWorld.STADIUM_END_LINE_Z) * 0.5
-			if absf(absf(p5.z - jt_center.y) - want_c) > 0.01 \
-					or s5.z > AmesWorld.STADIUM_END_LINE_Z - AmesWorld.STADIUM_GOAL_LINE_Z \
-					or s5.z < AmesWorld.STADIUM_END_LINE_Z - AmesWorld.STADIUM_GOAL_LINE_Z - 1.0:
-				end_zone_faults += 1
-		elif band5 == "goalpost":
-			if s5.y > 5.0:
-				upright_tops.append(p5.y + s5.y * 0.5)
-			elif s5.x > 5.0:
-				crossbars += 1
-		elif band5 == "light_mast":
-			masts.append(p5)
-			if absf(p5.y * 2.0 - AmesWorld.STADIUM_TOWER_MAST.y) > 0.01 \
-					or not s5.is_equal_approx(AmesWorld.STADIUM_TOWER_MAST):
-				bad.append("light mast at %s size %s is off the pinned mast" % [p5, s5])
-		elif band5 == "light_head":
-			heads += 1
-			head_top = maxf(head_top, p5.y + s5.y * 0.5)
-	if sidelines != 2:
-		bad.append("sidelines %d != 2" % sidelines)
-	var want_lines: Array[float] = [AmesWorld.STADIUM_END_LINE_Z, -AmesWorld.STADIUM_END_LINE_Z,
-			AmesWorld.STADIUM_GOAL_LINE_Z, -AmesWorld.STADIUM_GOAL_LINE_Z]
-	for k: int in range(1, 10):
-		want_lines.append(-AmesWorld.STADIUM_GOAL_LINE_Z + AmesWorld.STADIUM_YARD_STEP * float(k))
-	var line_faults := 0
-	for z: float in transverse:
-		var nearest := INF
-		for wz: float in want_lines:
-			nearest = minf(nearest, absf(z - wz))
-		if nearest > 0.01:
-			line_faults += 1
-	if transverse.size() != want_lines.size() or line_faults != 0:
-		bad.append("cross-field lines %d (want %d: 2 end + 2 goal + 9 yard), stray %d" % [
-				transverse.size(), want_lines.size(), line_faults])
-	if end_zones != 2 or end_zone_faults != 0:
-		bad.append("end zones %d (want 2), off-frame %d" % [end_zones, end_zone_faults])
-	if upright_tops.size() != 4 or crossbars != 2:
-		bad.append("goalposts: %d uprights / %d crossbars (want 4 / 2)" % [
-				upright_tops.size(), crossbars])
-	for top: float in upright_tops:
-		if absf(top - AmesWorld.STADIUM_GOALPOST_TOP) > 0.01:
-			bad.append("upright top %.2f != %.2f" % [top, AmesWorld.STADIUM_GOALPOST_TOP])
-	var quadrants := {}
-	for m: Vector3 in masts:
-		quadrants["%d%d" % [signf(m.x - jt_center.x), signf(m.z - jt_center.y)]] = true
-		if absf(absf(m.x - jt_center.x) - AmesWorld.STADIUM_TOWER_OFFSET.x) > 0.01 \
-				or absf(absf(m.z - jt_center.y) - AmesWorld.STADIUM_TOWER_OFFSET.y) > 0.01:
-			bad.append("light mast at (%.1f, %.1f) is off the pinned corner offset" % [m.x, m.z])
-	if masts.size() != 4 or quadrants.size() != 4 or heads != 4 \
-			or absf(head_top - (AmesWorld.STADIUM_TOWER_MAST.y + AmesWorld.STADIUM_TOWER_HEAD.y)) > 0.01:
-		bad.append("light towers: %d masts over %d quadrants, %d heads, head top %.2f (want 4 / 4 / 4 / %.2f)" % [
-				masts.size(), quadrants.size(), heads, head_top,
-				AmesWorld.STADIUM_TOWER_MAST.y + AmesWorld.STADIUM_TOWER_HEAD.y])
-	## The towers stand OUTSIDE the bowl's envelope and clear of the Hilton drum.
-	var hilton_lo := Vector3(INF, INF, INF)
-	var hilton_hi := Vector3(-INF, -INF, -INF)
-	for part6: Dictionary in hi_record:
-		if str(part6["band"]) == "drum":
-			hilton_lo = hilton_lo.min((part6["p"] as Vector3) - (part6["s"] as Vector3) * 0.5)
-			hilton_hi = hilton_hi.max((part6["p"] as Vector3) + (part6["s"] as Vector3) * 0.5)
-	for m2: Vector3 in masts:
-		if absf(m2.x - jt_center.x) < AmesWorld.STADIUM_RING_RX + AmesWorld.STADIUM_TOWER_MAST.x * 0.5 \
-				and absf(m2.z - jt_center.y) < AmesWorld.STADIUM_RING_RZ + AmesWorld.STADIUM_TOWER_MAST.z * 0.5:
-			bad.append("light mast at (%.1f, %.1f) stands inside the bowl envelope" % [m2.x, m2.z])
-		if hilton_lo.x < INF and m2.x > hilton_lo.x - 6.0 and m2.x < hilton_hi.x + 6.0 \
-				and m2.z > hilton_lo.z - 6.0 and m2.z < hilton_hi.z + 6.0:
-			bad.append("light mast at (%.1f, %.1f) stands in the Hilton drum's footprint" % [m2.x, m2.z])
-	## One MultiMesh still: the live node's instance count is the record's size.
-	if hero_root != null:
-		var jt_mm := hero_root.get_node_or_null("Boxes") as MultiMeshInstance3D
-		if jt_mm == null or jt_mm.multimesh.instance_count != jt_record.size():
-			bad.append("the stadium's one MultiMesh carries %s instances, the record %d" % [
-					jt_mm.multimesh.instance_count if jt_mm != null else -1, jt_record.size()])
-	print("SIM DATA %s: stadium_parts=%d (lines %d + %d sidelines, end zones %d, uprights %d, towers %d) deck_gold=%d" % [
-			S, jt_record.size(), transverse.size(), sidelines, end_zones,
-			upright_tops.size() / 2, masts.size(), deck_gold])
-
-	## --- D. the meshes, live -----------------------------------------------------
-	if hilton_root != null:
-		var roof_node := hilton_root.get_node_or_null("RoofSlab") as MeshInstance3D
-		var seal_node := hilton_root.get_node_or_null("SealDisc") as MeshInstance3D
-		if roof_node == null or seal_node == null:
-			bad.append("a named Hilton mesh is missing (roof=%s seal=%s)" % [
-					roof_node != null, seal_node != null])
-		else:
-			var roof_mat := (roof_node.mesh as ArrayMesh).surface_get_material(0) as StandardMaterial3D
-			if roof_mat == null or _color_gap(roof_mat.albedo_color, Color("a69e8f")) > 0.02:
-				bad.append("roof slab albedo != the Hilton concrete #A69E8F")
-			var seal_mat := (seal_node.mesh as CylinderMesh).material as StandardMaterial3D
-			if seal_mat == null or _luminance(seal_mat.albedo_color) > 0.45:
-				bad.append("seal disc albedo breaks the medallion dark law")
-			## The seal faces EAST (its local +Y turned onto +x).
-			var face_x: Vector3 = seal_node.transform.basis * Vector3.UP
-			if absf(face_x.x - 1.0) > 0.01 or absf(face_x.y) > 0.01:
-				bad.append("seal faces %s != due east" % face_x)
-			## (T-250) THE RELIEF — one dark disc read as a HOLE on the east wall
-			## (the QA pass's frame). The seal is a ring with an inner FACE a step
-			## proud of it and a tone lighter, both inside the medallion law, so it
-			## reads as a framed seal in flat shade. Red-before: the bare disc.
-			var face_node := hilton_root.get_node_or_null("SealFace") as MeshInstance3D
-			if face_node == null:
-				bad.append("the seal has no inner face (SealFace missing) - a bare disc reads as a hole")
-			else:
-				var face_mesh := face_node.mesh as CylinderMesh
-				var face_mat := face_mesh.material as StandardMaterial3D if face_mesh != null else null
-				var ring_mesh := seal_node.mesh as CylinderMesh
-				if face_mesh == null or face_mat == null or ring_mesh == null:
-					bad.append("the seal face carries no cylinder + material")
-				else:
-					## Both cylinders run along their local +Y, turned due east: the
-					## east-most point of each is its origin.x + half its height.
-					var step := (face_node.transform.origin.x + face_mesh.height * 0.5) \
-							- (seal_node.transform.origin.x + ring_mesh.height * 0.5)
-					var face_axis: Vector3 = face_node.transform.basis * Vector3.UP
-					var lum_ring := _luminance(seal_mat.albedo_color)
-					var lum_face := _luminance(face_mat.albedo_color)
-					if step < 0.03 or step > 0.10:
-						bad.append("the seal face stands %.3f m proud of the ring (want 0.03..0.10)" % step)
-					var face_r := face_mesh.top_radius
-					var ring_r := ring_mesh.top_radius
-					if absf(face_mesh.bottom_radius - face_r) > 0.001 \
-							or absf(ring_mesh.bottom_radius - ring_r) > 0.001:
-						bad.append("the seal tapers are not straight cylinders")
-					if face_r > ring_r * 0.85 or face_r < ring_r * 0.6:
-						bad.append("the seal face radius %.2f does not sit inside the ring %.2f" % [
-								face_r, ring_r])
-					if absf(face_axis.x - 1.0) > 0.01 \
-							or (face_node.transform.origin - seal_node.transform.origin).length() > 0.1:
-						bad.append("the seal face is not concentric with the ring, facing east")
-					if lum_face > 0.45 or lum_ring > 0.45 or lum_face - lum_ring < 0.08:
-						bad.append("seal tones ring %.3f / face %.3f break the medallion law or read as one" % [
-								lum_ring, lum_face])
-
-	## --- E. the seams, live ------------------------------------------------------
-	var space := get_world_3d().direct_space_state
-	var probe := func(from: Vector3, to: Vector3) -> Dictionary:
-		var ray := PhysicsRayQueryParameters3D.create(world.to_global(from),
-				world.to_global(to))
-		ray.collision_mask = 1
-		return space.intersect_ray(ray)
-	## The south rim band at x −60, y 10 (the landable row's own re-derivation).
-	var rim_hit: Dictionary = probe.call(Vector3(jt_center.x - 60.0, 10.0, jt_center.y + 140.0),
-			Vector3(jt_center.x - 60.0, 10.0, jt_center.y))
-	if rim_hit.is_empty():
-		bad.append("south rim ray missed — no collider in the decked south rim")
-	else:
-		var rim_z: float = world.to_local((rim_hit as Dictionary)["position"]).z
-		if rim_z < jt_center.y + 87.55 or rim_z > jt_center.y + 95.55:
-			bad.append("south rim ray hit z %.2f outside the band (want %.1f ±4)" % [
-					rim_z, jt_center.y + 91.55])
-	## The north wall's outer face at the ring envelope (y 3, under the 6 m wall).
-	var wall_hit: Dictionary = probe.call(Vector3(jt_center.x, 3.0, jt_center.y - 140.0),
-			Vector3(jt_center.x, 3.0, jt_center.y))
-	if wall_hit.is_empty():
-		bad.append("north wall ray missed")
-	else:
-		var wall_z: float = world.to_local((wall_hit as Dictionary)["position"]).z
-		if absf(wall_z - (jt_center.y - 103.59)) > 2.0:
-			bad.append("north wall face z %.2f != the ring envelope read %.2f (±2)" % [
-					wall_z, jt_center.y - 103.59])
-	## The press tower's west face ON the ring face (y 15 — the glass level).
-	var press_hit: Dictionary = probe.call(Vector3(jt_center.x - 130.0, 15.0, jt_center.y),
-			Vector3(jt_center.x, 15.0, jt_center.y))
-	if press_hit.is_empty():
-		bad.append("press tower ray missed")
-	else:
-		var press_x: float = world.to_local((press_hit as Dictionary)["position"]).x
-		if absf(press_x - (jt_center.x - 91.5)) > 0.3:
-			bad.append("press west face x %.2f != the ring face %.2f (±0.3)" % [
-					press_x, jt_center.x - 91.5])
-	## The ground record (the walkability query). The berm step-1 point sits
-	## under the crest box's own reach (z −115 is inside step 1's z band
-	## −120..−96 but outside step 2's −112..−97); the drum wall point sits
-	## outside the roof's walkable filing (the T-175 slot's own 118 × 90
-	## box, kept byte-identical) on the ring band.
-	var queries := [
-		[Vector3(jt_center.x, 0.0, jt_center.y), 0.6, "pitch"],
-		[Vector3(jt_center.x + 52.0, 0.0, jt_center.y - 115.0), 6.0, "berm step 1"],
-		[Vector3(jt_center.x + 52.0, 0.0, jt_center.y - 104.5), 10.5, "berm crest"],
-		[Vector3(jt_center.x, 0.0, jt_center.y + 95.0), 16.0, "south deck"],
-		[Vector3(jt_center.x - 79.0, 0.0, jt_center.y), 29.0, "press roof"],
-		[Vector3(jt_center.x, 0.0, jt_center.y + 86.0), 22.0, "Sukup top"],
-		[Vector3(jt_center.x, 0.0, jt_center.y - 105.0), 29.0, "videoboard top"],
-		[Vector3(jt_center.x + 58.0, 0.0, jt_center.y - 140.0), 1.32, "statue pedestal"],
-		[Vector3(hi_center.x, 0.0, hi_center.y - 50.0), 20.0, "drum wall"],
-		[Vector3(hi_center.x, 0.0, hi_center.y), 23.0, "drum roof"],
-		[Vector3(hi_center.x + 72.0, 0.0, hi_center.y), 9.2, "portico canopy"],
-	]
-	for q: Array in queries:
-		var got_h := world.ground_height(world.to_global(q[0] as Vector3))
-		if absf(got_h - float(q[1])) > 0.05:
-			bad.append("ground record at %s answers %.3f != the %s %.1f" % [
-					q[2], got_h, q[2], float(q[1])])
-	## The roof crumbs: the stadium's at the press-tower roof (the re-pin
-	## this swap makes — the superseded ring-top read re-anchors), Hilton's
-	## byte-identical at the drum roof top.
-	var lift: float = AmesWorld.SPOT_LIFT
-	for crumb: Array in [[Vector3(jt_center.x - 79.0, 29.0 + lift, jt_center.y), "press tower"],
-			[Vector3(hi_center.x, 23.0 + lift, hi_center.y), "drum roof"]]:
-		var crumb_ok := false
-		for i: int in world.bread_spots.size():
-			if world.bread_spots[i].distance_to(crumb[0]) < 0.005 \
-					and i < world.bread_spot_kinds.size() \
-					and world.bread_spot_kinds[i] == City.BreadKind.ROOF:
-				crumb_ok = true
-				break
-		if not crumb_ok:
-			bad.append("no roof crumb at the %s %s" % [crumb[1], crumb[0]])
-
 	## --- F. the tailgate lots (the census §3 box, re-derived here) --------------
 	var lot_polys: Array[PackedVector2Array] = []
 	var union := Rect2()
@@ -11776,13 +11165,7 @@ func _scenario_stadium_complex_dims() -> void:
 		elif marks_node.multimesh.instance_count != world.lot_marking_xfs.size():
 			bad.append("marking MM %d != the retained record %d" % [
 						marks_node.multimesh.instance_count, world.lot_marking_xfs.size()])
-	_check(S, bad.is_empty(), "jt=%d hi=%d bowl=%.1fx%.1f drum=%.1fx%.1f lots=%d/%d; %s"
-			% [jt_record.size(), hi_record.size(),
-			bowl_hi.x - bowl_lo.x if bowl_hi.x > -INF else -1.0,
-			bowl_hi.z - bowl_lo.z if bowl_hi.z > -INF else -1.0,
-			drum_hi.x - drum_lo.x if drum_hi.x > -INF else -1.0,
-			drum_hi.z - drum_lo.z if drum_hi.z > -INF else -1.0,
-			world.lot_flat_tris, world.lot_marking_xfs.size(), "; ".join(bad)])
+	_check(S, bad.is_empty(), "lots=%d/%d; %s" % [world.lot_flat_tris, world.lot_marking_xfs.size(), "; ".join(bad)])
 	world.queue_free()
 
 
@@ -11821,16 +11204,16 @@ func _scenario_tailgate_dressing_pins() -> void:
 	## The landed landing (re-pinned per re-bake like the census row's 8798):
 	## the totals the first splitmix landing measured, pinned so a pack or
 	## law drift fails the same night instead of silently re-reading.
-	const LANDED_TENTS := 193 ## (T-303) true walls free lots the bounding boxes covered.
-	const LANDED_RVS := 48
-	const LANDED_TABLES := 109
+	const LANDED_TENTS := 192 ## (T-302) the stadium's south steps stand on a few stalls.
+	const LANDED_RVS := 47
+	const LANDED_TABLES := 107
 	const LANDED_FLAGS := 29
 	const LANDED_NEAR := 9
 	const LANDED_MID := 4
 	const LANDED_FAR := 13
 	const LANDED_CANOPY_CARDINAL := 73
 	const LANDED_CANOPY_GOLD := 56
-	const LANDED_CANOPY_WHITE := 64
+	const LANDED_CANOPY_WHITE := 63
 	var bad: PackedStringArray = PackedStringArray()
 
 	## --- the scenario's own data walks (never the world's flags) -------------
@@ -14853,10 +14236,6 @@ func _scenario_r3_cutover_swap_set() -> void:
 	const RING := [
 		{"ticket": "T-190", "id": "way/861201396", "kind": "placeholder",
 			"record": "marston_hero_parts", "hero": "", "tol": 5.0},
-		{"ticket": "T-191", "id": "way/613735866", "kind": "placeholder",
-			"record": "stadium_hero_parts", "hero": "", "tol": 12.0},
-		{"ticket": "T-191", "id": "way/180651868", "kind": "placeholder",
-			"record": "hilton_hero_parts", "hero": "", "tol": 5.0},
 		## The bandshell's hero stands at the TRUE OSM structure position,
 		## ~35 m north of the retired slot's POI centroid — T-192's ticketed
 		## exception, hence the wide tolerance on this one row.
@@ -17063,8 +16442,8 @@ func _scenario_campus_plaques_pins() -> void:
 		"mu": ["kit", "MemorialUnion"],
 		"parks": ["kit", "ParksLibrary"],
 		"marston_tower": ["marston_hero_parts", ""],
-		"jack_trice": ["stadium_hero_parts", ""],
-		"hilton": ["hilton_hero_parts", ""],
+		"jack_trice": ["kit", "JackTrice"],
+		"hilton": ["kit", "Hilton"],
 		"city_hall": ["civic_hero_parts", "cityhall"],
 		"depot": ["depot_hero_parts", ""],
 		"reiman_gardens": ["gardens_hero_parts", ""], ## (T-204) The ticket's own hero.
@@ -17709,7 +17088,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	const RING_REPORT := {
 		## R1 — the base bake + the survival re-base (T-171/T-172/T-173/T-176).
 		"buildings": 10783,
-		"crumb_spots": 31527, ## (T-234 r2) −167: the water placement guard drops
+		"crumb_spots": 31523, ## (T-234 r2) −167: the water placement guard drops
 		## the spots that used to sit ON water (the field lattice on Ada
 		## Hayden's open water, the creek ribbons' wet-side ring points, the
 		## river bank's interior lattice) and the generalized shore rings
@@ -17729,14 +17108,12 @@ func _scenario_r5_cutover_ledger() -> void:
 		"ped_benches": 10,
 		"parking_lots": 106, ## (T-241) the depot yard.
 		"parking_curb_runs": 92,
-		"parking_dressed": 8963, ## (T-249) the core box took 123 east-edge stalls
+		"parking_dressed": 8937, ## (T-249) the core box took 123 east-edge stalls
 		"swans": 2,
 		"crossbuck_crossings": 14,
 		"train_boxes": 32,
 		## R3 — the landmarks (T-185..T-195, T-204).
 		"marston_parts": 62,
-		"stadium_parts": 106,
-		"hilton_parts": 18, ## (T-250) +1 the seal face's record entry
 		"bandshell_parts": 65,
 		"civic_parts": 12,
 		"depot_parts": 28,
@@ -17761,9 +17138,9 @@ func _scenario_r5_cutover_ledger() -> void:
 		"street_blades": 164, ## (T-242) +34 blades
 		"campus_plaques": 12,
 		## R5 — the edges + the life (T-208's dress; the rest walked below).
-		"tailgate_tents": 193,
-		"tailgate_rvs": 48,
-		"tailgate_tables": 109,
+		"tailgate_tents": 192,
+		"tailgate_rvs": 47,
+		"tailgate_tables": 107,
 		"tailgate_flags": 29,
 	}
 	const RING_ROOTS := ["Chunks", "Intersections", "PedZones", "Parking",
@@ -17798,7 +17175,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	}
 	## The tailgate join (T-208's pins, walked off the live dress records).
 	const TG_TIERS := [9, 4, 13]
-	const TG_CANOPY := [73, 56, 64]
+	const TG_CANOPY := [73, 56, 63]
 	## The T-209 audit numbers (the memory ledger, re-measured per run — a
 	## moved byte of world cost re-pins here AND in the owning row). T-232's
 	## re-bake: the Jewell branch + yard spurs' ballast and ties run through
@@ -17832,11 +17209,11 @@ func _scenario_r5_cutover_ledger() -> void:
 	## held no boulevard tree, so 20 MultiMeshes; the poses see 20 and 2 of them.
 	## (T-302) Thirteen kit landmarks on campus replace the box-built heroes:
 	## two fewer nodes, 35 fewer instances, +4,760 B of polygon ground records.
-	const AUDIT_MM_NODES := 2063
-	const AUDIT_INSTANCES := 78216
-	const AUDIT_BUFFER_BYTES := 12023376
+	const AUDIT_MM_NODES := 2061
+	const AUDIT_INSTANCES := 78148
+	const AUDIT_BUFFER_BYTES := 12029432
 	const AUDIT_MAX_MM_PER_CHUNK := 8
-	const AUDIT_CRUISE_DRAWS := 859
+	const AUDIT_CRUISE_DRAWS := 858
 	const AUDIT_HOVER_DRAWS := 82
 	## The T-173 budgets, re-stated (the budget row's own consts — its
 	## re-pins re-pin here).
@@ -29168,7 +28545,7 @@ func _scenario_streamed_world_matches() -> void:
 	## What only a mounted chunk adds; equal once all are in (law C).
 	const PER_CHUNK_REPORT: Array[String] = ["instances", "mm_nodes", "buffer_bytes",
 			"campanile_parts", "campus_row_parts", "mu_parks_parts", "marston_parts",
-			"stadium_parts", "hilton_parts", "bandshell_parts", "civic_parts",
+			"bandshell_parts", "civic_parts",
 			"depot_parts", "elevator_parts", "gardens_parts"]
 	var bad := PackedStringArray()
 	var prev_override := AmesWorld.stream_override
@@ -29387,7 +28764,6 @@ func _sign_places(world: AmesWorld) -> Array[Transform3D]:
 
 func _hero_part_counts(world: AmesWorld) -> Array[int]:
 	return [world.landmark_parts.size(), world.marston_hero_parts.size(),
-			world.stadium_hero_parts.size(), world.hilton_hero_parts.size(),
 			world.bandshell_hero_parts.size(), world.civic_hero_parts.size(),
 			world.civic_tank_hero_parts.size(), world.depot_hero_parts.size(),
 			world.elevator_hero_parts.size(), world.gardens_hero_parts.size(),

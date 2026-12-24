@@ -249,6 +249,37 @@ func patch(ring: PackedVector2Array, y: float, color: Color) -> void:
 				Vector3(ring[tris[i + 2]].x, y, ring[tris[i + 2]].y), Vector3.UP, color)
 
 
+## A flat coloured panel standing `off` a surface, with its four edges: letters,
+## stripes, screens. Its corner is `at` and it spans the vectors `u` and `v`.
+func panel(at: Vector3, u: Vector3, v: Vector3, off: Vector3, color: Color) -> void:
+	var a := at + off
+	_quad(_frame, a, a + u, a + u + v, a + v, off, color)
+	if off.length() > 0.1:
+		for edge: Array in [[at, u, -v], [at + v, u, v], [at, v, -u], [at + u, v, u]]:
+			var foot: Vector3 = edge[0]
+			var along: Vector3 = edge[1]
+			_quad(_frame, foot, foot + along, foot + along + off, foot + off, edge[2], color)
+
+
+## One flat coloured four-sided face, lifted `off` the surface under it. Its lit
+## side is the side `off` points to, or up when it is zero.
+func quad(corners: Array, off: Vector3, color: Color) -> void:
+	var out := off if off.length() > 0.001 else Vector3.UP
+	_quad(_frame, corners[0] + off, corners[1] + off, corners[2] + off, corners[3] + off, out, color)
+
+
+## A sloping surface the bird can stand on, filed as `steps` level strips. `low`
+## and `high` are its lower and upper edges, each two points.
+func slope(low: Array, high: Array, steps: int) -> void:
+	for i: int in steps:
+		var ring := PackedVector2Array()
+		for corner: Array in [[0, i], [1, i], [1, i + 1], [0, i + 1]]:
+			var p: Vector3 = _frame * (low[corner[0]] as Vector3).lerp(high[corner[0]],
+					float(corner[1]) / steps)
+			ring.append(Vector2(p.x, p.z))
+		tops.append({"ring": ring, "top": lerpf(low[0].y, high[0].y, (i + 0.5) / steps)})
+
+
 ## Where the roof bread lies: a point the bird can stand on.
 func crumb(at: Vector3) -> void:
 	perch = _frame * at

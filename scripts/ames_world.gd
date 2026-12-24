@@ -409,18 +409,6 @@ var campus_plaza_tris: int = 0
 ## dims and palette arms walk one record; the LIVE material arms re-prove the
 ## meshes themselves.
 var marston_hero_parts: Array[Dictionary] = []
-## (T-191) The Jack Trice Stadium hero's part record, retained on the same
-## headless-visibility law: every box the build emitted —
-## `{hero, band, p, s, color, collide, mesh}` in world-local (pack)
-## coordinates. The bowl ring bands carry their per-band palette (the
-## cardinal seat field, the gold section accents, the concrete north wall)
-## so the dims arm can union the ring by band prefix while the palette arm
-## walks the exact hexes.
-var stadium_hero_parts: Array[Dictionary] = []
-## (T-191) The Hilton Coliseum hero's part record, same shape — the drum
-## segments (concrete + streak panels), the arc roof slab, the portico
-## canopy/columns and the seal medallion (`mesh` marks the named extras).
-var hilton_hero_parts: Array[Dictionary] = []
 ## (T-191) The lot dress records: the paved flats' ear-clip tri count and
 ## the white stall-marking transforms (world-local), retained on the
 ## headless law. (T-249) The flats paint EVERY dressed lot now —
@@ -453,10 +441,6 @@ var tailgate_dress_lots: Dictionary = {}
 ## retained so the per-lot collider bodies can be built after the dress
 ## walk and re-counted by the gate. Rebuilds with the world.
 var tailgate_prop_sites: Dictionary = {}
-## (T-208) The bake's Jack Trice pitch anchor (pack-local), recorded by the
-## stadium hero build and read by the tailgate dress's stadium-ward gradient
-## — one data source (the hero's own slot), never a second pinned center.
-var _stadium_pitch_center := Vector2.ZERO
 ## (T-192) The Durham Bandshell hero's part record, the T-191 law carried
 ## downtown: every box the build emitted —
 ## `{hero, band, p, s, color, collide, mesh}` in world-local (pack)
@@ -871,8 +855,6 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	campus_slab_tris = 0
 	campus_plaza_tris = 0
 	marston_hero_parts = [] ## (T-190) The Marston tower record rebuilds with it.
-	stadium_hero_parts = [] ## (T-191) The stadium-complex record rebuilds with the world.
-	hilton_hero_parts = [] ## (T-191) The Hilton drum record rebuilds with it.
 	lot_flat_tris = 0 ## (T-191) The tailgate-lot dress records rebuild with it.
 	lot_flat_lots = 0 ## (T-249) The lot-asphalt records rebuild with it.
 	lot_flat_clipped = 0
@@ -889,7 +871,6 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	tailgate_flag_colors = []
 	tailgate_dress_lots = {}
 	tailgate_prop_sites = {} ## (T-243) The prop solids rebuild with the world.
-	_stadium_pitch_center = Vector2.ZERO
 	bandshell_hero_parts = [] ## (T-192) The downtown records rebuild with the world.
 	civic_hero_parts = []
 	civic_tank_hero_parts = [] ## (T-193) The civic tank record rebuilds with the world.
@@ -985,7 +966,6 @@ func chunk_records() -> Dictionary:
 		"roof_spots": _roof_spots,
 		"hero_roof_tops": _hero_roof_tops,
 		"fabric_row_slots": _fabric_row_slots,
-		"stadium_pitch_center": _stadium_pitch_center,
 		"sign_bodies": AmesVenueSigns.read_bodies(),
 	}
 
@@ -999,7 +979,6 @@ func _set_chunk_records(records: Dictionary) -> void:
 	_roof_spots.assign(records["roof_spots"])
 	_hero_roof_tops = records["hero_roof_tops"]
 	_fabric_row_slots.assign(records["fabric_row_slots"])
-	_stadium_pitch_center = records["stadium_pitch_center"]
 	AmesVenueSigns.bodies = records["sign_bodies"]
 
 
@@ -1240,8 +1219,6 @@ func _finalize_finish_report() -> void:
 		"water_bodies": _water_bodies.size(),
 		"swans": swans.size(),
 		"marston_parts": marston_hero_parts.size(), ## (T-190) The water-tower hero is live.
-		"stadium_parts": stadium_hero_parts.size(), ## (T-191) The bowl hero is live.
-		"hilton_parts": hilton_hero_parts.size(), ## (T-191) The drum hero is live.
 		"lot_flat_tris": lot_flat_tris, ## (T-191, T-249) Every dressed lot's flat is live.
 		"lot_flat_lots": lot_flat_lots, ## (T-249) The dressed lots the one family paints.
 		"lot_flat_clipped": lot_flat_clipped, ## (T-249) The lots cut at the core box.
@@ -3577,7 +3554,6 @@ func _collect_roof_spots(chunk: Dictionary) -> void:
 		var hero_id := str(ph.get("id", ""))
 		if not _hero_ids.has(hero_id) or AmesLandmarks.replaces(hero_id) \
 				or hero_id == MARSTON_TOWER_HERO_ID \
-				or hero_id == JACK_TRICE_HERO_ID or hero_id == HILTON_HERO_ID \
 				or hero_id == DEPOT_HERO_ID:
 			continue ## These file their own true tops in their builds.
 		var top := float(ph["p"][1]) + float(ph["s"][1]) * 0.5
@@ -3773,8 +3749,6 @@ func _mount_chunk(entry: Dictionary, tile: Vector2i, chunk: Dictionary) -> void:
 	_build_ground_record(chunk)
 	_collect_roof_spots(chunk) ## (T-176) the roof-crumb hosts, while the doc is in hand.
 	_build_marston_hero(chunk_root, chunk, center, chunk_body) ## (T-190) the water-tower hero rides its own chunk.
-	_build_stadium_hero(chunk_root, chunk, center, chunk_body) ## (T-191) the bowl hero rides its carrier chunk.
-	_build_hilton_hero(chunk_root, chunk, center, chunk_body) ## (T-191) the drum hero rides its carrier chunk.
 	_build_downtown_heroes(chunk_root, chunk, center, chunk_body) ## (T-192) the bandshell + civic pair ride their carrier chunks.
 	_build_civic_tank_heroes(chunk_root, chunk, center, chunk_body) ## (T-193) the city tanks ride theirs.
 	_build_depot_hero(chunk_root, chunk, center, chunk_body) ## (T-194) the depot rides its carrier chunk.
@@ -4348,14 +4322,6 @@ func _build_chunk_colliders(chunk_root: Node3D, chunk: Dictionary, center: Vecto
 			## files the shapes (the splayed legs as rotated boxes, the round
 			## families as convex cylinders); no capture.
 			continue
-		if pid == JACK_TRICE_HERO_ID or pid == HILTON_HERO_ID:
-			## (T-191) The stadium + Hilton heroes supersede their slots'
-			## placeholder parts the same 1:1 way (the bowl's ring/berm/pitch,
-			## the drum's ring/roof) — their builds file the shapes (the ring
-			## segments on the bake's own chord schedule, the hillside/press/
-			## Sukup/statue/portico boxes, the roofs as convex solids); no
-			## capture.
-			continue
 		if pid == BANDSHELL_SLOT_ID:
 			## (T-192) The bandshell hero supersedes its slot's seven shell
 			## piers + stage deck the same 1:1 way — its build files the
@@ -4681,7 +4647,6 @@ func _queue_aabb_from_dict_parts(parts: Array[Dictionary]) -> AABB:
 func _row_superseded_placeholder(id: String) -> bool:
 	return AmesLandmarks.replaces(id) \
 			or id == MARSTON_TOWER_HERO_ID \
-			or id == JACK_TRICE_HERO_ID or id == HILTON_HERO_ID \
 			or id == BANDSHELL_SLOT_ID \
 			or id == CITY_TANK_NORTH_HERO_ID or id == CITY_TANK_SOUTHWEST_HERO_ID \
 			or id == DEPOT_HERO_ID \
@@ -5204,225 +5169,13 @@ func _marston_tower_extras(c: Vector2) -> Array[Dictionary]:
 	return out
 
 
-## --- T-191 the Jack Trice Stadium complex hero ------------------------------
-## The town's biggest silhouette set, one complex — the #1 and #2
-## from-the-air reads (the bowl + the drum) — swapping the T-175 placeholder
-## slots 1:1 on the T-186 law. `way/613735866` (the bowl) and
-## `way/180651868` (the drum) already ride the bake manifest's `heroes`
-## list, so their bbox massing is skipped by every massing family; the
-## heroes supersede the slots' placeholder parts through
-## `_row_superseded_placeholder` (the bowl's 22+14 ring segments + 2 berms +
-## pitch across chunks (4,3)/(4,4); the drum's 12 segments + roof across
-## (4,0)/(5,0)).
-##
-## The silhouette is MODELING-SPECS §1.3's photo read (`images/stadium/20`
-## the west gate facade with the flanking berms · `21` the glass gable ·
-## `22` the drum): a concrete bowl 183 × 208 m long axis N–S (V-09 — the
-## field runs NORTH–SOUTH, standard; the "Wikipedia east–west" line was a
-## misquote — verification ledger V-09), double-decked sideline grandstands
-## whose seats read brick-red from OUTSIDE with the gold section accents,
-## the 3-level press/suite tower on the WEST sideline (1997), the glass
-## Sukup endzone-club hint closing the SOUTH end over the bowl (2015; the
-## authored south mass `way/613735869` keeps the exterior read), the north
-## videoboard (11 × 24.2 m, added 2011 — V-11) over the Jacobson mass, and
-## the NORTH grass hillside wedge (V-11: GA berms in the NE/NW corners)
-## crested past the bowl's north rim. The naming timeline is ground truth
-## and rides these comments (TRADITIONS §3 / F-15): students fought for the
-## name from 1973–74, the FIELD named 1984 (informal use from the 1975
-## opening as Cyclone Stadium / Jack Trice Field), the STATUE dedicated
-## 1988 on Central Campus and MOVED here when the STADIUM was renamed
-## Jack Trice Stadium in 1997, the street Jack Trice Way in 2023 — the
-## only D-I FBS stadium named for a Black man; the CYCLONES facade letters
-## defer to R4's legal pass (text), and the statue is a simplified
-## dignified read: presence, the forward crouch of the "Fight low, with
-## your eyes open" letter, no face, no caricature. The statue POSITION is
-## a survey-anchored approximation recorded right here (the V-30 law: no
-## sourced statue coordinate exists in the survey): the northeast plaza
-## between the hillside wedge and the east lots, overlooking the bowl.
-## Hilton: the low 12-sided board-formed concrete drum 138 × 105 m with
-## the stain-streak panels, the shallow arc roof overhang and the east
-## entry portico hint (canopy + columns + the ISU-seal medallion
-## silhouette — the T-190 medallion law; the cast HILTON COLISEUM letters
-## defer to R4's legal pass). Tailgate lots: the pack's own Iowa State
-## Center lot polygons (census §3 — 19 mapped, 8.9 ha, the tailgate box
-## filter `ames_parking.gd` carries) painted as paved flats with a white
-## stall-marking hint — the populated dressing is T-208's. Like every
-## corner dress: pure pack-derived geometry, zero RNG of any stream — a
-## rebuild reproduces every transform byte-identically — and the part
-## records are retained for the gates (headless runs cannot read
-## MultiMesh instances back).
-
-const JACK_TRICE_HERO_ID := "way/613735866"
-const HILTON_HERO_ID := "way/180651868"
-
-## (T-191) The pinned palette — MODELING-SPECS §1.3's rows, verbatim EXCEPT
-## the two seat bands (T-237, next).
-## (T-237) THE BRAND PAIR — ISU's published cardinal + gold, brighter than the
-## survey's §1.3 photo estimates (#A6192E / #C9A94E).
-const STADIUM_SEAT_CARDINAL := Color(0.784, 0.063, 0.180) ## #C8102E: the seat field (dominant) + the end zones.
-const STADIUM_SEAT_GOLD := Color(0.945, 0.745, 0.282) ## #F1BE48: the section accents.
-const STADIUM_CONCRETE := Color(0.612, 0.612, 0.58) ## #9C9C94 the weathered bowl concrete.
-const STADIUM_PRESS_GLASS := Color(0.431, 0.482, 0.51) ## #6E7B82 the press tower glass/steel.
-const STADIUM_SUKUP_GLASS := Color(0.788, 0.776, 0.561) ## #C9C68F the pale yellow-green club glass.
-const STADIUM_FIELD_GRASS := Color(0.306, 0.478, 0.227) ## #4E7A3A the field grass (and the berms).
-const STADIUM_FIELD_MARK := Color(0.91, 0.91, 0.886) ## #E8E8E2 the white markings.
-## (T-237) The goalposts' yellow — a survey-free estimate (no §1.3 row): it
-## must stand off both the white lines and the gold seats.
-const STADIUM_GOALPOST := Color(0.909, 0.765, 0.235) ## #E8C33C the goalposts.
+## The stadium's own cardinal and gold, worn by the tailgate canopies too.
+const STADIUM_SEAT_CARDINAL := Color(0.784, 0.063, 0.180) ## #C8102E
+const STADIUM_SEAT_GOLD := Color(0.945, 0.745, 0.282) ## #F1BE48
 const LOT_ASPHALT := Color(0.337, 0.345, 0.361) ## #56585C the tailgate asphalt.
-const LOT_MARKING := Color(0.91, 0.91, 0.886) ## the white stall lines (the §1.3 markings row).
-const HILTON_CONCRETE := Color(0.651, 0.62, 0.561) ## #A69E8F the board-formed concrete.
-const HILTON_STREAK := Color(0.549, 0.522, 0.478) ## #8C857A the stain streaks.
-
-## The bands that carry NO survey hex, held by darkness laws (the campanile
-## `hand` precedent): the videoboard slab (L1 black + emissive), the statue
-## bronze + stone (the dignity read — dark, quiet, no caricature), and the
-## Hilton seal (the medallion silhouette).
-const STADIUM_VIDEOBOARD := Color(0.12, 0.12, 0.13) ## Dark law: luminance ≤ 0.25.
-const STATUE_BRONZE := Color(0.29, 0.22, 0.15) ## Dark law: luminance ≤ 0.35.
-const STATUE_STONE := Color(0.34, 0.34, 0.33) ## Dark law: luminance ≤ 0.35.
-## (T-250) The seal's relief: the one dark disc read as a HOLE on the east
-## wall — that face sits in the sun's shade, which crushes a 0.38 albedo to
-## near-black. The seal is a ring around an inner FACE a step proud of it and
-## a tone lighter; both stay inside the medallion law.
-const HILTON_SEAL := Color(0.30, 0.28, 0.255) ## The ring. Medallion law: luminance ≤ 0.45.
-const HILTON_SEAL_FACE := Color(0.46, 0.44, 0.41) ## The proud inner face. Same law.
-## (T-237) The four corner light towers: a pale steel mast and a near-black
-## lamp head (no `Light3D` — night floodlighting stays out of scope). Both
-## are estimates: the survey lists no tower.
-const STADIUM_LIGHT_MAST := Color(0.42, 0.42, 0.41) ## #6B6B69 the mast steel (mid-grey: a pale mast vanished against the pale ground at 500 m).
-const STADIUM_LIGHT_HEAD := Color(0.12, 0.12, 0.13) ## Dark law: luminance ≤ 0.25.
-
-## (T-191) The pinned bowl geometry — the T-175 slot numbers kept EXACTLY:
-## the ring's outer face at the survey's 91.5 × 104.0 half-extents (the
-## 183 × 208 m envelope, V-09), built on the bake's own chord schedule (36
-## segments, 20 m band, inward shift width/2 — the `_ring_parts` geometry
-## the placeholder baked, now decked). Double-decked sidelines (LANDMARKS
-## C6): the upper deck cantilevers 7 m over the lower deck at the same
-## outer face, the end zones ride one deck, and the north end drops to the
-## low wall the grass hillside crests over.
-const STADIUM_RING_RX := 91.5
-const STADIUM_RING_RZ := 104.0
-const STADIUM_RING_SEGMENTS := 36
-const STADIUM_RING_WIDTH := 20.0
-const STADIUM_SIDE_LOWER_TOP := 10.5
-const STADIUM_SIDE_UPPER_TOP := 19.5
-const STADIUM_SIDE_UPPER_WIDTH := 13.0
-const STADIUM_END_TOP := 16.0
-const STADIUM_NORTH_WALL_TOP := 6.0
-## The west press/suite tower (1997, 3 levels — LANDMARKS C6): concrete
-## base + two glass levels + the roof slab, its west face ON the ring's
-## outer face, rising above the sideline decks.
-const STADIUM_PRESS_X := -79.0 ## The base center x offset (25 m deep, −91.5..−66.5).
-const STADIUM_PRESS_HALF_Z := 30.0
-const STADIUM_PRESS_TOP := 29.0
-## The Sukup Endzone Club hint (2015 south enclosure): the pale glass band
-## closing the south end over the deck, inner face flush.
-const STADIUM_SUKUP_TOP := 22.0
-## The north videoboard (V-11: 11 × 24.2 m, added 2011), mounted over the
-## Jacobson mass at the north end, face to the field (south).
-const STADIUM_VIDEOBOARD_SIZE := Vector3(24.2, 11.0, 1.2)
-const STADIUM_VIDEOBOARD_CENTER := Vector3(0.0, 23.5, -105.0)
-## The north grass hillside (V-11: GA berms in the NE/NW corners): two
-## grass steps per side, crested past the bowl's north rim (the berm
-## union's north edge sits beyond the ring's — the T-175 reach law). The
-## x bands clear the authored Jacobson mass (x 1166.7..1210.7 pack-local).
-const STADIUM_BERM_STEP1 := Vector3(36.0, 6.0, 24.0) ## Center y 3.0, z offset −108.
-const STADIUM_BERM_STEP2 := Vector3(24.0, 4.5, 15.0) ## Center y 8.25, z offset −104.5.
-const STADIUM_BERM_X := 52.0
-## The pitch (V-09: "MidAmerican Field" 53 m E–W × 113 m N–S — the N–S
-## orientation IS the AC assertion), kept at the slot's own 0.6 deck.
-const STADIUM_PITCH_SIZE := Vector3(53.0, 0.6, 113.0)
-## (T-237) THE FOOTBALL FIELD inside that deck — the NCAA layout in metres:
-## 160 ft (48.77) between the sidelines, 100 yd (91.44) between the goal
-## lines, a 10 yd (9.144) end zone beyond each. The T-191 "touchline
-## rectangle + mid line" read as a soccer pitch; this is the real game's
-## grammar (lines every 10 yd — the 5 yd set shimmers at the orbit's range).
-const STADIUM_FIELD_HALF_W := 24.384 ## The sidelines (x ±).
-const STADIUM_GOAL_LINE_Z := 45.72 ## The goal lines (z ±).
-const STADIUM_END_LINE_Z := 54.864 ## The end lines (z ±) — goal line + 10 yd.
-const STADIUM_YARD_STEP := 9.144 ## The yard-line pitch (10 yd).
-const STADIUM_MARK_Y := 0.63 ## The lines' center: 30 mm proud of the deck.
-const STADIUM_END_ZONE_Y := 0.62 ## The end-zone slabs' center: top 0.04 under the lines' top.
-## One goalpost: the base post to the crossbar, the crossbar, two uprights.
-const STADIUM_GOALPOST_TOP := 9.45 ## The uprights' top (≈ 8.85 over the deck).
-const STADIUM_GOALPOST_CROSSBAR_Y := 3.65
-const STADIUM_GOALPOST_HALF_SPAN := 2.875 ## The uprights (x ±) — 18'6" outside to outside.
-## The four corner light towers at the fenced-site corners (offsets from
-## the bowl center — clear of the ring's corner, the Jacobson mass, the
-## Sukup enclosure and the statue plaza).
-const STADIUM_TOWER_OFFSET := Vector2(95.0, 115.0)
-const STADIUM_TOWER_MAST := Vector3(2.0, 36.0, 2.0) ## Center y 18.0 — the complex's tallest part (the press tower tops at 29).
-const STADIUM_TOWER_HEAD := Vector3(10.0, 2.4, 4.0) ## Center y 37.2 — the lamp bank.
-## The Jack Trice statue at the northeast plaza (the survey-anchored
-## approximation recorded in the section header): plaza offset from the
-## bowl center. The figure is the simplified dignified read — the crouch
-## of the October 5, 1923 letter, head up, eyes toward the play (south,
-## the bowl side).
-const STADIUM_STATUE_OFFSET := Vector2(58.0, -140.0)
-
-## (T-191) The pinned Hilton geometry — the T-175 slot numbers kept
-## EXACTLY: the 12-sided drum's outer face at the survey's 69 × 52.5
-## half-extents (138 × 105 m, §1.3), the drum wall to 20.0, the arc roof
-## closing at the slot's own 23.0 with the §1.3 overhang (3 m past the
-## face) replacing the old inset roof box, and the east entry portico
-## hint (the POI faces University Boulevard, east — `facing_deg` 75.1).
-const HILTON_RING_RX := 69.0
-const HILTON_RING_RZ := 52.5
-const HILTON_RING_SEGMENTS := 12
-const HILTON_RING_WIDTH := 12.0
-const HILTON_RING_TOP := 20.0
-const HILTON_ROOF_RX := 72.0
-const HILTON_ROOF_RZ := 55.5
-const HILTON_ROOF_Y := 21.5 ## The slab's center (20.0..23.0).
-const HILTON_ROOF_TOP := 23.0
-## The portico hint: canopy slab + two outer columns projecting east, the
-## seal medallion silhouette on the drum wall above it (the photo-22 read:
-## seal + letters between canopy and roof; the letters defer to R4).
-const HILTON_PORTICO_CANOPY := Vector3(13.0, 1.0, 26.0) ## Center (+72.0, 8.7, 0).
-const HILTON_PORTICO_COL := Vector3(0.9, 8.2, 0.9) ## Centers (+77.5, 4.1, ±11.5).
-const HILTON_SEAL_POS := Vector3(69.1, 13.0, 0.0)
-const HILTON_SEAL_R := 1.6
-const HILTON_SEAL_FACE_R := 1.22 ## (T-250) The inner face, 0.76 of the ring.
-const HILTON_SEAL_FACE_T := 0.12
-const HILTON_SEAL_FACE_STEP := 0.05 ## Its centre east of the ring's — 7 cm proud.
-
-## The band -> color table (the records and the render share this one
-## mapping; the deck bands split the ring palette).
-const STADIUM_BANDS: Dictionary = {
-	"bowl_cardinal": STADIUM_SEAT_CARDINAL,
-	"bowl_gold": STADIUM_SEAT_GOLD,
-	"bowl_concrete": STADIUM_CONCRETE,
-	"berm": STADIUM_FIELD_GRASS,
-	"pitch": STADIUM_FIELD_GRASS,
-	"field_mark": STADIUM_FIELD_MARK,
-	"end_zone": STADIUM_SEAT_CARDINAL,
-	"goalpost": STADIUM_GOALPOST,
-	"light_mast": STADIUM_LIGHT_MAST,
-	"light_head": STADIUM_LIGHT_HEAD,
-	"press_concrete": STADIUM_CONCRETE,
-	"press_glass": STADIUM_PRESS_GLASS,
-	"sukup": STADIUM_SUKUP_GLASS,
-	"videoboard": STADIUM_VIDEOBOARD,
-	"statue_plaza": STADIUM_CONCRETE,
-	"statue_stone": STATUE_STONE,
-	"statue_bronze": STATUE_BRONZE,
-}
-const HILTON_BANDS: Dictionary = {
-	"drum": HILTON_CONCRETE,
-	"drum_streak": HILTON_STREAK,
-	"hilton_roof": HILTON_CONCRETE,
-	"hilton_portico": HILTON_CONCRETE,
-	"hilton_seal": HILTON_SEAL,
-}
-
-
-func _stadium_band_color(band: String) -> Color:
-	return STADIUM_BANDS.get(band, STADIUM_CONCRETE)
-
-
-func _hilton_band_color(band: String) -> Color:
-	return HILTON_BANDS.get(band, HILTON_CONCRETE)
+const LOT_MARKING := Color(0.91, 0.91, 0.886) ## The white stall lines.
+## The middle of the bowl: the tailgate dress thins out with distance from here.
+const STADIUM_CENTER := Vector2(1192.29, 997.23)
 
 
 ## One hero box schedule entry's render+collision+record mount, shared by
@@ -5451,8 +5204,7 @@ func _mount_complex_hero_boxes(root: Node3D, body: StaticBody3D, center: Vector3
 		var bs: Vector3 = b["s"]
 		var band := str(b["band"])
 		## The band names are unique across the tables (one lookup).
-		var color: Color = STADIUM_BANDS.get(band, HILTON_BANDS.get(band,
-				extra_bands.get(band, Color(0.5, 0.5, 0.5))))
+		var color: Color = extra_bands.get(band, Color(0.5, 0.5, 0.5))
 		mm.set_instance_transform(i, Transform3D(basis * Basis.from_scale(bs),
 				bp - center))
 		mm.set_instance_color(i, color)
@@ -5512,419 +5264,6 @@ func _complex_box_aabb(basis: Basis, origin: Vector3, size: Vector3) -> Array:
 				lo = lo.min(corner)
 				hi = hi.max(corner)
 	return [lo, hi]
-
-
-## Builds the stadium hero into its carrier chunk — chunk (4,3) is the only
-## carrier (the bowl center + the pitch part live there; the north rim's
-## segments in chunk (4,4) retire through `_row_superseded_placeholder`).
-## Render: the decked ring + hillside + press tower + Sukup hint + statues
-## as one rotated-box MultiMesh; collision: the hero's own shapes ride the
-## chunk's placeholder body — same slot, same layer-1 `world` class (the
-## T-175 boxes were removed from this body's feed in
-## `_build_chunk_colliders`); ground record: the walkable tops (the pitch,
-## the berm steps, the decks, the tower roof, the statue pedestal); the
-## roof crumb at the press-tower roof (the ring-top read this swap
-## retires re-pins at the tower — recorded in the ticket); the retained
-## part record the gates walk. No-op for every chunk that does not carry
-## the pitch slot.
-func _build_stadium_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
-		chunk_body: StaticBody3D) -> void:
-	var c := Vector2.ZERO
-	var found := false
-	for ph: Dictionary in chunk.get("placeholders", []):
-		if str(ph.get("id", "")) != JACK_TRICE_HERO_ID \
-				or str(ph.get("part", "")) != "pitch":
-			continue
-		c = Vector2(float(ph["p"][0]), float(ph["p"][2]))
-		found = true
-		break
-	if not found:
-		return ## Not this chunk's slot (or the bake lost the pitch — the gate fails loudly).
-	_stadium_pitch_center = c ## (T-208) The dress's gradient anchor rides the hero's own slot.
-	var boxes := _stadium_boxes(c)
-	var root := Node3D.new()
-	root.name = "HeroJackTrice"
-	chunk_root.add_child(root)
-	var body := chunk_body
-	if body == null:
-		body = StaticBody3D.new()
-		body.name = "Placeholders"
-		body.collision_layer = 1 ## world
-		body.collision_mask = 0
-		chunk_root.add_child(body)
-	_mount_complex_hero_boxes(root, body, center, boxes, stadium_hero_parts,
-			"jack_trice", "Boxes")
-	## The roof crumb: one ROOF spot at the press-tower roof (the hero's
-	## true top — the superseded ring-top pin re-anchors here).
-	_hero_roof_tops[JACK_TRICE_HERO_ID] = Vector3(
-			c.x + STADIUM_PRESS_X, STADIUM_PRESS_TOP, c.y)
-
-
-## The stadium hero's box schedule in WORLD-LOCAL coordinates (pack-local —
-## the world node IS the pack frame), one entry per box:
-## `{band, basis, p, s, collide, ground}` — `basis` the UNSCALED rotation
-## (identity except the statue figure's lean), `s` the box size applied in
-## that rotated local frame, `p` the box center. Every height rides the
-## pinned constants; every span derives from the bake slot center.
-func _stadium_boxes(c: Vector2) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var o := Vector3(c.x, 0.0, c.y) ## The slot center.
-	## --- the decked bowl ring (the bake's own chord schedule) ---------------
-	for k in STADIUM_RING_SEGMENTS:
-		var a0 := TAU * float(k) / float(STADIUM_RING_SEGMENTS)
-		var a1 := TAU * float(k + 1) / float(STADIUM_RING_SEGMENTS)
-		var am := (a0 + a1) * 0.5
-		var ca := cos(am)
-		var sa := sin(am)
-		var sideline := absf(ca) >= 0.7071
-		var north := sa < -0.7071
-		var p0 := Vector2(c.x + STADIUM_RING_RX * cos(a0),
-				c.y + STADIUM_RING_RZ * sin(a0))
-		var p1 := Vector2(c.x + STADIUM_RING_RX * cos(a1),
-				c.y + STADIUM_RING_RZ * sin(a1))
-		var mid := (p0 + p1) * 0.5
-		var from_center := mid - c
-		var radial := from_center / maxf(from_center.length(), 0.001)
-		## The lower deck / end zones / north wall: the placeholder band.
-		var width := STADIUM_RING_WIDTH
-		var height := STADIUM_END_TOP
-		var band := "bowl_cardinal"
-		if sideline:
-			height = STADIUM_SIDE_LOWER_TOP
-		elif north:
-			height = STADIUM_NORTH_WALL_TOP
-			band = "bowl_concrete"
-		var inward := radial * (width * 0.5)
-		out.append({"band": band, "basis": Basis(),
-				"p": Vector3(mid.x - inward.x, height * 0.5, mid.y - inward.y),
-				"s": Vector3(absf(p1.x - p0.x) + width, height,
-				absf(p1.y - p0.y) + width),
-				"collide": true, "ground": true})
-		## The upper deck over the sideline segments only: narrower box at
-		## the same outer face (the cantilever read), sections striped.
-		if sideline:
-			var uw := STADIUM_SIDE_UPPER_WIDTH
-			var u_height := STADIUM_SIDE_UPPER_TOP - STADIUM_SIDE_LOWER_TOP
-			var u_inward := radial * (uw * 0.5)
-			out.append({"band": "bowl_gold" if k % 2 == 1 else "bowl_cardinal",
-					"basis": Basis(),
-					"p": Vector3(mid.x - u_inward.x,
-					STADIUM_SIDE_LOWER_TOP + u_height * 0.5, mid.y - u_inward.y),
-					"s": Vector3(absf(p1.x - p0.x) + uw, u_height,
-					absf(p1.y - p0.y) + uw),
-					"collide": true, "ground": true})
-	## --- the north grass hillside (the berm read, NE/NW corners) ------------
-	for side: float in [-1.0, 1.0]:
-		out.append({"band": "berm", "basis": Basis(),
-				"p": o + Vector3(side * STADIUM_BERM_X, 3.0, -108.0),
-				"s": STADIUM_BERM_STEP1, "collide": true, "ground": true})
-		out.append({"band": "berm", "basis": Basis(),
-				"p": o + Vector3(side * STADIUM_BERM_X, 8.25, -104.5),
-				"s": STADIUM_BERM_STEP2, "collide": true, "ground": true})
-	## --- the pitch (V-09: 53 E–W × 113 N–S at the slot's own deck) ----------
-	out.append({"band": "pitch", "basis": Basis(),
-			"p": o + Vector3(0.0, 0.3, 0.0), "s": STADIUM_PITCH_SIZE,
-			"collide": true, "ground": true})
-	## --- the football field (T-237): the NCAA grammar in white lines, 30 mm
-	## proud of the pitch deck, over two cardinal end-zone slabs. No hash
-	## marks (the orbit's range, not the rim's).
-	var my := STADIUM_MARK_Y
-	var fw := STADIUM_FIELD_HALF_W * 2.0
-	for side2: float in [-1.0, 1.0]:
-		out.append({"band": "field_mark", "basis": Basis(),
-				"p": o + Vector3(side2 * STADIUM_FIELD_HALF_W, my, 0.0),
-				"s": Vector3(0.3, 0.05, STADIUM_END_LINE_Z * 2.0 + 0.3),
-				"collide": false})
-		out.append({"band": "end_zone", "basis": Basis(),
-				"p": o + Vector3(0.0, STADIUM_END_ZONE_Y,
-						side2 * (STADIUM_GOAL_LINE_Z + STADIUM_END_LINE_Z) * 0.5),
-				"s": Vector3(fw - 0.6, 0.04, STADIUM_END_LINE_Z - STADIUM_GOAL_LINE_Z - 0.9),
-				"collide": false})
-		out.append({"band": "field_mark", "basis": Basis(),
-				"p": o + Vector3(0.0, my, side2 * STADIUM_GOAL_LINE_Z),
-				"s": Vector3(fw, 0.05, 0.5), "collide": false})
-		out.append({"band": "field_mark", "basis": Basis(),
-				"p": o + Vector3(0.0, my, side2 * STADIUM_END_LINE_Z),
-				"s": Vector3(fw + 0.3, 0.05, 0.5), "collide": false})
-	for k: int in range(1, 10):
-		out.append({"band": "field_mark", "basis": Basis(),
-				"p": o + Vector3(0.0, my,
-						-STADIUM_GOAL_LINE_Z + STADIUM_YARD_STEP * float(k)),
-				"s": Vector3(fw, 0.05, 0.45), "collide": false})
-	## --- the goalposts (T-237): one per end line, on the field's axis -----
-	for side3: float in [-1.0, 1.0]:
-		var gp := o + Vector3(0.0, 0.0, side3 * STADIUM_END_LINE_Z)
-		var base_top := STADIUM_GOALPOST_CROSSBAR_Y - 0.1
-		out.append({"band": "goalpost", "basis": Basis(),
-				"p": gp + Vector3(0.0, STADIUM_PITCH_SIZE.y + (base_top - STADIUM_PITCH_SIZE.y) * 0.5, 0.0),
-				"s": Vector3(0.25, base_top - STADIUM_PITCH_SIZE.y, 0.25),
-				"collide": false})
-		out.append({"band": "goalpost", "basis": Basis(),
-				"p": gp + Vector3(0.0, STADIUM_GOALPOST_CROSSBAR_Y, 0.0),
-				"s": Vector3(STADIUM_GOALPOST_HALF_SPAN * 2.0 + 0.2, 0.2, 0.2),
-				"collide": false})
-		for side4: float in [-1.0, 1.0]:
-			out.append({"band": "goalpost", "basis": Basis(),
-					"p": gp + Vector3(side4 * STADIUM_GOALPOST_HALF_SPAN,
-							(STADIUM_GOALPOST_CROSSBAR_Y + STADIUM_GOALPOST_TOP) * 0.5, 0.0),
-					"s": Vector3(0.2, STADIUM_GOALPOST_TOP - STADIUM_GOALPOST_CROSSBAR_Y, 0.2),
-					"collide": false})
-	## --- the four corner light towers (T-237) --------------------------------
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			var tp := o + Vector3(sx * STADIUM_TOWER_OFFSET.x, 0.0, sz * STADIUM_TOWER_OFFSET.y)
-			out.append({"band": "light_mast", "basis": Basis(),
-					"p": tp + Vector3(0.0, STADIUM_TOWER_MAST.y * 0.5, 0.0),
-					"s": STADIUM_TOWER_MAST, "collide": false})
-			out.append({"band": "light_head", "basis": Basis(),
-					"p": tp + Vector3(0.0, STADIUM_TOWER_MAST.y + STADIUM_TOWER_HEAD.y * 0.5, 0.0),
-					"s": STADIUM_TOWER_HEAD, "collide": false})
-	## --- the west press/suite tower (3 levels, west face ON the ring) -------
-	var px := STADIUM_PRESS_X
-	out.append({"band": "press_concrete", "basis": Basis(),
-			"p": o + Vector3(px, 6.0, 0.0),
-			"s": Vector3(25.0, 12.0, STADIUM_PRESS_HALF_Z * 2.0),
-			"collide": true})
-	out.append({"band": "press_glass", "basis": Basis(),
-			"p": o + Vector3(px, 17.0, 0.0),
-			"s": Vector3(25.0, 10.0, STADIUM_PRESS_HALF_Z * 2.0),
-			"collide": true})
-	out.append({"band": "press_glass", "basis": Basis(),
-			"p": o + Vector3(px, 25.0, 0.0),
-			"s": Vector3(19.0, 6.0, 40.0), "collide": true})
-	out.append({"band": "press_concrete", "basis": Basis(),
-			"p": o + Vector3(px, 28.5, 0.0),
-			"s": Vector3(21.0, 1.0, 44.0), "collide": true, "ground": true})
-	## --- the Sukup Endzone Club hint (south end, inner face flush) ----------
-	out.append({"band": "sukup", "basis": Basis(),
-			"p": o + Vector3(0.0, 19.0, 86.0),
-			"s": Vector3(68.0, STADIUM_SUKUP_TOP - STADIUM_END_TOP, 4.0),
-			"collide": true, "ground": true})
-	## --- the north videoboard (V-11, over the Jacobson mass) ----------------
-	out.append({"band": "videoboard", "basis": Basis(),
-			"p": o + STADIUM_VIDEOBOARD_CENTER, "s": STADIUM_VIDEOBOARD_SIZE,
-			"collide": true, "ground": true})
-	## --- the Jack Trice statue (the northeast plaza; dignity note in the
-	## section header — presence and the crouch, no face, no caricature) ----
-	var sp := o + Vector3(STADIUM_STATUE_OFFSET.x, 0.0, STADIUM_STATUE_OFFSET.y)
-	out.append({"band": "statue_plaza", "basis": Basis(),
-			"p": sp + Vector3(0.0, 0.06, 0.0),
-			"s": Vector3(8.0, 0.12, 8.0), "collide": true, "ground": true})
-	out.append({"band": "statue_stone", "basis": Basis(),
-			"p": sp + Vector3(0.0, 0.72, 0.0),
-			"s": Vector3(2.4, 1.2, 2.4), "collide": true, "ground": true})
-	## The figure: legs mass, the forward-leaning torso (the crouch, +z the
-	## bowl side), the head eyes-open toward the play, the arm reaching low
-	## — the October 5, 1923 letter's posture, abstracted.
-	out.append({"band": "statue_bronze", "basis": Basis(),
-			"p": sp + Vector3(0.0, 1.67, 0.15),
-			"s": Vector3(1.5, 0.7, 1.0), "collide": true})
-	var lean := Basis(Vector3.RIGHT, deg_to_rad(35.0))
-	out.append({"band": "statue_bronze", "basis": lean,
-			"p": sp + Vector3(0.0, 2.0, -0.2),
-			"s": Vector3(0.75, 1.15, 0.55), "collide": true})
-	out.append({"band": "statue_bronze", "basis": Basis(),
-			"p": sp + Vector3(0.0, 2.6, 0.15),
-			"s": Vector3(0.3, 0.34, 0.34), "collide": true})
-	var arm := Basis(Vector3.RIGHT, deg_to_rad(65.0))
-	out.append({"band": "statue_bronze", "basis": arm,
-			"p": sp + Vector3(0.0, 1.55, 0.5),
-			"s": Vector3(0.16, 0.85, 0.16), "collide": true})
-	return out
-
-
-## Builds the Hilton hero into its carrier chunk — chunk (4,0) is the only
-## carrier (the drum center + the roof part live there; the east segments
-## in chunk (5,0) retire through `_row_superseded_placeholder`). Same law
-## as the stadium build; the roof crumb stays byte-identical at the drum
-## roof top (the slot's own answer). No-op for every chunk that does not
-## carry the roof slot.
-func _build_hilton_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
-		chunk_body: StaticBody3D) -> void:
-	var h := Vector2.ZERO
-	var found := false
-	for ph: Dictionary in chunk.get("placeholders", []):
-		if str(ph.get("id", "")) != HILTON_HERO_ID \
-				or str(ph.get("part", "")) != "roof":
-			continue
-		h = Vector2(float(ph["p"][0]), float(ph["p"][2]))
-		found = true
-		break
-	if not found:
-		return ## Not this chunk's slot.
-	var boxes := _hilton_boxes(h)
-	var root := Node3D.new()
-	root.name = "HeroHilton"
-	chunk_root.add_child(root)
-	var body := chunk_body
-	if body == null:
-		body = StaticBody3D.new()
-		body.name = "Placeholders"
-		body.collision_layer = 1 ## world
-		body.collision_mask = 0
-		chunk_root.add_child(body)
-	_mount_complex_hero_boxes(root, body, center, boxes, hilton_hero_parts,
-			"hilton", "Boxes")
-	## The arc roof slab + the seal medallion: the named mesh extras (the
-	## T-190 extras law — an elliptical slab cannot ride the box path).
-	var roof := MeshInstance3D.new()
-	roof.name = "RoofSlab"
-	roof.mesh = _elliptic_slab_mesh(HILTON_ROOF_RX, HILTON_ROOF_RZ, 3.0,
-			HILTON_CONCRETE)
-	roof.transform = Transform3D(Basis(),
-			Vector3(h.x, HILTON_ROOF_Y, h.y) - center)
-	root.add_child(roof)
-	var face := Basis(Vector3(0.0, 0.0, 1.0), deg_to_rad(-90.0)) ## Y axis -> east.
-	var seal := MeshInstance3D.new()
-	seal.name = "SealDisc"
-	seal.mesh = _row_taper_mesh(HILTON_SEAL_R, HILTON_SEAL_R, 0.08, HILTON_SEAL)
-	seal.transform = Transform3D(face,
-			Vector3(h.x + HILTON_SEAL_POS.x, HILTON_SEAL_POS.y,
-			h.y + HILTON_SEAL_POS.z) - center)
-	root.add_child(seal)
-	## (T-250) The seal's inner face: a second taper a step proud of the ring
-	## and a tone lighter, so the medallion reads as a framed seal in shade.
-	var seal_face := MeshInstance3D.new()
-	seal_face.name = "SealFace"
-	seal_face.mesh = _row_taper_mesh(HILTON_SEAL_FACE_R, HILTON_SEAL_FACE_R,
-			HILTON_SEAL_FACE_T, HILTON_SEAL_FACE)
-	seal_face.transform = Transform3D(face,
-			Vector3(h.x + HILTON_SEAL_POS.x + HILTON_SEAL_FACE_STEP, HILTON_SEAL_POS.y,
-			h.y + HILTON_SEAL_POS.z) - center)
-	root.add_child(seal_face)
-	## The roof's collision: one elliptic-prism convex at the slab's spot.
-	var shape := CollisionShape3D.new()
-	var convex := ConvexPolygonShape3D.new()
-	var pts := PackedVector3Array()
-	for k in HILTON_RING_SEGMENTS:
-		var a := TAU * float(k) / float(HILTON_RING_SEGMENTS)
-		pts.append(Vector3(cos(a) * HILTON_ROOF_RX, -1.5, sin(a) * HILTON_ROOF_RZ))
-		pts.append(Vector3(cos(a) * HILTON_ROOF_RX, 1.5, sin(a) * HILTON_ROOF_RZ))
-	convex.points = pts
-	shape.shape = convex
-	shape.transform = Transform3D(Basis(),
-			Vector3(h.x, HILTON_ROOF_Y, h.y) - center)
-	body.add_child(shape)
-	## The roof's ground record: the walkable top filed at the T-175 slot's
-	## OWN roof-box footprint (118 × 90 — the walk answers this swap
-	## inherits, kept byte-identical; the overhang ring is collision, not a
-	## walkable filing, so the drum plan's interior answers stay as the
-	## placeholder left them).
-	var tiles: Dictionary = {}
-	var bytes := _file_ground_box(tiles, [h.x, HILTON_ROOF_Y, h.y],
-			[HILTON_RING_RX * 2.0 - 20.0, 3.0, HILTON_RING_RZ * 2.0 - 15.0])
-	for key: Vector2i in tiles:
-		var rec: Dictionary = _chunks.get(key, {})
-		var ground: PackedFloat32Array = rec.get("ground", PackedFloat32Array())
-		ground.append_array(PackedFloat32Array(tiles[key]))
-		rec["ground"] = ground
-		_chunks[key] = rec
-	_buffer_bytes += bytes
-	## The retained record's mesh entries (the gates walk the families).
-	hilton_hero_parts.append({
-		"hero": "hilton", "band": "hilton_roof",
-		"p": Vector3(h.x, HILTON_ROOF_Y, h.y),
-		"s": Vector3(HILTON_ROOF_RX * 2.0, 3.0, HILTON_ROOF_RZ * 2.0),
-		"color": HILTON_CONCRETE, "collide": true, "mesh": true,
-	})
-	hilton_hero_parts.append({
-		"hero": "hilton", "band": "hilton_seal",
-		"p": Vector3(h.x + HILTON_SEAL_POS.x, HILTON_SEAL_POS.y,
-				h.y + HILTON_SEAL_POS.z),
-		"s": Vector3(0.08, HILTON_SEAL_R * 2.0, HILTON_SEAL_R * 2.0),
-		"color": HILTON_SEAL, "collide": false, "mesh": true,
-	})
-	hilton_hero_parts.append({
-		"hero": "hilton", "band": "hilton_seal",
-		"p": Vector3(h.x + HILTON_SEAL_POS.x + HILTON_SEAL_FACE_STEP, HILTON_SEAL_POS.y,
-				h.y + HILTON_SEAL_POS.z),
-		"s": Vector3(HILTON_SEAL_FACE_T, HILTON_SEAL_FACE_R * 2.0, HILTON_SEAL_FACE_R * 2.0),
-		"color": HILTON_SEAL_FACE, "collide": false, "mesh": true,
-	})
-	## The roof crumb: byte-identical to the bake-derived roof pin this
-	## swap retires.
-	_hero_roof_tops[HILTON_HERO_ID] = Vector3(h.x, HILTON_ROOF_TOP, h.y)
-
-
-## The Hilton hero's box schedule (world-local; the drum on the bake's own
-## 12-segment chord schedule with the streak panels every third segment,
-## the east entry portico hint — canopy + two outer columns).
-func _hilton_boxes(h: Vector2) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for k in HILTON_RING_SEGMENTS:
-		var a0 := TAU * float(k) / float(HILTON_RING_SEGMENTS)
-		var a1 := TAU * float(k + 1) / float(HILTON_RING_SEGMENTS)
-		var p0 := Vector2(h.x + HILTON_RING_RX * cos(a0),
-				h.y + HILTON_RING_RZ * sin(a0))
-		var p1 := Vector2(h.x + HILTON_RING_RX * cos(a1),
-				h.y + HILTON_RING_RZ * sin(a1))
-		var mid := (p0 + p1) * 0.5
-		var from_center := mid - h
-		var inward := from_center / maxf(from_center.length(), 0.001) \
-				* (HILTON_RING_WIDTH * 0.5)
-		out.append({
-			"band": "drum_streak" if k % 3 == 1 else "drum",
-			"basis": Basis(),
-			"p": Vector3(mid.x - inward.x, HILTON_RING_TOP * 0.5,
-					mid.y - inward.y),
-			"s": Vector3(absf(p1.x - p0.x) + HILTON_RING_WIDTH, HILTON_RING_TOP,
-					absf(p1.y - p0.y) + HILTON_RING_WIDTH),
-			"collide": true, "ground": true,
-		})
-	## The portico: canopy slab + two outer columns, projecting east.
-	out.append({"band": "hilton_portico", "basis": Basis(),
-			"p": Vector3(h.x + 72.0, 8.7, h.y),
-			"s": HILTON_PORTICO_CANOPY, "collide": true, "ground": true})
-	for side: float in [-1.0, 1.0]:
-		out.append({"band": "hilton_portico", "basis": Basis(),
-				"p": Vector3(h.x + 77.5, HILTON_PORTICO_COL.y * 0.5,
-				h.y + side * 11.5),
-				"s": HILTON_PORTICO_COL, "collide": true})
-	return out
-
-
-## One elliptical slab (12-gon prism) as a double-sided-shaded ArrayMesh —
-## the Hilton arc-roof read the box path cannot carry. SurfaceTool norms,
-## own albedo material (the dial-material path's sRGB law).
-func _elliptic_slab_mesh(rx: float, rz: float, thickness: float,
-		color: Color) -> ArrayMesh:
-	var hh := thickness * 0.5
-	var top := PackedVector3Array()
-	for k in HILTON_RING_SEGMENTS:
-		var a := TAU * float(k) / float(HILTON_RING_SEGMENTS)
-		top.append(Vector3(cos(a) * rx, hh, sin(a) * rz))
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := HILTON_RING_SEGMENTS
-	for k in n:
-		var k1 := (k + 1) % n
-		## Top face fan.
-		st.set_normal(Vector3.UP)
-		st.set_color(color)
-		st.add_vertex(Vector3.ZERO + Vector3(0.0, hh, 0.0))
-		st.add_vertex(top[k])
-		st.add_vertex(top[k1])
-		## Bottom face fan.
-		st.set_normal(Vector3.DOWN)
-		st.add_vertex(Vector3(0.0, -hh, 0.0))
-		st.add_vertex(top[k1] + Vector3(0.0, -thickness, 0.0))
-		st.add_vertex(top[k] + Vector3(0.0, -thickness, 0.0))
-		## Side wall.
-		var side := Vector3(top[k].x, 0.0, top[k].z).normalized()
-		st.set_normal(side)
-		st.add_vertex(top[k])
-		st.add_vertex(top[k] + Vector3(0.0, -thickness, 0.0))
-		st.add_vertex(top[k1] + Vector3(0.0, -thickness, 0.0))
-		st.add_vertex(top[k])
-		st.add_vertex(top[k1] + Vector3(0.0, -thickness, 0.0))
-		st.add_vertex(top[k1])
-	var mesh := ArrayMesh.new()
-	st.commit(mesh)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 1.0
-	mesh.surface_set_material(0, mat)
-	return mesh
 
 
 ## --- T-191 the tailgate lot massing -----------------------------------------
@@ -6119,8 +5458,7 @@ func _build_lot_markings(root: Node3D, lots: Array[PackedVector2Array],
 ## pick).
 ##
 ## THE DENSITY LAW — the lots near the bowl fill hardest, three tiers off the
-## bake's own pitch anchor (`_stadium_pitch_center`, the hero slot — one data
-## source): the NEAR ring (lot center ≤ TG_NEAR_DIST) dresses the pinned
+## middle of the bowl (`STADIUM_CENTER`): the NEAR ring (lot center ≤ TG_NEAR_DIST) dresses the pinned
 ## TG_NEAR_FILL share of its sites — the Iowa State Center core the census's
 ## tailgate box actually holds against the bowl; the MID ring (≤ TG_MID_DIST)
 ## a light sprinkle; every FAR lot stays T-182's car-only stock — the
@@ -6195,8 +5533,8 @@ const TG_FLAG_LOCAL := Vector3(0.48, 4.15, 0.0)
 
 ## The palette — the survey §1.3 rows verbatim (the stadium's own two hexes
 ## carry the joke) + the dark law where the survey pins no hex.
-const TG_COLOR_CARDINAL := STADIUM_SEAT_CARDINAL ## #A6192E the seat field.
-const TG_COLOR_GOLD := STADIUM_SEAT_GOLD ## #C9A94E the section gold.
+const TG_COLOR_CARDINAL := STADIUM_SEAT_CARDINAL
+const TG_COLOR_GOLD := STADIUM_SEAT_GOLD
 const TG_COLOR_CANOPY_WHITE := Color(0.91, 0.91, 0.887) ## #E8E8E2 the marking white.
 const TG_COLOR_STEEL := Color(0.13, 0.13, 0.14) ## Dark law ≤ 0.25 — legs, poles, the RV glass band.
 const TG_COLOR_RV := Color(0.72, 0.72, 0.70) ## Photo-14's silver coach body.
@@ -6205,9 +5543,6 @@ const TG_COLOR_TABLE := Color(0.898, 0.886, 0.855) ## #E5E2DA the folding-table 
 
 func _build_tailgate_dressing(root: Node3D, lots: Array[AmesParking.Lot],
 		union: Rect2) -> void:
-	if _stadium_pitch_center == Vector2.ZERO:
-		return ## The bake lost the pitch anchor — the gradient is undefined;
-			## the gate's recount fails loudly against the missing dress.
 	for lot: AmesParking.Lot in lots:
 		_dress_tailgate_lot(lot)
 	if tailgate_tent_xfs.is_empty():
@@ -6296,7 +5631,7 @@ func _tg_solid_box(kind: int) -> Dictionary:
 ## footprint + guard chain, and lands its props on the retained queues (the
 ## per-lot record rides `tailgate_dress_lots` for the gate).
 func _dress_tailgate_lot(lot: AmesParking.Lot) -> void:
-	var dist := lot.center.distance_to(_stadium_pitch_center)
+	var dist := lot.center.distance_to(STADIUM_CENTER)
 	var tier := 0 if dist <= TG_NEAR_DIST else (1 if dist <= TG_MID_DIST else 2)
 	var rec: Dictionary = {"tier": tier, "sites": 0, "dressed": 0, "tents": 0,
 			"rvs": 0, "tables": 0, "flags": 0}

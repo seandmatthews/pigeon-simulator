@@ -161,36 +161,27 @@ const PLAQUES: Array[Dictionary] = [
 		"id": "jack_trice",
 		"text": "Jack Trice Stadium — 1975",
 		"hero": "jack_trice",
-		"face": "W", ## University Blvd — the stadium's frontage side (C6).
-		"plane": 1100.74, ## The OUTERMOST west face: the bowl band boxes reach
-			## 0.05 west of the press tower base (the probe's walk).
-		"wall_u": 997.23, ## The west press tower's own z center.
-		"mount_y": 3.0, ## On the press tower's concrete base (0..12 m).
-		"letter": 0.20, ## 12.281 × 0.20 = 2.46 ≤ 2.6 — the widened slab.
+		"face": "W",
+		"plane": 1086.5,
+		"wall_u": 981.0,
+		"mount_y": 3.0,
+		"letter": 0.20,
 		"band": Vector3(2.8, 0.6, 0.1),
 		"staged": false,
-		"note": "LANDMARKS C6 (opened Sept 20, 1975 as Cyclone Stadium, "
-			+ "renamed 1997 — the name is the nomination story, nominative). "
-			+ "The west face fronts University Blvd; the plaque hangs on the "
-			+ "press tower base at the sideline center. No athletics marks "
-			+ "anywhere — the plain name is the whole legal point here.",
+		"note": "On the middle concrete fin of the press tower, at the west gate.",
 	},
 	{
 		"id": "hilton",
 		"text": "Hilton Coliseum — 1971",
 		"hero": "hilton",
-		"face": "E", ## The T-191 east entry portico face (the seal side).
-		"plane": 1340.97, ## The drum boxes' east face (the probe's walk).
-		"wall_u": 197.47, ## The portico pair's center (posts at z 186.42/208.52).
-		"mount_y": 3.0, ## Under the seal medallion (y 11.4..14.6), inside the
-			## portico's 22 m bay.
-		"letter": 0.22, ## 10.931 × 0.22 = 2.40 ≤ 2.6 — the widened slab.
+		"face": "S",
+		"plane": 231.5,
+		"wall_u": 1267.0,
+		"mount_y": 6.6,
+		"letter": 0.22,
 		"band": Vector3(2.8, 0.6, 0.1),
 		"staged": false,
-		"note": "LANDMARKS C7 (opened Dec 2, 1971). The T-191 east entry "
-			+ "portico carries the seal silhouette at 11.4 m; the plaque rides "
-			+ "the drum face under it, between the portico posts — the plain "
-			+ "name, no athletics marks.",
+		"note": "Over the south doors, under the canopy.",
 	},
 	{
 		"id": "city_hall",

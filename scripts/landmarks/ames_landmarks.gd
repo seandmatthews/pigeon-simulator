@@ -27,6 +27,12 @@ const ALL: Array[Script] = [
 	preload("res://scripts/landmarks/lawn_flagpole.gd"),
 	preload("res://scripts/landmarks/memorial_union.gd"),
 	preload("res://scripts/landmarks/parks_library.gd"),
+	preload("res://scripts/landmarks/jack_trice.gd"),
+	preload("res://scripts/landmarks/bergstrom_stark.gd"),
+	preload("res://scripts/landmarks/hilton.gd"),
+	preload("res://scripts/landmarks/stephens.gd"),
+	preload("res://scripts/landmarks/scheman.gd"),
+	preload("res://scripts/landmarks/fisher.gd"),
 ]
 
 static var _replaced: Dictionary = {}
