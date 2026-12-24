@@ -3,11 +3,11 @@ extends RefCounted
 ## What the chunks tell the rest of the world, for the whole town at once.
 ##
 ## Building a chunk files records that later boot steps read: building tops,
-## rooftop crumb hosts, Main Street shopfronts. Placement (bread, café tables,
+## rooftop crumb hosts, Main Street shopfronts, the walls signs hang on. Placement (bread, café tables,
 ## pedestrian zones, parking, tailgates, updrafts, cornices) runs once, at boot,
 ## off those records. On the web only the spawn area's chunks are mounted by
 ## then, so the records would be missing for the rest of town: bread inside
-## buildings, no roof bread, no cornices.
+## buildings, no roof bread, no cornices, no venue signs.
 ##
 ## So the records are baked. `data/ames/chunk_records.bin` holds the set a fully
 ## mounted world files, and a streamed world loads it before it places anything.

@@ -1381,25 +1381,37 @@ static func _face_plane(entry: Dictionary) -> float:
 			return float(p[2]) + float(s[2]) * 0.5
 
 
-## The bake body record (placeholder or massing) by selector — the committed
-## chunk documents hold it; walks every chunk file once and caches.
-static var _bake_cache: Dictionary = {}
+## The building each sign hangs on: selector -> {p, s}. A streamed world sets this
+## from its baked records before it builds signs, because the web build ships no
+## chunk files to look in; anywhere else the first sign reads them.
+static var bodies: Dictionary = {}
 
 
 static func _bake_body(kind: String, id: String) -> Dictionary:
-	if _bake_cache.is_empty():
-		var manifest: Dictionary = AmesBaker.read_manifest(CHUNKS_DIR)
-		for chunk_entry: Dictionary in manifest.get("chunks", []):
-			var doc: Dictionary = AmesBaker.read_chunk(CHUNKS_DIR,
-					str(chunk_entry["file"]))
-			for ph: Dictionary in doc.get("placeholders", []):
-				_bake_cache["placeholder:%s" % str(ph.get("id", ""))] = ph
-			for m: Dictionary in doc.get("massing", []):
-				_bake_cache["massing:%s" % str(m.get("id", ""))] = m
-	if not _bake_cache.has("%s:%s" % [kind, id]):
-		push_error("AmesVenueSigns: bake body %s:%s not found" % [kind, id])
+	if bodies.is_empty():
+		bodies = read_bodies()
+	var selector := "%s:%s" % [kind, id]
+	if not bodies.has(selector):
+		push_error("AmesVenueSigns: bake body %s not found" % selector)
 		return {}
-	return _bake_cache["%s:%s" % [kind, id]]
+	return bodies[selector]
+
+
+## Finds every signed building in the committed chunk files.
+static func read_bodies() -> Dictionary:
+	var wanted := {}
+	for entry: Dictionary in SIGNS + SIGNS_T2 + SIGNS_T3 + PLAQUES:
+		wanted[str(entry.get("body", ""))] = true
+	var found := {}
+	var manifest: Dictionary = AmesBaker.read_manifest(CHUNKS_DIR)
+	for chunk_entry: Dictionary in manifest.get("chunks", []):
+		var doc: Dictionary = AmesBaker.read_chunk(CHUNKS_DIR, str(chunk_entry["file"]))
+		for family: Array in [["placeholder", "placeholders"], ["massing", "massing"]]:
+			for box: Dictionary in doc.get(family[1], []):
+				var selector := "%s:%s" % [family[0], str(box.get("id", ""))]
+				if wanted.has(selector):
+					found[selector] = {"p": box["p"], "s": box["s"]}
+	return found
 
 
 ## The entry's body dims (the band override or the typology default).

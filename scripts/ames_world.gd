@@ -970,6 +970,7 @@ func chunk_records() -> Dictionary:
 		"campanile_cap": _campanile_cap,
 		"fabric_row_slots": _fabric_row_slots,
 		"stadium_pitch_center": _stadium_pitch_center,
+		"sign_bodies": AmesVenueSigns.read_bodies(),
 	}
 
 
@@ -983,6 +984,7 @@ func _set_chunk_records(records: Dictionary) -> void:
 	_campanile_cap = records["campanile_cap"]
 	_fabric_row_slots.assign(records["fabric_row_slots"])
 	_stadium_pitch_center = records["stadium_pitch_center"]
+	AmesVenueSigns.bodies = records["sign_bodies"]
 
 
 ## (T-228) Spawn tile in chunk coordinates (from the Campanile POI anchor).

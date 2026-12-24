@@ -30710,6 +30710,7 @@ func _scenario_streamed_world_matches() -> void:
 	resident.free()
 
 	AmesWorld.stream_override = 1
+	AmesVenueSigns.bodies = {} ## What the resident world read must not stand in for the records.
 	var streamed := AMES_WORLD_SCENE.instantiate() as AmesWorld
 	streamed.position = AT
 	add_child(streamed)
@@ -30888,7 +30889,18 @@ func _placement_of(world: AmesWorld) -> Dictionary:
 		"tailgate_tents": world.tailgate_tent_xfs.duplicate(),
 		"tailgate_tables": world.tailgate_table_xfs.duplicate(),
 		"updraft_roofs": Array(world.updraft_roof_boxes()),
+		"signs": _sign_places(world),
 	}
+
+
+## Where every sign and plaque hangs, read off the nodes themselves.
+func _sign_places(world: AmesWorld) -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	for root: String in ["VenueSigns", "VenueSignsTiers", "GhostPlaques", "StreetBlades", "CampusPlaques"]:
+		for sign: Node in world.get_node(root).get_children():
+			if sign is Node3D:
+				out.append((sign as Node3D).transform)
+	return out
 
 
 func _hero_part_counts(world: AmesWorld) -> Array[int]:
