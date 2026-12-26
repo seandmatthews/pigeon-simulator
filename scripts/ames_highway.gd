@@ -72,8 +72,11 @@ const FADE_M := 20.0
 const LIFT_MIN := 0.05
 ## The toe of every slope: just over the plate's visual top.
 const TOE_Y := 0.02
-## Pieces this long at most, so the lift is read every few metres.
+## Ramp pieces are this long at most, so an edge eases into a merge smoothly.
 const STEP_M := 10.0
+## A roadway bends only at its own points and lifts only at the cuts
+## `_breaks` makes, so its pieces can be longer.
+const STEP_MAIN_M := 40.0
 
 ## Cross-section from the LEFT pavement edge (the median side): inside
 ## shoulder, edge line, lanes, edge line, outside shoulder (the remainder).
@@ -104,6 +107,12 @@ const MEDIAN_MAX_M := 30.0
 const MOUTH_CLEAR_M := 1.0
 ## The spatial index's cell for nearest-line queries (bigger than every reach).
 const CELL_M := 64.0
+## The nine cells a query reads, the centre first then the near ones: an
+## early best hit lets the rest be skipped by a box test.
+const CELL_ORDER: Array[Vector2i] = [
+	Vector2i(0, 0), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1),
+	Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1),
+]
 
 const MAINLINE: Array[String] = ["motorway", "trunk"]
 const LINK: Array[String] = ["motorway_link", "trunk_link"]
@@ -179,6 +188,7 @@ var _seg_n := PackedVector2Array()
 var _grid: Dictionary = {} ## Vector2i cell -> Array of segment slots (an Array: it is appended in place).
 var _street_grid: Dictionary = {} ## Vector2i cell -> Array of [a, b, half].
 var _tiles: Dictionary = {} ## Vector2i tile -> Buf.
+var _strip_tables: Dictionary = {} ## (width, lanes) -> that road's cross-section.
 
 
 ## Builds the whole highway under `root` from the pack layer, with its
@@ -352,12 +362,16 @@ func _index_streets(streets: Array) -> void:
 
 ## The nearest point of any OTHER chain to `p` (the roadways only when
 ## `roadways_only`): {c, k, q, t, dist}, or {}. `k` is the segment slot (its
-## left normal is `_seg_n[k]`). The 3x3 cells round `p` cover every reach.
+## left normal is `_seg_n[k]`). The 3x3 cells round `p` cover every reach;
+## the centre cell is read first and a cell whose box lies farther than the
+## best hit so far is skipped, so most queries touch a handful of segments.
 func _nearest(p: Vector2, skip_c: int, roadways_only: bool = false) -> Dictionary:
 	var best := {}
 	var best_d2 := INF
-	for key: Vector2i in _cells_between(p - Vector2.ONE * CELL_M, p + Vector2.ONE * CELL_M):
-		if not _grid.has(key):
+	var cc := Vector2i(floori(p.x / CELL_M), floori(p.y / CELL_M))
+	for off: Vector2i in CELL_ORDER:
+		var key := cc + off
+		if not _grid.has(key) or _box_d2(p, key) >= best_d2:
 			continue
 		for k: int in _grid[key]:
 			if _seg_c[k] == skip_c or (roadways_only and _chains[_seg_c[k]].link):
@@ -370,6 +384,13 @@ func _nearest(p: Vector2, skip_c: int, roadways_only: bool = false) -> Dictionar
 				best_d2 = d2
 				best = {"c": _seg_c[k], "k": k, "q": q, "t": t, "dist": sqrt(d2)}
 	return best
+
+
+## The squared distance from `p` to a cell's box (0 inside it).
+static func _box_d2(p: Vector2, key: Vector2i) -> float:
+	var dx := maxf(0.0, maxf(float(key.x) * CELL_M - p.x, p.x - (float(key.x) + 1.0) * CELL_M))
+	var dz := maxf(0.0, maxf(float(key.y) * CELL_M - p.y, p.y - (float(key.y) + 1.0) * CELL_M))
+	return dx * dx + dz * dz
 
 
 ## The nearest point of ONE chain to `p`, with that segment's left normal:
@@ -392,13 +413,20 @@ func _nearest_on(ci: int, p: Vector2) -> Dictionary:
 
 
 ## TRUE when `p` lies within a street's pavement (plus the mouth clearance):
-## a ramp there is inside the street's mouth.
+## a ramp there is inside the street's mouth. A cell whose box is farther
+## than the widest street's reach holds nothing that can answer.
 func _in_street(p: Vector2) -> bool:
-	for key: Vector2i in _cells_between(p - Vector2.ONE * 12.0, p + Vector2.ONE * 12.0):
-		for seg: Array in _street_grid.get(key, []):
-			var ab: Vector2 = seg[1] - seg[0]
-			var t := clampf((p - (seg[0] as Vector2)).dot(ab) / ab.length_squared(), 0.0, 1.0)
-			if p.distance_to((seg[0] as Vector2) + ab * t) < float(seg[2]) + MOUTH_CLEAR_M:
+	var cc := Vector2i(floori(p.x / CELL_M), floori(p.y / CELL_M))
+	var reach := 10.0 + MOUTH_CLEAR_M ## Half the widest street in the pack.
+	for off: Vector2i in CELL_ORDER:
+		var key := cc + off
+		if not _street_grid.has(key) or _box_d2(p, key) > reach * reach:
+			continue
+		for seg: Array in _street_grid[key]:
+			var a: Vector2 = seg[0]
+			var ab: Vector2 = seg[1] - a
+			var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+			if p.distance_to(a + ab * t) < float(seg[2]) + MOUTH_CLEAR_M:
 				return true
 	return false
 
@@ -437,12 +465,12 @@ static func _reach(pts: PackedVector2Array, j: int, width: float) -> float:
 	return minf(width * 0.5 * tan(turn * 0.5), minf(d_in.length(), d_out.length()) * 0.5)
 
 
-## The parameters along a→b where the lift's shape turns: every STEP_M, the
+## The parameters along a→b where the lift's shape turns: every `step`, the
 ## ends of every span and of every approach, and the lines where a span's
 ## lateral fade begins and ends. Sorted, deduplicated, 0 first and 1 last.
-static func _breaks(a: Vector2, b: Vector2, span_list: Array[Span]) -> PackedFloat32Array:
+static func _breaks(a: Vector2, b: Vector2, span_list: Array[Span], step: float) -> PackedFloat32Array:
 	var out := PackedFloat32Array([0.0, 1.0])
-	var steps := maxi(1, ceili(a.distance_to(b) / STEP_M))
+	var steps := maxi(1, ceili(a.distance_to(b) / step))
 	for k: int in range(1, steps):
 		out.append(float(k) / float(steps))
 	var ab := b - a
@@ -493,7 +521,7 @@ func _walk(ci: int) -> void:
 		var ext_a := a - dir * _reach(pts, si, width)
 		var ext_b := b + dir * _reach(pts, si + 1, width)
 		var ext_len := ext_a.distance_to(ext_b)
-		var cuts := _breaks(ext_a, ext_b, spans)
+		var cuts := _breaks(ext_a, ext_b, spans, STEP_M if chain.link else STEP_MAIN_M)
 		for k: int in range(cuts.size() - 1):
 			var piece := Piece.new()
 			piece.p0 = ext_a.lerp(ext_b, cuts[k])
@@ -506,8 +534,8 @@ func _walk(ci: int) -> void:
 			piece.ci = ci
 			piece.s0 = chain_len + cuts[k] * ext_len
 			piece.s1 = chain_len + cuts[k + 1] * ext_len
-			piece.y0 = SURFACE_Y + lift_at(piece.p0)
-			piece.y1 = SURFACE_Y + lift_at(piece.p1)
+			piece.y0 = SURFACE_Y + deck_lift(piece.p0)
+			piece.y1 = SURFACE_Y + deck_lift(piece.p1)
 			piece.corners = PackedVector2Array([
 				piece.p0 + n * half, piece.p0 - n * half,
 				piece.p1 + n * half, piece.p1 - n * half,
@@ -536,7 +564,7 @@ func _snap(piece: Piece) -> void:
 			continue
 		var other := _chains[int(hit["c"])]
 		var target := float(_entries[other.entry_of[0]].get("width_m", 13.0)) * 0.5
-		if not other.link and lift_at(c) > LIFT_MIN:
+		if not other.link and deck_lift(c) > LIFT_MIN:
 			target += VERGE_M
 		var q: Vector2 = hit["q"]
 		var dist := float(hit["dist"])
@@ -566,7 +594,7 @@ func _snap(piece: Piece) -> void:
 ## falling to nothing over the approach beyond each end, and fading beside
 ## the verge so a ramp that runs along an embankment rises with it. The
 ## tallest span wins where two reach the same point.
-func lift_at(p: Vector2) -> float:
+func deck_lift(p: Vector2) -> float:
 	var best := 0.0
 	for span: Span in spans:
 		var d := p - span.a
@@ -600,7 +628,10 @@ func span_at(p: Vector2) -> Span:
 
 
 ## The cross-section as [from, to, kind] fractions of the width, left to right.
-static func _strips(width: float, lanes: int) -> Array:
+func _strips(width: float, lanes: int) -> Array:
+	var key := Vector2(width, lanes)
+	if _strip_tables.has(key):
+		return _strip_tables[key]
 	var out := [[0.0, SHOULDER_IN_M / width, STRIP_PAVE]]
 	var x := SHOULDER_IN_M
 	out.append([x / width, (x + LINE_W) / width, STRIP_LINE])
@@ -615,6 +646,7 @@ static func _strips(width: float, lanes: int) -> Array:
 	x += LINE_W
 	if x < width:
 		out.append([x / width, 1.0, STRIP_PAVE])
+	_strip_tables[key] = out
 	return out
 
 
@@ -738,7 +770,7 @@ func _emit_median(piece: Piece) -> void:
 	var q1: Vector2 = h1["q"] + _seg_n[int(h1["k"])] * phalf
 	_quad([
 		_at(piece.corners[0], piece.y0), _at(piece.corners[2], piece.y1),
-		_at(q1, SURFACE_Y + lift_at(q1)), _at(q0, SURFACE_Y + lift_at(q0)),
+		_at(q1, SURFACE_Y + deck_lift(q1)), _at(q0, SURFACE_Y + deck_lift(q0)),
 	], COLOR_MEDIAN, Vector3.UP)
 	median_quads += 1
 
@@ -769,9 +801,12 @@ static func _tri(buf: Buf, a: Vector3, b: Vector3, c: Vector3, color: Color,
 	else:
 		nrm = -nrm
 	nrm = nrm.normalized()
-	buf.v.append_array(PackedVector3Array([a, b, c]))
-	buf.n.append_array(PackedVector3Array([nrm, nrm, nrm]))
-	buf.c.append_array(PackedColorArray([color, color, color]))
+	buf.v.push_back(a)
+	buf.v.push_back(b)
+	buf.v.push_back(c)
+	for _i: int in 3:
+		buf.n.push_back(nrm)
+		buf.c.push_back(color)
 
 
 ## One vertex-coloured ArrayMesh per tile, at the tile's centre, on the shared
