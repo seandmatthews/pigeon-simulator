@@ -155,6 +155,8 @@
 	{"id": "mary_greeley_atrium", "at": [3178, 8, -1059], "from": 140, "dist": 56, "eye": 9},
 	{"id": "mary_greeley_air", "at": [3150, 5, -1105], "from": 228, "dist": 300, "eye": 130},
 	{"id": "ames_high_door", "at": [1490, 6, -1930], "from": 75, "dist": 90, "eye": 14},
+	{"id": "ames_high_stadium", "at": [1285, 2, -1786], "from": 305, "dist": 200, "eye": 75},
+	{"id": "ames_high_grounds", "at": [1400, 3, -1920], "from": 212, "dist": 430, "eye": 180},
 	{"id": "greek_du_east", "at": [437, 6, 84], "from": 95, "dist": 40, "eye": 5},
 	{"id": "greek_tdx_east", "at": [434, 5, 191], "from": 90, "dist": 36, "eye": 4},
 	{"id": "greek_fiji_east", "at": [438, 6, 376], "from": 90, "dist": 38, "eye": 4},
