@@ -5,7 +5,8 @@
 ##   tools/deploy-web.sh              # build → upload → publish → verify
 ##   tools/deploy-web.sh --first      # ALSO apply the NixOS Caddy vhost first
 ##                                    # (one-time, drift-guarded — see below)
-##   SKIP_BUILD=1 tools/deploy-web.sh # redeploy the existing build/web
+##   SKIP_BUILD=1 tools/deploy-web.sh # publish the existing build/web; stops if
+##                                    # it is incomplete, never builds
 ##
 ## Credentials live in the untracked .env.deploy at the repo root (never commit
 ## it): DEPLOY_HOST, DEPLOY_USER, DEPLOY_PASSWORD (the sudo credential for the
@@ -123,6 +124,17 @@ check_dns() {
 	DEPLOY_RESOLVED_IP="${games%%$'\n'*}"
 }
 
+# --- a build is publishable when the page, the engine, the game and the town's
+# streamed chunks are all there. ----------------------------------------------
+check_build() {
+	local f
+	for f in index.html index.js index.wasm index.pck; do
+		[ -s "$REPO_ROOT/build/web/$f" ] || fail "build/web/$f is missing or empty${1:-}"
+	done
+	[ -n "$(ls -A "$REPO_ROOT/build/web/chunks" 2>/dev/null)" ] \
+		|| fail "build/web/chunks is missing or empty${1:-}"
+}
+
 # --- build: headless Godot export (the exporter refuses to create build/web). ---
 build_web() {
 	mkdir -p build/web
@@ -159,16 +171,13 @@ PY
 		tail -20 "$WORK/export.log" >&2
 		fail "web export failed — full log at $WORK/export.log"
 	fi
-	local f
-	for f in index.html index.js index.wasm index.pck; do
-		[ -f "build/web/$f" ] || fail "export output missing build/web/$f"
-	done
 	if grep -q SharedArrayBuffer build/web/index.wasm 2>/dev/null; then
 		fail "index.wasm references SharedArrayBuffer — export preset thread support must stay OFF (iOS Safari)"
 	fi
 	# (T-228) The town's chunks sit beside index.html and stream in as the bird flies.
 	python -I "$REPO_ROOT/tools/stage_web_chunks.py" "$REPO_ROOT/data/ames/chunks" build/web/chunks >&2 \
 		|| fail "could not stage the map chunks"
+	check_build " after the export"
 	log "Build OK: $(du -sh build/web | cut -f1) (incl. $(ls build/web/chunks | wc -l) streamed chunks)"
 }
 
@@ -299,10 +308,20 @@ for t in ssh scp tar curl python; do
 	command -v "$t" >/dev/null 2>&1 || fail "missing local tool: $t"
 done
 
+# Every path below is relative to the checkout this script belongs to.
+cd "$REPO_ROOT"
+
+# SKIP_BUILD is a promise not to start Godot on this machine, so a missing build
+# is an error here and never a reason to export one.
+SKIP_BUILD="${SKIP_BUILD:-0}"
+if [ "$SKIP_BUILD" != "0" ]; then
+	check_build " — SKIP_BUILD is set, so nothing was built or published"
+fi
+
 check_dns
 
-if [ "${SKIP_BUILD:-0}" = "1" ] && [ -f build/web/index.html ]; then
-	log "SKIP_BUILD=1 — reusing the existing build/web"
+if [ "$SKIP_BUILD" != "0" ]; then
+	log "SKIP_BUILD is set — publishing the existing build/web"
 else
 	build_web
 fi
