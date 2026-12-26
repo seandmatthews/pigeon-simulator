@@ -38,7 +38,7 @@ const GRAVEL := Color("#C49A7B")
 const MULCH := Color("#6B5A45")
 const LEAF := Color("#9FCF3A") ## The lime sweet-potato vine round the foot.
 const SALVIA := Color("#C4302B")
-const GRASS := Color("#D6C6A0")
+const GRASS := Color("#D9B84F")
 const TIMBER := Color("#5A4636")
 const JET := Color("#EAF6FA")
 const RILL := Color("#4F8FA8")
@@ -219,6 +219,16 @@ static func _campanile(kit: LandmarkKit) -> void:
 ## The Campanile Garden: the axial walk the photographs look down, from the
 ## rose garden's landing past a timber-topped arbor on limestone piers, along a
 ## stone rill and two basins, to the great red rose before the tower.
+## A clump of tall feather grass: two plumes, widest at the middle.
+static func _grass(kit: LandmarkKit, at: Vector3) -> void:
+	for k: int in 2:
+		var a := PI * k + at.x
+		var foot := at + Vector3(cos(a), 0.0, sin(a)) * 0.22
+		var tall := 1.1 + 0.25 * k
+		kit.drum(foot, 0.06, 0.2, tall * 0.55, GRASS.darkened(0.12), GRASS, 3, false)
+		kit.drum(foot + Vector3.UP * tall * 0.55, 0.2, 0.02, tall * 0.6, GRASS, GRASS, 3, false)
+
+
 static func _campanile_garden(kit: LandmarkKit) -> void:
 	kit.frame(CAMPANILE, AXIS_YAW)
 	## Ground cover round the foot: lime vine, red salvia, a ring of tall grasses.
@@ -233,7 +243,7 @@ static func _campanile_garden(kit: LandmarkKit) -> void:
 		var a := TAU * i / 16.0
 		if absf(wrapf(a, -PI, PI)) < 0.6: ## Keep the walk's mouth clear.
 			continue
-		kit.drum(Vector3(cos(a) * 6.0, 0.0, sin(a) * 6.0), 0.5, 0.12, 1.5, GRASS, GRASS, 5, false)
+		_grass(kit, Vector3(cos(a) * 6.0, 0.0, sin(a) * 6.0))
 	## The walk, from the foot to the landing at the bottom of the rose garden's steps.
 	kit.patch(_rect(5.2, 50.5, -2.6, 2.6), 0.04, GRAVEL)
 	kit.box(Vector3((8.5 + 44.0) * 0.5, 0.0, 0.0), Vector3(35.5, 0.3, 1.1), LIME)
@@ -248,9 +258,10 @@ static func _campanile_garden(kit: LandmarkKit) -> void:
 			kit.box(Vector3(d, 0.0, side * 3.4), Vector3(2.0, 0.45, 0.6), LIME)
 		for i: int in 9:
 			var d := 9.5 + i * 4.0
-			var color := GRASS if i % 2 == 0 else LEAF
-			kit.drum(Vector3(d, 0.03, side * 5.2), 0.6, 0.2 if i % 2 == 0 else 0.45,
-					1.3 if i % 2 == 0 else 0.7, color, color, 5, false)
+			if i % 2 == 0:
+				_grass(kit, Vector3(d, 0.03, side * 5.2))
+			else:
+				kit.drum(Vector3(d, 0.03, side * 5.2), 0.6, 0.45, 0.7, LEAF, LEAF, 5, false)
 	## The arbor: two limestone piers under a dark timber top, a tall pediment facing the tower.
 	for side: float in [-1.0, 1.0]:
 		kit.box(Vector3(46.9, 0.0, side * 3.7), Vector3(1.4, 4.8, 1.4), LIME)

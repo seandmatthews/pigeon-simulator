@@ -16922,7 +16922,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	## north of it, so their draws did not move.
 	const AUDIT_MM_NODES := 2046
 	const AUDIT_INSTANCES := 76930
-	const AUDIT_BUFFER_BYTES := 11867808
+	const AUDIT_BUFFER_BYTES := 11869920
 	const AUDIT_MAX_MM_PER_CHUNK := 12 ## (T-302) Lincoln Way at Stanton: three landmarks share a tile.
 	const AUDIT_CRUISE_DRAWS := 874
 	const AUDIT_HOVER_DRAWS := 87

@@ -134,6 +134,16 @@ Chamberlain and Stanton are kit landmarks, matched to photographs front by front
   agree on two bays each side of a central door, so it was rebuilt that way.
 - Estimates: University Towers' penthouse and mast, The Foundry's storey heights, the Tribune's chimney and wings.
 
+**Second pass on the nine landmarks both reviewers missed (2026-12-26).** Rebuilt closer to their photographs: the
+Reiman campanile and its garden, Lied, Gerdin, State Gym, the Armory, Maple-Willow-Larch, the East Gateway bridge,
+Hilton's south front and the Hansen Center. Their shots now look from the side a visitor sees.
+
+- No ground photograph of the Armory was found; its span follows Day's written account and its roof an
+  aerial. The rise and the rust shade are estimates.
+- State Gym's windows and end parapets follow two photographs of 1913. Pier spacings are read off photographs.
+- Mapped trees still hide part of State Gym's north side and Lied's doors.
+- Not yet blind-tested again.
+
 ## Verdicts
 
 Judged by the builder from [the before and after pictures](../references/t-302-landmarks/) (`before-after-*.jpg`,
