@@ -49,7 +49,6 @@ const POLE := Color("#B9BCBE")
 const LAMP := Color("#6B6F72")
 const BOX_ROOF := Color("#9A98A2") ## The east box's lighter roof.
 const BOX_WALL := Color("#D4D1C9")
-const SKYLIGHT := Color("#E8E8E4")
 const UNIT := Color("#B5B6B4") ## Rooftop plant.
 
 ## Stall rows: the wall side they back onto, that wall's x or z, and the run
@@ -163,15 +162,13 @@ static func _east_box(kit: LandmarkKit) -> void:
 		kit.box(Vector3(x, 0.0, -2925.0), Vector3(0.3, 4.3, 0.3), POLE)
 
 
-## Skylight strips and plant, the white flecks the aerial shows on the grey roof.
+## The rooftop units the aerial shows: small, pale and scattered. In rows they
+## read as lane paint, and the roof as a road.
 static func _rooftops(kit: LandmarkKit) -> void:
-	for x: float in [2278.0, 2308.0]:
-		for i: int in 17:
-			_flat(kit, x - 0.8, x + 0.8, -3026.0 + 12.0 * i, -3021.0 + 12.0 * i, 9.03, SKYLIGHT)
-	for i: int in 4:
-		_flat(kit, 2299.2, 2300.8, -3082.0 + 10.0 * i, -3072.0 + 10.0 * i, 10.03, SKYLIGHT)
 	for unit: Array in [[2286.0, 10.8, -3000.0], [2318.0, 10.6, -2960.0], [2270.0, 10.4, -2905.0],
-			[2312.0, 10.8, -2870.0], [2290.0, 10.6, -2835.0]]:
+			[2312.0, 10.8, -2870.0], [2290.0, 10.6, -2835.0], [2301.0, 10.2, -3018.0],
+			[2266.0, 10.2, -2972.0], [2325.0, 10.2, -2991.0], [2297.0, 10.4, -2938.0],
+			[2321.0, 10.2, -2917.0], [2279.0, 10.2, -2871.0], [2322.0, 10.4, -2838.0]]:
 		kit.box(Vector3(unit[0], 9.0 + (unit[1] - 9.0) * 0.5, unit[2]), Vector3(3.0, unit[1] - 9.0, 2.4), UNIT)
 
 

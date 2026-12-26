@@ -16391,7 +16391,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	const RING_REPORT := {
 		## R1 — the base bake + the survival re-base (T-171/T-172/T-173/T-176).
 		"buildings": 10783,
-		"crumb_spots": 31415, ## (T-234 r2) −167: the water placement guard drops
+		"crumb_spots": 31414, ## (T-310) The mall replaces two roofs.  (T-234 r2) −167: the water placement guard drops
 		## the spots that used to sit ON water (the field lattice on Ada
 		## Hayden's open water, the creek ribbons' wet-side ring points, the
 		## river bank's interior lattice) and the generalized shore rings
@@ -16515,8 +16515,8 @@ func _scenario_r5_cutover_ledger() -> void:
 	## (T-302) The rest of campus and four in town: 939 fewer instances and 17 fewer
 	## nodes for 7 more draws at cruise. The East Gateway bridge covers 8 stalls.
 	const AUDIT_MM_NODES := 2044
-	const AUDIT_INSTANCES := 76921
-	const AUDIT_BUFFER_BYTES := 11875424
+	const AUDIT_INSTANCES := 76893
+	const AUDIT_BUFFER_BYTES := 11874032
 	const AUDIT_MAX_MM_PER_CHUNK := 12 ## (T-302) Lincoln Way at Stanton: three landmarks share a tile.
 	const AUDIT_CRUISE_DRAWS := 874
 	const AUDIT_HOVER_DRAWS := 87
