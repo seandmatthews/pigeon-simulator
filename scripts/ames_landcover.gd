@@ -72,8 +72,8 @@ const PALETTE: Dictionary = {
 	"scrub": ["#7C9450", "#86994E"],
 	## The woodland floor: a deeper green than any lawn.
 	"wood": ["#3F6B2A", "#446F2E", "#3A6528"],
-	## Wet ground: darker, duller.
-	"wetland": ["#4A6335", "#556B38"],
+	## Wet ground: a duller green than the lawns, darker than the prairie.
+	"wetland": ["#667F45", "#6E864A"],
 	## Brookside's diamonds: the dirt circle, the grass diamond inside it.
 	"infield": ["#D2BE8A"],
 	"infield_grass": ["#7FAB55"],
@@ -430,6 +430,7 @@ func _mm_node(root: Node3D, node_name: String, mesh: Mesh, centre: Vector3,
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = mesh
+	mm.instance_count = buf.size() / INSTANCE_FLOATS ## First: a buffer set on an empty MultiMesh is dropped silently.
 	mm.buffer = buf
 	mm.custom_aabb = _tile_aabb
 	var node := MultiMeshInstance3D.new()

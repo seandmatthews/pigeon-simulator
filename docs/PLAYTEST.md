@@ -59,6 +59,7 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-302 — Welch Avenue's fronts from the street: Cy's awning and billboard `4,5,107,315`; Mickey's green arches `5,4,52,290`; Paddy's cream box `-3,5,128,50`; the Fieldhouse deck `4,5,176,90`; Welch Ave Station's canopy `9,5,189,270`.
 - [ ] T-302 — University Village: one row from its street at `683,2,-1822,0` (shingle wall, slots, grey fence), then the whole village from `640,170,-1615,0`. Does it read as the family housing?
 - [ ] T-308 — 26 cars drive and 12 stay parked: do the streets feel busy enough, and do you ever see a car pop in? Fly Lincoln Way, then downtown and Old Town.
+- [ ] T-312 — the woods: over Brookside from `1500,70,-500,0` and up the Skunk from `2900,70,-3600,0`; land on the canopy, then fly under it. Does it feel good, and does the frame rate hold?
 - [ ] T-310 — North Grand Mall: the T roof and apron from `2380,60,-2870,45`; the pylons and brick towers from `2206,2,-3060,-90`.
 
 ## Hosted build

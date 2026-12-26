@@ -21,8 +21,20 @@ and 11 wetlands. The generator skips them.
 
 ## Acceptance criteria
 
-- [ ] Shots of Brookside Park, the Skunk River, Ada Hayden and the town from the south show the woods and fields
-- [ ] Every wooded patch comes from a mapped polygon, and none covers a road, building, lot or water (Gate 1b)
+- [x] Shots of Brookside Park, the Skunk River, Ada Hayden and the town from the south show the woods and fields
+- [x] Every wooded patch comes from a mapped polygon, and none covers a road, building, lot or water (Gate 1b)
 - [ ] Startup, draw calls, memory and frame rate stay inside the ledger's budgets
-- [ ] The bird can land on the canopy or passes through it cleanly: it never sticks
+- [x] The bird can land on the canopy or passes through it cleanly: it never sticks
 - [ ] Gates 1, 1b and 2 green on the box
+
+## Evidence (2026-12-26)
+
+- 218 mapped patches become 7,657 crown clumps, tinted ground on 256 m tiles and Brookside's four infields
+  (`tools/ames_distill.py` -> the pack's `landcover` layer -> `scripts/ames_landcover.gd`).
+- Every outline is OSM's. The four infield centres are read off an aerial, good to about 2 m.
+- `woods_where_mapped` (Gate 1b) holds each clump to its mapped wood or 22 m past it, off streets, rails, lots,
+  lakes and solid things, and proves that every clump in the pack is drawn. A sphere the pigeon's size lands on
+  the canopy and takes off again.
+- Trunks are drawn but not solid; only the crowns are, and only to the bird.
+- Field colours are a pattern, not a record of what grows where. Wood edges are ragged on purpose.
+- Not measured: the web build.

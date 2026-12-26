@@ -227,6 +227,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_arboretum_planted) ## T-240 — the ISU Arboretum's planted-tree overlay: provenance, keep-outs, spacing, and every point baked with an archetype.
 	await _run_scenario(_scenario_street_trees) ## T-304 — the residential street rows: off the roads, clear of the houses, apart, and on few enough tiles for the draw budget.
 	await _run_scenario(_scenario_no_tree_in_a_road) ## T-311 — no tree of any layer stands on a street's drawn asphalt.
+	await _run_scenario(_scenario_woods_where_mapped) ## T-312 — every mapped wood's clump is drawn, on its own wood, clear of streets, rails, lots, lakes and walls; the bird lands on the canopy and takes off again.
 	await _run_scenario(_scenario_ames_bbox_east) ## T-203 — the v2 bbox east: the new consts, Bandshell Park playable inside the core (ground, hero supersede, bread reach), the census re-pins diff-proven against the recorded v1 pins.
 	await _run_scenario(_scenario_ames_extension_north) ## T-205 — the v4 bbox north: the consts, Ada Hayden's twin quarry lakes at data geometry (the twin-lobed ring, the quarry shore), the trail ring walkable-adjacent, The Cafe placed at its true Northridge position, the north parks per data.
 	await _run_scenario(_scenario_ames_world_render_budget) ## T-173 — the resident bake inside the draw/memory budget.
@@ -2660,6 +2661,155 @@ func _scenario_no_tree_in_a_road() -> void:
 	print("SIM DATA %s: %d trees checked, %d in a road" % [S, points.size(), in_road])
 	_check(S, in_road == 0 and not points.is_empty(),
 			"%d trees stand in a road: %s" % [in_road, "; ".join(where)])
+
+
+## (T-312) The woods stand where OSM maps them, and what the pack carries is what
+## the world draws. Every clump centre lies in a mapped wood or scrub patch or in
+## its fringe, and the trunks' reach stays off streets, rails, lots and lakes
+## (the pack, measured) and off every solid thing (rays through the live world,
+## so landmarks that joined after the distill count too). A bird-sized body
+## lands on the canopy and leaves it again.
+func _scenario_woods_where_mapped() -> void:
+	const S := "woods_where_mapped"
+	const CELL := 64.0
+	const FRINGE := 22.5 ## The distiller's WOOD_FRINGE_M, and half a metre for rounding.
+	const NAMED := 6
+	var bad: PackedStringArray = PackedStringArray()
+	var world := _city as AmesWorld
+	var cover: AmesLandcover = world.landcover
+	var floats := AmesDataPack.landcover_clumps()
+	var n := floats.size() / 4
+	if cover == null or n == 0:
+		_check(S, false, "the pack or the world carries no woods")
+		return
+	# --- what is drawn: each clump once near, once far, once solid ---
+	var near_drawn := 0
+	var far_drawn := 0
+	for node: Node in world.get_node("Landcover").get_children():
+		if node is MultiMeshInstance3D:
+			var count: int = (node as MultiMeshInstance3D).multimesh.instance_count
+			if String(node.name).ends_with("Canopy"):
+				far_drawn += count
+			else:
+				near_drawn += count
+	if near_drawn != n or far_drawn != n or cover.shape_count != n:
+		bad.append("%d clumps in the pack: %d drawn near, %d far, %d solid"
+				% [n, near_drawn, far_drawn, cover.shape_count])
+	# --- the ground's colours: every part names a swatch the palette holds ---
+	var parts := 0
+	for tile: Dictionary in (AmesDataPack.landcover()["ground"] as Dictionary)["tiles"]:
+		for part: Dictionary in tile["parts"]:
+			parts += 1
+			var kind := int(part["k"])
+			if kind < 0 or kind >= AmesLandcover.KINDS.size() \
+					or int(part["c"]) >= (AmesLandcover.PALETTE[AmesLandcover.KINDS[kind]] as Array).size():
+				bad.append("ground part of kind %d swatch %d has no colour" % [kind, int(part["c"])])
+	# --- on a mapped patch ---
+	var points := PackedVector2Array()
+	var by_cell: Dictionary = {}
+	for i: int in n:
+		points.append(cover.clump_xz(i))
+		var cell := Vector2i((points[i] / CELL).floor())
+		if not by_cell.has(cell):
+			by_cell[cell] = PackedInt32Array()
+		by_cell[cell].append(i)
+	var mapped := PackedByteArray()
+	mapped.resize(n)
+	for patch: Dictionary in AmesDataPack.landcover()["polygons"]:
+		if not str(patch["kind"]) in ["wood", "scrub"]:
+			continue
+		var ring := AmesDataPack.landcover_ring(patch)
+		var box := Rect2(ring[0], Vector2.ZERO)
+		for p: Vector2 in ring:
+			box = box.expand(p)
+		for i: int in _street_trees_near(by_cell, box.grow(FRINGE), CELL):
+			if mapped[i] == 0 and (Geometry2D.is_point_in_polygon(points[i], ring)
+					or _ring_dist(points[i], ring) <= FRINGE):
+				mapped[i] = 1
+	if mapped.count(0) > 0:
+		bad.append("%d clumps stand on no mapped wood, first at %s" % [mapped.count(0), points[mapped.find(0)]])
+	# --- off the pavement, the rails, the lots and the lakes ---
+	var reach := AmesLandcover.CLUMP_TRUNK_ZONE_M
+	var runs: Array = []
+	for street: Dictionary in AmesDataPack.streets():
+		runs.append([str(street.get("name", "a street")), street["points"], float(street["width_m"]) * 0.5])
+	for line: Array in AmesDataPack.rail().get("centerlines", []):
+		runs.append(["the railway", line, 1.5])
+	var where: PackedStringArray = PackedStringArray()
+	for run: Array in runs:
+		var pts: Array = run[1]
+		var gap := float(run[2]) + reach
+		for k: int in pts.size() - 1:
+			var a := Vector2(pts[k][0], pts[k][1])
+			var b := Vector2(pts[k + 1][0], pts[k + 1][1])
+			for i: int in _street_trees_near(by_cell, Rect2(a, Vector2.ZERO).expand(b).grow(gap), CELL):
+				if _point_seg_dist(points[i], a, b) < gap:
+					where.append("%s at %s" % [run[0], points[i]])
+	for area: Dictionary in AmesDataPack.parking() + AmesDataPack.water():
+		var ring := PackedVector2Array()
+		for p: Array in area.get("polygon", []):
+			ring.append(Vector2(p[0], p[1]))
+		if ring.size() < 3:
+			continue
+		var box := Rect2(ring[0], Vector2.ZERO)
+		for p: Vector2 in ring:
+			box = box.expand(p)
+		for i: int in _street_trees_near(by_cell, box.grow(reach), CELL):
+			if Geometry2D.is_point_in_polygon(points[i], ring) or _ring_dist(points[i], ring) < reach:
+				where.append("%s at %s" % [str(area.get("name", "a lot")), points[i]])
+	# --- off everything solid: five rays a clump through the world layer ---
+	var space := world.get_world_3d().direct_space_state
+	for i: int in n:
+		for off: Vector2 in [Vector2.ZERO, Vector2(reach, 0), Vector2(-reach, 0), Vector2(0, reach), Vector2(0, -reach)]:
+			var p := points[i] + off
+			var query := PhysicsRayQueryParameters3D.create(world.to_global(Vector3(p.x, 60.0, p.y)),
+					world.to_global(Vector3(p.x, 0.6, p.y)), 1)
+			var hit := space.intersect_ray(query)
+			if not hit.is_empty():
+				where.append("%s at %s" % [(hit["collider"] as Node).name, points[i]])
+				break
+	if not where.is_empty():
+		bad.append("%d clumps too close: %s" % [where.size(), "; ".join(where.slice(0, NAMED))])
+	# --- the bird: down onto a crown, and up off it ---
+	var radius := _player_collider_radius()
+	for i: int in [0, n / 2, n - 1]:
+		var crown := cover.crown_cylinder(i)
+		var axis: Vector3 = crown["axis"]
+		var top := float(crown["top"])
+		var bird := CharacterBody3D.new()
+		var shape := CollisionShape3D.new()
+		var sphere := SphereShape3D.new()
+		sphere.radius = radius
+		shape.shape = sphere
+		bird.add_child(shape)
+		bird.collision_layer = 2
+		bird.collision_mask = 69 ## world + npc + flora — the player class.
+		add_child(bird)
+		bird.global_position = world.to_global(axis + Vector3.UP * (top + 4.0))
+		for _i: int in 90:
+			bird.velocity = Vector3.DOWN * 6.0
+			bird.move_and_slide()
+		var rest := world.to_local(bird.global_position).y
+		if absf(rest - top - radius) > 0.2:
+			bad.append("clump %d: the bird came to rest at %.2f, the crown's top is %.2f" % [i, rest, top])
+		for _i: int in 30:
+			bird.velocity = Vector3(3.0, 4.0, 0.0)
+			bird.move_and_slide()
+		var rise := world.to_local(bird.global_position).y - rest
+		if rise < 1.5:
+			bad.append("clump %d: the bird rose only %.2f m off the canopy" % [i, rise])
+		bird.queue_free()
+	print("SIM DATA %s: %d clumps drawn near and far, %d near MultiMeshes, %d ground tiles, %d ground parts"
+			% [S, n, cover.clump_mm, cover.ground_tiles, parts])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## Distance from `p` to the nearest edge of a closed ring.
+func _ring_dist(p: Vector2, ring: PackedVector2Array) -> float:
+	var best := INF
+	for k: int in ring.size():
+		best = minf(best, _point_seg_dist(p, ring[k], ring[(k + 1) % ring.size()]))
+	return best
 
 
 ## Indices of the trees filed in any cell `box` touches.
