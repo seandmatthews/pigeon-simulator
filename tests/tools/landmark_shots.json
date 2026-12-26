@@ -91,6 +91,7 @@
 	{"id": "mary_greeley", "at": [3100, 10, -1100], "from": 200, "dist": 260, "eye": 80},
 	{"id": "ames_high", "at": [1429, 5, -1944], "from": 150, "dist": 280, "eye": 110},
 	{"id": "north_grand_mall", "at": [2280, 4, -2955], "from": 120, "dist": 280, "eye": 90},
+	{"id": "north_grand_mall_entrance", "at": [2231, 8.0, -3060], "from": 270, "dist": 29, "eye": 1.9, "fov": 58},
 	{"id": "ada_hayden_air", "at": [1700, 0, -5150], "from": 185, "dist": 900, "eye": 330},
 	{"id": "ada_hayden_shore", "at": [1590, 2, -5030], "from": 200, "dist": 350, "eye": 12},
 	{"id": "s_duff_strip", "at": [3280, 4, 900], "from": 180, "dist": 160, "eye": 14},
