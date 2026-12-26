@@ -171,5 +171,9 @@
 	{"id": "greek_spe_west", "at": [808, 7, 248], "from": 270, "dist": 42, "eye": 5},
 	{"id": "iowa_house_east", "at": [-157, 6, 440], "from": 42, "dist": 38, "eye": 5},
 	{"id": "greek_ash_air", "at": [436, 5, 130], "from": 115, "dist": 150, "eye": 70},
-	{"id": "greek_east_air", "at": [725, 5, 150], "from": 130, "dist": 210, "eye": 105}
+	{"id": "greek_east_air", "at": [725, 5, 150], "from": 130, "dist": 210, "eye": 105},
+	{"id": "university_village_row", "at": [683.3, 3, -1843.5], "from": 180, "dist": 22, "eye": 1.7},
+	{"id": "university_village_east_row", "at": [694.2, 3.5, -1870.8], "from": 90, "dist": 20, "eye": 1.7},
+	{"id": "university_village_court", "at": [650, 4, -1990], "from": 150, "dist": 150, "eye": 60},
+	{"id": "university_village_air", "at": [640, 5, -2035], "from": 180, "dist": 420, "eye": 170}
 ]
