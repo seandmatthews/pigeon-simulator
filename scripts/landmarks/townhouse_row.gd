@@ -7,7 +7,7 @@ extends RefCounted
 ## weathered grey boards across the street front. Read off one Iowa State Daily
 ## photograph of a row in daylight (unit 151). The back of a row and the roof
 ## behind the shingle wall are not in it: the back gets the same shingle wall
-## with no slots, the roof a low ridge. `row` is [middle x, middle z, length,
+## with no slots, the roof a low ridge. The wall leans in round the ends too (P). `row` is [middle x, middle z, length,
 ## depth, yaw, street side]: metres, the row's long axis along the yawed +x,
 ## and the slots, doors and fence on the +z face for 1 or the -z face for -1.
 
@@ -39,20 +39,23 @@ static func build(kit: LandmarkKit, row: Array) -> void:
 	var foot := depth * 0.5 + FLARE
 	var head := depth * 0.5 + FLARE - LEAN
 	kit.facade(Vector3.ZERO, Vector3(length, EAVE, depth), BRICK, "punched", 1, FASCIA, ROOF)
-	## The shingle wall: one hull for both faces, brick ends, the deck on top.
+	## The shingle wall: one hull, leaning in on both faces and round both ends.
+	var end := half + FLARE * 0.5
+	var end_head := end - LEAN
 	kit.hull(Vector3(0, EAVE, 0),
-			[Vector3(-half, 0, -foot), Vector3(half, 0, -foot), Vector3(half, 0, foot), Vector3(-half, 0, foot)],
-			[Vector3(-half, RISE, -head), Vector3(half, RISE, -head), Vector3(half, RISE, head), Vector3(-half, RISE, head)],
-			SHINGLE, ROOF, 0.0, true, {1: BRICK, 3: BRICK})
-	kit.gable(Vector3(0, EAVE + RISE, 0), Vector3(length, RIDGE, head * 2.0), ROOF, SHINGLE, 0.0, 0.0)
+			[Vector3(-end, 0, -foot), Vector3(end, 0, -foot), Vector3(end, 0, foot), Vector3(-end, 0, foot)],
+			[Vector3(-end_head, RISE, -head), Vector3(end_head, RISE, -head), Vector3(end_head, RISE, head), Vector3(-end_head, RISE, head)],
+			SHINGLE, ROOF)
+	kit.gable(Vector3(0, EAVE + RISE, 0), Vector3(end_head * 2.0, RIDGE, head * 2.0), ROOF, SHINGLE, 0.0, 0.0)
 	for face: float in [-1.0, 1.0]: ## The dark fascia under each shingle wall.
-		kit.box(Vector3(0, EAVE - 0.3, face * (depth * 0.5 + 0.2)), Vector3(length + 0.2, 0.3, 0.7), FASCIA, 0.0, false)
-	## The street front: a slot at each unit's left boundary, a door and a fence panel.
+		kit.box(Vector3(0, EAVE - 0.3, face * (depth * 0.5 + 0.2)), Vector3(end * 2.0 + 0.1, 0.3, 0.7), FASCIA, 0.0, false)
+	## The street front: a slot between each pair of units, a door and a fence panel.
 	var units := maxi(1, roundi(length / UNIT))
 	var pitch := length / units
 	for i: int in units:
 		var x := -half + i * pitch
-		_slot(kit, x + SLOT * 0.5, side, depth)
+		if i > 0:
+			_slot(kit, x, side, depth)
 		kit.box(Vector3(x + pitch * 0.62, 0, side * (depth * 0.5 + 0.06)), Vector3(1.0, 2.1, 0.12), DOOR, 0.0, false)
 		kit.box(Vector3(x + pitch * 0.5, 0, side * (depth * 0.5 + 2.4)), Vector3(pitch - 0.5, 1.8, 0.1),
 				BOARDS[i % 3], 0.0, false)

@@ -153,7 +153,7 @@ Kappa Gamma, Alpha Gamma Rho, Sigma Phi Epsilon, Iowa House and Beta Theta Pi, w
 - The other chapter houses keep their generic outlines.
 
 **University Village (2026-12-26).** Seventy-three rows in five kit landmarks, in one shared dress: a brick storey
-under a near-vertical grey shingle wall with a white-framed slot at every unit, a dark fascia and grey board fences.
+under a near-vertical grey shingle wall with a white-framed slot between units, a dark fascia and grey board fences.
 
 - Checked against the one photograph, a row in daylight: two storeys, the eave at 3.0 m, the shingle wall a fifth
   taller than the brick, a 0.7 m slot and a 3.2 m panel every 3.9 m. The spec's 7.5 m top reads taller than the
