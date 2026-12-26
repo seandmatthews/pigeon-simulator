@@ -1,6 +1,6 @@
 # T-309 — US 30 and the Duff interchange
 
-- **Status:** doing · **Category:** visual-design · **Value (1-5):** 5 · **Risk (1-5):** 3
+- **Status:** done · **Category:** visual-design · **Value (1-5):** 5 · **Risk (1-5):** 3
 - **Depends on:** T-303
 - **Refs:** T-302 (city-wide audit, 2026-12-26) · `build_streets` in `tools/ames_distill.py`
 
@@ -24,7 +24,7 @@ Duff Avenue runs south through empty grass and stops.
 - [x] Every line comes from OSM; estimated heights and widths are marked as estimates in the generator
 - [x] A sim scenario checks the position, the clearance over Duff, and landing on the deck
 - [x] The traffic graph's run count does not change
-- [ ] Gates 1, 1b and 2 green on the box
+- [x] Gates 1, 1b and 2 green on the box
 
 ## Evidence (2026-12-26)
 
@@ -35,4 +35,5 @@ Duff Avenue runs south through empty grass and stops.
 - Building it took 243 ms on the box at first and 167 ms after longer pieces on straight roadway.
 - The full suite passes on the merged branch. The deck pair is 2 of 6 bridges; the others are the creek
   and river crossings.
+- Official gates on `2a721b8`: all pass, 215 checks, 58 fps.
 - Not tested: the web build.

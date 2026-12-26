@@ -1843,6 +1843,114 @@ def build_trees(tagged):
     return pts
 
 
+# --- trees that stand in a road (T-311) ---------------------------------------
+#
+# The mapped trees are where OSM has them, but streets are drawn at a class
+# width, often wider than the real one, so a verge tree can land in a lane. Each
+# goes to the nearest clear spot beside the road. None is dropped: the bake rolls
+# a tree's shape from its place in the list, so a gap would reshape every later one.
+TREE_VERGE_M = 1.0             # trunk past every street's drawn edge
+TREE_MOVE_MAX_M = 40.0
+TREE_MOVE_STEP_M = 0.5
+TREE_MOVE_BUILDING_M = 1.0
+TREE_MOVE_WATER_M = 1.0
+TREE_MOVE_SPACING_M = 3.0      # to any other tree; relaxed only if nothing fits
+
+
+def clear_trees_off_streets(trees, others, streets, buildings, water, parking, rail):
+    """`trees` with every one that stands on a street's drawn asphalt moved to
+    the nearest clear spot, in the same order. Returns (trees, moved, farthest).
+    Deterministic: rings outward, sixteen to ninety-six bearings, first fit."""
+    cell = 40.0
+    roads, wet, boxes, stood = {}, {}, {}, {}
+
+    def lay(table, a, b, limit):
+        for ix in range(int((min(a[0], b[0]) - limit) // cell),
+                        int((max(a[0], b[0]) + limit) // cell) + 1):
+            for iz in range(int((min(a[1], b[1]) - limit) // cell),
+                            int((max(a[1], b[1]) + limit) // cell) + 1):
+                table.setdefault((ix, iz), []).append((a, b, limit))
+
+    for st in streets:
+        for a, b in zip(st["points"], st["points"][1:]):
+            lay(roads, a, b, float(st["width_m"]) * 0.5 + TREE_VERGE_M)
+    for w in water:
+        for run in w.get("centerlines", []):
+            for a, b in zip(run, run[1:]):
+                lay(wet, a, b, CREEK_RIBBON_M * 0.5 + TREE_MOVE_WATER_M)
+        ring = w.get("polygon") or []
+        for a, b in zip(ring, ring[1:]):
+            lay(wet, a, b, TREE_MOVE_WATER_M)
+    for run in rail["centerlines"] + rail["branch_centerlines"]:
+        for a, b in zip(run, run[1:]):
+            lay(wet, a, b, 5.0)
+    for bl in buildings:
+        c = bl.get("centroid")
+        if not c:
+            continue
+        bw, bd = bl.get("bbox_m") or [8.0, 8.0]
+        hx, hz = bw * 0.5 + TREE_MOVE_BUILDING_M, bd * 0.5 + TREE_MOVE_BUILDING_M
+        for ix in range(int((c[0] - hx) // cell), int((c[0] + hx) // cell) + 1):
+            for iz in range(int((c[1] - hz) // cell), int((c[1] + hz) // cell) + 1):
+                boxes.setdefault((ix, iz), []).append(
+                    (c[0] - hx, c[1] - hz, c[0] + hx, c[1] + hz))
+
+    def hit(table, p, slack=0.0):
+        return any(_pt_seg_dist(p, a, b) < limit - slack for a, b, limit
+                   in table.get((int(p[0] // cell), int(p[1] // cell)), ()))
+
+    def crowded(p, reach):
+        ix, iz = int(p[0] // cell), int(p[1] // cell)
+        return any(math.hypot(p[0] - q[0], p[1] - q[1]) < reach
+                   for jx in (ix - 1, ix, ix + 1) for jz in (iz - 1, iz, iz + 1)
+                   for q in stood.get((jx, jz), ()))
+
+    def clear(p):
+        if hit(roads, p) or hit(wet, p):
+            return False
+        if any(x0 <= p[0] <= x1 and z0 <= p[1] <= z1 for x0, z0, x1, z1
+               in boxes.get((int(p[0] // cell), int(p[1] // cell)), ())):
+            return False
+        return not any(
+            ring and _point_in_ring(p, ring) for ring in
+            [lot.get("polygon") for lot in parking
+             if abs(lot["center"][0] - p[0]) < 200.0
+             and abs(lot["center"][1] - p[1]) < 200.0]
+            + [w.get("polygon") for w in water])
+
+    # Only a trunk on the asphalt itself moves; one just past the edge stays.
+    bad = [i for i, t in enumerate(trees) if hit(roads, t, TREE_VERGE_M)]
+    skip = set(bad)
+    for q in [t for i, t in enumerate(trees) if i not in skip] + list(others):
+        stood.setdefault((int(q[0] // cell), int(q[1] // cell)), []).append(q)
+    out = [list(t) for t in trees]
+    farthest = 0.0
+    for i in bad:
+        x, z = trees[i]
+        spot = None
+        for spacing in (TREE_MOVE_SPACING_M, 0.5):
+            for ring in range(1, int(TREE_MOVE_MAX_M / TREE_MOVE_STEP_M) + 1):
+                r = ring * TREE_MOVE_STEP_M
+                n = max(16, min(96, int(r * 8.0)))
+                for k in range(n):
+                    p = (round(x + r * math.cos(math.tau * k / n), 2),
+                         round(z + r * math.sin(math.tau * k / n), 2))
+                    if clear(p) and not crowded(p, spacing):
+                        spot = p
+                        break
+                if spot:
+                    break
+            if spot:
+                break
+        if spot is None:
+            raise SystemExit(f"tree {i} at ({x}, {z}) stands in a road and has no "
+                             f"clear spot within {TREE_MOVE_MAX_M} m")
+        stood.setdefault((int(spot[0] // cell), int(spot[1] // cell)), []).append(spot)
+        out[i] = [spot[0], spot[1]]
+        farthest = max(farthest, math.hypot(spot[0] - x, spot[1] - z))
+    return out, len(bad), farthest
+
+
 # --- planted trees (T-240): the provenance-tagged overlay -------------------
 #
 # OSM maps NO natural=tree node in the ISU Arboretum — a tree collection in
@@ -2990,6 +3098,12 @@ def main():
     highway = build_highway(nodes, ways)
     highway_trees = build_highway_trees(highway, streets, buildings, trees, planted,
                                         street_trees, parking, trails, water, rail)
+    # Last, so the overlays above still keep clear of where OSM has each tree.
+    trees, trees_moved, trees_farthest = clear_trees_off_streets(
+        trees, planted["points"] + street_trees["points"] + highway_trees["points"],
+        streets, buildings, water, parking, rail)
+    print(f"trees moved off a street: {trees_moved}, dropped: 0, "
+          f"farthest {trees_farthest:.1f} m")
     pois = build_pois(nodes, ways, rels, tagged, rail, streets)
 
     # The highway is scenery: nothing of it may leak into the street graph the
