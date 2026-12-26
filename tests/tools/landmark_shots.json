@@ -125,7 +125,7 @@
 	{"id": "gilman_hach", "at": [90, 8, -770], "from": 215, "dist": 170, "eye": 45},
 	{"id": "hach_corner", "at": [20, 8, -815], "from": 300, "dist": 90, "eye": 20},
 	{"id": "gym_row", "at": [-245, 8, -262], "from": 350, "dist": 85, "eye": 45},
-	{"id": "lied_front", "at": [1069, 8, -390], "from": 175, "dist": 130, "eye": 25},
+	{"id": "lied_front", "at": [1069, 8, -372], "from": 140, "dist": 48, "eye": 5},
 	{"id": "howe_bridge", "at": [-160, 8, -440], "from": 175, "dist": 70, "eye": 24},
 	{"id": "innovation_center", "at": [-96, 8, -494], "from": 330, "dist": 95, "eye": 20},
 	{"id": "gateway_bridge", "at": [1480, 7, 973], "from": 185, "dist": 60, "eye": 5},
