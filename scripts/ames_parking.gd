@@ -287,6 +287,38 @@ func prop_guard_ok(x: float, z: float, candidates: Array) -> bool:
 	return _guarded_stall(x, z, candidates) >= 0.0
 
 
+## (T-310) Every street that can touch `rect` (pack-local), as ONE ring per
+## run: the run's centreline offset by its half width plus `margin` — round
+## joins, so a bend's whole corner is held, and square ends, where the bake's
+## ribbon stops at a way's last node. The commercial lots' painter clips
+## against these, so its paint never rides a road the cars use: with the
+## world's corridor pad inside `margin`, nothing it paves reads as a dry
+## corridor. A run the engine cannot offset falls back to its segment bars.
+func street_blockers_near(rect: Rect2, margin: float) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	if _graph == null:
+		return out
+	for r: int in _runs_near(rect):
+		var reach := _graph.run_half_width(r) + margin
+		if not _run_aabb(_graph, r).grow(reach).intersects(rect):
+			continue ## In the bucket, but its pavement never reaches the box.
+		var pts := _graph.run_points(r)
+		var rings := Geometry2D.offset_polyline(pts, reach, Geometry2D.JOIN_ROUND,
+				Geometry2D.END_BUTT)
+		if rings.is_empty():
+			for i: int in pts.size() - 1:
+				if Rect2(pts[i].min(pts[i + 1]), (pts[i + 1] - pts[i]).abs()) \
+						.grow(reach).intersects(rect):
+					var n := (pts[i + 1] - pts[i]).orthogonal().normalized() * reach
+					out.append(PackedVector2Array([pts[i] + n, pts[i] - n,
+							pts[i + 1] - n, pts[i + 1] + n]))
+			continue
+		for ring: PackedVector2Array in rings:
+			if ring.size() >= 3:
+				out.append(ring)
+	return out
+
+
 ## --- the curb marking -------------------------------------------------------
 
 
