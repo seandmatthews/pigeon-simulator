@@ -69,7 +69,7 @@
 	{"id": "lincoln_lofts", "at": [225, 12, 40], "from": 330, "dist": 95, "eye": 16},
 	{"id": "university_towers", "at": [281, 15, 86], "from": 80, "dist": 60, "eye": 16},
 	{"id": "foundry_corner", "at": [282, 8, 24], "from": 55, "dist": 64, "eye": 8},
-	{"id": "tribune_front", "at": [2927.4, 5, -380.75], "from": 180, "dist": 48, "eye": 6, "fov": 40},
+	{"id": "tribune_front", "at": [2929.05, 5, -366], "from": 180, "dist": 32, "eye": 9, "fov": 40},
 	{"id": "downtown_air", "at": [3000, 3, -280], "from": 200, "dist": 330, "eye": 140},
 	{"id": "main_street_west_end", "at": [2900, 4, -263], "from": 268, "dist": 90, "eye": 4},
 	{"id": "main_street_mid", "at": [3060, 5, -263], "from": 88, "dist": 90, "eye": 5},
