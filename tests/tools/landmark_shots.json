@@ -33,7 +33,7 @@
 	{"id": "stephens_north", "at": [1008, 14, 262], "from": 20, "dist": 110, "eye": 12},
 	{"id": "scheman_south", "at": [1105, 7, 150], "from": 170, "dist": 95, "eye": 14},
 	{"id": "fisher_south", "at": [1002, 7, 145], "from": 165, "dist": 60, "eye": 8},
-	{"id": "hilton_south", "at": [1268, 12, 200], "from": 195, "dist": 130, "eye": 14},
+	{"id": "hilton_south", "at": [1268, 12, 200], "from": 174, "dist": 118, "eye": 16},
 	{"id": "football_nw", "at": [1060, 10, 815], "from": 60, "dist": 190, "eye": 70},
 	{"id": "iowa_state_center_air", "at": [1130, 5, 210], "from": 200, "dist": 380, "eye": 170},
 	{"id": "reiman_gardens", "at": [955, 5, 1233], "from": 120, "dist": 110, "eye": 22},
