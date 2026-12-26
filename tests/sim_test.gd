@@ -226,10 +226,12 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_ames_tree_collision) ## T-217 — the canopy is solid to the BIRD: one flora-layer body per tree-bearing chunk (trunk + crown cylinders off the archetype table), rays answer at the cap/trunk faces, bird-class flight probes are HELD at the cylinders, the citizen class walks through, and only the player's mask rides the flora bit.
 	await _run_scenario(_scenario_arboretum_planted) ## T-240 — the ISU Arboretum's planted-tree overlay: provenance, keep-outs, spacing, and every point baked with an archetype.
 	await _run_scenario(_scenario_street_trees) ## T-304 — the residential street rows: off the roads, clear of the houses, apart, and on few enough tiles for the draw budget.
+	await _run_scenario(_scenario_no_tree_in_a_road) ## T-311 — no tree of any layer stands on a street's drawn asphalt.
 	await _run_scenario(_scenario_ames_bbox_east) ## T-203 — the v2 bbox east: the new consts, Bandshell Park playable inside the core (ground, hero supersede, bread reach), the census re-pins diff-proven against the recorded v1 pins.
 	await _run_scenario(_scenario_ames_extension_north) ## T-205 — the v4 bbox north: the consts, Ada Hayden's twin quarry lakes at data geometry (the twin-lobed ring, the quarry shore), the trail ring walkable-adjacent, The Cafe placed at its true Northridge position, the north parks per data.
 	await _run_scenario(_scenario_ames_world_render_budget) ## T-173 — the resident bake inside the draw/memory budget.
 	await _run_scenario(_scenario_ames_world_api_seam) ## T-173 — the city API over chunk data; the corridor is flyable.
+	await _run_scenario(_scenario_us30_duff_interchange) ## T-309 — US 30 and the Duff interchange: the scenery layer's data, the decks over Duff at position with 6 m of clearance and a clear roadway beneath, landing on the deck, the embankment, the canopy, the graph untouched.
 	await _run_scenario(_scenario_ames_ground_plate_fast_dive) ## T-254 r1 — the top-speed dive lands on the live plate, at the lawn-line seat.
 	await _run_scenario(_scenario_hero_mesh_winding) ## T-239 — no hero mesh triangle winds toward its own normal (the inside-out loft law).
 	await _run_scenario(_scenario_landmarks) ## T-302 — every kit-built landmark: mounted once, its old block gone, as tall as sourced, landable at its crumb, off the roads, within its triangle budget.
@@ -2228,7 +2230,7 @@ func _scenario_ames_tree_canopy() -> void:
 	const S := "ames_tree_canopy"
 	## Today's landing, pinned exactly (re-pinned per re-bake like the filler
 	## row's VARIANT_TOTALS).
-	const ARCHETYPE_TOTALS := {"oak": 5023, "boulevard": 3752, "shore": 116}
+	const ARCHETYPE_TOTALS := {"oak": 5025, "boulevard": 3751, "shore": 115}
 	## The pack v4 pin (`ames_data_integrity` pins the same layer).
 	const PACK_TREES := 8891 ## 6,753 mapped + T-240's 436 planted + T-304's 1,702 street trees
 	## The baker's shore-ring law, transcribed (no-self-test).
@@ -2626,7 +2628,40 @@ func _scenario_street_trees() -> void:
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 
-## Indices of the street trees filed in any cell `box` touches.
+## (T-311) No tree of any layer — mapped, planted, street row or highway grove —
+## stands on a street's drawn asphalt. The pack is measured; the bake copies
+## its positions (`ames_tree_canopy`'s law).
+func _scenario_no_tree_in_a_road() -> void:
+	const S := "no_tree_in_a_road"
+	const CELL := 64.0
+	const NAMED := 6 ## The first few offenders go in the failure text.
+	var points: PackedVector2Array = AmesDataPack.trees() + AmesDataPack.trees_planted() \
+			+ AmesDataPack.trees_street() + AmesDataPack.highway_trees()
+	var by_cell: Dictionary = {}
+	for i: int in points.size():
+		var cell := Vector2i((points[i] / CELL).floor())
+		if not by_cell.has(cell):
+			by_cell[cell] = PackedInt32Array()
+		by_cell[cell].append(i)
+	var in_road := 0
+	var where: PackedStringArray = PackedStringArray()
+	for street: Dictionary in AmesDataPack.streets():
+		var run: Array = street.get("points", [])
+		var half := float(street["width_m"]) * 0.5
+		for k: int in run.size() - 1:
+			var a := Vector2(run[k][0], run[k][1])
+			var b := Vector2(run[k + 1][0], run[k + 1][1])
+			for i: int in _street_trees_near(by_cell, Rect2(a, Vector2.ZERO).expand(b).grow(half), CELL):
+				if _point_seg_dist(points[i], a, b) < half:
+					in_road += 1
+					if where.size() < NAMED:
+						where.append("%s at %s" % [street.get("name", "?"), points[i]])
+	print("SIM DATA %s: %d trees checked, %d in a road" % [S, points.size(), in_road])
+	_check(S, in_road == 0 and not points.is_empty(),
+			"%d trees stand in a road: %s" % [in_road, "; ".join(where)])
+
+
+## Indices of the trees filed in any cell `box` touches.
 func _street_trees_near(by_cell: Dictionary, box: Rect2, cell: float) -> PackedInt32Array:
 	var found := PackedInt32Array()
 	var lo := Vector2i((box.position / cell).floor())
@@ -4346,7 +4381,8 @@ func _scenario_ames_world_render_budget() -> void:
 			+ int(totals.get("tie_quads", 0)) + int(totals.get("ground_quads", 0)) \
 			+ int(totals.get("trail_quads", 0)) \
 			+ int(totals.get("water_tris", 0)) + int(totals.get("lawn_tris", 0)) \
-			+ int(totals.get("trees", 0))
+			+ int(totals.get("trees", 0)) \
+			+ AmesDataPack.highway_trees().size() ## (T-309) the interchange canopy, planted off the pack.
 	for entry: Dictionary in manifest.get("chunks", []):
 		var doc_b: Dictionary = AmesBaker.read_chunk(AMES_CHUNKS_DIR, str(entry["file"]))
 		for piece: Dictionary in doc_b.get("massing", []):
@@ -5643,6 +5679,361 @@ func _scenario_ames_placeholder_dims() -> void:
 			bad.append("%s claims in_core — the fly-out contract moved" % pid)
 
 	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-309) US 30 and the Duff interchange — SCENERY over the pack's `highway`
+## layer, machine-checked against the committed data: every expected value is
+## recomputed INDEPENDENTLY here (the pack's lines, the builder's published
+## constants, the live physics space), never read back off the build.
+## (1) DATA: the layer is the two roadways and every ramp, 29 runs whose
+##     lengths and estimated widths the pack states truly; its bridges are 6;
+##     no street carries a highway class (the graph, the census, the fleet and
+##     the pedestrians cannot see it); the canopy is off the pavement and
+##     spaced as the distiller's keep-outs say.
+## (2) POSITION + CLEARANCE, through the REAL physics space at the two decks
+##     the pack's own lines put over South Duff Avenue: a ray lands on each
+##     deck at deck height, the soffit under it clears the roadway by the
+##     ticket's 6 m, the parapets stand a parapet above, the deck answers
+##     `ground_height` as a standing surface, and a bus-sized box swept along
+##     EVERY directed lane and across the WHOLE roadway width under each deck
+##     touches nothing on the world layer.
+## (3) LANDING: the rig pigeon drops onto the deck, settles GROUNDED at deck
+##     height, and one flap returns it to flight.
+## (4) THE EMBANKMENT: the approach holds half the lift at half the approach,
+##     and the far road is at grade — the plate answers, nothing floats.
+## (5) THE CANOPY is planted: one tree instance per pack point, under the
+##     `Highway` root; the traffic graph still has its 2,044 runs.
+func _scenario_us30_duff_interchange() -> void:
+	const S := "us30_duff_interchange"
+	var bad: PackedStringArray = PackedStringArray()
+	var world := _city as AmesWorld
+	if world == null or world.highway == null:
+		_check(S, false, "the harness world carries no highway — the layer or the build is missing")
+		return
+	var layer: Dictionary = AmesDataPack.highway()
+	var ways: Array = layer.get("ways", [])
+	var counts: Dictionary = AmesDataPack.meta().get("counts", {})
+	var highway_classes: Array[String] = ["motorway", "motorway_link", "trunk", "trunk_link"]
+
+	## --- (1) the data ------------------------------------------------------
+	if ways.size() != 29 or int(counts.get("highway_ways", -1)) != ways.size():
+		bad.append("highway ways %d / meta %s (want 29)" % [ways.size(), str(counts.get("highway_ways"))])
+	var km := 0.0
+	var us30_km := 0.0
+	var us30_runs := 0
+	var bridges: Array[Dictionary] = []
+	for w: Dictionary in ways:
+		var cls := str(w.get("class", ""))
+		if not highway_classes.has(cls):
+			bad.append("way %s class %s is no highway class" % [str(w.get("id")), cls])
+		if not str(w.get("width_source", "")).begins_with("estimate"):
+			bad.append("way %s width is not marked an estimate" % str(w.get("id")))
+		var is_main := cls == "motorway" or cls == "trunk"
+		if absf(float(w.get("width_m", 0.0)) - (13.0 if is_main else 8.0)) > 0.001:
+			bad.append("way %s width %s (want 13 / 8)" % [str(w.get("id")), str(w.get("width_m"))])
+		var pts: Array = w.get("points", [])
+		var run := 0.0
+		for i: int in range(pts.size() - 1):
+			run += Vector2(float(pts[i][0]), float(pts[i][1])).distance_to(
+					Vector2(float(pts[i + 1][0]), float(pts[i + 1][1])))
+		km += run
+		if absf(run * 0.001 - float(w.get("km", 0.0))) > 0.002:
+			bad.append("way %s km %s != its line %.3f" % [str(w.get("id")), str(w.get("km")), run * 0.001])
+		if bool(w.get("bridge", false)):
+			bridges.append(w)
+		if is_main and str(w.get("ref", "")).contains("US 30"):
+			us30_runs += 1
+			us30_km += run
+	if bridges.size() != 6 or int(counts.get("highway_bridges", -1)) != 6:
+		bad.append("highway bridges %d / meta %s (want 6)" % [bridges.size(), str(counts.get("highway_bridges"))])
+	if us30_runs < 12 or us30_km < 8000.0:
+		bad.append("US 30 roadways: %d runs / %.0f m (want >= 12 runs, >= 8 km across the box)" % [us30_runs, us30_km])
+	if absf(km * 0.001 - float(counts.get("highway_km", 0.0))) > 0.02:
+		bad.append("highway km %.3f != meta %s" % [km * 0.001, str(counts.get("highway_km"))])
+	for street: Dictionary in AmesDataPack.streets():
+		if highway_classes.has(str(street.get("class", ""))):
+			bad.append("street '%s' carries a highway class — the highway leaked into the graph" % str(street.get("name")))
+	## The decks over Duff: the bridged runs whose line a South Duff Avenue
+	## centreline crosses — read off the pack, not off the build.
+	var duff: Array[Dictionary] = []
+	for b: Dictionary in bridges:
+		var pts: Array = b.get("points", [])
+		var a := Vector2(float(pts[0][0]), float(pts[0][1]))
+		var c := Vector2(float(pts[pts.size() - 1][0]), float(pts[pts.size() - 1][1]))
+		for street: Dictionary in AmesDataPack.streets():
+			if str(street.get("name", "")) != "South Duff Avenue":
+				continue
+			var sp: Array = street.get("points", [])
+			for i: int in range(sp.size() - 1):
+				if Geometry2D.segment_intersects_segment(a, c, Vector2(float(sp[i][0]), float(sp[i][1])),
+						Vector2(float(sp[i + 1][0]), float(sp[i + 1][1]))) != null:
+					if not duff.has(b):
+						duff.append(b)
+					break
+	if duff.size() != 2:
+		bad.append("decks over South Duff Avenue %d (want 2)" % duff.size())
+	## The canopy: the distiller's keep-outs, re-measured.
+	var canopy := AmesDataPack.highway_trees()
+	if canopy.size() != 83 or int(counts.get("trees_highway", -1)) != canopy.size():
+		bad.append("highway trees %d / meta %s (want 83)" % [canopy.size(), str(counts.get("trees_highway"))])
+	var too_close := 0
+	var on_road := 0
+	for i: int in canopy.size():
+		for j: int in range(i + 1, canopy.size()):
+			if canopy[i].distance_to(canopy[j]) < 5.95:
+				too_close += 1
+		var clear := INF
+		for w: Dictionary in ways:
+			var pts: Array = w.get("points", [])
+			var half := float(w.get("width_m", 0.0)) * 0.5
+			for k: int in range(pts.size() - 1):
+				var dd: float = _lane_seg_d2(canopy[i], Vector2(float(pts[k][0]), float(pts[k][1])),
+						Vector2(float(pts[k + 1][0]), float(pts[k + 1][1])))["d2"]
+				clear = minf(clear, sqrt(dd) - half)
+		if clear < 3.95:
+			on_road += 1
+	if too_close != 0 or on_road != 0:
+		bad.append("canopy: %d pairs closer than 6 m, %d trees under 4 m off the pavement" % [too_close, on_road])
+	if duff.size() != 2:
+		_check(S, bad.is_empty(), "; ".join(bad))
+		return
+
+	## --- (2) position, clearance, the roadway beneath ----------------------
+	var space := get_world_3d().direct_space_state
+	var deck_top := AmesHighway.SURFACE_Y + AmesHighway.ROAD_CLEARANCE_M + AmesHighway.DECK_SLAB_M
+	var soffit := deck_top - AmesHighway.DECK_SEAT_M - AmesHighway.DECK_SLAB_M
+	var ribbon_top := AmesBaker.RIBBON_Y + AmesWorld.FLAT_THICKNESS * 0.5
+	var graph := world.traffic_graph
+	var bus := BoxShape3D.new()
+	bus.size = Vector3(AmesParking.BUS_WIDTH, AmesParking.BUS_HEIGHT, AmesParking.BUS_LENGTH)
+	var sweeps := 0
+	var sweep_hits := 0
+	for deck: Dictionary in duff:
+		var pts: Array = deck.get("points", [])
+		var a := Vector2(float(pts[0][0]), float(pts[0][1]))
+		var c := Vector2(float(pts[pts.size() - 1][0]), float(pts[pts.size() - 1][1]))
+		var mid := (a + c) * 0.5
+		var along := (c - a).normalized()
+		var across := Vector2(along.y, -along.x)
+		var half := float(deck.get("width_m", 0.0)) * 0.5
+		var span_len := a.distance_to(c)
+		var label := str(deck.get("id"))
+		## The deck: a ray down its middle lands at deck height.
+		var top_hit := _hw_ray(space, world, Vector3(mid.x, deck_top + 12.0, mid.y),
+				Vector3(mid.x, deck_top - 2.0, mid.y))
+		if top_hit.is_empty() or absf(float(top_hit["position"].y) - deck_top) > 0.05:
+			bad.append("%s deck top %s (want %.2f +-0.05)" % [label,
+					"none" if top_hit.is_empty() else str(snappedf(top_hit["position"].y, 0.01)), deck_top])
+		## The parapets stand a parapet above it, both edges.
+		for side: float in [-1.0, 1.0]:
+			var q := mid + across * side * (half + AmesHighway.PARAPET_T * 0.5)
+			var hit := _hw_ray(space, world, Vector3(q.x, deck_top + 6.0, q.y),
+					Vector3(q.x, deck_top - 2.0, q.y))
+			if hit.is_empty() or absf(float(hit["position"].y) - (deck_top + AmesHighway.PARAPET_H)) > 0.05:
+				bad.append("%s parapet %s (want %.2f)" % [label,
+						"none" if hit.is_empty() else str(snappedf(hit["position"].y, 0.01)),
+						deck_top + AmesHighway.PARAPET_H])
+		## The soffit over the roadway: the first thing a ray up from the road
+		## meets, a full clearance over the street's own surface.
+		var up := _hw_ray(space, world, Vector3(mid.x, ribbon_top + 0.2, mid.y),
+				Vector3(mid.x, deck_top, mid.y))
+		if up.is_empty():
+			bad.append("%s: nothing above the roadway — no deck" % label)
+		else:
+			var got := float(up["position"].y) - ribbon_top
+			if got < AmesHighway.ROAD_CLEARANCE_M - 0.05 or got > AmesHighway.ROAD_CLEARANCE_M + 0.15:
+				bad.append("%s soffit clears the roadway by %.2f m (want %.1f +-0.05)" % [label, got, AmesHighway.ROAD_CLEARANCE_M])
+		## The deck answers as a standing surface.
+		var ground := world.ground_height(world.to_global(Vector3(mid.x, deck_top, mid.y)))
+		if absf(ground - deck_top) > 0.02:
+			bad.append("%s ground_height %.2f (want the deck top %.2f)" % [label, ground, deck_top])
+		## Nothing on the world layer in the roadway beneath: a bus-sized box
+		## swept along every directed lane that crosses the deck, and a box the
+		## whole ribbon wide and a bus tall along each Duff centreline.
+		if graph != null:
+			for r: int in graph.run_count():
+				var centre := graph.run_points(r)
+				if not _polyline_crosses(centre, a, c):
+					continue
+				for dir: int in 2:
+					sweep_hits += _sweep_box(space, world, bus, graph.edge_points(r * 2 + dir),
+							mid, span_len, along, false)
+					sweeps += 1
+		var wide := BoxShape3D.new()
+		wide.size = Vector3(19.0, AmesParking.BUS_HEIGHT, 1.0)
+		for street: Dictionary in AmesDataPack.streets():
+			if str(street.get("name", "")) != "South Duff Avenue":
+				continue
+			var sp := PackedVector2Array()
+			for p: Array in street.get("points", []):
+				sp.append(Vector2(float(p[0]), float(p[1])))
+			if not _polyline_crosses(sp, a, c):
+				continue
+			sweep_hits += _sweep_box(space, world, wide, sp, mid, span_len, along, true)
+			sweeps += 1
+	if sweeps == 0:
+		bad.append("no lane or roadway crossed the decks — the sweep proved nothing")
+	if sweep_hits != 0:
+		bad.append("%d world-layer hits under the decks in %d sweeps — something stands in the roadway" % [sweep_hits, sweeps])
+
+	## --- (3) landing on the deck -------------------------------------------
+	var first: Dictionary = duff[0]
+	var fpts: Array = first.get("points", [])
+	var fa := Vector2(float(fpts[0][0]), float(fpts[0][1]))
+	var fc := Vector2(float(fpts[fpts.size() - 1][0]), float(fpts[fpts.size() - 1][1]))
+	var deck_mid := (fa + fc) * 0.5
+	var fdir := (fc - fa).normalized()
+	await _set_up(true, world.to_global(Vector3(deck_mid.x, deck_top + 0.8, deck_mid.y)), Vector3.ZERO)
+	await _await_grounded(150)
+	if not _player.is_grounded or absf(_player.position.y - deck_top) > 0.15 or not _player.velocity.is_finite():
+		bad.append("deck landing failed: grounded=%s y=%.2f (want %.2f +-0.15)" % [_player.is_grounded, _player.position.y, deck_top])
+	var peak := _player.position.y
+	await _tap("flap")
+	for _i: int in 60:
+		await get_tree().physics_frame
+		peak = maxf(peak, _player.position.y)
+		if not _player.is_grounded and peak > deck_top + 0.8:
+			break
+	if _player.is_grounded or peak <= deck_top + 0.8 or not _player.velocity.is_finite():
+		bad.append("deck takeoff failed: peak %.2f (want > %.2f)" % [peak, deck_top + 0.8])
+
+	## --- (4) the embankment and the grade -----------------------------------
+	var full_lift := AmesHighway.ROAD_CLEARANCE_M + AmesHighway.DECK_SLAB_M
+	for reach: float in [20.0, 40.0, 60.0]:
+		## From the deck's far end back along the road: the lift falls linearly
+		## to nothing over the approach.
+		var probe := fc + fdir * reach
+		var want_y := AmesHighway.SURFACE_Y + full_lift * (1.0 - reach / AmesHighway.APPROACH_M)
+		var hit := _hw_ray(space, world, Vector3(probe.x, deck_top + 8.0, probe.y),
+				Vector3(probe.x, -1.0, probe.y))
+		if hit.is_empty() or absf(float(hit["position"].y) - want_y) > 0.3:
+			bad.append("embankment %.0f m past the deck: %s (want %.2f +-0.3)" % [reach,
+					"none" if hit.is_empty() else str(snappedf(hit["position"].y, 0.01)), want_y])
+	var far := Vector2(2384.4, 2056.0) ## US 30 westbound where no bridge is near.
+	var plate := _hw_ray(space, world, Vector3(far.x, 8.0, far.y), Vector3(far.x, -1.0, far.y))
+	if plate.is_empty() or absf(float(plate["position"].y) - AmesWorld.GROUND_SEAT) > 0.01:
+		bad.append("the highway at grade is not solid: ray under US 30 answers %s (want the plate %.3f)" % [
+				"none" if plate.is_empty() else str(snappedf(plate["position"].y, 0.001)), AmesWorld.GROUND_SEAT])
+
+	## --- (5) the canopy planted, the graph untouched -----------------------
+	var root := world.get_node_or_null("Highway") as Node3D
+	var planted := 0
+	var flora_bodies := 0
+	if root == null:
+		bad.append("no Highway root under the world")
+	else:
+		for node: Node in root.find_children("*", "MultiMeshInstance3D", true, false):
+			if str(node.name).begins_with("Trees"):
+				planted += (node as MultiMeshInstance3D).multimesh.instance_count
+		for node: Node in root.find_children("*", "StaticBody3D", true, false):
+			if (node as StaticBody3D).collision_layer == AmesWorld.FLORA_LAYER:
+				flora_bodies += 1
+	if planted != canopy.size() or flora_bodies == 0:
+		bad.append("canopy planted %d / flora bodies %d (want %d trees on their flora bodies)" % [planted, flora_bodies, canopy.size()])
+	## The winding law on everything under the root (the T-239 law the heroes
+	## hold): no triangle winds toward its own normal, and no normal of the
+	## surface faces down — a flipped normal is a road lit from below.
+	var audited := 0
+	var wound_wrong := 0
+	var facing_down := 0
+	if root != null:
+		for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+			var am := mi.mesh as ArrayMesh
+			if am == null:
+				continue
+			for s: int in am.get_surface_count():
+				var arr: Array = am.surface_get_arrays(s)
+				if arr.size() <= Mesh.ARRAY_NORMAL or arr[Mesh.ARRAY_VERTEX] == null:
+					continue
+				var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+				for t: int in range(0, mini(verts.size(), norms.size()) - 2, 3):
+					var geo := (verts[t + 1] - verts[t]).cross(verts[t + 2] - verts[t])
+					if geo.length_squared() <= 1e-12:
+						continue
+					audited += 1
+					if geo.dot(norms[t] + norms[t + 1] + norms[t + 2]) > 0.0:
+						wound_wrong += 1
+					## A slope's foot leaves a vertical sliver a few centimetres tall
+					## (normal level, y ≈ 0): only a normal that truly faces down is
+					## a surface lit from below.
+					if mi.get_parent() != null and str(mi.get_parent().name) == "Tiles" \
+							and (norms[t].y < -0.01 or norms[t + 1].y < -0.01 or norms[t + 2].y < -0.01):
+						facing_down += 1
+	if audited < 10000 or wound_wrong != 0 or facing_down != 0:
+		bad.append("highway meshes: %d triangles audited, %d wound toward their normal, %d surface normals facing down" % [audited, wound_wrong, facing_down])
+	if graph == null or graph.run_count() != 2044:
+		bad.append("traffic runs %s (want 2044 — the highway must not join the graph)" % str(graph.run_count() if graph != null else -1))
+	## The surface itself: the whole road painted (a floor, not a pin — the
+	## exact count is the build's to move), the median along it, the merges
+	## pulled shut, on enough tiles to cull by.
+	var quads := int(world.highway.surface_quads)
+	if quads < 5000 or world.highway.tile_count < 15:
+		bad.append("the highway surface is %d quads on %d tiles (want >= 5000 quads on >= 15 tiles — 13.6 km of road)" % [quads, world.highway.tile_count])
+	if int(world.highway.median_quads) < 100:
+		bad.append("the median is %d quads (want >= 100 — it runs the whole divided road)" % world.highway.median_quads)
+	if int(world.highway.snapped_corners) < 4:
+		bad.append("%d ramp corners were pulled onto a neighbour's edge (want >= 4 — the loop and the ramps merge)" % world.highway.snapped_corners)
+	var report: Dictionary = world.last_report
+	if int(report.get("highway_spans", -1)) != 6 or int(report.get("highway_trees", -1)) != canopy.size() \
+			or int(report.get("highway_quads", -1)) != quads:
+		bad.append("report highway_quads/spans/trees %s/%s/%s" % [str(report.get("highway_quads")),
+				str(report.get("highway_spans")), str(report.get("highway_trees"))])
+	print("SIM DATA %s: decks=%d deck_top=%.2f soffit=%.2f sweeps=%d hits=%d planted=%d quads=%d median=%d snapped=%d tiles=%d hulls=%d runs=%d" % [
+			S, duff.size(), deck_top, soffit, sweeps, sweep_hits, planted, quads,
+			int(world.highway.median_quads), int(world.highway.snapped_corners),
+			int(world.highway.tile_count), int(world.highway.hull_count),
+			graph.run_count() if graph != null else -1])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-309) One world-layer ray in the harness world's own frame (pack metres
+## in, the first hit out, {} for none).
+func _hw_ray(space: PhysicsDirectSpaceState3D, world: Node3D, from: Vector3,
+		to: Vector3) -> Dictionary:
+	var ray := PhysicsRayQueryParameters3D.create(world.to_global(from), world.to_global(to))
+	ray.collision_mask = 1
+	return space.intersect_ray(ray)
+
+
+## (T-309) Sweeps a box along a lane polyline: at every metre of every segment
+## under the deck (within its span along `gate`, the deck's axis, plus 4 m)
+## the box stands on the roadway and is asked what it overlaps on the world
+## layer. The box's long axis rides the lane; `across_road` turns it square
+## to the line for the whole-roadway sweep. Returns the placements that hit.
+func _sweep_box(space: PhysicsDirectSpaceState3D, world: Node3D, box: BoxShape3D,
+		line: PackedVector2Array, mid: Vector2, span_len: float, gate: Vector2,
+		across_road: bool) -> int:
+	var hits := 0
+	for i: int in line.size() - 1:
+		var a := line[i]
+		var seg := line[i + 1] - a
+		var length := seg.length()
+		if length < 1e-4:
+			continue
+		var dir := seg / length
+		var steps := maxi(1, ceili(length))
+		for k: int in steps + 1:
+			var p := a + seg * (float(k) / float(steps))
+			if absf((p - mid).dot(gate)) > span_len * 0.5 + 4.0:
+				continue
+			var axis := Vector2(dir.y, -dir.x) if across_road else dir
+			var probe := PhysicsShapeQueryParameters3D.new()
+			probe.shape = box
+			probe.collision_mask = 1
+			probe.transform = Transform3D(Basis(Vector3.UP, atan2(-axis.y, axis.x)),
+					world.to_global(Vector3(p.x, 0.1 + box.size.y * 0.5, p.y)))
+			if not space.intersect_shape(probe, 8).is_empty():
+				hits += 1
+	return hits
+
+
+## TRUE when any segment of `line` meets the segment a→c.
+func _polyline_crosses(line: PackedVector2Array, a: Vector2, c: Vector2) -> bool:
+	for i: int in line.size() - 1:
+		if Geometry2D.segment_intersects_segment(a, c, line[i], line[i + 1]) != null:
+			return true
+	return false
 
 
 ## (T-175) The landable campanile cap — the anchor scenario pattern
@@ -16396,7 +16787,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	const RING_REPORT := {
 		## R1 — the base bake + the survival re-base (T-171/T-172/T-173/T-176).
 		"buildings": 10783,
-		"crumb_spots": 31415, ## (T-234 r2) −167: the water placement guard drops
+		"crumb_spots": 31414, ## (T-310) The mall replaces two roofs.  (T-234 r2) −167: the water placement guard drops
 		## the spots that used to sit ON water (the field lattice on Ada
 		## Hayden's open water, the creek ribbons' wet-side ring points, the
 		## river bank's interior lattice) and the generalized shore rings
@@ -16455,7 +16846,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT
 	## committed tree — the T-207 v6 bake).
 	const BAKE_SCHEMA := "ames_chunks/v7"
-	const BAKE_SHA256 := "c6d55b4c946acf66490c5d7e30c9b04ee8eb84a11fc9098786efcf920dcca89e" ## (T-302 re-pin: brighter ground, streets and shingles, every count unchanged; T-305 re-pin: the two city tanks moved, 4 tiles changed; T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
+	const BAKE_SHA256 := "c52f17c8aefecf529891ba4c58fe3591ec56d29ea056aedba6b9dfad94c1f2a0" ## (T-302 re-pin: brighter ground, streets and shingles, every count unchanged; T-305 re-pin: the two city tanks moved, 4 tiles changed; T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
 	const BAKE_TILES := 555
 	const MANIFEST_TOTALS := {
 		"massing": 10783, "roofs": 12870, "dress": 8201, "trees": 8891,
@@ -16473,9 +16864,9 @@ func _scenario_r5_cutover_ledger() -> void:
 	const V2_SOUTH := 42.012
 	const V3_NORTH := 42.0355
 	## The canopy join (T-207's pins, walked off the live tree MultiMeshes).
-	const TREE_MM_NODES := 196 ## T-304: +20, one per street-tree tile
+	const TREE_MM_NODES := 194 ## T-304: +20, one per street-tree tile
 	const TREE_ARCHETYPES := {
-		"TreesOak": 5023, "TreesBoulevard": 3752, "TreesShore": 116, ## T-304: boulevard +1,702 street trees
+		"TreesOak": 5025, "TreesBoulevard": 3751, "TreesShore": 115, ## T-304: boulevard +1,702 street trees
 	}
 	## The tailgate join (T-208's pins, walked off the live dress records).
 	const TG_TIERS := [9, 14, 16]
@@ -16519,11 +16910,16 @@ func _scenario_r5_cutover_ledger() -> void:
 	## landmarks, so 216 trim and box instances left; their own draws add 4.
 	## (T-302) The rest of campus and four in town: 939 fewer instances and 17 fewer
 	## nodes for 7 more draws at cruise. The East Gateway bridge covers 8 stalls.
-	const AUDIT_MM_NODES := 2044
-	const AUDIT_INSTANCES := 76921
-	const AUDIT_BUFFER_BYTES := 11875424
+	## (T-309) US 30's interchange canopy: 83 tree instances (64 B each) on 4
+	## tiles, so 4 MultiMeshes; +576 B for the 6 bridges' standing surfaces (72
+	## ring points). The highway's own surface and bridge meshes are
+	## MeshInstances outside this metric, like the landmarks'; the poses sit
+	## north of it, so their draws did not move.
+	const AUDIT_MM_NODES := 2046
+	const AUDIT_INSTANCES := 76976
+	const AUDIT_BUFFER_BYTES := 11879920
 	const AUDIT_MAX_MM_PER_CHUNK := 12 ## (T-302) Lincoln Way at Stanton: three landmarks share a tile.
-	const AUDIT_CRUISE_DRAWS := 874
+	const AUDIT_CRUISE_DRAWS := 872
 	const AUDIT_HOVER_DRAWS := 87
 	## The T-173 budgets, re-stated (the budget row's own consts — its
 	## re-pins re-pin here).
@@ -16637,8 +17033,8 @@ func _scenario_r5_cutover_ledger() -> void:
 				if arch_inst.has(nm):
 					arch_inst[nm] = int(arch_inst[nm]) + count
 		if tree_mm != TREE_MM_NODES:
-			bad.append("tree MultiMeshes %d want %d — one per archetype "
-					+ "present per tree-bearing tile" % [tree_mm,
+			bad.append(("tree MultiMeshes %d want %d — one per archetype "
+					+ "present per tree-bearing tile") % [tree_mm,
 					TREE_MM_NODES])
 		if tree_inst != int(MANIFEST_TOTALS["trees"]):
 			bad.append("tree instances %d want %d (every mapped node lands)"
@@ -16730,7 +17126,7 @@ func _scenario_r5_cutover_ledger() -> void:
 		bad.append("low-hover-over-downtown draws %d > %d" % [hover_draws,
 				POSE_DRAW_BUDGET])
 
-	print("SIM DATA %s: report_keys=%d bake=%s tiles=%d trees=%d tree_mm=%d arch=5023/3752/116 tailgate=%d/%d/%d/%d tiers=%d/%d/%d canopy=%d/%d/%d audit mm_nodes=%d instances=%d buffer_bytes=%d max_mm=%d cruise=%d hover=%d" % [
+	print("SIM DATA %s: report_keys=%d bake=%s tiles=%d trees=%d tree_mm=%d arch=5025/3751/115 tailgate=%d/%d/%d/%d tiers=%d/%d/%d canopy=%d/%d/%d audit mm_nodes=%d instances=%d buffer_bytes=%d max_mm=%d cruise=%d hover=%d" % [
 			S, RING_REPORT.size() + 1, BAKE_SCHEMA, BAKE_TILES, tree_inst,
 			tree_mm, int(report.get("tailgate_tents", -1)),
 			int(report.get("tailgate_rvs", -1)),

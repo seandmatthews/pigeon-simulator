@@ -28,6 +28,13 @@ class_name AmesDataPack
 ## them with no encoding change — its stamp (the JSON's SHA-256) is what
 ## retires a cache baked before them.
 ##
+## (T-309) The `highway` layer joins the same way the river, the planted
+## trees and the street trees did (T-236 / T-240 / T-304): one key, no
+## version bump, carried whole by the cache. It is US 30 as SCENERY —
+## `highway()` hands out `{source, ways, trees}`; nothing of it is a street.
+## Its ways are clipped over the core box grown 50 m (the road hugs the
+## south edge; see the distiller's HIGHWAY_EDGE_MARGIN_M).
+##
 ## Facing convention: compass degrees, 0 = north (−Z), 90 = east (+X);
 ## `facing_to_yaw()` converts to a Godot `rotation.y`.
 
@@ -70,6 +77,7 @@ static var _trees: PackedVector2Array = PackedVector2Array()
 static var _trees_planted: PackedVector2Array = PackedVector2Array() ## (T-240) the overlay
 static var _trees_street: PackedVector2Array = PackedVector2Array() ## (T-304) the residential rows
 static var _rail: Dictionary = {}
+static var _highway: Dictionary = {} ## (T-309) US 30 as scenery
 ## (T-295) Where the pack was read from — "cache" or "json"; the gate's read.
 static var loaded_from: String = ""
 
@@ -110,6 +118,7 @@ static func load_pack() -> Dictionary:
 	for e: Dictionary in _pack.get("parking", []):
 		_parking.append(e)
 	_rail = _pack.get("rail", {})
+	_highway = _pack.get("highway", {})
 	_trees = PackedVector2Array()
 	for p: Array in _pack.get("trees", []):
 		_trees.append(Vector2(p[0], p[1]))
@@ -325,6 +334,27 @@ static func trees_planted() -> PackedVector2Array:
 static func trees_street() -> PackedVector2Array:
 	load_pack()
 	return _trees_street
+
+
+## (T-309) The highway layer — US 30 and its ramps as SCENERY, never a
+## street: `{source, ways, trees}`. `ways` holds one entry per OSM way run
+## over the core box grown 50 m — `{id, class, ref, oneway, lanes, bridge,
+## layer, width_m, width_source, km, points}` with the centreline in pack-local metres and
+## the width an ESTIMATE the pack names as one; `trees` is
+## `{source, points}` — the interchange's canopy, in the same `[x, z]` form
+## as `trees_planted`. `{}` on a pack that predates the layer (the world
+## then builds no highway). Nothing here joins `streets()` or the graph.
+static func highway() -> Dictionary:
+	load_pack()
+	return _highway
+
+
+## (T-309) The highway's canopy as xz points — empty when the layer is absent.
+static func highway_trees() -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p: Array in (highway().get("trees", {}) as Dictionary).get("points", []):
+		out.append(Vector2(p[0], p[1]))
+	return out
 
 
 static func building_by_id(id: String) -> Dictionary:

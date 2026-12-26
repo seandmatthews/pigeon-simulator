@@ -340,6 +340,13 @@ var _ground_poly_count := -1 ## How many records the grid was filed from.
 ## on it, so an unwired bird sees none of it by construction.
 var updrafts: AmesUpdrafts = null
 
+## (T-309) US 30 and the Duff interchange as SCENERY — the finish slice's
+## build off the pack's `highway` layer: its surface tiles, its bridge
+## structures, the colliders on the `Highway/Decks` body and the canopy it
+## plants. Null on a pack without the layer. The highway carries no traffic:
+## the graph, the street census, the fleet and the pedestrians never read it.
+var highway: AmesHighway = null
+
 ## (T-234) The water trigger state, rebuilt with the world. `_water_bodies`
 ## holds one record per pack `water` entry — `{name, kind, poly, rings, segs,
 ## half_width, edges}` in pack-local metres, the queries' data half
@@ -1127,6 +1134,7 @@ func generate_step_finish_slice(slice_idx: int) -> void:
 			_build_tailgate_lots() ## (T-191) The Iowa State Center stall-marking hint + the T-208 dress.
 			_build_downtown_fabric() ## (T-192) The Main Street cornices + the maroon furniture + the blade seeds.
 			_build_rail_corridor() ## (T-194) The depot rides its chunk; this is the corridor dress: crossbucks, fence, the coal drag.
+			_build_highway() ## (T-309) US 30 and the Duff interchange — scenery over the pack's own layer.
 		7:
 			_build_venue_signs() ## (T-198) The Tier-1 venue names on their street walls.
 			_build_venue_signs_tiers() ## (T-199) Tiers 2–3 + the mourned ghost plaques.
@@ -1216,6 +1224,9 @@ func _finalize_finish_report() -> void:
 		"fence_wires": _fence_wire_xfs.size(),
 		"train_route_m": snappedf(_rail_route_length(rail_route), 0.01),
 		"train_boxes": train.consist_boxes() if train != null else 0,
+		"highway_quads": highway.surface_quads if highway != null else 0, ## (T-309) the highway surface.
+		"highway_spans": highway.spans.size() if highway != null else 0,
+		"highway_trees": highway.tree_records.size() if highway != null else 0,
 	}
 	## Deterministic identity: the bake manifest's total hash — a re-bake that
 	## moves a byte moves the fingerprint, exactly the layout-fingerprint
@@ -6614,6 +6625,58 @@ var _crossbuck_arm_xfs: Array[Transform3D] = []
 var _fence_post_xfs: Array[Transform3D] = []
 var _fence_wire_xfs: Array[Transform3D] = []
 const TRAIN_SCENE: PackedScene = preload("res://scenes/ames_train.tscn")
+
+
+## (T-309) US 30 and the Duff interchange, built off the pack's `highway`
+## layer as scenery: one `Highway` root holding the surface tiles, the bridge
+## structures and one world-layer body (`Decks`) for every collider; the
+## decks' standing surfaces file beside the landmarks'; the canopy plants
+## through `_plant_grove`. A pack without the layer builds nothing.
+func _build_highway() -> void:
+	var layer: Dictionary = AmesDataPack.highway()
+	if (layer.get("ways", []) as Array).is_empty():
+		return
+	var root := Node3D.new()
+	root.name = "Highway"
+	add_child(root)
+	var body := StaticBody3D.new()
+	body.name = "Decks"
+	body.collision_layer = 1 ## world
+	body.collision_mask = 0
+	root.add_child(body)
+	highway = AmesHighway.new()
+	highway.build(layer, AmesDataPack.streets(), root, body)
+	for surface: Dictionary in highway.tops:
+		_ground_polys.append(surface)
+		_buffer_bytes += (surface["ring"] as PackedVector2Array).size() * 2 * 4
+	_plant_grove(highway.tree_records, root)
+
+
+## (T-309) Plants trees the bake never carried — records in the bake's own
+## format ({t, p, s, a, c}) — through the SAME law the chunk canopy rides:
+## one MultiMesh per archetype per tile with the tree ranges, and the flora
+## body the bird alone finds solid. The tiles hang under `root`, not under
+## `Chunks`: nothing here is a chunk, and the metrics count it as it is.
+func _plant_grove(records: Array[Dictionary], root: Node3D) -> void:
+	if records.is_empty():
+		return
+	var by_tile: Dictionary = {} ## Vector2i tile -> the records that stand in it.
+	for record: Dictionary in records:
+		var p: Array = record["p"]
+		var tile := _tile_of_local(Vector3(float(p[0]), 0.0, float(p[2])))
+		if not by_tile.has(tile):
+			by_tile[tile] = []
+		(by_tile[tile] as Array).append(record)
+	for tile: Vector2i in by_tile:
+		var tile_root := Node3D.new()
+		tile_root.name = "Tile_%d_%d" % [tile.x, tile.y]
+		tile_root.position = _tile_center(tile)
+		root.add_child(tile_root)
+		var grove := {"trees": by_tile[tile]}
+		var side := AmesBaker.CHUNK_SIZE
+		var aabb := AABB(Vector3(-side * 0.5, 0.0, -side * 0.5), Vector3(side, 20.0, side))
+		_build_trees(grove, tile_root, _tile_center(tile), aabb)
+		_build_tree_colliders(grove, tile_root, _tile_center(tile))
 
 
 ## Builds the whole corridor dress (the finish slice, after the fabric): the

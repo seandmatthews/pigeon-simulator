@@ -5,7 +5,7 @@ One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gate
 
 **Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below, then
 T-216, T-218, T-226, T-253, T-259, T-120 and the pre-Ames sweep tickets T-149…T-161 (check
-those against the current game first: T-290). T-213 is blocked. Next free ID: **T-311**.
+those against the current game first: T-290). T-213 is blocked. Next free ID: **T-312**.
 
 ## Adversarial review (2026-12-23)
 
@@ -652,8 +652,9 @@ passed **204 PASS / 0 FAIL / 0 SCRIPT ERROR**, and Web `index.pck` dropped from
 | T-303 | [Buildings have their real outlines, turns and heights](T-303-real-building-outlines.md) | visual-design | 5 | 3 | done |
 | T-304 | [The old neighborhoods get their street trees](T-304-street-trees.md) | visual-design | 4 | 2 | done |
 | T-305 | [The city's water towers stand where they really are](T-305-water-towers-true-positions.md) | visual-design | 4 | 1 | done |
-| T-309 | [US 30 and the Duff interchange](T-309-us-30-and-duff-interchange.md) | visual-design | 5 | 3 | doing |
+| T-309 | [US 30 and the Duff interchange](T-309-us-30-and-duff-interchange.md) | visual-design | 5 | 3 | done |
 | T-310 | [Commercial Ames is paved, and its biggest stores stand](T-310-commercial-lots-and-big-stores.md) | visual-design | 4 | 3 | proposed |
+| T-311 | [No tree stands in a road](T-311-trees-standing-in-roads.md) | visual-design | 4 | 2 | done |
 
 ## Performance follow-up — boot freezes, runtime churn & WASM diet (2026-12-23)
 
