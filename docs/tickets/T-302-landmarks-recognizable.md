@@ -139,4 +139,6 @@ real outline, colour and windows are there but a stranger to Ames would need the
 
 - The plain ones have their true outlines, heights and windows, but no photograph of them was found.
 - The grain elevators stay: T-195 put them there on purpose. Downtown's real one came down in 1979.
+- Owner's decisions (2026-12-26): a little whimsy is welcome and the town need not match 1:1. The grain elevators
+  stay, the Iowa State Center lots stay whole with no building sites drawn, and plain "AMES" lettering is fine.
 - A blind naming test by a fresh reviewer is not done yet: its usage limit was reached.
