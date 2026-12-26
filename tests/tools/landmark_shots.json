@@ -97,6 +97,8 @@
 	{"id": "s_duff_strip", "at": [3280, 4, 900], "from": 180, "dist": 160, "eye": 14},
 	{"id": "hickory_park", "at": [3359, 4, 1417], "from": 270, "dist": 60, "eye": 6},
 	{"id": "us30_duff", "at": [3275, 2, 1850], "from": 160, "dist": 420, "eye": 160},
+	{"id": "us30_duff_air", "at": [3240, 0, 2010], "from": 180, "dist": 260, "eye": 560},
+	{"id": "us30_duff_ground", "at": [3316, 5, 1980], "from": 180, "dist": 110, "eye": 7},
 	{"id": "airport", "at": [2338, 0, 3589], "from": 20, "dist": 1300, "eye": 300},
 	{"id": "brookside_park", "at": [2000, 3, -400], "from": 190, "dist": 300, "eye": 80},
 	{"id": "arboretum", "at": [-540, 3, 300], "from": 170, "dist": 300, "eye": 110},
