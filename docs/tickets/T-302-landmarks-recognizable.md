@@ -141,4 +141,8 @@ real outline, colour and windows are there but a stranger to Ames would need the
 - The grain elevators stay: T-195 put them there on purpose. Downtown's real one came down in 1979.
 - Owner's decisions (2026-12-26): a little whimsy is welcome and the town need not match 1:1. The grain elevators
   stay, the Iowa State Center lots stay whole with no building sites drawn, and plain "AMES" lettering is fine.
-- A blind naming test by a fresh reviewer is not done yet: its usage limit was reached.
+- **Blind naming test (2026-12-26).** Two AI reviewers named 54 unlabelled pictures. On first guesses, marked
+  against the key, GLM-5.4 got 28 and GLM-5.3-Flash 21; 29 were named by at least one. Neither knows Ames well:
+  both took Curtiss for Beardshear, though it matches its photographs. Missed by both and worth a second pass: the
+  Reiman Gardens tower, Lied, the Armory, Gerdin, State Gym, Maple-Willow-Larch, Hansen, Hilton's south front and
+  the East Gateway bridge. Both also saw landmarks standing on blank lawn, and trees in the road (T-311).
