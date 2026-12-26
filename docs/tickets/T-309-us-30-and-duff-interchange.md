@@ -20,8 +20,19 @@ Duff Avenue runs south through empty grass and stops.
 
 ## Acceptance criteria
 
-- [ ] The shots `us30_duff` and one from above show the highway, both bridges and the loop
-- [ ] Every line comes from OSM; estimated heights and widths are marked as estimates in the generator
-- [ ] A sim scenario checks the position, the clearance over Duff, and landing on the deck
-- [ ] The traffic graph's run count does not change
+- [x] The shots `us30_duff` and one from above show the highway, both bridges and the loop
+- [x] Every line comes from OSM; estimated heights and widths are marked as estimates in the generator
+- [x] A sim scenario checks the position, the clearance over Duff, and landing on the deck
+- [x] The traffic graph's run count does not change
 - [ ] Gates 1, 1b and 2 green on the box
+
+## Evidence (2026-12-26)
+
+- `AmesHighway` builds the pack's `highway` layer at boot. Shots `us30_duff` and `us30_duff_air` were
+  viewed: divided roadways, the bridge pair over Duff, the loop and its grove all read.
+- `us30_duff_interchange` passes: deck top 6.70 m, underside 6.08 m, 12 sweeps along Duff with no hit,
+  83 trees, 2,044 traffic runs as before.
+- Building it took 243 ms on the box at first and 167 ms after longer pieces on straight roadway.
+- The full suite passes on the merged branch. The deck pair is 2 of 6 bridges; the others are the creek
+  and river crossings.
+- Not tested: the web build.
