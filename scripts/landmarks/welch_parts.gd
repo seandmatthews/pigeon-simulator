@@ -9,7 +9,7 @@ extends RefCounted
 ## 180 north, 270 west). Nothing here is solid: the landmark's own walls carry
 ## the bird.
 
-const GLASS := Color("#2B3238")
+const GLASS := Color("#4F6B7A")
 const IRON := Color("#1E2024")
 const METAL := Color("#4A4C50")
 const CREAM := Color("#D9D4BE")

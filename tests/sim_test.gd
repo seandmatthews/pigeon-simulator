@@ -13959,7 +13959,8 @@ func _scenario_r3_cutover_swap_set() -> void:
 			"record": "cyride_hero_parts", "hero": "cyride_depot", "tol": 5.0},
 	]
 	## The honest-LOD0 remainder: the venue fixups stay (T-175's partition),
-	## named so a silently-retired gray storefront fails by name.
+	## named so a silently-retired gray storefront fails by name. (T-302) One a
+	## kit landmark replaces is retired on purpose: its real front stands there.
 	const HONEST_FIXUPS := [
 		"aunt_maudes", "blue_fish_poke", "blue_owl_bar", "cafe_beaudelaire",
 		"mickeys_irish_pub", "mr_burrito", "paddys_irish_pub", "sips",
@@ -14141,7 +14142,7 @@ func _scenario_r3_cutover_swap_set() -> void:
 	for fix: String in HONEST_FIXUPS:
 		if not placeholder_ids.has(fix):
 			bad.append("honest LOD0 lost: fixup %s missing from the bake" % fix)
-		elif world._row_superseded_placeholder(fix):
+		elif world._row_superseded_placeholder(fix) and not AmesLandmarks.replaces(fix):
 			bad.append("honest LOD0 lost: fixup %s superseded" % fix)
 	print("SIM DATA %s: records=%s offsets=%s superseded_parts=%d skipped_massing=%d honest_fixups=%d"
 			% [S, record_sizes, offsets, superseded_parts, skipped_massing,
@@ -16791,7 +16792,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	const RING_REPORT := {
 		## R1 — the base bake + the survival re-base (T-171/T-172/T-173/T-176).
 		"buildings": 10783,
-		"crumb_spots": 31414, ## (T-310) The mall replaces two roofs.  (T-234 r2) −167: the water placement guard drops
+		"crumb_spots": 31413, ## (T-302) Welch Avenue replaces one roof more; (T-310) the mall two.  (T-234 r2) −167: the water placement guard drops
 		## the spots that used to sit ON water (the field lattice on Ada
 		## Hayden's open water, the creek ribbons' wet-side ring points, the
 		## river bank's interior lattice) and the generalized shore rings
@@ -16920,8 +16921,8 @@ func _scenario_r5_cutover_ledger() -> void:
 	## MeshInstances outside this metric, like the landmarks'; the poses sit
 	## north of it, so their draws did not move.
 	const AUDIT_MM_NODES := 2046
-	const AUDIT_INSTANCES := 76976
-	const AUDIT_BUFFER_BYTES := 11879920
+	const AUDIT_INSTANCES := 76938
+	const AUDIT_BUFFER_BYTES := 11868080
 	const AUDIT_MAX_MM_PER_CHUNK := 12 ## (T-302) Lincoln Way at Stanton: three landmarks share a tile.
 	const AUDIT_CRUISE_DRAWS := 872
 	const AUDIT_HOVER_DRAWS := 87

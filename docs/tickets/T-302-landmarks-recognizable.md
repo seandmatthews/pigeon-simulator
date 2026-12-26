@@ -120,6 +120,14 @@ blocks, found while judging the after pictures.
 - The Cranford follows one 1960s photograph; St. John's three partial ones. Heights are estimates.
 - The tile at Lincoln Way and Stanton holds more landmarks, so the most MultiMeshes in a tile is 12, up from 10.
 
+**Welch Avenue's fronts (2026-12-26).** Both sides of the 100 block, the 200 block's bars and the two bars on
+Chamberlain and Stanton are kit landmarks, matched to photographs front by front.
+
+- Existing venue signs are kept; new signs carry plain bars. Three sign mounts moved with their walls.
+- Two photographs were taken at night, so those reds are estimates. Some rear and upper windows are guesses.
+- `r3_cutover_swap_set` excuses a grey stand-in shopfront that a landmark replaces, as it does heroes.
+- Street trees still hide part of Cy's and Mickey's from some angles.
+
 ## Verdicts
 
 Judged by the builder from [the before and after pictures](../references/t-302-landmarks/) (`before-after-*.jpg`,
@@ -133,7 +141,7 @@ real outline, colour and windows are there but a stranger to Ames would need the
 | West and north campus | campus power plant, Friley, Helser, College of Design, Molecular Biology, Student Innovation Center | State Gym, Beyer, Agronomy, Howe, Hoover, Black, Gerdin, Gilman, Hach, Lied, Armory | |
 | South-east campus | Reiman Gardens, Maple-Willow-Larch, Wallace and Wilson, Frederiksen Court | Vet Med, Kildee, Hansen, Martin, Eaton, Buchanan, Arboretum | University Village, Greek houses |
 | Iowa State Center | Jack Trice, Hilton, Stephens, Scheman, Fisher, football complex, East Gateway bridge, the lots | | |
-| Campustown | clock tower, Fire Station 2, Legacy Tower, 23 Twenty, Cyclone Plaza, the Cranford, St. John's | Kingland, The Edge, Memorial Lutheran, Welch Avenue | University Towers, Brickstone, The Foundry, the bars' own fronts |
+| Campustown | Welch Avenue, clock tower, Fire Station 2, Legacy Tower, 23 Twenty, Cyclone Plaza, the Cranford, St. John's | Kingland, The Edge, Memorial Lutheran | University Towers, Brickstone, The Foundry |
 | Downtown | Main Street, Sheldon-Munn, City Hall, Municipal Building, Masonic Temple, Methodist church, depot, Bandshell, power plant, public library | | Tribune building |
 | Around town | water towers, Hickory Park, Ames High, Ada Hayden | Mary Greeley, McFarland, Brookside | North Grand Mall, South Duff stores |
 
