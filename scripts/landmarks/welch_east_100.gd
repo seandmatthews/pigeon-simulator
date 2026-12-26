@@ -13,8 +13,8 @@ extends RefCounted
 ## isd240710_2, bar_portobello_2025, bar_mingle_2025_1/2): the photograph shows
 ## weathered grey lap siding upstairs at 118, not the pale panels of the written
 ## spec, and a silver canopy, not a green awning, at 122. Parapets (11.5, 11,
-## 7.6 m + a 1 m rail) are estimates off those photographs. About 3,200 triangles
-## (estimate).
+## 7.6 m + a 1 m rail) are estimates off those photographs. 3,980 triangles, counted by
+## building the kit.
 
 const NAME := "WelchEast100"
 const AT := Vector2(20.0, 100.0)
@@ -47,17 +47,15 @@ static func build(kit: LandmarkKit) -> void:
 
 
 ## 124-126 Welch and the room north of it: one L of brick, 42 m along Chamberlain.
-## Only the west end faces Welch; the long south wall gets the shader's windows.
+## Only the west end faces Welch; the long south wall and the east end carry
+## sash windows drawn by hand, so the block adds no MultiMesh to its tile.
 static func _paddys(kit: LandmarkKit) -> void:
 	var x := 12.7 ## The street wall's plane: the fixup box's, where the name signs hang.
-	kit.facade(Vector3(18.4, 0.0, 112.4), Vector3(11.4, 11.5, 15.6), BRICK, "none", 3,
-			WelchParts.WHITE, ROOF)
-	kit.facade(Vector3(35.35, 0.0, 112.4), Vector3(22.5, 11.5, 15.6), BRICK, "punched", 3,
-			WelchParts.WHITE, ROOF)
-	kit.facade(Vector3(50.66, 0.0, 117.52), Vector3(8.12, 11.5, 5.36), BRICK, "punched", 3,
-			WelchParts.WHITE, ROOF)
-	kit.facade(Vector3(50.095, 0.0, 108.74), Vector3(6.99, 11.5, 8.28), BRICK, "punched", 3,
-			WelchParts.WHITE, ROOF)
+	var pale := Color("#C8C4BA")
+	for block: Array in [[18.4, 112.4, 11.4, 15.6], [35.35, 112.4, 22.5, 15.6],
+			[50.66, 117.52, 8.12, 5.36], [50.095, 108.74, 6.99, 8.28]]:
+		kit.box(Vector3(block[0], 0.0, block[1]), Vector3(block[2], 11.35, block[3]), BRICK)
+		WelchParts.coping(kit, Vector3(block[0], 11.35, block[1]), Vector3(block[2], 0.0, block[3]), pale)
 	## The room north of the corner: a dark shopfront under a silver canopy,
 	## a rail along its raised walk, sash windows above.
 	WelchParts.shopfront(kit, x, -1.0, 105.0, 112.2, 0.5, 3.2, WelchParts.IRON, 1.8)
@@ -74,14 +72,14 @@ static func _paddys(kit: LandmarkKit) -> void:
 	WelchParts.door(kit, Vector3(x, 0.0, 118.75), 270.0, 1.2, 2.3, Color("#1A1A1C"))
 	kit.beam(Vector3(x - 0.5, 1.0, 118.1), Vector3(x - 0.5, 0.1, 119.3), 0.04, WelchParts.IRON)
 	## The long cream sign box on a dark-green edge, green bars for its letters.
-	kit.box(Vector3(x - 0.14, 4.45, 116.35), Vector3(0.3, 1.3, 7.3), GREEN.darkened(0.3), 0.0, false)
-	kit.box(Vector3(x - 0.16, 4.45, 116.35), Vector3(0.3, 1.2, 7.2), WelchParts.CREAM, 0.0, false)
+	kit.box(Vector3(x - 0.14, 3.8, 116.35), Vector3(0.3, 1.3, 7.3), GREEN.darkened(0.3), 0.0, false)
+	kit.box(Vector3(x - 0.16, 3.85, 116.35), Vector3(0.3, 1.2, 7.2), WelchParts.CREAM, 0.0, false)
 	var z := 113.3
 	for w: float in [0.5, 0.7, 0.4, 0.8, 0.6, 0.9]:
 		WelchParts.band(kit, Vector3(x - 0.32, 4.25, z + w * 0.5), 270.0, w, 0.5, GREEN, 0.02)
 		z += w + 0.25
 	## The white box sign on its yellow oval, projecting at the corner over the box.
-	kit.box(Vector3(11.8, 5.6, 112.82), Vector3(1.8, 1.2, 0.4), WelchParts.WHITE, 0.0, false)
+	kit.box(Vector3(11.8, 5.0, 112.82), Vector3(1.8, 1.2, 0.4), WelchParts.WHITE, 0.0, false)
 	WelchParts.oval(kit, Vector3(11.8, 5.6, 112.6), 0.7, 0.4, 0.04, YELLOW)
 	WelchParts.oval(kit, Vector3(11.8, 5.6, 113.0), 0.7, 0.4, 0.04, YELLOW)
 	for oz: float in [112.575, 113.025]:
@@ -100,14 +98,28 @@ static func _paddys(kit: LandmarkKit) -> void:
 		var fy := 5.2 + fmod(i * 0.381966 * 5.6, 1.3) + (3.6 if i % 2 == 0 else 0.0)
 		kit.panel(Vector3(x, fy, fz), Vector3(0.0, 0.0, 0.22), Vector3(0.0, 0.07, 0.0),
 				Vector3(-0.02, 0.0, 0.0), FLECK)
-	## The south wall of the west end, over the fire station's yard.
-	for wx: float in [15.5, 18.5, 21.5]:
-		WelchParts.window(kit, Vector3(wx, 6.7, 120.2), 0.0, 1.3, 2.0, WelchParts.WHITE, WelchParts.GLASS, 1)
-		WelchParts.window(kit, Vector3(wx, 9.0, 120.2), 0.0, 1.3, 1.6, WelchParts.WHITE, WelchParts.GLASS, 1)
+	## The south wall over the fire station's yard, the north wall over the yard
+	## behind, and the east end: the same sash, two to a bay.
+	for wz: float in [15.5, 18.5, 21.5, 27.0, 30.5, 34.0, 37.5, 41.0, 44.5, 48.5, 52.5]:
+		for wy: float in [6.7, 9.0]:
+			WelchParts.window(kit, Vector3(wz, wy, 120.2), 0.0, 1.3, 2.0 if wy < 8.0 else 1.6,
+					WelchParts.WHITE, WelchParts.GLASS, 1)
+	for wx: float in [27.0, 30.5, 34.0, 37.5, 41.0, 44.5, 48.5, 52.5]:
+		for wy: float in [6.7, 9.0]:
+			WelchParts.window(kit, Vector3(wx, wy, 104.6), 180.0, 1.3, 2.0 if wy < 8.0 else 1.6,
+					WelchParts.WHITE, WelchParts.GLASS, 1)
+	for wz: float in [116.5, 119.0]:
+		for wy: float in [6.7, 9.0]:
+			WelchParts.window(kit, Vector3(54.72, wy, wz), 90.0, 1.3, 2.0 if wy < 8.0 else 1.6,
+					WelchParts.WHITE, WelchParts.GLASS, 1)
+	for wz: float in [106.5, 110.5]:
+		for wy: float in [6.7, 9.0]:
+			WelchParts.window(kit, Vector3(53.59, wy, wz), 90.0, 1.3, 2.0 if wy < 8.0 else 1.6,
+					WelchParts.WHITE, WelchParts.GLASS, 1)
 	WelchParts.door(kit, Vector3(18.5, 0.0, 120.2), 0.0, 1.2, 2.3, Color("#1A1A1C"))
-	for wx: float in [15.5, 21.5]:
+	for wx: float in [15.5, 21.5, 27.0, 34.0, 41.0]:
 		WelchParts.window(kit, Vector3(wx, 1.0, 120.2), 0.0, 1.6, 1.8, WelchParts.WHITE, WelchParts.GLASS, 1)
-	kit.crumb(Vector3(35.35, 11.5, 112.4))
+	kit.crumb(Vector3(35.35, 11.35, 112.4))
 
 
 ## 122 Welch: pink surrounds upstairs, a pink door, a green box sign, a silver

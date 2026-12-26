@@ -808,10 +808,15 @@ const SIGNS_T3: Array[Dictionary] = [
 		"id": "blue_fish_poke",
 		"venue": "Blue Fish Poke Bowl",
 		"form": "box",
-		"body": "placeholder:blue_fish_poke",
+		## (T-302) placeholder → massing: the fixup box that stood 2.5 m proud
+		## of the row is gone with the kit-built 123-127 Welch front, so the sign
+		## hangs on that front's own street wall.
+		"body": "massing:way/241365815",
 		"face": "E",
 		"wall_u": 112.62,
-		"mount_y": 4.6,
+		## (T-302) 4.6 → 3.9: the bake box is 4 m tall and the brick band over
+		## the new window runs 3.2 to 4.5 m, so the box sits there.
+		"mount_y": 3.9,
 		"letter": 0.26, ## 8.938 × 0.26 = 2.32 ≤ 2.8.
 		"band": Vector3.ZERO,
 		"body_color": Color(0, 0, 0, 0),

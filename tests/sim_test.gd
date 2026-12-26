@@ -15493,6 +15493,10 @@ func _scenario_venue_signs_tiers() -> void:
 				bad.append("%s lettering %.2f m overflows its %.2f m face" % [id,
 						width, face_w])
 			## The mount legs — against the committed bake body + the pack.
+			## (T-302) Blue Fish Poke's box moved from its fixup box onto the
+			## street wall of the kit-built 123-127 Welch front (massing
+			## way/241365815, mount_y 3.9 under the 4 m bake box's top), the fixup
+			## being gone with the landmark.
 			var want_yaw := 0.0
 			if face == "poi":
 				## Free-standing forms stand at the pack POI, yawed onto the
