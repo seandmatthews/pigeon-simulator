@@ -52,7 +52,7 @@
 	{"id": "vet_med", "at": [1510, 5, 1850], "from": 150, "dist": 360, "eye": 150},
 	{"id": "college_of_design", "at": [-240, 10, -640], "from": 150, "dist": 130, "eye": 50},
 	{"id": "molecular_biology", "at": [39, 15, -924], "from": 150, "dist": 140, "eye": 30},
-	{"id": "hansen_ag", "at": [-9, 6, 1316], "from": 150, "dist": 140, "eye": 30},
+	{"id": "hansen_ag", "at": [-9, 8, 1316], "from": 318, "dist": 105, "eye": 10},
 	{"id": "campustown_air", "at": [20, 5, 120], "from": 335, "dist": 330, "eye": 130},
 	{"id": "welch_street", "at": [-2, 5, 80], "from": 357, "dist": 75, "eye": 3},
 	{"id": "welch_street_low_south", "at": [0, 5, 150], "from": 180, "dist": 90, "eye": 6},
