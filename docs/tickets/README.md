@@ -678,4 +678,4 @@ churn, WebGL2 first-use shader compile hitches, and the stock 39.5 MB `index.was
 | T-300 | [Custom trimmed Godot 4.7 Web WASM template & `.wav`→`.ogg` SFX diet](T-300-custom-web-wasm-template-and-sfx-ogg.md) | platform | 4 | 2 | done (owner: ears and iOS Safari) |
 | T-306 | [A production deploy deletes the testing site](T-306-production-deploy-deletes-testing.md) | platform | 4 | 1 | done |
 | T-307 | [`SKIP_BUILD=1` starts a build when there is none](T-307-skip-build-never-builds.md) | platform | 3 | 1 | done |
-| T-308 | [Every parked car drives off half a second into a run](T-308-parked-cars-drive-off.md) | gameplay | 4 | 3 | proposed |
+| T-308 | [Every parked car drives off half a second into a run](T-308-parked-cars-drive-off.md) | gameplay | 4 | 3 | doing |

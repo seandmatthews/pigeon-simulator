@@ -1,6 +1,6 @@
 # T-308 — Every parked car drives off half a second into a run
 
-- **Status:** proposed · **Category:** gameplay · **Value (1-5):** 4 · **Risk (1-5):** 3
+- **Status:** doing · **Category:** gameplay · **Value (1-5):** 4 · **Risk (1-5):** 3
 - **Depends on:** —
 - **Refs:** `CarSpawner._recycle_far_graph` · T-114 (tailgate bread) · T-178 · T-302 (found there)
 
@@ -24,7 +24,25 @@ is the same on `ames/campaign`.
 
 ## Acceptance criteria
 
-- [ ] After a scan, and along a flight across town, parked cars still number `target_parked`
-- [ ] Parked visitor cars keep or regain their tailgate bread
+- [x] After a scan, and along a flight across town, parked cars still number `target_parked`
+- [x] Parked visitor cars keep or regain their tailgate bread
 - [ ] The scan stays within its cost on the box (T-252), and Gate 2 holds its frame rate
 - [ ] Owner playtest: do the streets feel busy enough?
+
+## Evidence (2026-12-26)
+
+- `_repark_far` moves far parked cars to free, unseen lot stalls and curbs 60 to 140 m from the pigeon, looking up
+  to 60 m ahead of its flight. A car with no place to go stays parked. Moving 12 cars at once took 1.6 to 2.8 ms.
+- `parked_cars_stay_parked` hops from Welch to campus, downtown and South Duff: 12 parked and 14 moving at each,
+  all 12 near the pigeon, five visitors with their bread, no shared places. The full suite passes.
+- The owner chose the fix knowing moving cars fall from 26 to 14 (2026-12-26). What a flight at 13 m/s sees ahead
+  within 120 m, one run per count:
+
+| Moving cars | Lincoln Way | Campus | Downtown | South Duff | Old Town |
+| ----------- | ----------- | ------ | -------- | ---------- | -------- |
+| 14 | 4.2 (0 %) | 2.6 (39 %) | 0.8 (58 %) | 3.2 (30 %) | 0.8 (34 %) |
+| 20 | 7.2 (0 %) | 3.0 (39 %) | 3.2 (34 %) | 3.7 (26 %) | 1.6 (30 %) |
+| 26 | 8.8 (0 %) | 4.9 (36 %) | 4.2 (34 %) | 5.8 (8 %) | 2.1 (10 %) |
+
+  Average moving cars in view, and the share of views with none.
+- With 26 moving and 12 parked, `density_cpu_budget` measured 386 ms per 100 frames against its 750 budget.

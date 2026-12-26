@@ -250,6 +250,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_ames_traffic_routes) ## T-178 — the traffic graph: census-shape lanes, Lincoln Way end-to-end, the live fleet on its directed lanes.
 	await _run_scenario(_scenario_ames_traffic_density) ## T-178 — the density law value-locked + the fleet's class mix at the cruise camera and low-hover positions, stable across seeds.
 	await _run_scenario(_scenario_ames_traffic_calm) ## T-179 — the T-166 calm etiquette re-derived on the real graph: staged honk gates, the pass on real lanes, the live fleet's hold/blinker/honk reads.
+	await _run_scenario(_scenario_parked_cars_stay_parked) ## T-308 — a flight across town keeps the parked fleet parked, near the pigeon, with its visitors' bread.
 	await _run_scenario(_scenario_fleet_roost_curtiss_hall) ## T-252 — the Curtiss Hall roost: every placement path driven with the pigeon parked deep inside the campus block, no car inside a massing, fell_outs 0, the fleet kept in the recycle band.
 	await _run_scenario(_scenario_ames_intersections) ## T-180 — the pinned corner set: census counts, adapted T-134 paint at measured widths, the T-143 relief, the signal phase, traffic obeys.
 	await _run_scenario(_scenario_south_spine_corners) ## T-242 — the south spine's corners: the pin law both
@@ -22437,8 +22438,8 @@ func _scenario_favor_meter_names_the_ceiling() -> void:
 ## `_recycle_far` re-anchor keeps the law: one crumb per living parked
 ## visitor after the churn (the T-184 re-pin: the staging anchor is the
 ## `ames_parking_census` downtown spot and the churn rides the graph
-## recycle — far unspent parked cars convert to traffic and RELEASE their
-## crumbs, spent ones swap like-for-like re-parked at a fresh curb). Zero
+## recycle — far parked cars move to fresh places and take their crumbs along
+## (T-308), spent ones swap like-for-like re-parked at a fresh curb). Zero
 ## RNG is structural (placement derives from the car transforms).
 func _scenario_bread_steal_favor_deltas() -> void:
 	Game.save_path = SIM_SAVE_PATH
@@ -22580,8 +22581,8 @@ func _scenario_bread_steal_favor_deltas() -> void:
 	## The recycle re-anchor keeps the law on the GRAPH branch (the T-184
 	## re-pin of the Windrow shuffle): relocate the pigeon 170 m west down
 	## Main Street — past the 160 m recycle radius, so the far half of the
-	## fleet churns (far unspent parked cars convert to traffic and RELEASE
-	## their crumbs; spent ones swap like-for-like re-parked at a fresh curb)
+	## fleet churns (T-308: far parked cars move to fresh places with their
+	## crumbs; spent ones swap like-for-like re-parked at a fresh curb)
 	## — and one crumb per living parked visitor holds afterwards.
 	await _set_up(true, _city.to_global(Vector3(2700.0, 22.0, -256.0)),
 			Vector3.ZERO)
@@ -22596,7 +22597,8 @@ func _scenario_bread_steal_favor_deltas() -> void:
 	for crumb in rig.living_crumbs():
 		if crumb.favor_delta == Game.favor_steal_visitor:
 			tailgates_after += 1
-	var recycle_ok := tailgates_after == parked_after
+	var recycle_ok := tailgates_after == parked_after \
+			and parked_after == parked_visitors ## (T-308) None drove off.
 	print("SIM DATA bread_steal_favor_deltas: tailgates %d/%d (quota %d) geometry=%s bijection=%d recycle %d/%d" % [
 			tailgate_crumbs.size(), parked_visitors,
 			roundi(float(car_rig.target_parked) * car_rig.visitor_share),
@@ -27333,6 +27335,89 @@ func _scenario_cyride_depot_yard() -> void:
 ## zone anchor under PLACE_BUDGET_MS, the constant measured on the gate box
 ## (the entry-hardware canary), not on dev.
 ## --- (T-252) the Curtiss Hall roost ------------------------------------------------
+
+
+## (T-308) The parked fleet stays parked. The pigeon stands at the spawn, then
+## hops across town in steps longer than the recycle radius, so every car is far
+## at every stop. After the scans at each stop: the parked and moving counts are
+## the targets, no two parked cars share a place, every parked car stands
+## on-world, each parked visitor has its one crumb, and at the stops with streets
+## and lots about them most of the parked cars are near the pigeon. A second scan
+## with the pigeon still moves none of them.
+func _scenario_parked_cars_stay_parked() -> void:
+	const S := "parked_cars_stay_parked"
+	const STOPS: Array[Vector3] = [ ## Lincoln Way at Welch, campus, downtown, South Duff.
+		Vector3(0.0, 40.0, 0.0), Vector3(380.0, 40.0, -300.0),
+		Vector3(2870.0, 40.0, -252.0), Vector3(3318.0, 40.0, 700.0),
+	]
+	const NEAR_SHARE := 0.5
+	var bad: PackedStringArray = PackedStringArray()
+	var world := _city as AmesWorld
+	var bread := BreadSpawner.new()
+	bread.city = _city
+	bread.respawn_interval = 60.0
+	add_child(bread)
+	await _wait_frames(4)
+	await _set_up(true, _city.to_global(STOPS[0]), Vector3.ZERO)
+	var spawner := CarSpawner.new()
+	spawner.city = _city
+	spawner.player = _player
+	spawner.bread_spawner = bread
+	spawner.name = "CarSpawner_parked"
+	add_child(spawner)
+	spawner.set_physics_process(false) ## The scans run by hand below.
+	await _wait_frames(4)
+	var visitors := roundi(float(spawner.target_parked) * spawner.visitor_share)
+	var worst_us := 0
+	var near_counts: PackedStringArray = PackedStringArray()
+	for stop: Vector3 in STOPS:
+		await _set_up(true, _city.to_global(stop), Vector3.ZERO)
+		await _wait_frames(2)
+		for _scan in 2:
+			var t0 := Time.get_ticks_usec()
+			spawner._recycle_far()
+			worst_us = maxi(worst_us, Time.get_ticks_usec() - t0)
+			await _wait_frames(2)
+		var anchor := Vector2(_player.global_position.x, _player.global_position.z)
+		var parked: Array[Car] = []
+		var moving := 0
+		for car in spawner.living_cars():
+			if car.mode == Car.Mode.PARKED:
+				parked.append(car)
+			else:
+				moving += 1
+		if parked.size() != spawner.target_parked or moving != spawner.target_moving:
+			bad.append("%v: %d parked, %d moving" % [stop, parked.size(), moving])
+		var near := 0
+		var crumbs := 0
+		var before: Dictionary = {}
+		for i: int in parked.size():
+			var at := parked[i].global_position
+			before[parked[i]] = at
+			if Vector2(at.x, at.z).distance_to(anchor) <= spawner.recycle_radius:
+				near += 1
+			if world.ground_height(at) > AmesWorld.GROUND_COVER_MAX:
+				bad.append("%v: a parked car stands in a building at %v" % [stop, at])
+			if parked[i].tailgate_crumb_alive():
+				crumbs += 1
+			for k: int in range(i + 1, parked.size()):
+				if at.distance_to(parked[k].global_position) < Car.HALF_LENGTH * 2.0:
+					bad.append("%v: two parked cars share a place at %v" % [stop, at])
+		near_counts.append(str(near))
+		if near < ceili(spawner.target_parked * NEAR_SHARE):
+			bad.append("%v: only %d parked cars near the pigeon" % [stop, near])
+		if crumbs != visitors:
+			bad.append("%v: %d tailgate crumbs want %d" % [stop, crumbs, visitors])
+		spawner._recycle_far()
+		for car: Car in before:
+			if Vector2(before[car].x, before[car].z).distance_to(anchor) <= spawner.recycle_radius \
+					and car.global_position.distance_to(before[car]) > 0.5:
+				bad.append("%v: a near parked car moved with the pigeon still" % stop)
+	print("SIM DATA %s: near=%s of %d, crumbs %d, worst scan %d us" % [
+			S, "/".join(near_counts), spawner.target_parked, visitors, worst_us])
+	_check(S, bad.is_empty(), "; ".join(bad))
+	spawner.free()
+	bread.free()
 
 
 ## The T-252 roost leg: the real pigeon parked at the autoplay's Curtiss Hall
