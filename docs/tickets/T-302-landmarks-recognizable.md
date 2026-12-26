@@ -24,7 +24,7 @@ found many that are a plain box, turned the wrong way, or the wrong colour.
 - [x] Every kit landmark keeps the shared laws (Gate 1b `landmarks`)
 - [x] Heights, plans and colours name their source in the landmark's own file; estimates say so
 - [x] Before and after pictures are saved with this ticket
-- [ ] Gates 1, 1b and 2 green on the box — each run by hand on the working tree; `box.py gate` on a pushed ref is not run
+- [x] Gates 1, 1b and 2 green on the box — `box.py gate` on `02cc1d4`, 2026-12-26: 214 checks, 58 fps
 - [x] Owner playtest line added
 
 ## Record
