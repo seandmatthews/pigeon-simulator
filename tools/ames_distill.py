@@ -2524,7 +2524,8 @@ def build_highway_trees(highway, streets, buildings, trees, planted, street_tree
 #             patch: nothing the game already paints lower in the stack can
 #             be covered. Ada Hayden Heritage Park's own polygon joins as
 #             prairie (its lake is the hole the pack carries) and Brookside
-#             Park's four baseball pitches as tan infields.
+#             Park's four baseball pitches as tan infields at their dirt's
+#             hand-read centres (INFIELD_DIRT).
 #   clumps    where a WOOD stands: [x, z, e, k] per clump — the clump's centre,
 #             its edge factor `e` (1 deep inside a wood, shrinking toward the
 #             edge and on the fringe past it, so no wood ends on a ruler line)
@@ -2577,8 +2578,20 @@ LANDCOVER_RAGGED_DEPTH_M = 9.0  ## pushed in by up to this much (under the crown
 INF_REACH = 1e9
 PRAIRIE_PARK = "Ada Hayden Heritage Park"
 INFIELD_PARK = "Brookside Park"
-INFIELD_R = 12.0              ## the dirt circle round the bases (estimate: the aerial's rings are 12-13 m)
-INFIELD_GRASS_R = 5.0         ## the grass diamond inside it
+INFIELD_R = 12.5             ## the dirt circle round the bases (estimate: the aerial's rings are 12-13 m)
+INFIELD_GRASS_R = 5.0        ## the grass diamond inside it
+## The centre of each of Brookside's four dirt infields, x and z in pack
+## metres, read off a true-projection USGS aerial (public domain; the survey's
+## `_tools/aerial_true.py`, 0.25 m/px, 2026-12-26) to about ±2 m: ESTIMATES.
+## No rule off the pitch polygons fits — on three diamonds the dirt sits
+## 10-20 m north of the pitch's centre of area, on the fourth well into its
+## wide outfield — so the four are placed by hand, like the highway's groves.
+INFIELD_DIRT = {
+    "way/188287513": (1407.4, -742.2),
+    "way/188287514": (1318.9, -865.6),
+    "way/188287515": (1330.7, -951.7),
+    "way/847010445": (1304.0, -780.0),
+}
 WOOD_PITCH_M = 24.0           ## the wood lattice: clump centre to clump centre
 WOOD_EDGE_M = 30.0            ## the clumps shrink over this band inside a wood's edge
 WOOD_FRINGE_M = 22.0          ## and scatter this far past it
@@ -2957,30 +2970,22 @@ def landcover_polygons(nodes, ways, rels, parks):
         [[tuple(p) for p in h] for h in hayden.get("holes", [])])
     infields = []
     for pitch in pitches:
-        if pitch["tags"].get("sport") != "baseball":
+        pid = pitch["id"]
+        if pitch["tags"].get("sport") != "baseball" or pid not in INFIELD_DIRT:
             continue
         ring = pitch["ring"]
-        ## The infield sits at the pitch's own centre of area. ESTIMATE: on the
-        ## USGS aerial the dirt ring is within 3 m of it on two diamonds and
-        ## 15 m off on the other two (their outlines were traced loosely); the
-        ## pitch is a home-plate shape with no side the dirt favours.
-        a = _ring_area(ring)
-        cx = cz = 0.0
-        for k, p in enumerate(ring):
-            q = ring[(k + 1) % len(ring)]
-            cross = p[0] * q[1] - q[0] * p[1]
-            cx += (p[0] + q[0]) * cross
-            cz += (p[1] + q[1]) * cross
-        cx, cz = cx / (6.0 * a), cz / (6.0 * a)
+        cx, cz = INFIELD_DIRT[pid]
         if not _outline_has(cx, cz, ring) or not _outline_has(cx, cz, brookside):
-            continue
+            raise SystemExit(f"landcover: the infield of {pid} at ({cx}, {cz}) is not on its "
+                             f"pitch inside {INFIELD_PARK} — the outline or the estimate moved")
         for kind, radius in (("infield", INFIELD_R), ("infield_grass", INFIELD_GRASS_R)):
             disc = [(cx + radius * math.cos(math.tau * k / 16.0),
                      cz + radius * math.sin(math.tau * k / 16.0)) for k in range(16)]
-            add("pitch/%s:%s" % (pitch["id"].split("/")[1], kind), kind, None, disc, [])
-        infields.append([round(cx, 2), round(cz, 2), pitch["id"]])
-    if len(infields) != 4:
-        raise SystemExit(f"landcover: {len(infields)} baseball infields in {INFIELD_PARK}, want 4")
+            add("pitch/%s:%s" % (pid.split("/")[1], kind), kind, None, disc, [])
+        infields.append([round(cx, 2), round(cz, 2), pid])
+    if len(infields) != len(INFIELD_DIRT) or len(infields) != 4:
+        raise SystemExit(f"landcover: {len(infields)} of {len(INFIELD_DIRT)} baseball infields "
+                         f"placed in {INFIELD_PARK}, want 4")
     ## Highest ground priority first, then id.
     out.sort(key=lambda e: (-e["priority"], e["id"]))
     return out, pitches, infields, prairie_in_park
