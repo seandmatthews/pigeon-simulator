@@ -1,6 +1,6 @@
 # T-301 — Hunger drains at one steady rate; flapping costs slightly more
 
-- **Status:** doing · **Category:** gameplay · **Value (1-5):** 4 · **Risk (1-5):** 2
+- **Status:** done (owner: feel) · **Category:** gameplay · **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** T-005, T-262
 - **Refs:** owner 2026-12-24; `scripts/hunger.gd`
 
@@ -30,7 +30,7 @@ bit more. This replaces the 2026-12-21 "restful soaring" pick in T-262.
 - [x] Flapping inside a column costs the full flapping rate (same leg)
 - [x] The flapping rate is slightly above the old 0.90/s: 0.99/s, +10% (`ames_hunger_pins`)
 - [x] Updrafts matter more: the crossing's hunger lead over a flight without them grows (`updraft_crossing`)
-- [ ] Gates 1, 1b and 2 green on the box
+- [x] Gates 1, 1b and 2 green on the box: `6aa707c`, GATE1B checks=216, GATE2 fps=58 (floor 30)
 
 ## Record (2026-12-24)
 

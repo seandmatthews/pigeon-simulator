@@ -5,7 +5,8 @@
 ##   tools/deploy-web.sh              # build → upload → publish → verify
 ##   tools/deploy-web.sh --first      # ALSO apply the NixOS Caddy vhost first
 ##                                    # (one-time, drift-guarded — see below)
-##   SKIP_BUILD=1 tools/deploy-web.sh # redeploy the existing build/web
+##   SKIP_BUILD=1 tools/deploy-web.sh # publish the existing build/web; stops if
+##                                    # it is incomplete, never builds
 ##
 ## Credentials live in the untracked .env.deploy at the repo root (never commit
 ## it): DEPLOY_HOST, DEPLOY_USER, DEPLOY_PASSWORD (the sudo credential for the
@@ -123,6 +124,17 @@ check_dns() {
 	DEPLOY_RESOLVED_IP="${games%%$'\n'*}"
 }
 
+# --- a build is publishable when the page, the engine, the game and the town's
+# streamed chunks are all there. ----------------------------------------------
+check_build() {
+	local f
+	for f in index.html index.js index.wasm index.pck; do
+		[ -s "$REPO_ROOT/build/web/$f" ] || fail "build/web/$f is missing or empty${1:-}"
+	done
+	[ -n "$(ls -A "$REPO_ROOT/build/web/chunks" 2>/dev/null)" ] \
+		|| fail "build/web/chunks is missing or empty${1:-}"
+}
+
 # --- build: headless Godot export (the exporter refuses to create build/web). ---
 build_web() {
 	mkdir -p build/web
@@ -159,16 +171,13 @@ PY
 		tail -20 "$WORK/export.log" >&2
 		fail "web export failed — full log at $WORK/export.log"
 	fi
-	local f
-	for f in index.html index.js index.wasm index.pck; do
-		[ -f "build/web/$f" ] || fail "export output missing build/web/$f"
-	done
 	if grep -q SharedArrayBuffer build/web/index.wasm 2>/dev/null; then
 		fail "index.wasm references SharedArrayBuffer — export preset thread support must stay OFF (iOS Safari)"
 	fi
 	# (T-228) The town's chunks sit beside index.html and stream in as the bird flies.
 	python -I "$REPO_ROOT/tools/stage_web_chunks.py" "$REPO_ROOT/data/ames/chunks" build/web/chunks >&2 \
 		|| fail "could not stage the map chunks"
+	check_build " after the export"
 	log "Build OK: $(du -sh build/web | cut -f1) (incl. $(ls build/web/chunks | wc -l) streamed chunks)"
 }
 
@@ -193,7 +202,9 @@ mkdir -p '$DEPLOY_PATH'
 # a page that was open or cached before this deploy can still load its town.
 # Pruning first is safe: rsync puts back any this build needs.
 [ ! -d '$DEPLOY_PATH/chunks' ] || find '$DEPLOY_PATH/chunks' -type f -mtime +30 -delete
-rsync -a --delete --filter='protect /chunks/*' --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r '$staging/' '$DEPLOY_PATH/'
+# The testing site lives in testing/ inside the production folder: a production
+# deploy must never treat it as a leftover.
+rsync -a --delete --filter='protect /chunks/*' --filter='protect /testing/' --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r '$staging/' '$DEPLOY_PATH/'
 # backstop: the world must traverse dirs and read files (caddy user), whatever
 # the rsync version does with --chmod on unchanged files
 find '$DEPLOY_PATH' -type d -exec chmod 755 {} +
@@ -250,14 +261,21 @@ EOF
 }
 
 # --- verify: the handoff's curl pair, with a first-deploy cert grace. -------
-# When the DNS guard had to fall back to 1.1.1.1 (stale local negative cache),
-# curl here would fail the same way — so verify pins to the guard-resolved IP.
+# The machine's own route goes first: inside the home network the public IP
+# reaches the router, not the site, and only the hosts file knows the way. When
+# the DNS guard had to fall back to 1.1.1.1 (stale local negative cache) that
+# route finds nothing, so the guard-resolved IP is the second try.
+fetch_public() {
+	curl -fsS --max-time 20 "$@" "$PUBLIC_URL/" 2>/dev/null && return 0
+	[ -n "${DEPLOY_RESOLVED_IP:-}" ] || return 1
+	curl -fsS --max-time 20 --resolve "$DEPLOY_DOMAIN:443:$DEPLOY_RESOLVED_IP" "$@" "$PUBLIC_URL/" 2>/dev/null
+}
+
 verify() {
 	log "Verifying $PUBLIC_URL/"
-	local head try attempts="${VERIFY_ATTEMPTS:-5}" pin=()
-	[ -n "${DEPLOY_RESOLVED_IP:-}" ] && pin=(--resolve "$DEPLOY_DOMAIN:443:$DEPLOY_RESOLVED_IP")
+	local head body try attempts="${VERIFY_ATTEMPTS:-5}"
 	for try in $(seq 1 "$attempts"); do
-		head="$(curl -fsSI --max-time 20 "${pin[@]}" "$PUBLIC_URL/" 2>/dev/null | head -1 | tr -d '\r' || true)"
+		head="$(fetch_public -I | head -1 | tr -d '\r' || true)"
 		if printf '%s' "$head" | grep -qE 'HTTP/.* 200'; then
 			# T-211 fix: capture-then-grep — a bare `curl | grep -q` early-exits on
 			# match and SIGPIPE-kills curl, and under `set -o pipefail` the whole
@@ -265,9 +283,9 @@ verify() {
 			# matches (the new box's path raced it every time; the old box's was
 			# fast enough to hide the bomb). printf is instant, so its pipe cannot
 			# SIGPIPE.
-			body="$(curl -fsS --max-time 20 "${pin[@]}" "$PUBLIC_URL/" 2>/dev/null || true)"
+			body="$(fetch_public || true)"
 			if printf '%s' "$body" | grep -qi '<html'; then
-				log "VERIFY OK: $head, HTML body served${DEPLOY_RESOLVED_IP:+ (pinned to $DEPLOY_RESOLVED_IP)}"
+				log "VERIFY OK: $head, HTML body served"
 				return 0
 			fi
 			log "HTTP 200 but the body lacked <html> (attempt $try/$attempts) — a shell read can race the publish; retrying"
@@ -290,10 +308,20 @@ for t in ssh scp tar curl python; do
 	command -v "$t" >/dev/null 2>&1 || fail "missing local tool: $t"
 done
 
+# Every path below is relative to the checkout this script belongs to.
+cd "$REPO_ROOT"
+
+# SKIP_BUILD is a promise not to start Godot on this machine, so a missing build
+# is an error here and never a reason to export one.
+SKIP_BUILD="${SKIP_BUILD:-0}"
+if [ "$SKIP_BUILD" != "0" ]; then
+	check_build " — SKIP_BUILD is set, so nothing was built or published"
+fi
+
 check_dns
 
-if [ "${SKIP_BUILD:-0}" = "1" ] && [ -f build/web/index.html ]; then
-	log "SKIP_BUILD=1 — reusing the existing build/web"
+if [ "$SKIP_BUILD" != "0" ]; then
+	log "SKIP_BUILD is set — publishing the existing build/web"
 else
 	build_web
 fi
