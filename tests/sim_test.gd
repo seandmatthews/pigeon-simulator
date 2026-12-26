@@ -14887,6 +14887,11 @@ func _scenario_venue_signs_tier1() -> void:
 			bad.append("%s lettering %.2f m overflows its %.2f m face" % [id,
 					width, face_w])
 		## The mount legs — against the committed bake body + the pack.
+		## (T-302) Two mounts moved with the kit-built Welch fronts, both still
+		## re-derived from the bake body below: Cy's blade hangs between the
+		## upper windows over the new awning (wall_u 90.0, mount_y 5.7, under
+		## the 7.6 m crown floor), and Mickey's box sits over the north bay
+		## (wall_u 44.3) so the pub's own green blade hangs over the door.
 		var form := str(rec["form"])
 		var face := str(rec["face"])
 		var yaw := float(rec["yaw"])
@@ -15488,6 +15493,10 @@ func _scenario_venue_signs_tiers() -> void:
 				bad.append("%s lettering %.2f m overflows its %.2f m face" % [id,
 						width, face_w])
 			## The mount legs — against the committed bake body + the pack.
+			## (T-302) Blue Fish Poke's box moved from its fixup box onto the
+			## street wall of the kit-built 123-127 Welch front (massing
+			## way/241365815, mount_y 3.9 under the 4 m bake box's top), the fixup
+			## being gone with the landmark.
 			var want_yaw := 0.0
 			if face == "poi":
 				## Free-standing forms stand at the pack POI, yawed onto the
