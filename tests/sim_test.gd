@@ -17270,6 +17270,15 @@ func _scenario_r5_cutover_ledger() -> void:
 		"lot_flat_lots": 119, ## (T-249) every dressed lot paints
 		"lot_flat_clipped": 2, ## (T-249) the two lots past the east edge
 		"lot_markings": 14131,
+		## (T-310) The commercial lots' pavement, by the report's own keys: 53
+		## lots paved (54 pieces, 19.6 ha) in 923 triangles and 4,606 stall
+		## lines, one mesh per 256 m tile. The commercial_lots_paved row is
+		## the derivation authority.
+		"paved_lots": 53,
+		"paved_tiles": 35,
+		"paved_tris": 923,
+		"paved_lines": 4606,
+		"paved_m2": 196105,
 		"butterflies": 8,
 		"lake_pale_quads": 117,
 		"lake_reeds": 63,
@@ -17289,6 +17298,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	const RING_ROOTS := ["Chunks", "Intersections", "PedZones", "Parking",
 			"Lake", "Swans", "RailCorridor", "CampusLawn", "StadiumLots",
 			"ParkingLots", ## (T-249) every dressed lot's asphalt.
+			"CommercialLots", ## (T-310) every other commercial lot's.
 			"DowntownFabric", "ReimanButterflies", "VenueSigns",
 			"VenueSignsTiers", "GhostPlaques", "StreetBlades", "CampusPlaques"]
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT
@@ -17364,6 +17374,10 @@ func _scenario_r5_cutover_ledger() -> void:
 	## MeshInstances outside this metric, like the landmarks'; the poses sit
 	## north of it, so their draws did not move.
 	## (T-302) Eight chapter houses: 62 stand-in boxes and trims left, 8 draws came.
+	## (T-310) The commercial lots' pavement: 35 tile meshes that are
+	## MeshInstances outside this metric, like the highway's and the
+	## landmarks'. Re-measured on the tree that merged audit/ames-likeness
+	## (ca6ffb6): every term here is that branch's own — nothing moved.
 	const AUDIT_MM_NODES := 2046
 	const AUDIT_INSTANCES := 76868
 	const AUDIT_BUFFER_BYTES := 11864336

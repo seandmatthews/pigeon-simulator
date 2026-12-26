@@ -173,6 +173,7 @@ var _lake_hi := Vector2.ZERO
 ## read once.
 var _run_boxes: Array[Rect2] = []
 var _street_buckets: Dictionary = {}
+var _offset_cache: Dictionary = {} ## (T-310) run id -> its offset rings, once a build.
 var _bucket_pad := 0.0
 var _run_stamp := PackedInt32Array()
 var _stamp_clock := 0
@@ -302,20 +303,29 @@ func street_blockers_near(rect: Rect2, margin: float) -> Array[PackedVector2Arra
 		var reach := _graph.run_half_width(r) + margin
 		if not _run_aabb(_graph, r).grow(reach).intersects(rect):
 			continue ## In the bucket, but its pavement never reaches the box.
-		var pts := _graph.run_points(r)
-		var rings := Geometry2D.offset_polyline(pts, reach, Geometry2D.JOIN_ROUND,
-				Geometry2D.END_BUTT)
-		if rings.is_empty():
-			for i: int in pts.size() - 1:
-				if Rect2(pts[i].min(pts[i + 1]), (pts[i + 1] - pts[i]).abs()) \
-						.grow(reach).intersects(rect):
-					var n := (pts[i + 1] - pts[i]).orthogonal().normalized() * reach
-					out.append(PackedVector2Array([pts[i] + n, pts[i] - n,
-							pts[i + 1] - n, pts[i + 1] + n]))
-			continue
-		for ring: PackedVector2Array in rings:
-			if ring.size() >= 3:
-				out.append(ring)
+		if not _offset_cache.has(r):
+			_offset_cache[r] = _street_offset(r, reach)
+		out.append_array(_offset_cache[r])
+	return out
+
+
+## One run's offset rings, by its own id (each run is offset once a build,
+## however many lots ask): `street_blockers_near`'s shape, or its segment
+## bars when the engine cannot offset the line.
+func _street_offset(r: int, reach: float) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	var pts := _graph.run_points(r)
+	var rings := Geometry2D.offset_polyline(pts, reach, Geometry2D.JOIN_ROUND,
+			Geometry2D.END_BUTT)
+	if rings.is_empty():
+		for i: int in pts.size() - 1:
+			var n := (pts[i + 1] - pts[i]).orthogonal().normalized() * reach
+			out.append(PackedVector2Array([pts[i] + n, pts[i] - n,
+					pts[i + 1] - n, pts[i + 1] + n]))
+		return out
+	for ring: PackedVector2Array in rings:
+		if ring.size() >= 3:
+			out.append(ring)
 	return out
 
 

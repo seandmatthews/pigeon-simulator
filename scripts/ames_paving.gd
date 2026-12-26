@@ -74,9 +74,11 @@ const DISTRICT_CELL_M := 160.0
 const TILE_M := 256.0
 ## A hole is split out at most this deep; no real lot has needed two.
 const MAX_SPLIT := 8
-## Colours as authored (sRGB): worn grey asphalt; the stall lines ride the
-## dressed lots' marking white (`AmesWorld.LOT_MARKING`).
-const ASPHALT := Color("#9A9893")
+## Colours as authored (sRGB): mid-grey asphalt (the USGS aerial reads the
+## town's lots a tone darker than its pale concrete streets and far from the
+## tan strip dirt); the stall lines ride the dressed lots' marking white
+## (`AmesWorld.LOT_MARKING`).
+const ASPHALT := Color("#6E7074")
 const LINE_WIDTH_M := 0.12
 
 
@@ -788,21 +790,35 @@ func _stall_run(lo: float, hi: float, a_lo: float, a_hi: float, across: float,
 
 
 ## The asphalt, bucketed by each triangle's centre into its tile, every
-## triangle clockwise seen from above (Godot's front face).
+## triangle clockwise seen from above (Godot's front face). The engine's ear
+## clip hands back indices straight into the ring; a ring it declines goes
+## through the baker's own clip.
 func _bucket_asphalt() -> void:
 	for piece: Piece in pieces:
-		for triangle: PackedVector2Array in _triangles(piece.ring):
+		var ring := piece.ring
+		var indices := Geometry2D.triangulate_polygon(ring)
+		if indices.is_empty():
+			for triangle: PackedVector2Array in _triangles(ring):
+				triangle_count += 1
+				_bucket_triangle(triangle[0], triangle[1], triangle[2])
+			continue
+		for k: int in range(0, indices.size(), 3):
 			triangle_count += 1
-			var a := triangle[0]
-			var b := triangle[1]
-			var c := triangle[2]
-			if (b - a).cross(c - a) < 0.0:
-				b = c
-				c = triangle[1]
-			var buf := _tile_at((a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0)
-			for p: Vector2 in [a, b, c]:
-				buf.tris.append(p.x)
-				buf.tris.append(p.y)
+			_bucket_triangle(ring[indices[k]], ring[indices[k + 1]], ring[indices[k + 2]])
+
+
+func _bucket_triangle(a: Vector2, b: Vector2, c: Vector2) -> void:
+	if (b - a).cross(c - a) < 0.0:
+		var swap := b
+		b = c
+		c = swap
+	var buf := _tile_at((a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0)
+	buf.tris.append(a.x)
+	buf.tris.append(a.y)
+	buf.tris.append(b.x)
+	buf.tris.append(b.y)
+	buf.tris.append(c.x)
+	buf.tris.append(c.y)
 
 
 ## One vertex-coloured ArrayMesh per tile, on the shared ground material;
