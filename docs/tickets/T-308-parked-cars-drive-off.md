@@ -47,3 +47,7 @@ is the same on `ames/campaign`.
   Average moving cars in view, and the share of views with none.
 - The gate passed on `0415007`: 217 checks, 58 fps on Gate 2.
 - With 26 moving and 12 parked, `density_cpu_budget` measured 386 ms per 100 frames against its 750 budget.
+- **The owner chose 26 moving cars (2026-12-26).** `target_moving` is 26 again on purpose: T-128 set 14, but the
+  parked cars driving off had kept 26 on the road. `density_cpu_budget` reads 415 ms with 26 moving and 12 parked.
+- `ames_traffic_density` now states its bars as shares of the fleet. The arterial, primary and downtown shares are
+  the old ones. The residential one is wider: 10 of 42 cars before, now under a third, since 22 of 78 land there.

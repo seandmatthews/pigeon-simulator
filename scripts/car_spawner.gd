@@ -31,7 +31,7 @@ signal car_splatted(car: Car)
 
 @export_group("Population")
 @export var car_scene: PackedScene = preload("res://scenes/car.tscn")
-@export var target_moving: int = 14 ## Traffic cars kept driving routes (T-128: 20 → 14 — fewer visible spawn events).
+@export var target_moving: int = 26 ## Traffic cars kept driving routes (T-308: enough that downtown and Old Town streets are not empty).
 @export var target_parked: int = 12 ## Cars kept parked at curbs (T-128: 16 → 12 — the owner's "less frequently").
 
 @export_group("Classes")

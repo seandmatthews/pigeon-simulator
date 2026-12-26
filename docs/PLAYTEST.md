@@ -57,7 +57,7 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-280 — overall colour on desktop **and** web: bright summer greens, blue horizon (was cream), stone and brick that read as themselves: `0,120,-200,0`, `2900,90,-250,0`.
 - [ ] T-302 — name every landmark at a glance, and the town reads bright: `340,60,-150,0` (campus), `0,45,60,180` (Campustown), `2900,60,-150,0` (downtown), `1190,90,1350,0` (stadium).
 - [ ] T-302 — Welch Avenue's fronts from the street: Cy's awning and billboard `4,5,107,315`; Mickey's green arches `5,4,52,290`; Paddy's cream box `-3,5,128,50`; the Fieldhouse deck `4,5,176,90`; Welch Ave Station's canopy `9,5,189,270`.
-- [ ] T-308 — parked cars now stay parked, so 14 cars drive where 26 used to: do the streets feel busy enough? Fly Lincoln Way, then downtown and Old Town.
+- [ ] T-308 — 26 cars drive and 12 stay parked: do the streets feel busy enough, and do you ever see a car pop in? Fly Lincoln Way, then downtown and Old Town.
 - [ ] T-310 — North Grand Mall: the T roof and apron from `2380,60,-2870,45`; the pylons and brick towers from `2206,2,-3060,-90`.
 
 ## Hosted build

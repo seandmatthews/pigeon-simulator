@@ -7628,18 +7628,18 @@ func _lane_seg_d2(p: Vector2, a: Vector2, b: Vector2) -> Dictionary:
 ##     downtown) > ... > 0.7 · 1.0 (residential · residential) — the
 ##     "arterial > downtown > residential" ordering the ticket pins, as the
 ##     constants the population model actually draws by;
-## (b) the fleet contract holds at every seed: 14 moving + 12 parked;
-## (c) arterial dominance at BOTH positions, aggregated over the 3 seeds:
-##     primary-class cars ≥ 12 (measured 16 cruise / 27 low-hover on the
-##     [60, 140] band the round-1 review forced) while residential-class
-##     cars ≤ 9 (measured 7 / 4) — Lincoln Way carries the fleet, residential
-##     fabric stays sparse — and every seed stages ≥ 10 of its 14 moving
-##     cars on arterial classes (primary + secondary + tertiary; measured
-##     minimum 12);
+## (b) the fleet contract holds at every seed: `target_moving` moving +
+##     `target_parked` parked;
+## (c) arterial dominance at BOTH positions, as shares of the moving fleet
+##     (T-308) so the bars hold at any `target_moving`: over the 3 seeds
+##     primary-class cars ≥ 2/7 (measured at 26 cars: 27 and 55 of 78) while
+##     residential-class cars stay under 1/3 and behind primary (22 and 5 of
+##     78), and every seed stages ≥ 9/14 of its cars on arterial classes
+##     (primary + secondary + tertiary; measured minimum 17 of 26);
 ## (d) the downtown fabric carries its local fleet: at the downtown Main
 ##     Street anchor every seed stages moving cars on downtown-district
 ##     streets (position-read through the world's own district rule,
-##     ≥ 4 of 14 — measured 9/4/11; the round-1 [60, 140] band pulls the
+##     ≥ 2/7 of the fleet — measured minimum 14 of 26; the round-1 [60, 140] band pulls the
 ##     anchor's periphery onto Main-adjacent side streets the strict 90 m
 ##     district rule does not claim, and the downtown TIER itself is the
 ##     value-locked 2.5× weight the law leg reads).
@@ -7660,6 +7660,7 @@ func _scenario_ames_traffic_density() -> void:
 		"low_hover": _city.to_global(Vector3(-30.0, 0.0, 0.0)) + Vector3(0.0, 4.0, 0.0),
 	}
 	var tally := {}
+	var staged := {} ## Moving cars staged per anchor, over its seeds.
 	var seed_arterial := {} ## (T-180) Per-anchor per-seed arterial counts on the record.
 	var fleet_ok := true
 	var arterial_per_seed_ok := true
@@ -7699,8 +7700,10 @@ func _scenario_ames_traffic_density() -> void:
 					if cls == "primary" or cls == "secondary" or cls == "tertiary":
 						arterial += 1
 				seed_arterial[anchor_name].append(arterial)
-				fleet_ok = fleet_ok and moving == 14 and parked == 12
-				## (T-180 re-pin) The per-seed dominance bar moves 10 → 9, the
+				fleet_ok = fleet_ok and moving == spawner.target_moving \
+						and parked == spawner.target_parked
+				staged[anchor_name] = int(staged.get(anchor_name, 0)) + moving
+				## (T-180 re-pin) The per-seed dominance bar moves 10 → 9 of 14, the
 				## measured minimum at the cruise anchor: the arterial stop
 				## lines moved out to the adapted setback (lane_off + 7.3 —
 				## 17.0 m on Lincoln Way, was the flat 8.8), and the staging
@@ -7711,7 +7714,7 @@ func _scenario_ames_traffic_density() -> void:
 				## substance holds: arterial classes stay the MAJORITY of
 				## every seeded fleet (measured cruise [11, 9, 12], low_hover
 				## [13, 14, 11]; the T-178 tree measured minimum 12).
-				arterial_per_seed_ok = arterial_per_seed_ok and arterial >= 9
+				arterial_per_seed_ok = arterial_per_seed_ok and arterial * 14 >= moving * 9
 				tally[anchor_name]["seeds"] = int(tally[anchor_name]["seeds"]) + 1
 				spawner.free()
 		## (d) the downtown leg at Main Street.
@@ -7733,20 +7736,21 @@ func _scenario_ames_traffic_density() -> void:
 					if _city.district_at(car.global_position) == "downtown":
 						downtown_cars += 1
 			downtown_district_min = mini(downtown_district_min, downtown_cars)
-			downtown_leg_ok = downtown_leg_ok and moving == 14 and downtown_cars >= 4
+			downtown_leg_ok = downtown_leg_ok and moving == spawner.target_moving \
+					and downtown_cars * 7 >= moving * 2
 			spawner.free()
 	_city.seed_value = 20260928 ## Restore the world's seed for the later legs.
 	await _wait_frames(2)
 	var agg_ok := true
 	for anchor_name: String in anchors:
 		var t: Dictionary = tally[anchor_name]
-		## (T-180 re-pin) The residential bar restates at the same reality:
-		## per ANCHOR the residential staging stays a minority — bounded and
-		## never leading the primary count (measured cruise 10 < 16,
-		## low_hover 4 < 27; the old aggregate ≤ 9 was derived at the 8.8 m
-		## flat stop line the adapted setbacks superseded).
-		agg_ok = agg_ok and int(t["primary"]) >= 12 \
-				and int(t["residential"]) <= 10 \
+		## Per ANCHOR the residential staging stays a minority: under a third
+		## of the fleet and never leading the primary count. (T-308: at 14
+		## cars it was 10 of 42; at 26 the arterials near the bird fill up
+		## and more spill onto side streets, 22 of 78.)
+		var n := int(staged.get(anchor_name, 0))
+		agg_ok = agg_ok and int(t["primary"]) * 7 >= n * 2 \
+				and int(t["residential"]) * 3 < n \
 				and int(t["residential"]) < int(t["primary"])
 	var print_tally := [] ## (the tallies print below; downtown_min rides the check)
 	for anchor_name: String in tally:
