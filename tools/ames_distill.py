@@ -2488,6 +2488,721 @@ def build_highway_trees(highway, streets, buildings, trees, planted, street_tree
     }
 
 
+# --- landcover (T-312): woods, prairie and farm fields where they are mapped --
+#
+# The extract maps the ground the town sits in — `natural` = wood, scrub,
+# grassland and wetland, `landuse` = farmland, meadow and forest — as closed
+# ways and as multipolygon relations, and the pack carried none of it, so
+# Brookside Park and the Skunk valley drew as one mown lawn. This layer carries
+# what the runtime builder reads (`scripts/ames_landcover.gd`):
+#
+#   polygons  every mapped patch after clipping, as the record of what the
+#             layer claims: `id` (the OSM way or relation), `kind`, `name`,
+#             `ring` and `holes` in pack metres, `area_m2`. Clipped to the
+#             core box (Sutherland–Hodgman), simplified to
+#             LANDCOVER_SIMPLIFY_M (Douglas–Peucker), holes kept.
+#   ground    the ground under them, cut per 256 m tile into trapezoids
+#             (`q`: four corners, x z × 4) with the kind `k` and a swatch
+#             index `c` (a blake2b roll over the kind and the swatch cell, so
+#             a field keeps one colour over a half-kilometre and a wood varies
+#             subtly per tile). Where patches overlap the later kind in
+#             LANDCOVER_KINDS is drawn and the earlier one's ground is cut
+#             away beneath it. Every piece is also cut away under the pack's
+#             water polygons (the Skunk woods were mapped over the river),
+#             under every mapped parking area and pitch and under every higher
+#             patch: nothing the game already paints lower in the stack can
+#             be covered. Ada Hayden Heritage Park's own polygon joins as
+#             prairie (its lake is the hole the pack carries) and Brookside
+#             Park's four baseball pitches as tan infields.
+#   clumps    where a WOOD stands: [x, z, e, k] — the clump's centre, its edge
+#             factor `e` (1 deep inside a wood, shrinking toward the edge and
+#             on the fringe past it, so no wood ends on a ruler line) and `k`
+#             (0 wood, 1 scrub). The centres come off a hex lattice over the
+#             whole map with a fixed blake2b jitter (no RNG, no clock), so
+#             neighbouring woods share one lattice and never double up; scrub
+#             rides a wider lattice at half density and keeps out of the woods.
+#             Every centre stands clear of the streets, the highway, the trails,
+#             the creeks and the river, the rail, every building, every parking
+#             area and pitch, and every tree the pack already carries. The
+#             clump's crowns, scale, turn and tint are the runtime's.
+#
+# The trapezoids come from a scanline decomposition, exact for any rings: the
+# z of every vertex in the tile is a scanline, and between two neighbouring
+# scanlines every boundary is a straight line, so the patch minus everything
+# above it is a set of trapezoids. Collinear neighbours are merged back into
+# one, so a field cut by forty scanlines is still four corners.
+LANDCOVER_TAGS = (
+    ("natural", "wood", "wood"),
+    ("natural", "scrub", "scrub"),
+    ("natural", "grassland", "prairie"),
+    ("natural", "wetland", "wetland"),
+    ("landuse", "forest", "wood"),
+    ("landuse", "meadow", "prairie"),
+    ("landuse", "farmland", "farmland"),
+)
+## The kinds as the pack indexes them, lowest ground priority first (a later
+## kind's ground is drawn over an earlier one's where the mapped patches
+## overlap). Must agree with AmesLandcover.KINDS.
+LANDCOVER_KINDS = ("farmland", "prairie", "scrub", "wood", "wetland", "infield",
+                   "infield_grass")
+## Swatches per kind — the runtime palette's size (AmesLandcover.SWATCHES).
+LANDCOVER_SWATCHES = {"farmland": 7, "prairie": 3, "scrub": 2, "wood": 3,
+                      "wetland": 2, "infield": 1, "infield_grass": 1}
+LANDCOVER_TILE_M = 256.0      ## the ground mesh and the tint cell (the bake's chunk)
+LANDCOVER_FIELD_CELL_M = 512.0  ## farmland changes swatch every half kilometre
+LANDCOVER_SIMPLIFY_M = 2.0    ## outline tolerance (Douglas–Peucker)
+LANDCOVER_PITCH_SIMPLIFY_M = 0.5
+LANDCOVER_MIN_M2 = 20.0       ## a patch smaller than this after clipping is noise
+PRAIRIE_PARK = "Ada Hayden Heritage Park"
+INFIELD_PARK = "Brookside Park"
+INFIELD_R = 11.0              ## the dirt circle round the bases (estimate: 20 m across)
+INFIELD_GRASS_R = 5.0         ## the grass diamond inside it
+INFIELD_TOP_BAND = 0.35       ## the dirt sits this far down from the outfield arc
+WOOD_PITCH_M = 22.0           ## the wood lattice: clump centre to clump centre
+WOOD_EDGE_M = 25.0            ## the clumps shrink over this band inside a wood's edge
+WOOD_FRINGE_M = 16.0          ## and scatter this far past it
+WOOD_FRINGE_CHANCE = 0.6
+SCRUB_PITCH_M = 32.0          ## scrub is thinner...
+SCRUB_CHANCE = 0.5            ## ...and half as dense
+CLUMP_CLEAR_M = 10.0          ## centre to any pavement edge, wall, shore or lot line
+CLUMP_TREE_CLEAR_M = 11.0     ## centre to a tree the pack already carries
+LC_CELL = 40.0                ## the keep-out index's cell
+
+
+def _core_box_local():
+    """The core box in planar pack metres: (x0, z0, x1, z1), z0 north."""
+    return ((CORE[0] - ORIGIN_LON) * M_PER_DEG_LON,
+            -(CORE[3] - ORIGIN_LAT) * M_PER_DEG_LAT,
+            (CORE[2] - ORIGIN_LON) * M_PER_DEG_LON,
+            -(CORE[1] - ORIGIN_LAT) * M_PER_DEG_LAT)
+
+
+def _lc_dedup(ring):
+    """Consecutive duplicates dropped, the closing point removed."""
+    out = []
+    for p in ring:
+        if not out or math.hypot(p[0] - out[-1][0], p[1] - out[-1][1]) > 1e-7:
+            out.append((float(p[0]), float(p[1])))
+    while len(out) > 1 and math.hypot(out[0][0] - out[-1][0],
+                                     out[0][1] - out[-1][1]) <= 1e-7:
+        out.pop()
+    return out
+
+
+def _lc_clip(ring, box):
+    """A closed ring clipped to `box`; [] when nothing is left."""
+    if len(ring) < 3:
+        return []
+    return _lc_dedup(_clip_rect(list(ring), box[0], box[1], box[2], box[3]))
+
+
+def _dp_open(pts, eps):
+    """Douglas–Peucker on an open polyline (iterative; the first and the last
+    point stay)."""
+    keep = [False] * len(pts)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(pts) - 1)]
+    while stack:
+        a, b = stack.pop()
+        if b <= a + 1:
+            continue
+        ax, az = pts[a]
+        dx, dz = pts[b][0] - ax, pts[b][1] - az
+        l2 = dx * dx + dz * dz
+        worst, at = -1.0, -1
+        for i in range(a + 1, b):
+            px, pz = pts[i]
+            if l2 <= 1e-12:
+                d2 = (px - ax) ** 2 + (pz - az) ** 2
+            else:
+                t = max(0.0, min(1.0, ((px - ax) * dx + (pz - az) * dz) / l2))
+                d2 = (px - (ax + t * dx)) ** 2 + (pz - (az + t * dz)) ** 2
+            if d2 > worst:
+                worst, at = d2, i
+        if worst > eps * eps:
+            keep[at] = True
+            stack.append((a, at))
+            stack.append((at, b))
+    return [p for p, k in zip(pts, keep) if k]
+
+
+def _lc_simplify(ring, eps):
+    """A closed ring simplified to `eps`, starting at the vertex farthest from
+    vertex 0 so the split is never a corner. A ring that would lose half its
+    area keeps every vertex."""
+    n = len(ring)
+    if n <= 4:
+        return list(ring)
+    far = max(range(n), key=lambda i: (ring[i][0] - ring[0][0]) ** 2
+              + (ring[i][1] - ring[0][1]) ** 2)
+    out = _lc_dedup(_dp_open(ring[far:] + ring[:far + 1], eps))
+    if len(out) < 3 or abs(_ring_area(out)) < 0.5 * abs(_ring_area(ring)):
+        return list(ring)
+    return out
+
+
+def _lc_round(ring):
+    """Pack metres at two decimals (the pack's own `poly_local` precision)."""
+    out = _lc_dedup([(round(p[0], 2), round(p[1], 2)) for p in ring])
+    return out if len(out) >= 3 else []
+
+
+def _lc_bbox(ring):
+    return (min(p[0] for p in ring), min(p[1] for p in ring),
+            max(p[0] for p in ring), max(p[1] for p in ring))
+
+
+def _lc_grow(bb, m):
+    return (bb[0] - m, bb[1] - m, bb[2] + m, bb[3] + m)
+
+
+def _lc_roll(*parts):
+    """A blake2b roll in [0, 1): fixed input, fixed output (the T-304 recipe)."""
+    h = hashlib.blake2b(("T-312:" + ":".join(str(p) for p in parts)).encode(),
+                        digest_size=8).digest()
+    return int.from_bytes(h, "big") / 18446744073709551616.0
+
+
+class _LcKeep:
+    """Everything a clump must stand clear of, in LC_CELL cells: line keep-outs
+    (streets, the highway, trails, creeks, rail) by their reach, ring keep-outs
+    (lakes, the river, lots, pitches) by their reach and an inside test,
+    building boxes grown by their margin, and every tree the pack carries."""
+
+    def __init__(self):
+        self.segs = {}      ## cell -> [(a, b, limit)]
+        self.rings = {}     ## cell -> [slabs]: the inside test of every ring filed here
+        self.boxes = {}     ## cell -> [(x0, z0, x1, z1)]
+        self.stood = {}     ## cell -> [(x, z)]
+
+    def _cells(self, lo, hi):
+        for ix in range(int(lo[0] // LC_CELL), int(hi[0] // LC_CELL) + 1):
+            for iz in range(int(lo[1] // LC_CELL), int(hi[1] // LC_CELL) + 1):
+                yield ix, iz
+
+    def lay(self, a, b, limit):
+        a, b = tuple(a), tuple(b)
+        for cell in self._cells((min(a[0], b[0]) - limit, min(a[1], b[1]) - limit),
+                                (max(a[0], b[0]) + limit, max(a[1], b[1]) + limit)):
+            self.segs.setdefault(cell, []).append((a, b, limit))
+
+    def lay_run(self, run, limit):
+        for a, b in zip(run, run[1:]):
+            self.lay(a, b, limit)
+
+    def ring(self, ring, limit, slab=8.0):
+        """A ring as a keep-out: nothing within `limit` of its edge, nothing
+        inside it (even-odd over the edges that straddle the point's z-slab)."""
+        if len(ring) < 3:
+            return
+        closed = list(ring) + [ring[0]]
+        self.lay_run(closed, limit)
+        slabs = {}
+        for a, b in zip(closed, closed[1:]):
+            for s in range(int(min(a[1], b[1]) // slab), int(max(a[1], b[1]) // slab) + 1):
+                slabs.setdefault(s, []).append((a, b))
+        bb = _lc_bbox(ring)
+        for cell in self._cells((bb[0], bb[1]), (bb[2], bb[3])):
+            self.rings.setdefault(cell, []).append(slabs)
+
+    def box(self, x0, z0, x1, z1):
+        for cell in self._cells((x0, z0), (x1, z1)):
+            self.boxes.setdefault(cell, []).append((x0, z0, x1, z1))
+
+    def tree(self, p):
+        self.stood.setdefault((int(p[0] // LC_CELL), int(p[1] // LC_CELL)), []).append(tuple(p))
+
+    @staticmethod
+    def _inside(x, z, slabs, slab=8.0):
+        inside = False
+        for a, b in slabs.get(int(z // slab), ()):
+            if (a[1] > z) != (b[1] > z) and x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]:
+                inside = not inside
+        return inside
+
+    def clear(self, p, tree_reach=CLUMP_TREE_CLEAR_M):
+        """TRUE when a clump centred at `p` stands clear of everything."""
+        x, z = p
+        cell = (int(x // LC_CELL), int(z // LC_CELL))
+        for a, b, limit in self.segs.get(cell, ()):
+            if _pt_seg_dist(p, a, b) < limit:
+                return False
+        for x0, z0, x1, z1 in self.boxes.get(cell, ()):
+            if x0 <= x <= x1 and z0 <= z <= z1:
+                return False
+        for slabs in self.rings.get(cell, ()):
+            if self._inside(x, z, slabs):
+                return False
+        cx, cz = cell
+        for ix in (cx - 1, cx, cx + 1):
+            for iz in (cz - 1, cz, cz + 1):
+                for q in self.stood.get((ix, iz), ()):
+                    if math.hypot(x - q[0], z - q[1]) < tree_reach:
+                        return False
+        return True
+
+
+def landcover_polygons(nodes, ways, rels, parks):
+    """The mapped patches, clipped and simplified, highest ground priority
+    first (the order the ground pass reads them in): Ada Hayden's park polygon
+    as prairie and Brookside's four infields join the OSM stock."""
+    box = _core_box_local()
+    out = []
+
+    def add(pid, kind, name, ring, holes):
+        ring = _lc_round(_lc_simplify(_lc_clip(ring, box), LANDCOVER_SIMPLIFY_M))
+        if len(ring) < 3:
+            return None
+        kept = []
+        for h in holes:
+            h2 = _lc_round(_lc_simplify(_lc_clip(h, box), LANDCOVER_SIMPLIFY_M))
+            if len(h2) >= 3:
+                kept.append(h2)
+        area = abs(_ring_area(ring)) - sum(abs(_ring_area(h)) for h in kept)
+        if area < LANDCOVER_MIN_M2:
+            return None
+        rec = {"id": pid, "kind": kind, "name": name or None, "ring": [[p[0], p[1]] for p in ring],
+               "area_m2": round(area), "priority": LANDCOVER_KINDS.index(kind)}
+        if kept:
+            rec["holes"] = [[[p[0], p[1]] for p in h] for h in kept]
+        out.append(rec)
+        return rec
+
+    # Brookside's diamonds, so the woods keep off them: every closed pitch.
+    pitches = []
+    for wid in sorted(ways):
+        w = ways[wid]
+        t = w.get("tags") or {}
+        if t.get("leisure") != "pitch":
+            continue
+        pts = way_pts(w, nodes)
+        if len(pts) < 4 or not is_closed(pts):
+            continue
+        ring = _lc_round(_lc_simplify(_lc_clip(_local_ring(w.get("nodes", []), nodes), box),
+                                       LANDCOVER_PITCH_SIMPLIFY_M))
+        if len(ring) >= 3:
+            pitches.append({"id": "way/%d" % wid, "tags": t, "ring": ring})
+    brookside = None
+    for e in parks:
+        if e.get("name") == INFIELD_PARK:
+            brookside = [tuple(p) for p in e["polygon"]]
+            break
+    if brookside is None:
+        raise SystemExit(f"landcover: the pack carries no park named {INFIELD_PARK}")
+    hayden = None
+    for e in parks:
+        if e.get("name") == PRAIRIE_PARK:
+            hayden = e
+    if hayden is None:
+        raise SystemExit(f"landcover: the pack carries no park named {PRAIRIE_PARK}")
+    hayden_ring = [tuple(p) for p in hayden["polygon"]]
+
+    # The mapped stock. Ways first, then every relation ring; the order only
+    # decides the stable sort below, priority first, then id.
+    stock = []
+    for wid in sorted(ways):
+        w = ways[wid]
+        t = w.get("tags") or {}
+        for key, value, kind in LANDCOVER_TAGS:
+            if t.get(key) != value:
+                continue
+            pts = way_pts(w, nodes)
+            if len(pts) >= 4 and is_closed(pts):
+                stock.append(("way/%d" % wid, kind, (t.get("name") or "").strip(),
+                              _local_ring(w.get("nodes", []), nodes), []))
+            break
+    for rid in sorted(rels):
+        r = rels[rid]
+        t = r.get("tags") or {}
+        for key, value, kind in LANDCOVER_TAGS:
+            if t.get(key) != value:
+                continue
+            outers, inners = [], []
+            for role, dest in (("outer", outers), ("inner", inners)):
+                id_lists = [[n for n in ways[m["ref"]].get("nodes", [])]
+                            for m in r.get("members", [])
+                            if m.get("type") == "way" and m.get("ref") in ways
+                            and (m.get("role") or "outer") == role]
+                for chain in _stitch_chains(id_lists):
+                    ring = _local_ring(chain, nodes)
+                    if len(ring) >= 3:
+                        dest.append(ring)
+            for k, ring in enumerate(outers):
+                stock.append(("relation/%d%s" % (rid, "" if len(outers) == 1 else "/%d" % k), kind,
+                              (t.get("name") or "").strip(), ring, inners))
+            break
+
+    prairie_in_park = 0
+    for pid, kind, name, ring, holes in stock:
+        c = (sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring))
+        if kind == "prairie" and _outline_has(c[0], c[1], hayden_ring):
+            prairie_in_park += 1  # the park polygon already paints it.
+            continue
+        add(pid, kind, name, ring, holes)
+    # Ada Hayden as prairie, its lake the hole the pack carries.
+    add("park/ada_hayden", "prairie", PRAIRIE_PARK, hayden_ring,
+        [[tuple(p) for p in h] for h in hayden.get("holes", [])])
+    infields = []
+    for pitch in pitches:
+        t = pitch["tags"]
+        if t.get("sport") != "baseball":
+            continue
+        ring = pitch["ring"]
+        bb = _lc_bbox(ring)
+        top = [p for p in ring if p[1] < bb[1] + INFIELD_TOP_BAND * (bb[3] - bb[1])]
+        cx = sum(p[0] for p in top) / len(top)
+        cz = sum(p[1] for p in top) / len(top)
+        if not _outline_has(cx, cz, ring) or not _outline_has(cx, cz, brookside):
+            continue
+        for kind, radius in (("infield", INFIELD_R), ("infield_grass", INFIELD_GRASS_R)):
+            disc = [(cx + radius * math.cos(math.tau * k / 16.0),
+                     cz + radius * math.sin(math.tau * k / 16.0)) for k in range(16)]
+            add("pitch/%s:%s" % (pitch["id"].split("/")[1], kind), kind, None, disc, [])
+        infields.append([round(cx, 2), round(cz, 2), pitch["id"]])
+    if len(infields) != 4:
+        raise SystemExit(f"landcover: {len(infields)} baseball infields in {INFIELD_PARK}, want 4")
+    ## Highest ground priority first, then id.
+    out.sort(key=lambda e: (-e["priority"], e["id"]))
+    return out, pitches, infields, prairie_in_park
+
+
+def _slab_edges(ring, z0, z1, zm):
+    """The edges of `ring` that span the slab [z0, z1] (they cross its midline
+    and no vertex lies inside it): (xa, xb), the x of each at z0 and at z1."""
+    out = []
+    n = len(ring)
+    for i in range(n):
+        ax, az = ring[i]
+        bx, bz = ring[(i + 1) % n]
+        if (az > zm) == (bz > zm) or az == bz:
+            continue
+        lo, hi = (ax, bx) if ax <= bx else (bx, ax)
+        out.append((min(max(ax + (z0 - az) * (bx - ax) / (bz - az), lo), hi),
+                    min(max(ax + (z1 - az) * (bx - ax) / (bz - az), lo), hi)))
+    return out
+
+
+def _beams(edges):
+    """Spanning edges sorted by x, paired: the beams inside the ring."""
+    xs = sorted(edges)
+    return [(xs[i][0], xs[i + 1][0], xs[i][1], xs[i + 1][1])
+            for i in range(0, len(xs) - 1, 2)]
+
+
+def _cut_beams(pieces, hole, z0, z1):
+    """Beams minus the beams of ONE other ring (both disjoint and sorted; every
+    side keeps its order across the slab, so each remainder is one beam)."""
+    out = []
+    for sa0, sb0, sa1, sb1 in pieces:
+        left0, left1 = sa0, sa1
+        for ha0, hb0, ha1, hb1 in hole:
+            if hb0 <= left0 and hb1 <= left1:
+                continue  ## the hole ends before what is left of the piece begins.
+            if ha0 >= sb0 and ha1 >= sb1:
+                break     ## the hole begins past the piece's right side: so do the rest.
+            if ha0 - left0 + ha1 - left1 > 1e-7:
+                out.append((left0, ha0, left1, ha1))
+            left0, left1 = hb0, hb1
+        if sb0 - left0 + sb1 - left1 > 1e-7:
+            out.append((left0, sb0, left1, sb1))
+    return out
+
+
+def _lc_ground(ring, holes, box):
+    """`ring` minus `holes` inside `box`, as trapezoids (P0, P1 at the north
+    edge, P2, P3 at the south one), collinear neighbours merged.
+    A scanline decomposition: between two neighbouring scanlines every edge is
+    a straight line, so the patch minus everything above it is a set of beams.
+    The z of every vertex is a scanline, and so is the z where two spanning
+    edges cross inside a vertex-free slab — there the order of the sides
+    changes, so a beam would end or begin between scanlines."""
+    rings = [r for r in [ring] + list(holes) if len(r) >= 3]
+    zs = sorted({round(p[1], 7) for r in rings for p in r} | {box[1], box[3]})
+    traps = []
+    for za, zb in zip(zs, zs[1:]):
+        if zb - za < 1e-7:
+            continue
+        zm = (za + zb) * 0.5
+        lines = [e for r in rings for e in _slab_edges(r, za, zb, zm)]
+        cuts = []
+        for i in range(len(lines)):
+            for j in range(i + 1, len(lines)):
+                d0 = lines[j][0] - lines[i][0]
+                d1 = lines[j][1] - lines[i][1]
+                if d0 * d1 < 0.0:
+                    cuts.append(za + (zb - za) * d0 / (d0 - d1))
+        slab_zs = sorted({za, zb} | {round(c, 7) for c in cuts})
+        for z0, z1 in zip(slab_zs, slab_zs[1:]):
+            if z1 - z0 < 1e-7:
+                continue
+            zm = (z0 + z1) * 0.5
+            pieces = _beams(_slab_edges(ring, z0, z1, zm))
+            for h in holes:
+                if not pieces:
+                    break
+                beams = _beams(_slab_edges(h, z0, z1, zm))
+                if beams:
+                    pieces = _cut_beams(pieces, beams, z0, z1)
+            for xa0, xb0, xa1, xb1 in pieces:
+                traps.append((xa0, z0, xb0, z0, xb1, z1, xa1, z1))
+    groups = {}
+    for t in traps:
+        dz = t[5] - t[1]
+        sl, sr = (t[6] - t[0]) / dz, (t[4] - t[2]) / dz
+        key = (round(t[0] - sl * t[1], 2), round(sl, 4), round(t[2] - sr * t[1], 2), round(sr, 4))
+        groups.setdefault(key, []).append(t)
+    out = []
+    for ts in groups.values():
+        ts.sort(key=lambda t: t[1])
+        cur = list(ts[0])
+        for t in ts[1:]:
+            if abs(t[1] - cur[5]) < 1e-6 and abs(t[0] - cur[6]) < 0.02 and abs(t[2] - cur[4]) < 0.02:
+                cur[4], cur[5], cur[6] = t[4], t[5], t[6]
+            else:
+                out.append(tuple(cur))
+                cur = list(t)
+        out.append(tuple(cur))
+    return out
+
+
+def landcover_ground(polygons, pitches, water, parking):
+    """The ground per 256 m tile: {"tile": [tx, tz], "parts": [{"k", "c", "q"}]}.
+    Every part is cut away under the pack's water, under every mapped parking
+    area and pitch, and under every higher-priority patch in the tile (its
+    outer ring: a clearing mapped inside a wood stays the lawn under it)."""
+    T = LANDCOVER_TILE_M
+
+    def table_of(rings):
+        """Tile -> the rings whose bounding box touches it."""
+        table = {}
+        for ring in rings:
+            x0, z0, x1, z1 = _lc_bbox(ring)
+            for tx in range(int(math.floor(x0 / T)), int(math.floor(x1 / T)) + 1):
+                for tz in range(int(math.floor(z0 / T)), int(math.floor(z1 / T)) + 1):
+                    table.setdefault((tx, tz), []).append(ring)
+        return table
+
+    cut = []
+    for w in water:
+        if w.get("polygon"):
+            cut.append([tuple(p) for p in w["polygon"]])
+    for lot in parking:
+        if lot.get("polygon") and lot["area_m2"] > 0.0:
+            cut.append([tuple(p) for p in lot["polygon"]])
+    cut.extend(pitch["ring"] for pitch in pitches)
+    cut_table = table_of(cut)
+    patches = [{"ring": [tuple(p) for p in e["ring"]],
+                "holes": [[tuple(p) for p in h] for h in e.get("holes", [])],
+                "k": e["priority"]} for e in polygons]
+    ## Highest priority first: `polygons` comes sorted, so every tile's list is.
+    poly_table = {}
+    for p in patches:
+        for tile in table_of([p["ring"]]):
+            poly_table.setdefault(tile, []).append(p)
+    tiles = []
+    quads = 0
+    for (tx, tz) in sorted(poly_table):
+        tb = (tx * T, tz * T, (tx + 1) * T, (tz + 1) * T)
+        cuts = [h for h in (_lc_clip(c, tb) for c in cut_table.get((tx, tz), ()))
+                if len(h) >= 3]
+        parts = []
+        ## A patch is cut by every patch ABOVE it in the tile, never by its own
+        ## kind: two overlapping woods are one wood.
+        for i, poly in enumerate(poly_table[(tx, tz)]):
+            ring = _lc_clip(poly["ring"], tb)
+            if len(ring) < 3:
+                continue
+            holes = [h for h in (_lc_clip(h, tb) for h in poly["holes"]) if len(h) >= 3]
+            for higher in poly_table[(tx, tz)][:i]:
+                if higher["k"] > poly["k"]:
+                    holes.append(_lc_clip(higher["ring"], tb))
+            traps = _lc_ground(ring, [h for h in holes if len(h) >= 3] + cuts, tb)
+            if not traps:
+                continue
+            q = []
+            for t in traps:
+                if ((t[2] - t[0]) + (t[4] - t[6])) * (t[5] - t[1]) < 0.01:
+                    continue  ## a sliver: thinner than a centimetre
+                for v in t:
+                    q.append(round(v, 2))
+            if q:
+                parts.append({"k": poly["k"], "c": _lc_tint(poly["k"], tx, tz), "q": q})
+                quads += len(q) // 8
+        if parts:
+            tiles.append({"tile": [tx, tz], "parts": parts})
+    return tiles, quads
+
+
+def _lc_tint(kind_index, tx, tz):
+    """The swatch of the kind's palette for the tile's swatch cell (farmland
+    changes every half kilometre, everything else per tile)."""
+    kind = LANDCOVER_KINDS[kind_index]
+    if LANDCOVER_SWATCHES[kind] <= 1:
+        return 0
+    if kind == "farmland":
+        tx, tz = int(math.floor(tx * LANDCOVER_TILE_M / LANDCOVER_FIELD_CELL_M)), \
+            int(math.floor(tz * LANDCOVER_TILE_M / LANDCOVER_FIELD_CELL_M))
+    return int(_lc_roll("tint", kind, tx, tz) * LANDCOVER_SWATCHES[kind])
+
+
+def _lc_lattice(box, pitch):
+    """A hex lattice over the box: (i, j, x, z), unjittered, origin-anchored."""
+    h = pitch * math.sqrt(3.0) * 0.5
+    for j in range(int(math.floor(box[1] / h)), int(math.ceil(box[3] / h)) + 1):
+        z = j * h
+        for i in range(int(math.floor(box[0] / pitch)) - 1, int(math.ceil(box[2] / pitch)) + 1):
+            yield i, j, (i + 0.5 * (j & 1)) * pitch, z
+
+
+def landcover_clumps(polygons, keep, box):
+    """Where the woods stand: [x, z, e, k] per clump off the lattice, every one
+    held to the keep-outs. Wood first, then scrub on its own lattice, kept out
+    of the woods."""
+    T = LANDCOVER_TILE_M
+    kinds = {name: [] for name in ("wood", "scrub", "wetland")}
+    for e in polygons:
+        if e["kind"] in kinds:
+            r = [tuple(p) for p in e["ring"]]
+            kinds[e["kind"]].append({"ring": r, "holes": [[tuple(p) for p in h] for h in e.get("holes", [])],
+                                     "bb": _lc_bbox(r)})
+    table = {}
+    for name, polys in kinds.items():
+        for poly in polys:
+            bb = _lc_grow(poly["bb"], WOOD_FRINGE_M)
+            for tx in range(int(math.floor(bb[0] / T)), int(math.floor(bb[2] / T)) + 1):
+                for tz in range(int(math.floor(bb[1] / T)), int(math.floor(bb[3] / T)) + 1):
+                    table.setdefault((name, tx, tz), []).append(poly)
+
+    def lookup(name, x, z):
+        return table.get((name, int(math.floor(x / T)), int(math.floor(z / T))), ())
+
+    def inside_any(polys, p):
+        return any(_outline_has(p[0], p[1], q["ring"]) and not any(
+            _outline_has(p[0], p[1], h) for h in q["holes"]) for q in polys)
+
+    def edge_dist(polys, p):
+        return min(_ring_gap(p[0], p[1], q["ring"]) for q in polys)
+
+    def jittered(i, j, x, z, pitch):
+        h = hashlib.blake2b(("T-312:jitter:%d:%d" % (i, j)).encode(), digest_size=8).digest()
+        return (x + (int.from_bytes(h[:4], "big") / 4294967296.0 - 0.5) * 0.6 * pitch,
+                z + (int.from_bytes(h[4:], "big") / 4294967296.0 - 0.5) * 0.6 * pitch * 0.866)
+
+    points = []
+    fringe = 0
+    for i, j, x, z in _lc_lattice(box, WOOD_PITCH_M):
+        p = jittered(i, j, x, z, WOOD_PITCH_M)
+        near = lookup("wood", p[0], p[1])
+        if not near:
+            continue
+        dist = edge_dist(near, p)
+        if inside_any(near, p):
+            e = 0.68 + 0.32 * min(1.0, dist / WOOD_EDGE_M)
+            chance = 1.0
+        elif dist <= WOOD_FRINGE_M:
+            ## The fringe: scattered outliers past the mapped edge, thinning
+            ## with distance, and never into a wetland.
+            if inside_any(lookup("wetland", p[0], p[1]), p):
+                continue
+            e = 0.62 - 0.15 * dist / WOOD_FRINGE_M
+            chance = WOOD_FRINGE_CHANCE * (1.0 - dist / WOOD_FRINGE_M)
+        else:
+            continue
+        if chance < 1.0 and _lc_roll("fringe", i, j) >= chance:
+            continue
+        if not keep.clear(p):
+            continue
+        points.append([round(p[0], 2), round(p[1], 2), round(e, 2), 0])
+        keep.tree(p)
+        fringe += 0 if chance == 1.0 else 1
+    scrub_n = 0
+    for i, j, x, z in _lc_lattice(box, SCRUB_PITCH_M):
+        p = jittered(i, j, x, z, SCRUB_PITCH_M)
+        near = lookup("scrub", p[0], p[1])
+        if not near or not inside_any(near, p):
+            continue
+        if inside_any(lookup("wood", p[0], p[1]), p) or inside_any(lookup("wetland", p[0], p[1]), p):
+            continue
+        if _lc_roll("scrub", i, j) >= SCRUB_CHANCE:
+            continue
+        if not keep.clear(p):
+            continue
+        e = 0.6 + 0.4 * min(1.0, edge_dist(near, p) / WOOD_EDGE_M)
+        points.append([round(p[0], 2), round(p[1], 2), round(e, 2), 1])
+        keep.tree(p)
+        scrub_n += 1
+    return points, fringe, scrub_n
+
+
+def build_landcover(nodes, ways, rels, parks, water, streets, buildings, trees,
+                    planted, street_trees, parking, trails, rail, highway, highway_trees):
+    """(T-312) The landcover layer: {polygons, ground, clumps, infields}."""
+    box = _core_box_local()
+    polygons, pitches, infields, prairie_in_park = landcover_polygons(nodes, ways, rels, parks)
+    tiles, quads = landcover_ground(polygons, pitches, water, parking)
+    keep = _LcKeep()
+    for st in streets:
+        keep.lay_run(st["points"], float(st["width_m"]) * 0.5 + CLUMP_CLEAR_M)
+    for e in highway:
+        keep.lay_run(e["points"], float(e["width_m"]) * 0.5 + CLUMP_CLEAR_M)
+    for t in trails:
+        keep.lay_run(t["points"], TRAIL_STRIPE_M.get(t.get("kind"), 2.0) * 0.5 + CLUMP_CLEAR_M)
+    for w in water:
+        for run in w.get("centerlines", []):
+            keep.lay_run(run, CREEK_RIBBON_M * 0.5 + CLUMP_CLEAR_M)
+        if w.get("polygon"):
+            keep.ring([tuple(p) for p in w["polygon"]], CLUMP_CLEAR_M)
+    for run in rail["centerlines"] + rail["branch_centerlines"]:
+        keep.lay_run(run, 8.0 + CLUMP_CLEAR_M)
+    for lot in parking:
+        if lot.get("polygon") and lot["area_m2"] > 0.0:
+            keep.ring([tuple(p) for p in lot["polygon"]], CLUMP_CLEAR_M)
+    for pitch in pitches:
+        keep.ring(pitch["ring"], CLUMP_CLEAR_M)
+    for b in buildings:
+        c = b.get("centroid")
+        if not c:
+            continue
+        bw, bd = b.get("bbox_m") or [8.0, 8.0]
+        keep.box(c[0] - bw * 0.5 - CLUMP_CLEAR_M, c[1] - bd * 0.5 - CLUMP_CLEAR_M,
+                 c[0] + bw * 0.5 + CLUMP_CLEAR_M, c[1] + bd * 0.5 + CLUMP_CLEAR_M)
+    for q in list(trees) + list(planted["points"]) + list(street_trees["points"]) \
+            + list(highway_trees["points"]):
+        keep.tree(q)
+    points, fringe, scrub_n = landcover_clumps(polygons, keep, box)
+    return {
+        "polygons": polygons,
+        "quads": quads,
+        "fringe": fringe,
+        "scrub": scrub_n,
+        "ground": {
+            "source": "T-312 landcover ground: every mapped natural = wood / scrub / "
+                      "grassland / wetland and landuse = farmland / meadow / forest "
+                      "polygon, clipped to the core box and simplified to 2 m with its "
+                      "multipolygon holes (distiller landcover_polygons), cut per 256 m "
+                      "tile into trapezoids by a scanline decomposition and cut away "
+                      "under the pack's water, every mapped parking area and pitch and "
+                      "every higher patch. Ada Hayden Heritage Park's polygon joins as "
+                      "prairie and Brookside Park's four baseball pitches as tan "
+                      "infields. Colours are the runtime palette's (AmesLandcover); `c` "
+                      "is a blake2b roll over the kind and the swatch cell.",
+            "tiles": tiles,
+        },
+        "clumps": {
+            "source": "T-312 woods: OSM maps woods as areas, not trees, so the "
+                      "areas become crown clumps. Centres off a hex lattice with a "
+                      "fixed blake2b jitter (distiller landcover_clumps) under "
+                      "keep-outs; the edge factor `e` shrinks them toward a wood's "
+                      "edge and scatters a fringe past it. A stand-in for the real "
+                      "canopy, not a survey of it. Crowns, scale, turn and tint are "
+                      "the runtime's.",
+            "points": points,
+        },
+        "infields": infields,
+        "prairie_in_park": prairie_in_park,
+    }
+
+
 # --- parking lots (T-182): the census §3 amenity=parking stock, verbatim ----
 #
 # Census rule (ames_census.py mode "campus", the parking census block): every
@@ -3098,6 +3813,8 @@ def main():
     highway = build_highway(nodes, ways)
     highway_trees = build_highway_trees(highway, streets, buildings, trees, planted,
                                         street_trees, parking, trails, water, rail)
+    landcover = build_landcover(nodes, ways, rels, parks, water, streets, buildings, trees,
+                                planted, street_trees, parking, trails, rail, highway, highway_trees)
     # Last, so the overlays above still keep clear of where OSM has each tree.
     trees, trees_moved, trees_farthest = clear_trees_off_streets(
         trees, planted["points"] + street_trees["points"] + highway_trees["points"],
@@ -3479,6 +4196,13 @@ def main():
     print(f"highway (T-309, scenery): {len(highway)} ways / {highway_km} km, "
           f"{highway_bridges} bridges; interchange trees "
           f"{len(highway_trees['points'])}")
+    lc_ha = {kind: round(sum(e["area_m2"] for e in landcover["polygons"]
+                             if e["kind"] == kind) / 1e4, 1) for kind in LANDCOVER_KINDS}
+    print("landcover (T-312): %d patches, ha by kind %s; %d ground tiles / %d quads; "
+          "%d clumps (%d on the fringe, %d scrub)"
+          % (len(landcover["polygons"]), lc_ha, len(landcover["ground"]["tiles"]),
+             landcover["quads"], len(landcover["clumps"]["points"]),
+             landcover["fringe"], landcover["scrub"]))
     return 0
 
 
