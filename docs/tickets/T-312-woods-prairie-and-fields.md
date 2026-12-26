@@ -6,7 +6,7 @@
 
 ## Why
 
-Ames sits in belts of woodland along Ioway Creek, Squaw Creek and the South Skunk River, with farm fields
+Ames sits in belts of woodland along Ioway Creek and the South Skunk River, with farm fields
 starting at the last street. The game draws all of it as one mown lawn, so Brookside Park and the river cannot
 be recognized. The survey's OSM extract already maps 241 woods, 51 scrub areas, 126 farm fields, 32 grasslands
 and 11 wetlands. The generator skips them.
