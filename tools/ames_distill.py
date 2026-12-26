@@ -74,18 +74,26 @@ Pack version history:
       always skipped (OSM gives the road only a `ref`; the ramps are
       `motorway_link`). See "highway (T-309)" below.
 
+   (T-312, no version bump — the same law once more): the `landcover` layer:
+       the mapped woods, scrub, grassland, wetland and farmland polygons with
+       their ground and the woods' clump centres, which the pack never
+       carried. See "landcover (T-312)" below.
+
 Census faithfulness: every count/geometry rule below is the census lane's rule
 (docs/references/ames-survey/census/scripts/ames_census.py), so the pack's
 numbers ARE the census's numbers. The script hard-fails if any pinned count
 drifts.
 """
 import argparse
+import base64
+import bisect
 import csv
 import hashlib
 import json
 import math
 import os
 import re
+import struct
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -2502,35 +2510,42 @@ def build_highway_trees(highway, streets, buildings, trees, planted, street_tree
 #             core box (Sutherland–Hodgman), simplified to
 #             LANDCOVER_SIMPLIFY_M (Douglas–Peucker), holes kept.
 #   ground    the ground under them, cut per 256 m tile into trapezoids
-#             (`q`: four corners, x z × 4) with the kind `k` and a swatch
-#             index `c` (a blake2b roll over the kind and the swatch cell, so
-#             a field keeps one colour over a half-kilometre and a wood varies
-#             subtly per tile). Where patches overlap the later kind in
-#             LANDCOVER_KINDS is drawn and the earlier one's ground is cut
-#             away beneath it. Every piece is also cut away under the pack's
-#             water polygons (the Skunk woods were mapped over the river),
-#             under every mapped parking area and pitch and under every higher
+#             (`v`: one int32 blob, each quad's four corners as x, z in
+#             decimetres from the tile's corner) with the kind `k` and a
+#             swatch index `c` (a blake2b roll over the kind and the swatch
+#             cell, so a field keeps one colour over a half-kilometre and a
+#             wood varies subtly per tile). The soft kinds — wood, scrub,
+#             wetland — wear a ragged outline (`_lc_ragged`): teeth pushed in
+#             under the crowns, so no wood ends on the mapper's ruler line.
+#             Where patches overlap the later kind in LANDCOVER_KINDS is drawn
+#             and the earlier one's ground is cut away beneath it. Every
+#             piece is also cut away under the pack's water polygons, under
+#             every mapped parking area and pitch and under every higher
 #             patch: nothing the game already paints lower in the stack can
 #             be covered. Ada Hayden Heritage Park's own polygon joins as
 #             prairie (its lake is the hole the pack carries) and Brookside
 #             Park's four baseball pitches as tan infields.
-#   clumps    where a WOOD stands: [x, z, e, k] — the clump's centre, its edge
-#             factor `e` (1 deep inside a wood, shrinking toward the edge and
-#             on the fringe past it, so no wood ends on a ruler line) and `k`
-#             (0 wood, 1 scrub). The centres come off a hex lattice over the
-#             whole map with a fixed blake2b jitter (no RNG, no clock), so
-#             neighbouring woods share one lattice and never double up; scrub
-#             rides a wider lattice at half density and keeps out of the woods.
-#             Every centre stands clear of the streets, the highway, the trails,
-#             the creeks and the river, the rail, every building, every parking
-#             area and pitch, and every tree the pack already carries. The
-#             clump's crowns, scale, turn and tint are the runtime's.
+#   clumps    where a WOOD stands: [x, z, e, k] per clump — the clump's centre,
+#             its edge factor `e` (1 deep inside a wood, shrinking toward the
+#             edge and on the fringe past it, so no wood ends on a ruler line)
+#             and `k` (0 wood, 1 scrub). The centres come off a hex lattice
+#             over the whole map with a fixed blake2b jitter (no RNG, no
+#             clock), so neighbouring woods share one lattice and never
+#             double up; scrub rides a wider lattice at half density and
+#             keeps out of the woods. Every centre stands clear of the
+#             streets, the highway, the trails, the creeks and the river, the
+#             rail, every building, every parking area and pitch, and every
+#             tree the pack already carries. The clump's crowns, scale, turn
+#             and tint are the runtime's.
 #
 # The trapezoids come from a scanline decomposition, exact for any rings: the
 # z of every vertex in the tile is a scanline, and between two neighbouring
 # scanlines every boundary is a straight line, so the patch minus everything
 # above it is a set of trapezoids. Collinear neighbours are merged back into
-# one, so a field cut by forty scanlines is still four corners.
+# one, so a field cut by forty scanlines is still four corners. Every numeric
+# array goes into the pack as one base64 blob (`_lc_f32`, `_lc_i32`): the pack
+# is written one value per line, so a blob is a third of the bytes and the
+# engine decodes it in one call.
 LANDCOVER_TAGS = (
     ("natural", "wood", "wood"),
     ("natural", "scrub", "scrub"),
@@ -2546,22 +2561,28 @@ LANDCOVER_TAGS = (
 LANDCOVER_KINDS = ("farmland", "prairie", "scrub", "wood", "wetland", "infield",
                    "infield_grass")
 ## Swatches per kind — the runtime palette's size (AmesLandcover.SWATCHES).
-LANDCOVER_SWATCHES = {"farmland": 7, "prairie": 3, "scrub": 2, "wood": 3,
+## Farmland carries nine: four greens, three straw tans, two furrow browns.
+LANDCOVER_SWATCHES = {"farmland": 9, "prairie": 3, "scrub": 2, "wood": 3,
                       "wetland": 2, "infield": 1, "infield_grass": 1}
 LANDCOVER_TILE_M = 256.0      ## the ground mesh and the tint cell (the bake's chunk)
 LANDCOVER_FIELD_CELL_M = 512.0  ## farmland changes swatch every half kilometre
 LANDCOVER_SIMPLIFY_M = 2.0    ## outline tolerance (Douglas–Peucker)
 LANDCOVER_PITCH_SIMPLIFY_M = 0.5
 LANDCOVER_MIN_M2 = 20.0       ## a patch smaller than this after clipping is noise
+## The soft kinds — woods, scrub, wetland — get a ragged outline: no wood ends
+## on a ruler line.
+LANDCOVER_SOFT = ("wood", "scrub", "wetland")
+LANDCOVER_RAGGED_STEP_M = 14.0  ## one tooth every this far along the outline
+LANDCOVER_RAGGED_DEPTH_M = 9.0  ## pushed in by up to this much (under the crowns)
+INF_REACH = 1e9
 PRAIRIE_PARK = "Ada Hayden Heritage Park"
 INFIELD_PARK = "Brookside Park"
-INFIELD_R = 11.0              ## the dirt circle round the bases (estimate: 20 m across)
+INFIELD_R = 12.0              ## the dirt circle round the bases (estimate: the aerial's rings are 12-13 m)
 INFIELD_GRASS_R = 5.0         ## the grass diamond inside it
-INFIELD_TOP_BAND = 0.35       ## the dirt sits this far down from the outfield arc
-WOOD_PITCH_M = 22.0           ## the wood lattice: clump centre to clump centre
-WOOD_EDGE_M = 25.0            ## the clumps shrink over this band inside a wood's edge
-WOOD_FRINGE_M = 16.0          ## and scatter this far past it
-WOOD_FRINGE_CHANCE = 0.6
+WOOD_PITCH_M = 24.0           ## the wood lattice: clump centre to clump centre
+WOOD_EDGE_M = 30.0            ## the clumps shrink over this band inside a wood's edge
+WOOD_FRINGE_M = 22.0          ## and scatter this far past it
+WOOD_FRINGE_CHANCE = 0.75
 SCRUB_PITCH_M = 32.0          ## scrub is thinner...
 SCRUB_CHANCE = 0.5            ## ...and half as dense
 CLUMP_CLEAR_M = 10.0          ## centre to any pavement edge, wall, shore or lot line
@@ -2647,6 +2668,51 @@ def _lc_round(ring):
     return out if len(out) >= 3 else []
 
 
+def _lc_ragged(pid, ring):
+    """A soft kind's outline (LANDCOVER_SOFT), resampled every
+    LANDCOVER_RAGGED_STEP_M and pushed IN by a hashed 0..LANDCOVER_RAGGED_DEPTH_M
+    (the roll keyed by the patch's id and the vertex's place), so a wood's
+    floor ends under its crowns instead of on the mapper's line. Only in: the
+    floor never leaves the mapped patch. A push never takes more than 45 % of
+    the way to the ring's farther side, so a narrow strip keeps its width and
+    nothing folds over it. Fields and prairie keep their mapped outlines: a
+    field edge IS a ruler line."""
+    n = len(ring)
+    cum = [0.0]
+    for i in range(n):
+        a, b = ring[i], ring[(i + 1) % n]
+        cum.append(cum[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    per = cum[-1]
+    count = max(n, int(per // LANDCOVER_RAGGED_STEP_M))
+    out = []
+    for k in range(count):
+        s = per * k / count
+        i = min(n - 1, max(0, bisect.bisect_right(cum, s) - 1))
+        a, b = ring[i], ring[(i + 1) % n]
+        seg = cum[i + 1] - cum[i]
+        t = 0.0 if seg <= 1e-9 else (s - cum[i]) / seg
+        px, pz = a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])
+        length = math.hypot(b[0] - a[0], b[1] - a[1])
+        if length <= 1e-9:
+            continue
+        nx, nz = (b[1] - a[1]) / length, -(b[0] - a[0]) / length
+        if _outline_has(px + nx, pz + nz, ring):
+            nx, nz = -nx, -nz  ## That way was inward.
+        reach = INF_REACH
+        p_out = (px + nx * 0.05, pz + nz * 0.05)
+        for j in range(n):
+            c, d = ring[j], ring[(j + 1) % n]
+            if math.hypot(c[0] - px, c[1] - pz) < 1.5 * LANDCOVER_RAGGED_STEP_M \
+                    and math.hypot(d[0] - px, d[1] - pz) < 1.5 * LANDCOVER_RAGGED_STEP_M:
+                continue  ## The edge the point sits on, and its neighbours.
+            reach = min(reach, _pt_seg_dist(p_out, c, d))
+        amp = min(LANDCOVER_RAGGED_DEPTH_M, 0.45 * reach)
+        push = -amp * _lc_roll("rag", pid, k)
+        out.append((px + nx * push, pz + nz * push))
+    out = _lc_round(out)
+    return out if len(out) >= 3 and abs(_ring_area(out)) > 0.5 * abs(_ring_area(ring)) else ring
+
+
 def _lc_bbox(ring):
     return (min(p[0] for p in ring), min(p[1] for p in ring),
             max(p[0] for p in ring), max(p[1] for p in ring))
@@ -2661,6 +2727,51 @@ def _lc_roll(*parts):
     h = hashlib.blake2b(("T-312:" + ":".join(str(p) for p in parts)).encode(),
                         digest_size=8).digest()
     return int.from_bytes(h, "big") / 18446744073709551616.0
+
+
+def _lc_f32(values):
+    """Floats as little-endian float32 in base64. The pack is written one value
+    per line, so a numeric array of thousands of numbers costs a line each;
+    one blob costs one line, a third of the bytes, and the engine decodes it
+    in one call (AmesDataPack.landcover_*)."""
+    return base64.b64encode(struct.pack("<%df" % len(values), *values)).decode("ascii")
+
+
+def _lc_i32(values):
+    """Integers the same way, four bytes each: a ground quad's corners in
+    decimetres from its tile's north-west corner (0..2560), exact to 10 cm."""
+    return base64.b64encode(struct.pack("<%di" % len(values), *values)).decode("ascii")
+
+
+def _lc_pack(landcover):
+    """The layer as the pack carries it: every numeric array one blob. A
+    ground part is its quads' four corners as x, z in decimetres from the
+    tile's corner (the height is the runtime's, AmesLandcover.GROUND_Y); a
+    clump is [x, z, edge factor, kind] as float32."""
+    polygons = []
+    for e in landcover["polygons"]:
+        rec = {"id": e["id"], "kind": e["kind"], "name": e["name"], "area_m2": e["area_m2"],
+               "ring": _lc_f32([c for p in e["ring"] for c in p])}
+        if e.get("holes"):
+            rec["holes"] = [_lc_f32([c for p in h for c in p]) for h in e["holes"]]
+        polygons.append(rec)
+    tiles = []
+    for t in landcover["ground"]["tiles"]:
+        ox, oz = t["tile"][0] * LANDCOVER_TILE_M, t["tile"][1] * LANDCOVER_TILE_M
+        parts = []
+        for p in t["parts"]:
+            q = p["q"]
+            v = []
+            for i in range(0, len(q), 8):
+                for k in range(4):
+                    v.append(int(round((q[i + 2 * k] - ox) * 10.0)))
+                    v.append(int(round((q[i + 2 * k + 1] - oz) * 10.0)))
+            parts.append({"k": p["k"], "c": p["c"], "v": _lc_i32(v)})
+        tiles.append({"tile": t["tile"], "parts": parts})
+    return polygons, {"source": landcover["ground"]["source"], "tiles": tiles}, {
+        "source": landcover["clumps"]["source"],
+        "v": _lc_f32([c for p in landcover["clumps"]["points"] for c in p]),
+    }
 
 
 class _LcKeep:
@@ -2753,6 +2864,8 @@ def landcover_polygons(nodes, ways, rels, parks):
         ring = _lc_round(_lc_simplify(_lc_clip(ring, box), LANDCOVER_SIMPLIFY_M))
         if len(ring) < 3:
             return None
+        if kind in LANDCOVER_SOFT:
+            ring = _lc_ragged(pid, ring)
         kept = []
         for h in holes:
             h2 = _lc_round(_lc_simplify(_lc_clip(h, box), LANDCOVER_SIMPLIFY_M))
@@ -2844,14 +2957,21 @@ def landcover_polygons(nodes, ways, rels, parks):
         [[tuple(p) for p in h] for h in hayden.get("holes", [])])
     infields = []
     for pitch in pitches:
-        t = pitch["tags"]
-        if t.get("sport") != "baseball":
+        if pitch["tags"].get("sport") != "baseball":
             continue
         ring = pitch["ring"]
-        bb = _lc_bbox(ring)
-        top = [p for p in ring if p[1] < bb[1] + INFIELD_TOP_BAND * (bb[3] - bb[1])]
-        cx = sum(p[0] for p in top) / len(top)
-        cz = sum(p[1] for p in top) / len(top)
+        ## The infield sits at the pitch's own centre of area. ESTIMATE: on the
+        ## USGS aerial the dirt ring is within 3 m of it on two diamonds and
+        ## 15 m off on the other two (their outlines were traced loosely); the
+        ## pitch is a home-plate shape with no side the dirt favours.
+        a = _ring_area(ring)
+        cx = cz = 0.0
+        for k, p in enumerate(ring):
+            q = ring[(k + 1) % len(ring)]
+            cross = p[0] * q[1] - q[0] * p[1]
+            cx += (p[0] + q[0]) * cross
+            cz += (p[1] + q[1]) * cross
+        cx, cz = cx / (6.0 * a), cz / (6.0 * a)
         if not _outline_has(cx, cz, ring) or not _outline_has(cx, cz, brookside):
             continue
         for kind, radius in (("infield", INFIELD_R), ("infield_grass", INFIELD_GRASS_R)):
@@ -2957,7 +3077,7 @@ def _lc_ground(ring, holes, box):
         cur = list(ts[0])
         for t in ts[1:]:
             if abs(t[1] - cur[5]) < 1e-6 and abs(t[0] - cur[6]) < 0.02 and abs(t[2] - cur[4]) < 0.02:
-                cur[4], cur[5], cur[6] = t[4], t[5], t[6]
+                cur[4], cur[5], cur[6], cur[7] = t[4], t[5], t[6], t[7]
             else:
                 out.append(tuple(cur))
                 cur = list(t)
@@ -2967,9 +3087,11 @@ def _lc_ground(ring, holes, box):
 
 def landcover_ground(polygons, pitches, water, parking):
     """The ground per 256 m tile: {"tile": [tx, tz], "parts": [{"k", "c", "q"}]}.
-    Every part is cut away under the pack's water, under every mapped parking
-    area and pitch, and under every higher-priority patch in the tile (its
-    outer ring: a clearing mapped inside a wood stays the lawn under it)."""
+    Every part is cut away under the pack's water and every mapped parking
+    area; the ground kinds are cut away under every mapped pitch (a mown
+    field stays lawn — the infields alone are painted back on their own
+    pitches) and under every higher patch in the tile (its outer ring: a
+    clearing mapped inside a wood stays the lawn under it)."""
     T = LANDCOVER_TILE_M
 
     def table_of(rings):
@@ -2982,15 +3104,16 @@ def landcover_ground(polygons, pitches, water, parking):
                     table.setdefault((tx, tz), []).append(ring)
         return table
 
-    cut = []
+    paved = []
     for w in water:
         if w.get("polygon"):
-            cut.append([tuple(p) for p in w["polygon"]])
+            paved.append([tuple(p) for p in w["polygon"]])
     for lot in parking:
         if lot.get("polygon") and lot["area_m2"] > 0.0:
-            cut.append([tuple(p) for p in lot["polygon"]])
-    cut.extend(pitch["ring"] for pitch in pitches)
-    cut_table = table_of(cut)
+            paved.append([tuple(p) for p in lot["polygon"]])
+    paved_table = table_of(paved)
+    mown = LANDCOVER_KINDS.index("infield")
+    pitch_table = table_of([p["ring"] for p in pitches])
     patches = [{"ring": [tuple(p) for p in e["ring"]],
                 "holes": [[tuple(p) for p in h] for h in e.get("holes", [])],
                 "k": e["priority"]} for e in polygons]
@@ -3003,8 +3126,10 @@ def landcover_ground(polygons, pitches, water, parking):
     quads = 0
     for (tx, tz) in sorted(poly_table):
         tb = (tx * T, tz * T, (tx + 1) * T, (tz + 1) * T)
-        cuts = [h for h in (_lc_clip(c, tb) for c in cut_table.get((tx, tz), ()))
-                if len(h) >= 3]
+        paved_here = [h for h in (_lc_clip(c, tb) for c in paved_table.get((tx, tz), ()))
+                      if len(h) >= 3]
+        mown_here = [h for h in (_lc_clip(c, tb) for c in pitch_table.get((tx, tz), ()))
+                     if len(h) >= 3]
         parts = []
         ## A patch is cut by every patch ABOVE it in the tile, never by its own
         ## kind: two overlapping woods are one wood.
@@ -3016,7 +3141,7 @@ def landcover_ground(polygons, pitches, water, parking):
             for higher in poly_table[(tx, tz)][:i]:
                 if higher["k"] > poly["k"]:
                     holes.append(_lc_clip(higher["ring"], tb))
-            traps = _lc_ground(ring, [h for h in holes if len(h) >= 3] + cuts, tb)
+            traps = _lc_ground(ring, holes + paved_here + (mown_here if poly["k"] < mown else []), tb)
             if not traps:
                 continue
             q = []
@@ -3755,6 +3880,14 @@ CENSUS_PINNED = {
                                  # and two over the Skunk on the south edge
     "trees_highway": 83,         # T-309's interchange canopy — HIGHWAY_TREES_GROVES
                                  # expanded under its keep-outs (6 groves)
+    "landcover_patches": 218,    # T-312: every mapped landcover patch clipped
+                                 # in-core — 121 wood / 33 prairie / 30 scrub /
+                                 # 23 farmland / 3 wetland + Ada Hayden's park
+                                 # as prairie + Brookside's 4 infields × 2 discs
+                                 # (landcover_polygons)
+    "landcover_clumps": 7657,    # T-312: the woods' clump centres off the
+                                 # 24 m lattice under the keep-outs (1,090 on
+                                 # the fringe, 31 scrub) — a keep-out moved if so
 }
 
 
@@ -3815,6 +3948,9 @@ def main():
                                         street_trees, parking, trails, water, rail)
     landcover = build_landcover(nodes, ways, rels, parks, water, streets, buildings, trees,
                                 planted, street_trees, parking, trails, rail, highway, highway_trees)
+    lc_ha = {kind: round(sum(e["area_m2"] for e in landcover["polygons"]
+                             if e["kind"] == kind) / 1e4, 1) for kind in LANDCOVER_KINDS}
+    lc_pack = _lc_pack(landcover)
     # Last, so the overlays above still keep clear of where OSM has each tree.
     trees, trees_moved, trees_farthest = clear_trees_off_streets(
         trees, planted["points"] + street_trees["points"] + highway_trees["points"],
@@ -3890,6 +4026,17 @@ def main():
     if len(highway_trees["points"]) != CENSUS_PINNED["trees_highway"]:
         raise SystemExit(f"highway trees {len(highway_trees['points'])} != pinned "
                          f"{CENSUS_PINNED['trees_highway']} — a grove's keep-outs moved")
+    if len(landcover["polygons"]) != CENSUS_PINNED["landcover_patches"]:
+        raise SystemExit(f"landcover patches {len(landcover['polygons'])} != pinned "
+                         f"{CENSUS_PINNED['landcover_patches']} — the mapped stock, the "
+                         f"clip or the simplification moved")
+    if len(landcover["clumps"]["points"]) != CENSUS_PINNED["landcover_clumps"]:
+        raise SystemExit(f"landcover clumps {len(landcover['clumps']['points'])} != pinned "
+                         f"{CENSUS_PINNED['landcover_clumps']} — the lattice or a keep-out moved")
+    wood_ha = lc_ha["wood"] + lc_ha["scrub"]
+    if not (365.0 <= wood_ha <= 380.0):
+        raise SystemExit(f"wooded area {wood_ha} ha outside the band [365, 380] — "
+                         f"the mapped woods or their outlines moved")
     at_grade = [c for c in rail["crossings"] if c["grade"] == "at_grade"]
     if len(at_grade) != CENSUS_PINNED["rail_at_grade_vehicular"]:
         raise SystemExit(f"at-grade vehicular crossings {len(at_grade)} != "
@@ -4015,6 +4162,21 @@ def main():
                             "row along the diagonal ramp, the wood beside the "
                             "slip ramp), planted from the USGS aerial and drawn "
                             "at runtime.",
+            "landcover_note": "T-312 (no version bump — one key joins, the T-236/"
+                              "T-240/T-304 law): `landcover` is the ground the town "
+                              "sits in, off the OSM natural = wood / scrub / "
+                              "grassland / wetland and landuse = farmland / meadow / "
+                              "forest polygons — `polygons` (the record: every patch "
+                              "clipped to the core box, simplified to 2 m, holes "
+                              "kept), `ground` (the patch minus the water, the lots, "
+                              "the pitches and every higher patch, cut per 256 m tile "
+                              "into trapezoids with a blake2b swatch roll), `clumps` "
+                              "(the woods' crown-clump centres off a jittered hex "
+                              "lattice under keep-outs, with an edge factor) and "
+                              "`infields` (Brookside Park's four baseball diamonds). "
+                              "Ada Hayden Heritage Park's own polygon joins as prairie. "
+                              "Built at runtime by scripts/ames_landcover.gd; the "
+                              "colours are the runtime palette's.",
             "trees_planted_note": "T-240 (no version bump — one list joins): "
                                  "trees_planted {source, points} is the "
                                  "provenance-tagged planted-tree overlay — OSM "
@@ -4107,6 +4269,10 @@ def main():
                 "highway_km": highway_km,
                 "highway_bridges": highway_bridges,
                 "trees_highway": len(highway_trees["points"]),  # T-309's interchange canopy
+                "landcover_patches": len(landcover["polygons"]),  # T-312's mapped stock, clipped
+                "landcover_clumps": len(landcover["clumps"]["points"]),  # T-312's woods
+                "landcover_ground_tiles": len(landcover["ground"]["tiles"]),
+                "landcover_infields": len(landcover["infields"]),
             },
             "street_km": {
                 "named_drivable_in_core": street_km_stored,
@@ -4152,6 +4318,19 @@ def main():
             "ways": highway,
             "trees": highway_trees,
         },
+        "landcover": {
+            "source": "T-312: the ground the town sits in, off the OSM natural "
+                      "= wood / scrub / grassland / wetland and landuse = "
+                      "farmland / meadow / forest polygons (ways and multipolygon "
+                      "relations), clipped to the core box and simplified to 2 m "
+                      "with their holes (distiller build_landcover). Built at "
+                      "runtime by scripts/ames_landcover.gd: the ground per 256 m "
+                      "tile, the woods' crown clumps, Brookside's infields.",
+            "polygons": lc_pack[0],
+            "ground": lc_pack[1],
+            "clumps": lc_pack[2],
+            "infields": landcover["infields"],
+        },
     }
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
@@ -4196,8 +4375,6 @@ def main():
     print(f"highway (T-309, scenery): {len(highway)} ways / {highway_km} km, "
           f"{highway_bridges} bridges; interchange trees "
           f"{len(highway_trees['points'])}")
-    lc_ha = {kind: round(sum(e["area_m2"] for e in landcover["polygons"]
-                             if e["kind"] == kind) / 1e4, 1) for kind in LANDCOVER_KINDS}
     print("landcover (T-312): %d patches, ha by kind %s; %d ground tiles / %d quads; "
           "%d clumps (%d on the fringe, %d scrub)"
           % (len(landcover["polygons"]), lc_ha, len(landcover["ground"]["tiles"]),
