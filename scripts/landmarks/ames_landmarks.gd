@@ -90,6 +90,9 @@ const ALL: Array[Script] = [
 	preload("res://scripts/landmarks/sigma_phi_epsilon.gd"),
 	preload("res://scripts/landmarks/beta_theta_pi.gd"),
 	preload("res://scripts/landmarks/iowa_house.gd"),
+	preload("res://scripts/landmarks/ada_hayden_bridge.gd"),
+	preload("res://scripts/landmarks/ada_hayden_pier.gd"),
+	preload("res://scripts/landmarks/brookside_bridges.gd"),
 ]
 
 static var _replaced: Dictionary = {}
