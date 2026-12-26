@@ -5896,6 +5896,38 @@ func _scenario_us30_duff_interchange() -> void:
 				flora_bodies += 1
 	if planted != canopy.size() or flora_bodies == 0:
 		bad.append("canopy planted %d / flora bodies %d (want %d trees on their flora bodies)" % [planted, flora_bodies, canopy.size()])
+	## The winding law on everything under the root (the T-239 law the heroes
+	## hold): no triangle winds toward its own normal, and no normal of the
+	## surface faces down — a flipped normal is a road lit from below.
+	var audited := 0
+	var wound_wrong := 0
+	var facing_down := 0
+	if root != null:
+		for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+			var am := mi.mesh as ArrayMesh
+			if am == null:
+				continue
+			for s: int in am.get_surface_count():
+				var arr: Array = am.surface_get_arrays(s)
+				if arr.size() <= Mesh.ARRAY_NORMAL or arr[Mesh.ARRAY_VERTEX] == null:
+					continue
+				var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+				for t: int in range(0, mini(verts.size(), norms.size()) - 2, 3):
+					var geo := (verts[t + 1] - verts[t]).cross(verts[t + 2] - verts[t])
+					if geo.length_squared() <= 1e-12:
+						continue
+					audited += 1
+					if geo.dot(norms[t] + norms[t + 1] + norms[t + 2]) > 0.0:
+						wound_wrong += 1
+					## A slope's foot leaves a vertical sliver a few centimetres tall
+					## (normal level, y ≈ 0): only a normal that truly faces down is
+					## a surface lit from below.
+					if mi.get_parent() != null and str(mi.get_parent().name) == "Tiles" \
+							and (norms[t].y < -0.01 or norms[t + 1].y < -0.01 or norms[t + 2].y < -0.01):
+						facing_down += 1
+	if audited < 10000 or wound_wrong != 0 or facing_down != 0:
+		bad.append("highway meshes: %d triangles audited, %d wound toward their normal, %d surface normals facing down" % [audited, wound_wrong, facing_down])
 	if graph == null or graph.run_count() != 2044:
 		bad.append("traffic runs %s (want 2044 — the highway must not join the graph)" % str(graph.run_count() if graph != null else -1))
 	## The surface itself: the whole road painted (a floor, not a pin — the

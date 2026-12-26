@@ -21,6 +21,9 @@ extends RefCounted
 ## on them) and nothing it builds stands in a roadway under a bridge.
 ##
 ## How it is built — the cheapest pattern the town already has:
+## - ways that connect end to start are walked as ONE chain (the baker's own
+##   creek law), so every joint is mitered and the lane line runs unbroken
+##   across the OSM way boundaries;
 ## - the surface is ONE vertex-coloured ArrayMesh per 256 m tile on the shared
 ##   ground material (the T-186 lot-flat pattern), bucketed so the frustum
 ##   culls it tile by tile;
@@ -91,12 +94,15 @@ const PARAPET_T := 0.5
 ## Abutment and pier walls (estimate).
 const ABUTMENT_M := 2.5
 const PIER_T := 1.2
-## A ramp's corner this far past a neighbouring way's edge is pulled onto the
+## A ramp's corner this far past a neighbouring road's edge is pulled onto the
 ## edge, so a merge is one pavement with no overlap and no gap.
 const SNAP_M := 5.0
 ## Two roadways this far apart or closer share a median.
 const MEDIAN_MAX_M := 30.0
-## The spatial index's cell for nearest-way queries (bigger than every reach).
+## A ramp's paint stops this far inside a street's edge: its mouth is the
+## street's pavement, and the street's own lines rule there.
+const MOUTH_CLEAR_M := 1.0
+## The spatial index's cell for nearest-line queries (bigger than every reach).
 const CELL_M := 64.0
 
 const MAINLINE: Array[String] = ["motorway", "trunk"]
@@ -121,17 +127,13 @@ class Span:
 	var over_road := false ## A street passes under it.
 	var id := ""
 
-## One tile's triangle soup: position, normal and colour per vertex.
-## (A small object rather than a Dictionary on purpose: a packed array read
-## back out of a Dictionary is copy-on-write in GDScript, and appending to it
-## would silently write into a throwaway copy.)
-class Buf:
-	var v := PackedVector3Array()
-	var n := PackedVector3Array()
-	var c := PackedColorArray()
+## OSM ways that connect end to start, walked as one road.
+class Chain:
+	var pts := PackedVector2Array()
+	var entry_of := PackedInt32Array() ## Per segment: the way it belongs to.
+	var link := false
 
-
-## One drawn sub-segment of a way, flattened for the emit pass.
+## One drawn sub-segment of a chain, flattened for the emit pass.
 class Piece:
 	var p0 := Vector2.ZERO ## Centreline ends.
 	var p1 := Vector2.ZERO
@@ -141,13 +143,24 @@ class Piece:
 	var s0 := 0.0 ## Chainage at p0 / p1 (the dash phase).
 	var s1 := 0.0
 	var width := 0.0
-	var ei := -1 ## Index into `_entries`.
+	var ei := -1 ## The way (index into `_entries`).
+	var ci := -1 ## The chain.
 	var corners := PackedVector2Array() ## [l0, r0, l1, r1], after snapping.
 	var snapped := PackedByteArray() ## Per corner: 1 where it was pulled onto a neighbour's edge.
+	var plain := false ## Pavement only, no paint (inside a street's mouth).
 	var span: Span = null ## Set when the piece lies on a bridge.
 
+## One tile's triangle soup: position, normal and colour per vertex.
+## (A small object rather than a Dictionary on purpose: a packed array read
+## back out of a Dictionary is copy-on-write in GDScript, and appending to it
+## would silently write into a throwaway copy.)
+class Buf:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+
 var _entries: Array[Dictionary] = []
-var _pts: Array[PackedVector2Array] = []
+var _chains: Array[Chain] = []
 var spans: Array[Span] = []
 var pieces: Array[Piece] = []
 var tops: Array[Dictionary] = [] ## Standing surfaces: {ring, lo, hi, top}.
@@ -159,11 +172,12 @@ var tile_count := 0
 var hull_count := 0
 
 var _hulls: Array[PackedVector3Array] = [] ## One convex hull per raised piece.
-var _seg_ei := PackedInt32Array()
+var _seg_c := PackedInt32Array()
 var _seg_a := PackedVector2Array()
 var _seg_b := PackedVector2Array()
 var _seg_n := PackedVector2Array()
 var _grid: Dictionary = {} ## Vector2i cell -> Array of segment slots (an Array: it is appended in place).
+var _street_grid: Dictionary = {} ## Vector2i cell -> Array of [a, b, half].
 var _tiles: Dictionary = {} ## Vector2i tile -> Buf.
 
 
@@ -173,18 +187,16 @@ var _tiles: Dictionary = {} ## Vector2i tile -> Buf.
 func build(layer: Dictionary, streets: Array, root: Node3D, body: StaticBody3D) -> void:
 	for entry: Dictionary in layer.get("ways", []):
 		_entries.append(entry)
-		var pts := PackedVector2Array()
-		for p: Array in entry.get("points", []):
-			pts.append(Vector2(float(p[0]), float(p[1])))
-		_pts.append(pts)
-	_read_spans(streets)
+	_read_chains()
+	_index_streets(streets)
+	_read_spans()
 	_index_segments()
-	for ei: int in _entries.size():
-		if not _is_link(_entries[ei]):
-			_walk(ei)
-	for ei: int in _entries.size():
-		if _is_link(_entries[ei]):
-			_walk(ei)
+	for ci: int in _chains.size():
+		if not _chains[ci].link:
+			_walk(ci)
+	for ci: int in _chains.size():
+		if _chains[ci].link:
+			_walk(ci)
 	for piece: Piece in pieces:
 		_emit_piece(piece)
 	_emit_spans(root, body)
@@ -203,21 +215,74 @@ static func _is_mainline(entry: Dictionary) -> bool:
 	return str(entry.get("class", "")) in MAINLINE
 
 
+## --- the chains -------------------------------------------------------------
+
+
+## Ways whose end sits on another's start (same class and width) become one
+## chain, walked forward; a way that connects at its start is hung on the
+## front. Everything else is a chain of its own. The order is the pack's.
+func _read_chains() -> void:
+	var pts_of: Array[PackedVector2Array] = []
+	for entry: Dictionary in _entries:
+		var pts := PackedVector2Array()
+		for p: Array in entry.get("points", []):
+			pts.append(Vector2(float(p[0]), float(p[1])))
+		pts_of.append(pts)
+	var used: Array[bool] = []
+	for _e: Dictionary in _entries:
+		used.append(false)
+	for start: int in _entries.size():
+		if used[start]:
+			continue
+		var chain := Chain.new()
+		used[start] = true
+		chain.pts = pts_of[start].duplicate()
+		chain.entry_of.resize(pts_of[start].size() - 1)
+		chain.entry_of.fill(start)
+		chain.link = _is_link(_entries[start])
+		var joined := true
+		while joined:
+			joined = false
+			for ej: int in _entries.size():
+				if used[ej] or not _alike(start, ej):
+					continue
+				var tail := chain.pts[chain.pts.size() - 1]
+				if pts_of[ej][0].distance_to(tail) < 0.01:
+					for k: int in range(1, pts_of[ej].size()):
+						chain.pts.append(pts_of[ej][k])
+						chain.entry_of.append(ej)
+				elif pts_of[ej][pts_of[ej].size() - 1].distance_to(chain.pts[0]) < 0.01:
+					for k: int in range(pts_of[ej].size() - 2, -1, -1):
+						chain.pts.insert(0, pts_of[ej][k])
+						chain.entry_of.insert(0, ej)
+				else:
+					continue
+				used[ej] = true
+				joined = true
+		_chains.append(chain)
+
+
+func _alike(a: int, b: int) -> bool:
+	var ea := _entries[a]
+	var eb := _entries[b]
+	return str(ea.get("class", "")) == str(eb.get("class", "")) \
+			and is_equal_approx(float(ea.get("width_m", 0.0)), float(eb.get("width_m", 0.0)))
+
+
 ## --- the spans --------------------------------------------------------------
 
 
 ## Every bridged segment of the layer becomes a Span. A span over a pack
 ## street is a high deck; any other is a low water crossing.
-func _read_spans(streets: Array) -> void:
-	for ei: int in _entries.size():
-		var entry := _entries[ei]
-		if not bool(entry.get("bridge", false)):
-			continue
-		var pts := _pts[ei]
-		for si: int in range(pts.size() - 1):
+func _read_spans() -> void:
+	for chain: Chain in _chains:
+		for si: int in range(chain.pts.size() - 1):
+			var entry := _entries[chain.entry_of[si]]
+			if not bool(entry.get("bridge", false)):
+				continue
 			var span := Span.new()
-			span.a = pts[si]
-			span.b = pts[si + 1]
+			span.a = chain.pts[si]
+			span.b = chain.pts[si + 1]
 			span.length = span.a.distance_to(span.b)
 			if span.length < 0.1:
 				continue
@@ -225,110 +290,94 @@ func _read_spans(streets: Array) -> void:
 			span.n = Vector2(span.dir.y, -span.dir.x)
 			span.half = float(entry.get("width_m", 13.0)) * 0.5
 			span.id = str(entry.get("id", ""))
-			span.over_road = _street_crosses(span, streets)
+			span.over_road = _street_crosses(span)
 			span.lift = (ROAD_CLEARANCE_M if span.over_road else LOW_CLEARANCE_M) + DECK_SLAB_M
 			spans.append(span)
 
 
 ## TRUE when a pack street's centreline crosses the span between its nodes.
-static func _street_crosses(span: Span, streets: Array) -> bool:
-	for street: Dictionary in streets:
-		var pts: Array = street.get("points", [])
-		for i: int in range(pts.size() - 1):
-			var c := Vector2(float(pts[i][0]), float(pts[i][1]))
-			var d := Vector2(float(pts[i + 1][0]), float(pts[i + 1][1]))
-			if Geometry2D.segment_intersects_segment(span.a, span.b, c, d) != null:
+func _street_crosses(span: Span) -> bool:
+	for key: Vector2i in _cells_between(span.a, span.b):
+		for seg: Array in _street_grid.get(key, []):
+			if Geometry2D.segment_intersects_segment(span.a, span.b, seg[0], seg[1]) != null:
 				return true
 	return false
 
 
-## The lift (height over the grade) at a point: the deck's over the span,
-## falling to nothing over the approach beyond each end, and fading beside
-## the verge so a ramp that runs along an embankment rises with it. The
-## tallest span wins where two reach the same point.
-func lift_at(p: Vector2) -> float:
-	var best := 0.0
-	for span: Span in spans:
-		var d := p - span.a
-		var along := d.dot(span.dir)
-		var beyond := maxf(0.0, maxf(-along, along - span.length))
-		if beyond >= APPROACH_M:
-			continue
-		var top_half := span.half + VERGE_M
-		var across := absf(d.cross(span.dir))
-		if across >= top_half + FADE_M:
-			continue
-		var h := span.lift * (1.0 - beyond / APPROACH_M) \
-				* (1.0 - clampf((across - top_half) / FADE_M, 0.0, 1.0))
-		best = maxf(best, h)
-	return best
+## --- the spatial indexes ----------------------------------------------------
 
 
-## The span a point lies on (within the pavement and its verge), or null.
-func span_at(p: Vector2) -> Span:
-	for span: Span in spans:
-		var d := p - span.a
-		var along := d.dot(span.dir)
-		if along < -0.01 or along > span.length + 0.01:
-			continue
-		if absf(d.cross(span.dir)) <= span.half + VERGE_M:
-			return span
-	return null
-
-
-## --- the spatial index ------------------------------------------------------
+## Every cell a segment's bounding box touches.
+static func _cells_between(a: Vector2, b: Vector2) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for cx: int in range(floori(minf(a.x, b.x) / CELL_M), floori(maxf(a.x, b.x) / CELL_M) + 1):
+		for cz: int in range(floori(minf(a.y, b.y) / CELL_M), floori(maxf(a.y, b.y) / CELL_M) + 1):
+			out.append(Vector2i(cx, cz))
+	return out
 
 
 func _index_segments() -> void:
-	for ei: int in _entries.size():
-		var pts := _pts[ei]
+	for ci: int in _chains.size():
+		var pts := _chains[ci].pts
 		for si: int in range(pts.size() - 1):
 			var a := pts[si]
 			var b := pts[si + 1]
 			if a.distance_squared_to(b) < 1e-6:
 				continue
-			_seg_ei.append(ei)
+			var k := _seg_a.size()
+			_seg_c.append(ci)
 			_seg_a.append(a)
 			_seg_b.append(b)
 			_seg_n.append(Vector2(b.y - a.y, -(b.x - a.x)).normalized())
-			for cx: int in range(floori(minf(a.x, b.x) / CELL_M), floori(maxf(a.x, b.x) / CELL_M) + 1):
-				for cz: int in range(floori(minf(a.y, b.y) / CELL_M), floori(maxf(a.y, b.y) / CELL_M) + 1):
-					var key := Vector2i(cx, cz)
-					if not _grid.has(key):
-						_grid[key] = []
-					(_grid[key] as Array).append(_seg_a.size() - 1)
+			for key: Vector2i in _cells_between(a, b):
+				if not _grid.has(key):
+					_grid[key] = []
+				(_grid[key] as Array).append(k)
 
 
-## The nearest point of any OTHER way to `p`: {ei, k, q, t, dist}, or {}.
-## `k` is the segment slot (its left normal is `_seg_n[k]`).
-func _nearest(p: Vector2, skip_ei: int) -> Dictionary:
+func _index_streets(streets: Array) -> void:
+	for street: Dictionary in streets:
+		var pts: Array = street.get("points", [])
+		var half := float(street.get("width_m", 11.0)) * 0.5
+		for i: int in range(pts.size() - 1):
+			var a := Vector2(float(pts[i][0]), float(pts[i][1]))
+			var b := Vector2(float(pts[i + 1][0]), float(pts[i + 1][1]))
+			if a.distance_squared_to(b) < 1e-6:
+				continue
+			for key: Vector2i in _cells_between(a, b):
+				if not _street_grid.has(key):
+					_street_grid[key] = []
+				(_street_grid[key] as Array).append([a, b, half])
+
+
+## The nearest point of any OTHER chain to `p` (the roadways only when
+## `roadways_only`): {c, k, q, t, dist}, or {}. `k` is the segment slot (its
+## left normal is `_seg_n[k]`). The 3x3 cells round `p` cover every reach.
+func _nearest(p: Vector2, skip_c: int, roadways_only: bool = false) -> Dictionary:
 	var best := {}
 	var best_d2 := INF
-	var cc := Vector2i(floori(p.x / CELL_M), floori(p.y / CELL_M))
-	for dx: int in range(-1, 2):
-		for dz: int in range(-1, 2):
-			var key := Vector2i(cc.x + dx, cc.y + dz)
-			if not _grid.has(key):
+	for key: Vector2i in _cells_between(p - Vector2.ONE * CELL_M, p + Vector2.ONE * CELL_M):
+		if not _grid.has(key):
+			continue
+		for k: int in _grid[key]:
+			if _seg_c[k] == skip_c or (roadways_only and _chains[_seg_c[k]].link):
 				continue
-			for k: int in _grid[key]:
-				if _seg_ei[k] == skip_ei:
-					continue
-				var ab := _seg_b[k] - _seg_a[k]
-				var t := clampf((p - _seg_a[k]).dot(ab) / ab.length_squared(), 0.0, 1.0)
-				var q := _seg_a[k] + ab * t
-				var d2 := p.distance_squared_to(q)
-				if d2 < best_d2:
-					best_d2 = d2
-					best = {"ei": _seg_ei[k], "k": k, "q": q, "t": t, "dist": sqrt(d2)}
+			var ab := _seg_b[k] - _seg_a[k]
+			var t := clampf((p - _seg_a[k]).dot(ab) / ab.length_squared(), 0.0, 1.0)
+			var q := _seg_a[k] + ab * t
+			var d2 := p.distance_squared_to(q)
+			if d2 < best_d2:
+				best_d2 = d2
+				best = {"c": _seg_c[k], "k": k, "q": q, "t": t, "dist": sqrt(d2)}
 	return best
 
 
-## The nearest point of ONE way to `p`, with that segment's left normal:
-## {q, n, t}, or {} for a way without a segment.
-func _nearest_on(ei: int, p: Vector2) -> Dictionary:
+## The nearest point of ONE chain to `p`, with that segment's left normal:
+## {q, n, t}, or {} for a chain without a segment.
+func _nearest_on(ci: int, p: Vector2) -> Dictionary:
 	var best := {}
 	var best_d2 := INF
-	var pts := _pts[ei]
+	var pts := _chains[ci].pts
 	for si: int in range(pts.size() - 1):
 		var ab := pts[si + 1] - pts[si]
 		if ab.length_squared() < 1e-6:
@@ -342,13 +391,25 @@ func _nearest_on(ei: int, p: Vector2) -> Dictionary:
 	return best
 
 
-## Which side of way `ei` a ramp piece leaves or joins on: +1 when the piece
-## lies to the way's left, -1 to its right — read where the piece sits
-## farthest off the way's centreline.
-func _side_of(piece: Piece, ei: int) -> float:
+## TRUE when `p` lies within a street's pavement (plus the mouth clearance):
+## a ramp there is inside the street's mouth.
+func _in_street(p: Vector2) -> bool:
+	for key: Vector2i in _cells_between(p - Vector2.ONE * 12.0, p + Vector2.ONE * 12.0):
+		for seg: Array in _street_grid.get(key, []):
+			var ab: Vector2 = seg[1] - seg[0]
+			var t := clampf((p - (seg[0] as Vector2)).dot(ab) / ab.length_squared(), 0.0, 1.0)
+			if p.distance_to((seg[0] as Vector2) + ab * t) < float(seg[2]) + MOUTH_CLEAR_M:
+				return true
+	return false
+
+
+## Which side of chain `ci` a ramp piece leaves or joins on: +1 when the piece
+## lies to the chain's left, -1 to its right — read where the piece sits
+## farthest off the chain's centreline.
+func _side_of(piece: Piece, ci: int) -> float:
 	var worst := 0.0
 	for probe: Vector2 in [piece.p0, (piece.p0 + piece.p1) * 0.5, piece.p1]:
-		var hit := _nearest_on(ei, probe)
+		var hit := _nearest_on(ci, probe)
 		if hit.is_empty():
 			continue
 		var off := (probe - (hit["q"] as Vector2)).dot(hit["n"])
@@ -412,25 +473,25 @@ static func _breaks(a: Vector2, b: Vector2, span_list: Array[Span]) -> PackedFlo
 	return kept
 
 
-## One way → its pieces: every original segment mitered at its real bends,
-## cut at the lift's turning points, each cut lifted from the field.
-func _walk(ei: int) -> void:
-	var entry := _entries[ei]
-	var pts := _pts[ei]
-	var width := float(entry.get("width_m", 13.0))
-	var half := width * 0.5
-	var snap := _is_link(entry)
-	var chain := 0.0
-	for i: int in range(pts.size() - 1):
-		var a := pts[i]
-		var b := pts[i + 1]
+## One chain → its pieces: every original segment mitered at its bends, cut
+## at the lift's turning points, each cut lifted from the field.
+func _walk(ci: int) -> void:
+	var chain := _chains[ci]
+	var pts := chain.pts
+	var chain_len := 0.0
+	for si: int in range(pts.size() - 1):
+		var a := pts[si]
+		var b := pts[si + 1]
 		var seg_len := a.distance_to(b)
 		if seg_len < 0.01:
 			continue
+		var entry := _entries[chain.entry_of[si]]
+		var width := float(entry.get("width_m", 13.0))
+		var half := width * 0.5
 		var dir := (b - a) / seg_len
 		var n := Vector2(dir.y, -dir.x)
-		var ext_a := a - dir * _reach(pts, i, width)
-		var ext_b := b + dir * _reach(pts, i + 1, width)
+		var ext_a := a - dir * _reach(pts, si, width)
+		var ext_b := b + dir * _reach(pts, si + 1, width)
 		var ext_len := ext_a.distance_to(ext_b)
 		var cuts := _breaks(ext_a, ext_b, spans)
 		for k: int in range(cuts.size() - 1):
@@ -441,9 +502,10 @@ func _walk(ei: int) -> void:
 				continue
 			piece.n = n
 			piece.width = width
-			piece.ei = ei
-			piece.s0 = chain + cuts[k] * ext_len
-			piece.s1 = chain + cuts[k + 1] * ext_len
+			piece.ei = chain.entry_of[si]
+			piece.ci = ci
+			piece.s0 = chain_len + cuts[k] * ext_len
+			piece.s1 = chain_len + cuts[k + 1] * ext_len
 			piece.y0 = SURFACE_Y + lift_at(piece.p0)
 			piece.y1 = SURFACE_Y + lift_at(piece.p1)
 			piece.corners = PackedVector2Array([
@@ -451,45 +513,87 @@ func _walk(ei: int) -> void:
 				piece.p1 + n * half, piece.p1 - n * half,
 			])
 			piece.snapped = PackedByteArray([0, 0, 0, 0])
-			if snap:
+			if chain.link:
 				_snap(piece)
+				piece.plain = _in_street(piece.p0) or _in_street(piece.p1)
 			piece.span = span_at((piece.p0 + piece.p1) * 0.5)
 			pieces.append(piece)
-		chain += seg_len
+		chain_len += seg_len
 
 
-## A ramp's corners that come within SNAP_M of another way's pavement are
-## pulled onto that way's edge — its verge's edge where the way is on an
+## A ramp's corners that come within SNAP_M of another road's pavement are
+## pulled onto that road's edge — its verge's edge where it is on an
 ## embankment — so the merge is one pavement: no overlap to fight, no gap.
-## Only where the other way continues past the meeting (a ramp whose own line
-## ends on the other way always qualifies).
+## Only where the other road CONTINUES past the meeting: a ramp that ends on
+## a through road always qualifies, but two pieces of one ramp never pull on
+## each other (their chains are one road already).
 func _snap(piece: Piece) -> void:
-	var sides := {} ## other way index -> which side of it this piece lies on
-	var mine := _pts[piece.ei]
+	var sides := {} ## other chain index -> which side of it this piece lies on
 	for ci: int in 4:
 		var c := piece.corners[ci]
-		var hit := _nearest(c, piece.ei)
+		var hit := _nearest(c, piece.ci)
 		if hit.is_empty():
 			continue
-		var ei: int = hit["ei"]
-		var q: Vector2 = hit["q"]
-		var other := _entries[ei]
-		var target := float(other.get("width_m", 13.0)) * 0.5
-		if not _is_link(other) and lift_at(c) > LIFT_MIN:
+		var other := _chains[int(hit["c"])]
+		var target := float(_entries[other.entry_of[0]].get("width_m", 13.0)) * 0.5
+		if not other.link and lift_at(c) > LIFT_MIN:
 			target += VERGE_M
-		if float(hit["dist"]) >= target + SNAP_M:
+		var q: Vector2 = hit["q"]
+		var dist := float(hit["dist"])
+		if dist >= target + SNAP_M:
 			continue
-		var ends_here := q.distance_to(mine[0]) < 0.6 or q.distance_to(mine[mine.size() - 1]) < 0.6
-		if not ends_here and (float(hit["t"]) <= 0.001 or float(hit["t"]) >= 0.999):
-			continue ## The other way stops here; this one passes on.
-		if not sides.has(ei):
-			sides[ei] = _side_of(piece, ei)
-		var side: float = sides[ei]
+		if float(hit["t"]) <= 0.001 or float(hit["t"]) >= 0.999:
+			continue ## The other road stops here; nothing to merge into.
+		var oc: int = hit["c"]
+		if not sides.has(oc):
+			sides[oc] = _side_of(piece, oc)
+		var side: float = sides[oc]
 		if side == 0.0:
 			continue
-		piece.corners[ci] = q + _seg_n[hit["k"]] * side * target
-		piece.snapped[ci] = 1
-		snapped_corners += 1
+		## The pull is continuous: full from the edge inward, easing to
+		## nothing at SNAP_M past it, so a ramp's edge runs smooth into a
+		## merge instead of stepping between one piece and the next.
+		var pull := clampf((target + SNAP_M - dist) / SNAP_M, 0.0, 1.0)
+		pull = pull * pull * (3.0 - 2.0 * pull)
+		var goal: Vector2 = (hit["q"] as Vector2) + _seg_n[int(hit["k"])] * side * target
+		piece.corners[ci] = c.lerp(goal, pull)
+		if pull >= 0.999:
+			piece.snapped[ci] = 1
+			snapped_corners += 1
+
+
+## The lift (height over the grade) at a point: the deck's over the span,
+## falling to nothing over the approach beyond each end, and fading beside
+## the verge so a ramp that runs along an embankment rises with it. The
+## tallest span wins where two reach the same point.
+func lift_at(p: Vector2) -> float:
+	var best := 0.0
+	for span: Span in spans:
+		var d := p - span.a
+		var along := d.dot(span.dir)
+		var beyond := maxf(0.0, maxf(-along, along - span.length))
+		if beyond >= APPROACH_M:
+			continue
+		var top_half := span.half + VERGE_M
+		var across := absf(d.cross(span.dir))
+		if across >= top_half + FADE_M:
+			continue
+		var h := span.lift * (1.0 - beyond / APPROACH_M) \
+				* (1.0 - clampf((across - top_half) / FADE_M, 0.0, 1.0))
+		best = maxf(best, h)
+	return best
+
+
+## The span a point lies on (within the pavement and its verge), or null.
+func span_at(p: Vector2) -> Span:
+	for span: Span in spans:
+		var d := p - span.a
+		var along := d.dot(span.dir)
+		if along < -0.01 or along > span.length + 0.01:
+			continue
+		if absf(d.cross(span.dir)) <= span.half + VERGE_M:
+			return span
+	return null
 
 
 ## --- the surface -----------------------------------------------------------
@@ -519,10 +623,13 @@ func _emit_piece(piece: Piece) -> void:
 	var lanes := 2 if _is_mainline(entry) else 1
 	var pavement := AmesBaker.COLOR_ASPHALT
 	for strip: Array in _strips(piece.width, lanes):
-		if int(strip[2]) == STRIP_DASH:
+		var kind := int(strip[2])
+		if piece.plain:
+			kind = STRIP_PAVE
+		if kind == STRIP_DASH:
 			_emit_dashes(piece, float(strip[0]), float(strip[1]))
 			continue
-		var color := COLOR_LINE if int(strip[2]) == STRIP_LINE else pavement
+		var color := COLOR_LINE if kind == STRIP_LINE else pavement
 		_quad([
 			_at(piece.corners[0].lerp(piece.corners[1], strip[0]), piece.y0),
 			_at(piece.corners[0].lerp(piece.corners[1], strip[1]), piece.y0),
@@ -534,11 +641,11 @@ func _emit_piece(piece: Piece) -> void:
 		_emit_median(piece)
 
 
-## The lane line: 3 m of white every 9 m along the piece's chainage. The
-## gaps are drawn too (in the pavement colour), so the centre strip is cut
-## into pieces and nothing lies on anything.
+## The lane line: 3 m of white every 9 m along the chainage. The gaps are
+## drawn too (in the pavement colour), so the centre strip is cut into
+## pieces and nothing lies on anything.
 func _emit_dashes(piece: Piece, f0: float, f1: float) -> void:
-	var span := piece.s1 - piece.s0
+	var run := piece.s1 - piece.s0
 	var a0 := _at(piece.corners[0].lerp(piece.corners[1], f0), piece.y0)
 	var b0 := _at(piece.corners[0].lerp(piece.corners[1], f1), piece.y0)
 	var a1 := _at(piece.corners[2].lerp(piece.corners[3], f0), piece.y1)
@@ -546,8 +653,8 @@ func _emit_dashes(piece: Piece, f0: float, f1: float) -> void:
 	var s := piece.s0
 	while s < piece.s1 - 1e-4:
 		var next := _next_boundary(s, piece.s1)
-		var t0 := (s - piece.s0) / span
-		var t1 := (next - piece.s0) / span
+		var t0 := (s - piece.s0) / run
+		var t1 := (next - piece.s0) / run
 		var white := fposmod((s + next) * 0.5, AmesBaker.MARK_PERIOD) < AmesBaker.MARK_DASH
 		_quad([
 			a0.lerp(a1, t0), b0.lerp(b1, t0), b0.lerp(b1, t1), a0.lerp(a1, t1),
@@ -604,27 +711,29 @@ func _emit_embankment(piece: Piece) -> void:
 
 
 ## The median: from this roadway's inner edge across to the nearest other
-## mainline roadway's inner edge, emitted by whichever of the pair has the
-## smaller id, so each stretch is painted once. Never over a deck.
+## mainline roadway's inner edge, emitted by whichever of the pair is the
+## earlier chain, so each stretch is painted once. Never over a deck.
 func _emit_median(piece: Piece) -> void:
 	if piece.span != null:
 		return
-	var h0 := _nearest(piece.corners[0], piece.ei)
-	var h1 := _nearest(piece.corners[2], piece.ei)
-	if h0.is_empty() or h1.is_empty() or int(h0["ei"]) != int(h1["ei"]):
+	var h0 := _nearest(piece.corners[0], piece.ci, true)
+	var h1 := _nearest(piece.corners[2], piece.ci, true)
+	if h0.is_empty() or h1.is_empty() or int(h0["c"]) != int(h1["c"]):
 		return
-	var other := _entries[int(h0["ei"])]
-	if not _is_mainline(other) or not bool(other.get("oneway", false)):
+	var oc: int = h0["c"]
+	var other := _chains[oc]
+	var other_entry := _entries[other.entry_of[0]]
+	if other.link or not _is_mainline(other_entry) or not bool(other_entry.get("oneway", false)):
 		return
-	if str(_entries[piece.ei].get("id", "")) >= str(other.get("id", "")):
+	if piece.ci > oc:
 		return ## The partner paints this stretch.
 	for h: Dictionary in [h0, h1]:
 		var q: Vector2 = h["q"]
 		if float(h["dist"]) > MEDIAN_MAX_M or (q - piece.p0).dot(piece.n) <= 0.0:
 			return ## Too far apart, or the partner is not on the median side.
-		if bool(other.get("bridge", false)) and float(h["t"]) > 0.01 and float(h["t"]) < 0.99:
+		if span_at(q) != null:
 			return ## The partner is on its deck here: the gap between the decks stays open.
-	var phalf := float(other.get("width_m", 13.0)) * 0.5
+	var phalf := float(other_entry.get("width_m", 13.0)) * 0.5
 	var q0: Vector2 = h0["q"] + _seg_n[int(h0["k"])] * phalf
 	var q1: Vector2 = h1["q"] + _seg_n[int(h1["k"])] * phalf
 	_quad([
@@ -645,7 +754,9 @@ func _quad(c: Array, color: Color, out: Vector3) -> void:
 
 
 ## One triangle, wound clockwise seen from `out` (Godot's front face), with
-## its own face normal turned that way.
+## its own unit face normal turned that way — the LandmarkKit law: a winding
+## whose cross product points at `out` is turned round, one that already
+## points away from it is the front and keeps its order.
 static func _tri(buf: Buf, a: Vector3, b: Vector3, c: Vector3, color: Color,
 		out: Vector3) -> void:
 	var nrm := (b - a).cross(c - a)
@@ -655,7 +766,9 @@ static func _tri(buf: Buf, a: Vector3, b: Vector3, c: Vector3, color: Color,
 		var swap := b
 		b = c
 		c = swap
+	else:
 		nrm = -nrm
+	nrm = nrm.normalized()
 	buf.v.append_array(PackedVector3Array([a, b, c]))
 	buf.n.append_array(PackedVector3Array([nrm, nrm, nrm]))
 	buf.c.append_array(PackedColorArray([color, color, color]))
