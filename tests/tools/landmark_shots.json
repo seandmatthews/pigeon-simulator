@@ -40,7 +40,7 @@
 	{"id": "reiman_entrance", "at": [975, 5, 1240], "from": 100, "dist": 60, "eye": 6},
 	{"id": "power_plant", "at": [890, 22, -560], "from": 165, "dist": 170, "eye": 45},
 	{"id": "howe_hoover", "at": [-160, 8, -440], "from": 150, "dist": 220, "eye": 80},
-	{"id": "state_gym", "at": [-257, 6, -205], "from": 160, "dist": 190, "eye": 70},
+	{"id": "state_gym", "at": [-222, 8, -262], "from": 32, "dist": 62, "eye": 26},
 	{"id": "friley_helser", "at": [-100, 8, -135], "from": 200, "dist": 200, "eye": 60},
 	{"id": "gerdin", "at": [500, 7, -274], "from": 135, "dist": 90, "eye": 32},
 	{"id": "gerdin_wall", "at": [505, 6, -280], "from": 112, "dist": 40, "eye": 3.5},
