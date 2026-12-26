@@ -26,6 +26,7 @@
   "bbox_north_note": "v4 (T-205): north edge widened to 42.0780 past the whole Ada Hayden Heritage Park (relation 12032468, bbox lat 42.05999..42.07618 — the ticket's twin-lakes/trail-ring criteria need the park at data geometry and walkable; SUMMARY §3's own +1.6 km north window (42.0500) stops ~2 km short of it), landing the park + Moore Memorial + Inis Grove + The Cafe (2616 Northridge Pkwy) + the north blocks; buildings north of core_bbox_north_v3 classify by the census §6 rule. v4 also joins named water bodies (>= 1 ha) and the north parks' trails (build_water / build_trails).",
   "water_river_note": "T-236 (no version bump — an array grows, the schema does not): the South Skunk River joins water[] as kind=river, LAST, after the creeks — a mapped bank polygon (relation 1782893) clipped to the core edge, with no centerlines (so no T-176 crumb ring rides it); width is the mapped banks', never an estimate (build_rivers).",
   "poi_facing_note": "T-238 (no version bump): hickory_park's facing_deg follows its survey frontage street (South Duff Avenue) through POI_FRONTAGE — the nearest street of any name was Meadow Lane Court behind the building (37°).",
+  "highway_note": "T-309 (no version bump — one key joins, the T-236/T-240/T-304 law): `highway` is US 30 as SCENERY — {ways, trees}. Every motorway / trunk way over the core box grown 50 m (links and nameless ways included) by the streets' own midpoint rule, one entry per run: the OSM centreline with class, ref, oneway, lanes, bridge and layer. Its widths are ESTIMATES (width_source says so). The highway carries no traffic: it is not in `streets`, ROAD_CLASSES is unchanged, and the traffic graph, the street census, the car fleet and the pedestrians do not move. `trees` is the interchange's canopy (the loop island's grove, the row along the diagonal ramp, the wood beside the slip ramp), planted from the USGS aerial and drawn at runtime.",
   "trees_planted_note": "T-240 (no version bump — one list joins): trees_planted {source, points} is the provenance-tagged planted-tree overlay — OSM maps no tree node in the ISU Arboretum. The mapped trees list and its census count never move; counts.trees_mapped / counts.trees_planted pin the two lists beside each other. The Arboretum's mapped footways join trails[] the same ticket (14 runs).",
   "origin": {
    "lon": -93.65015,
@@ -86,7 +87,11 @@
    "parking_ha": 127.0,
    "parking_tailgate_lots": 46,
    "parking_tailgate_ha": 25.0,
-   "parking_bays": 31
+   "parking_bays": 31,
+   "highway_ways": 29,
+   "highway_km": 13.62,
+   "highway_bridges": 6,
+   "trees_highway": 83
   },
   "street_km": {
    "named_drivable_in_core": 261.27,
@@ -474474,5 +474479,1805 @@
     -1147.13
    ]
   ]
+ },
+ "highway": {
+  "source": "T-309: US 30 and its ramps as scenery, off the OSM motorway / trunk / motorway_link / trunk_link ways over the core box grown 50 m (build_highway). Scenery only — no traffic.",
+  "ways": [
+   {
+    "id": "way/112747081",
+    "class": "motorway",
+    "ref": "I 35 Business;US 30",
+    "oneway": true,
+    "lanes": 2,
+    "bridge": true,
+    "layer": 1,
+    "width_m": 13.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.064,
+    "points": [
+     [
+      3284.44,
+      1995.4
+     ],
+     [
+      3347.64,
+      1988.26
+     ]
+    ]
+   },
+   {
+    "id": "way/112747089",
+    "class": "motorway",
+    "ref": "I 35 Business;US 30",
+    "oneway": true,
+    "lanes": 2,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 13.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.359,
+    "points": [
+     [
+      3347.64,
+      1988.26
+     ],
+     [
+      3704.75,
+      1955.01
+     ]
+    ]
+   },
+   {
+    "id": "way/112747074",
+    "class": "motorway",
+    "ref": "US 30",
+    "oneway": true,
+    "lanes": 2,
+    "bridge": true,
+    "layer": 1,
+    "width_m": 13.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.064,
+    "points": [
+     [
+      3348.72,
+      1965.17
+     ],
+     [
+      3284.56,
+      1971.19
+     ]
+    ]
+   },
+   {
+    "id": "way/112747075",
+    "class": "motorway",
+    "ref": "US 30",
+    "oneway": true,
+    "lanes": 2,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 13.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.904,
+    "points": [
+     [
+      3284.56,
+      1971.19
+     ],
+     [
+      3024.63,
+      1995.66
+     ],
+     [
+      2814.76,
+      2015.55
+     ],
+     [
+      2654.85,
+      2030.65
+     ],
+     [
+      2384.38,
+      2056.01
+     ]
+    ]
+   },
+   {
+    "id": "way/112747076",
+    "class": "motorway",
+    "ref": "US 30",
+    "oneway": true,
+    "lanes": 2,
+    "bridge": true,
+    "layer": 1,
+    "width_m": 13.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.058,
+    "points": [
+     [
+      855.34,
+      2224.43
+     ],
+     [
+      913.35,
+      2219.03
+     ]
+    ]
+   },
+   {
+    "id": "way/112747080",
+    "class": "motorway",
+    "ref": "US 30",
+    "oneway": true,
+    "lanes": 2,
+    "bridge": true,
+    "layer": 1,
+    "width_m": 13.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.058,
+    "points": [
+     [
+      913.56,
+      2195.84
+     ],
+     [
+      855.68,
+      2201.36
+     ]
+    ]
+   },
+   {
+    "id": "way/112747083",
+    "class": "motorway",
+    "ref": "US 30",
+    "oneway": true,
+    "lanes": 2,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 13.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 1.851,
+    "points": [
+     [
+      855.68,
+      2201.36
+     ],
+     [
+      754.22,
+      2211.03
+     ],
+     [
+      713.06,
+      2213.6
+     ],
+     [
+      677.32,
+      2213.93
+     ],
+     [
+      650.08,
+      2212.64
+     ],
+     [
+      623.7,
+      2210.29
+     ],
+     [
+      594.69,
+      2206.44
+     ],
+     [
+      561.68,
+      2200.79
+     ],
+     [
+      529.63,
+      2194.17
+     ],
+     [
+      496.49,
+      2185.48
+     ],
+     [
+      467.47,
+      2176.11
+     ],
+     [
+      435.84,
+      2164.11
+     ],
+     [
+      405.32,
+      2150.47
+     ],
+     [
+      362.92,
+      2128.97
+     ],
+     [
+      337.48,
+      2114.23
+     ],
+     [
+      303.26,
+      2092.27
+     ],
+     [
+      280.36,
+      2074.86
+     ],
+     [
+      235.96,
+      2039.7
+     ],
+     [
+      176.32,
+      1990.34
+     ],
+     [
+      134.55,
+      1953.01
+     ],
+     [
+      107.01,
+      1926.58
+     ],
+     [
+      77.99,
+      1904.81
+     ],
+     [
+      41.52,
+      1880.26
+     ],
+     [
+      29.28,
+      1872.04
+     ],
+     [
+      21.92,
+      1867.15
+     ],
+     [
+      -13.22,
+      1846.88
+     ],
+     [
+      -34.61,
+      1834.51
+     ],
+     [
+      -55.57,
+      1824.36
+     ],
+     [
+      -76.47,
+      1814.69
+     ],
+     [
+      -107.97,
+      1801.88
+     ],
+     [
+      -141.07,
+      1790.24
+     ],
+     [
+      -177.24,
+      1779.38
+     ],
+     [
+      -215.25,
+      1770.62
+     ],
+     [
+      -250.37,
+      1764.34
+     ],
+     [
+      -289.56,
+      1758.98
+     ],
+     [
+      -326.39,
+      1756.11
+     ],
+     [
+      -358.19,
+      1755.44
+     ],
+     [
+      -448.26,
+      1755.05
+     ],
+     [
+      -519.69,
+      1754.74
+     ],
+     [
+      -869.27,
+      1755.29
+     ]
+    ]
+   },
+   {
+    "id": "way/112747087",
+    "class": "motorway",
+    "ref": "US 30",
+    "oneway": true,
+    "lanes": 2,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 13.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.566,
+    "points": [
+     [
+      913.35,
+      2219.03
+     ],
+     [
+      1153.58,
+      2196.2
+     ],
+     [
+      1245.23,
+      2187.16
+     ],
+     [
+      1350.59,
+      2178.72
+     ],
+     [
+      1393.68,
+      2174.72
+     ],
+     [
+      1476.76,
+      2166.04
+     ]
+    ]
+   },
+   {
+    "id": "way/113984574",
+    "class": "motorway",
+    "ref": "US 30",
+    "oneway": true,
+    "lanes": 2,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 13.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.293,
+    "points": [
+     [
+      2385.08,
+      2079.34
+     ],
+     [
+      2676.47,
+      2052.17
+     ]
+    ]
+   },
+   {
+    "id": "way/113984575",
+    "class": "motorway",
+    "ref": "US 30",
+    "oneway": true,
+    "lanes": 2,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 13.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.829,
+    "points": [
+     [
+      2384.38,
+      2056.01
+     ],
+     [
+      2134.79,
+      2080.18
+     ],
+     [
+      1893.01,
+      2103.09
+     ],
+     [
+      1694.18,
+      2122.2
+     ],
+     [
+      1559.04,
+      2134.91
+     ]
+    ]
+   },
+   {
+    "id": "way/120166456",
+    "class": "motorway",
+    "ref": "US 30",
+    "oneway": true,
+    "lanes": 2,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 13.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.32,
+    "points": [
+     [
+      3667.47,
+      1934.81
+     ],
+     [
+      3556.88,
+      1945.37
+     ],
+     [
+      3424.59,
+      1957.61
+     ],
+     [
+      3348.72,
+      1965.17
+     ]
+    ]
+   },
+   {
+    "id": "way/15832839",
+    "class": "motorway",
+    "ref": "US 30",
+    "oneway": true,
+    "lanes": 2,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 13.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 1.85,
+    "points": [
+     [
+      -869.07,
+      1778.02
+     ],
+     [
+      -519.91,
+      1777.36
+     ],
+     [
+      -449.41,
+      1777.67
+     ],
+     [
+      -359.53,
+      1778.06
+     ],
+     [
+      -328.59,
+      1779.07
+     ],
+     [
+      -291.65,
+      1781.74
+     ],
+     [
+      -252.34,
+      1786.84
+     ],
+     [
+      -218.79,
+      1793.11
+     ],
+     [
+      -182.38,
+      1801.61
+     ],
+     [
+      -145.11,
+      1813.05
+     ],
+     [
+      -114.02,
+      1824.22
+     ],
+     [
+      -84.69,
+      1836.12
+     ],
+     [
+      -61.32,
+      1847.5
+     ],
+     [
+      -28.45,
+      1864.65
+     ],
+     [
+      1.24,
+      1882.59
+     ],
+     [
+      21.67,
+      1894.59
+     ],
+     [
+      29.77,
+      1899.37
+     ],
+     [
+      71.62,
+      1930.13
+     ],
+     [
+      94.94,
+      1948.79
+     ],
+     [
+      111.73,
+      1963.34
+     ],
+     [
+      137.95,
+      1987.11
+     ],
+     [
+      162.34,
+      2006.89
+     ],
+     [
+      220.06,
+      2057.12
+     ],
+     [
+      246.61,
+      2078.31
+     ],
+     [
+      261.81,
+      2090.85
+     ],
+     [
+      289.64,
+      2111.25
+     ],
+     [
+      324.98,
+      2133.79
+     ],
+     [
+      351.82,
+      2149.09
+     ],
+     [
+      390.31,
+      2169.25
+     ],
+     [
+      430.46,
+      2186.6
+     ],
+     [
+      463.79,
+      2198.74
+     ],
+     [
+      493.9,
+      2208.55
+     ],
+     [
+      524.03,
+      2216.0
+     ],
+     [
+      557.62,
+      2223.72
+     ],
+     [
+      591.27,
+      2229.22
+     ],
+     [
+      622.01,
+      2232.92
+     ],
+     [
+      649.81,
+      2234.98
+     ],
+     [
+      677.89,
+      2236.21
+     ],
+     [
+      713.58,
+      2235.59
+     ],
+     [
+      755.96,
+      2233.92
+     ],
+     [
+      855.34,
+      2224.43
+     ]
+    ]
+   },
+   {
+    "id": "way/189249945",
+    "class": "motorway",
+    "ref": "US 30",
+    "oneway": true,
+    "lanes": 2,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 13.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.846,
+    "points": [
+     [
+      1542.95,
+      2159.5
+     ],
+     [
+      1696.0,
+      2145.27
+     ],
+     [
+      1895.09,
+      2126.29
+     ],
+     [
+      2135.62,
+      2103.41
+     ],
+     [
+      2385.08,
+      2079.34
+     ]
+    ]
+   },
+   {
+    "id": "way/189249946",
+    "class": "motorway",
+    "ref": "US 30",
+    "oneway": true,
+    "lanes": 2,
+    "bridge": true,
+    "layer": 1,
+    "width_m": 13.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.067,
+    "points": [
+     [
+      1476.76,
+      2166.04
+     ],
+     [
+      1542.95,
+      2159.5
+     ]
+    ]
+   },
+   {
+    "id": "way/189249947",
+    "class": "motorway",
+    "ref": "US 30",
+    "oneway": true,
+    "lanes": 2,
+    "bridge": true,
+    "layer": 1,
+    "width_m": 13.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.067,
+    "points": [
+     [
+      1559.04,
+      2134.91
+     ],
+     [
+      1492.01,
+      2141.15
+     ]
+    ]
+   },
+   {
+    "id": "way/189249948",
+    "class": "motorway",
+    "ref": "US 30",
+    "oneway": true,
+    "lanes": 2,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 13.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.581,
+    "points": [
+     [
+      1492.01,
+      2141.15
+     ],
+     [
+      1356.2,
+      2153.6
+     ],
+     [
+      1255.81,
+      2163.72
+     ],
+     [
+      1151.35,
+      2173.5
+     ],
+     [
+      913.56,
+      2195.84
+     ]
+    ]
+   },
+   {
+    "id": "way/31487407",
+    "class": "motorway",
+    "ref": "US 30",
+    "oneway": true,
+    "lanes": 2,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 13.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.611,
+    "points": [
+     [
+      2676.47,
+      2052.17
+     ],
+     [
+      3284.44,
+      1995.4
+     ]
+    ]
+   },
+   {
+    "id": "way/120166483",
+    "class": "motorway_link",
+    "ref": null,
+    "oneway": true,
+    "lanes": null,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 8.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.162,
+    "points": [
+     [
+      3328.26,
+      1877.13
+     ],
+     [
+      3305.44,
+      1876.67
+     ],
+     [
+      3287.23,
+      1873.47
+     ],
+     [
+      3261.53,
+      1869.85
+     ],
+     [
+      3240.97,
+      1869.36
+     ],
+     [
+      3227.53,
+      1871.3
+     ],
+     [
+      3215.39,
+      1874.37
+     ],
+     [
+      3202.12,
+      1878.74
+     ],
+     [
+      3171.25,
+      1892.92
+     ]
+    ]
+   },
+   {
+    "id": "way/1301550197",
+    "class": "motorway_link",
+    "ref": null,
+    "oneway": true,
+    "lanes": 2,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 8.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.149,
+    "points": [
+     [
+      3169.68,
+      2158.23
+     ],
+     [
+      3251.72,
+      2201.04
+     ],
+     [
+      3261.77,
+      2205.57
+     ],
+     [
+      3272.88,
+      2209.24
+     ],
+     [
+      3288.92,
+      2213.34
+     ],
+     [
+      3294.3,
+      2213.69
+     ],
+     [
+      3299.0,
+      2214.0
+     ],
+     [
+      3306.49,
+      2214.17
+     ]
+    ]
+   },
+   {
+    "id": "way/16024628",
+    "class": "motorway_link",
+    "ref": null,
+    "oneway": true,
+    "lanes": null,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 8.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.559,
+    "points": [
+     [
+      3305.39,
+      1784.07
+     ],
+     [
+      3300.26,
+      1798.4
+     ],
+     [
+      3297.49,
+      1806.22
+     ],
+     [
+      3292.4,
+      1812.95
+     ],
+     [
+      3284.05,
+      1820.39
+     ],
+     [
+      3269.99,
+      1830.06
+     ],
+     [
+      3247.42,
+      1844.16
+     ],
+     [
+      3224.51,
+      1857.49
+     ],
+     [
+      3209.21,
+      1867.04
+     ],
+     [
+      3171.25,
+      1892.92
+     ],
+     [
+      3061.6,
+      1954.19
+     ],
+     [
+      3040.88,
+      1964.52
+     ],
+     [
+      3015.86,
+      1975.6
+     ],
+     [
+      2995.29,
+      1982.28
+     ],
+     [
+      2975.67,
+      1987.85
+     ],
+     [
+      2954.57,
+      1993.45
+     ],
+     [
+      2814.76,
+      2015.55
+     ]
+    ]
+   },
+   {
+    "id": "way/16024664",
+    "class": "motorway_link",
+    "ref": null,
+    "oneway": true,
+    "lanes": null,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 8.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.478,
+    "points": [
+     [
+      1356.2,
+      2153.6
+     ],
+     [
+      1327.88,
+      2149.78
+     ],
+     [
+      1294.43,
+      2152.06
+     ],
+     [
+      1224.72,
+      2154.06
+     ],
+     [
+      1176.5,
+      2154.72
+     ],
+     [
+      1143.09,
+      2152.87
+     ],
+     [
+      1111.33,
+      2150.28
+     ],
+     [
+      1080.76,
+      2146.75
+     ],
+     [
+      1029.79,
+      2143.85
+     ],
+     [
+      972.61,
+      2139.16
+     ],
+     [
+      910.17,
+      2133.92
+     ],
+     [
+      890.98,
+      2134.06
+     ],
+     [
+      879.01,
+      2134.02
+     ]
+    ]
+   },
+   {
+    "id": "way/16024675",
+    "class": "motorway_link",
+    "ref": null,
+    "oneway": true,
+    "lanes": 1,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 8.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.189,
+    "points": [
+     [
+      430.46,
+      2186.6
+     ],
+     [
+      456.38,
+      2202.63
+     ],
+     [
+      490.43,
+      2213.9
+     ],
+     [
+      523.18,
+      2225.69
+     ],
+     [
+      556.91,
+      2236.47
+     ],
+     [
+      607.77,
+      2249.36
+     ]
+    ]
+   },
+   {
+    "id": "way/16030614",
+    "class": "motorway_link",
+    "ref": null,
+    "oneway": true,
+    "lanes": null,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 8.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.515,
+    "points": [
+     [
+      2676.47,
+      2052.17
+     ],
+     [
+      2838.96,
+      2049.2
+     ],
+     [
+      2862.12,
+      2049.76
+     ],
+     [
+      2887.43,
+      2051.7
+     ],
+     [
+      2912.15,
+      2054.54
+     ],
+     [
+      2940.97,
+      2060.22
+     ],
+     [
+      2969.93,
+      2067.33
+     ],
+     [
+      2999.06,
+      2076.02
+     ],
+     [
+      3022.8,
+      2085.5
+     ],
+     [
+      3067.43,
+      2105.72
+     ],
+     [
+      3169.68,
+      2158.23
+     ]
+    ]
+   },
+   {
+    "id": "way/16031993",
+    "class": "motorway_link",
+    "ref": null,
+    "oneway": true,
+    "lanes": null,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 8.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.275,
+    "points": [
+     [
+      1080.76,
+      2146.75
+     ],
+     [
+      1053.77,
+      2142.17
+     ],
+     [
+      1026.24,
+      2135.62
+     ],
+     [
+      991.34,
+      2125.83
+     ],
+     [
+      962.13,
+      2111.26
+     ],
+     [
+      953.43,
+      2105.11
+     ],
+     [
+      944.73,
+      2098.09
+     ],
+     [
+      933.92,
+      2086.86
+     ],
+     [
+      925.78,
+      2076.03
+     ],
+     [
+      917.62,
+      2063.79
+     ],
+     [
+      911.31,
+      2051.5
+     ],
+     [
+      905.81,
+      2036.64
+     ],
+     [
+      902.0,
+      2023.01
+     ],
+     [
+      893.7,
+      1982.54
+     ]
+    ]
+   },
+   {
+    "id": "way/16032102",
+    "class": "motorway_link",
+    "ref": null,
+    "oneway": true,
+    "lanes": null,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 8.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.361,
+    "points": [
+     [
+      3330.78,
+      2146.28
+     ],
+     [
+      3336.47,
+      2124.43
+     ],
+     [
+      3341.86,
+      2111.07
+     ],
+     [
+      3346.37,
+      2103.72
+     ],
+     [
+      3358.23,
+      2088.3
+     ],
+     [
+      3390.74,
+      2066.53
+     ],
+     [
+      3459.71,
+      2037.43
+     ],
+     [
+      3549.36,
+      2001.33
+     ],
+     [
+      3628.91,
+      1971.67
+     ]
+    ]
+   },
+   {
+    "id": "way/552928401",
+    "class": "motorway_link",
+    "ref": null,
+    "oneway": true,
+    "lanes": 1,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 8.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.383,
+    "points": [
+     [
+      1021.69,
+      2263.58
+     ],
+     [
+      1153.76,
+      2224.37
+     ],
+     [
+      1217.6,
+      2206.71
+     ],
+     [
+      1316.02,
+      2186.71
+     ],
+     [
+      1393.68,
+      2174.72
+     ]
+    ]
+   },
+   {
+    "id": "way/552928402",
+    "class": "motorway_link",
+    "ref": null,
+    "oneway": true,
+    "lanes": null,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 8.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.526,
+    "points": [
+     [
+      879.01,
+      2134.02
+     ],
+     [
+      872.4,
+      2134.36
+     ],
+     [
+      862.28,
+      2134.96
+     ],
+     [
+      823.85,
+      2140.82
+     ],
+     [
+      647.04,
+      2166.32
+     ],
+     [
+      624.11,
+      2169.76
+     ],
+     [
+      598.42,
+      2172.66
+     ],
+     [
+      572.17,
+      2175.28
+     ],
+     [
+      542.62,
+      2175.14
+     ],
+     [
+      513.61,
+      2173.35
+     ],
+     [
+      484.75,
+      2169.49
+     ],
+     [
+      442.76,
+      2158.6
+     ],
+     [
+      410.15,
+      2146.88
+     ],
+     [
+      362.92,
+      2128.97
+     ]
+    ]
+   },
+   {
+    "id": "way/16026253",
+    "class": "motorway_link",
+    "ref": "I 35 Business",
+    "oneway": true,
+    "lanes": null,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 8.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.39,
+    "points": [
+     [
+      3305.98,
+      2061.06
+     ],
+     [
+      3294.97,
+      2085.08
+     ],
+     [
+      3280.58,
+      2101.74
+     ],
+     [
+      3270.36,
+      2110.57
+     ],
+     [
+      3260.98,
+      2117.58
+     ],
+     [
+      3248.64,
+      2125.0
+     ],
+     [
+      3232.61,
+      2130.73
+     ],
+     [
+      3209.54,
+      2132.84
+     ],
+     [
+      3193.0,
+      2132.51
+     ],
+     [
+      3177.95,
+      2129.07
+     ],
+     [
+      3165.38,
+      2119.18
+     ],
+     [
+      3157.27,
+      2109.18
+     ],
+     [
+      3152.14,
+      2099.19
+     ],
+     [
+      3151.56,
+      2091.97
+     ],
+     [
+      3151.07,
+      2086.64
+     ],
+     [
+      3151.48,
+      2075.53
+     ],
+     [
+      3153.88,
+      2062.98
+     ],
+     [
+      3160.83,
+      2051.31
+     ],
+     [
+      3167.28,
+      2041.76
+     ],
+     [
+      3189.19,
+      2024.1
+     ],
+     [
+      3199.7,
+      2017.99
+     ],
+     [
+      3234.27,
+      2008.66
+     ],
+     [
+      3284.44,
+      1995.4
+     ]
+    ]
+   },
+   {
+    "id": "way/16026880",
+    "class": "motorway_link",
+    "ref": "I 35 Business",
+    "oneway": true,
+    "lanes": null,
+    "bridge": false,
+    "layer": 0,
+    "width_m": 8.0,
+    "width_source": "estimate: OSM carries no width; two lanes and shoulders (13 m), one lane and shoulders (8 m) on a link",
+    "km": 0.25,
+    "points": [
+     [
+      3576.73,
+      1904.03
+     ],
+     [
+      3433.91,
+      1888.19
+     ],
+     [
+      3340.99,
+      1877.87
+     ],
+     [
+      3337.81,
+      1877.59
+     ],
+     [
+      3328.26,
+      1877.13
+     ]
+    ]
+   }
+  ],
+  "trees": {
+   "source": "T-309 interchange canopy: groves the USGS aerial shows and OSM does not map (distiller HIGHWAY_TREES_GROVES) — the loop island's northern grove, the sparse row along the diagonal ramp, and the wood between the slip ramp and the core edge. A fixed blake2b jitter under keep-outs; planted at runtime through the bake's own tree law.",
+   "points": [
+    [
+     3206.94,
+     2030.3
+    ],
+    [
+     3197.41,
+     2035.87
+    ],
+    [
+     3217.82,
+     2043.95
+    ],
+    [
+     3210.27,
+     2049.0
+    ],
+    [
+     3272.43,
+     2145.41
+    ],
+    [
+     3280.03,
+     2144.89
+    ],
+    [
+     3263.0,
+     2126.11
+    ],
+    [
+     3272.49,
+     2128.15
+    ],
+    [
+     3115.21,
+     2113.8
+    ],
+    [
+     3137.52,
+     2132.03
+    ],
+    [
+     3129.91,
+     2113.41
+    ],
+    [
+     3138.12,
+     2116.17
+    ],
+    [
+     3085.57,
+     2068.78
+    ],
+    [
+     3080.6,
+     2063.4
+    ],
+    [
+     3065.93,
+     2082.59
+    ],
+    [
+     3444.31,
+     2089.42
+    ],
+    [
+     3443.9,
+     2109.86
+    ],
+    [
+     3422.77,
+     2085.02
+    ],
+    [
+     3407.9,
+     2090.88
+    ],
+    [
+     3436.36,
+     2110.65
+    ],
+    [
+     3424.41,
+     2112.75
+    ],
+    [
+     3435.83,
+     2102.19
+    ],
+    [
+     3428.35,
+     2095.9
+    ],
+    [
+     3410.74,
+     2084.3
+    ],
+    [
+     3422.43,
+     2104.22
+    ],
+    [
+     3434.36,
+     2080.51
+    ],
+    [
+     3414.79,
+     2076.55
+    ],
+    [
+     3415.29,
+     2089.69
+    ],
+    [
+     3427.57,
+     2077.61
+    ],
+    [
+     3415.01,
+     2119.11
+    ],
+    [
+     3429.68,
+     2117.13
+    ],
+    [
+     3418.82,
+     2110.5
+    ],
+    [
+     3430.19,
+     2089.84
+    ],
+    [
+     3502.64,
+     2096.86
+    ],
+    [
+     3495.81,
+     2084.62
+    ],
+    [
+     3464.18,
+     2100.04
+    ],
+    [
+     3459.94,
+     2113.05
+    ],
+    [
+     3478.08,
+     2128.07
+    ],
+    [
+     3467.01,
+     2066.29
+    ],
+    [
+     3449.21,
+     2097.87
+    ],
+    [
+     3523.68,
+     2078.93
+    ],
+    [
+     3462.07,
+     2089.21
+    ],
+    [
+     3499.07,
+     2137.35
+    ],
+    [
+     3508.39,
+     2108.1
+    ],
+    [
+     3491.86,
+     2109.08
+    ],
+    [
+     3478.61,
+     2084.56
+    ],
+    [
+     3475.47,
+     2115.38
+    ],
+    [
+     3502.57,
+     2063.82
+    ],
+    [
+     3527.23,
+     2108.96
+    ],
+    [
+     3447.85,
+     2075.6
+    ],
+    [
+     3482.62,
+     2115.21
+    ],
+    [
+     3512.59,
+     2096.47
+    ],
+    [
+     3487.48,
+     2104.9
+    ],
+    [
+     3491.88,
+     2079.17
+    ],
+    [
+     3495.95,
+     2069.14
+    ],
+    [
+     3491.16,
+     2134.41
+    ],
+    [
+     3525.23,
+     2098.82
+    ],
+    [
+     3489.26,
+     2056.97
+    ],
+    [
+     3474.45,
+     2068.21
+    ],
+    [
+     3516.29,
+     2073.55
+    ],
+    [
+     3450.65,
+     2080.98
+    ],
+    [
+     3479.23,
+     2140.9
+    ],
+    [
+     3493.46,
+     2141.68
+    ],
+    [
+     3457.32,
+     2118.86
+    ],
+    [
+     3479.91,
+     2101.5
+    ],
+    [
+     3442.51,
+     2096.37
+    ],
+    [
+     3496.71,
+     2059.63
+    ],
+    [
+     3475.2,
+     2058.05
+    ],
+    [
+     3489.01,
+     2086.27
+    ],
+    [
+     3487.77,
+     2069.09
+    ],
+    [
+     3480.95,
+     2108.26
+    ],
+    [
+     3509.01,
+     2117.11
+    ],
+    [
+     3483.74,
+     2125.12
+    ],
+    [
+     3499.11,
+     2116.68
+    ],
+    [
+     3514.87,
+     2122.62
+    ],
+    [
+     3461.32,
+     2105.77
+    ],
+    [
+     3523.26,
+     2115.33
+    ],
+    [
+     3478.75,
+     2095.41
+    ],
+    [
+     3512.69,
+     2134.99
+    ],
+    [
+     3506.35,
+     2071.47
+    ],
+    [
+     3496.82,
+     2093.16
+    ],
+    [
+     3472.8,
+     2092.21
+    ],
+    [
+     3460.36,
+     2076.88
+    ]
+   ]
+  }
  }
 }

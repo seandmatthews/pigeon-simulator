@@ -69,6 +69,10 @@ Pack version history:
       trusted). Counts are untouched; `centroid` and `bbox_m` keep their
       bytes (other systems read them). The box, the origin and the strips
       are unchanged.
+  (T-309, no version bump — one key joins, the T-236/T-240/T-304 law): the
+      `highway` layer — US 30 and its ramps as scenery, which `build_streets`
+      always skipped (OSM gives the road only a `ref`; the ramps are
+      `motorway_link`). See "highway (T-309)" below.
 
 Census faithfulness: every count/geometry rule below is the census lane's rule
 (docs/references/ames-survey/census/scripts/ames_census.py), so the pack's
@@ -2166,6 +2170,216 @@ def build_street_trees(streets, buildings, trees, planted, trails, water, rail,
     }
 
 
+# --- highway (T-309): US 30 as SCENERY ---------------------------------------
+#
+# About 4.3 km of divided highway crosses the south of the core box and the
+# streets layer never saw it: `build_streets` keeps NAMED drivable ways and
+# OSM gives US 30 only a `ref`; the ramps are `motorway_link`, a class
+# `ROAD_CLASSES` does not hold. The highway is scenery, not a street: it
+# carries no traffic, joins no graph and stays out of `streets` on purpose —
+# the traffic graph (2,044 runs), the street census, the car fleet and the
+# pedestrians are unchanged by it. Its own layer keeps what the renderer
+# needs: the OSM centreline, the class (which says how wide it is), `ref`,
+# `bridge` and `layer`.
+#
+# WIDTHS ARE ESTIMATES: OSM carries none for these ways. A US 30 carriageway
+# is two 3.65 m lanes with a 1.8 m inside and a 3.9 m outside shoulder, 13 m
+# of pavement (the USGS aerial measures 12-14 m per roadway at x 3400); a
+# ramp is one lane with 1.5 m shoulders, 8 m. Both ride
+# `width_source: "estimate"` so nothing downstream mistakes them for surveyed
+# numbers.
+HIGHWAY_CLASSES = ("motorway", "motorway_link", "trunk", "trunk_link")
+HIGHWAY_WIDTH_M = {
+    "motorway": 13.0, "trunk": 13.0,  # estimate: 2 lanes + shoulders
+    "motorway_link": 8.0, "trunk_link": 8.0,  # estimate: 1 lane + shoulders
+}
+# The highway is clipped by the streets' midpoint rule over the core box grown
+# this far (m). US 30 hugs the south edge: its eastbound roadway dips 40 m past
+# the box over the Skunk crossing, the Duff interchange's slip ramp merges onto
+# the highway 21 m past the east edge, and the diagonal ramp reaches Duff 17 m
+# past the south edge. The bare box left a 690 m hole in one roadway and three
+# ramps that stopped short of their junctions; the margin keeps the road whole.
+# The ground plate runs 250 m past the bake, so every kept segment stands on it.
+HIGHWAY_EDGE_MARGIN_M = 50.0
+
+
+def _osm_flag(value):
+    """A yes/no-ish OSM tag as a bool (missing, "no", "false", "0" are False)."""
+    if value is None:
+        return False
+    return str(value).strip().lower() not in ("", "no", "false", "0")
+
+
+def build_highway(nodes, ways):
+    """(T-309) The highway layer: every motorway / trunk way (links included,
+    named or not) by the census §4 midpoint rule the streets use, over the
+    core box grown by HIGHWAY_EDGE_MARGIN_M, one entry per contiguous run.
+    The line, its class, `ref`, `bridge`, `layer`, `oneway` and `lanes` come
+    off the way's own tags; nothing is snapped, re-named or widened here."""
+    margin = HIGHWAY_EDGE_MARGIN_M
+    bbox = (CORE[0] - margin / M_PER_DEG_LON, CORE[1] - margin / M_PER_DEG_LAT,
+            CORE[2] + margin / M_PER_DEG_LON, CORE[3] + margin / M_PER_DEG_LAT)
+    entries = []
+    for wid in sorted(ways):
+        w = ways[wid]
+        t = w.get("tags") or {}
+        hw = t.get("highway")
+        if hw not in HIGHWAY_CLASSES:
+            continue
+        runs = runs_from_segments(segs_in_bbox(way_pts(w, nodes), bbox))
+        lanes = flt(t.get("lanes"))
+        for k, run in enumerate(runs):
+            points = poly_local(run)
+            entry = {
+                "id": "way/%d" % wid,
+                "class": hw,
+                "ref": (t.get("ref") or "").strip() or None,
+                "oneway": _osm_flag(t.get("oneway")),
+                "lanes": int(lanes) if lanes is not None else None,
+                "bridge": _osm_flag(t.get("bridge")),
+                "layer": int(flt(t.get("layer")) or 0.0),
+                "width_m": HIGHWAY_WIDTH_M[hw],
+                "width_source": "estimate: OSM carries no width; two lanes and "
+                                "shoulders (13 m), one lane and shoulders (8 m) "
+                                "on a link",
+                "km": round(polyline_km_local(points), 3),
+                "points": points,
+            }
+            if len(runs) > 1:
+                entry["run"] = k
+            entries.append(entry)
+    entries.sort(key=lambda e: (e["class"], e["ref"] or "", e["id"],
+                                e.get("run", 0), e["points"][0]))
+    return entries
+
+
+# The interchange's canopy, from the USGS aerial (public domain): groves as
+# hand-placed discs [x, z, radius, count] in pack metres, expanded by the
+# T-240 recipe (a fixed blake2b jitter, no RNG) under the keep-outs below.
+# OSM maps the NW quadrant's grove and seven trees on the loop's island
+# already; these fill what the aerial shows and the map lacks: the island's
+# northern grove, the sparse row along the diagonal ramp's north side (the
+# wedge between it and the highway is OPEN field in the aerial — never
+# filled), and the wood between the south-east slip ramp and the core edge.
+HIGHWAY_TREES_GROVES = (
+    (3208, 2038, 12, 4),  # the loop island's grove, north half
+    (3268, 2136, 16, 4),  # between the loop and the diagonal ramp, east
+    (3128, 2122, 16, 4),  # between the loop and the diagonal ramp, west
+    (3072, 2078, 18, 3),  # along the diagonal ramp, mid
+    (3425, 2098, 24, 18),  # the SE wood, west lobe
+    (3485, 2100, 46, 50),  # the SE wood, between the slip ramp and the edge
+)
+HW_TREE_SPACING_M = 6.0         # trunk to trunk, and to every tree already mapped
+HW_TREE_ROAD_CLEAR_M = 4.0      # past a highway line's paved edge
+HW_TREE_STREET_CLEAR_M = 1.6    # past a street's baked edge (T-304's rule)
+HW_TREE_BUILDING_CLEAR_M = 2.6
+HW_TREE_OPEN_M = 3.0            # past a trail, creek, rail or lot
+
+
+def build_highway_trees(highway, streets, buildings, trees, planted, street_trees,
+                        parking, trails, water, rail):
+    """HIGHWAY_TREES_GROVES expanded into points, every one held to the
+    keep-outs: off the highway's own pavement and every street, out of the
+    buildings and the lots, apart from each other and from every tree the
+    pack already carries. Deterministic (T-240's recipe). Returns
+    {"source": ..., "points": [[x, z], ...]}."""
+    cell = 40.0
+    segs = {}  # (ix, iz) -> [(a, b, limit)]
+
+    def lay_run(run, limit):
+        for a, b in zip(run, run[1:]):
+            a, b = tuple(a), tuple(b)
+            for ix in range(int((min(a[0], b[0]) - limit) // cell),
+                            int((max(a[0], b[0]) + limit) // cell) + 1):
+                for iz in range(int((min(a[1], b[1]) - limit) // cell),
+                                int((max(a[1], b[1]) + limit) // cell) + 1):
+                    segs.setdefault((ix, iz), []).append((a, b, limit))
+
+    for e in highway:
+        lay_run(e["points"], float(e["width_m"]) * 0.5 + HW_TREE_ROAD_CLEAR_M)
+    for st in streets:
+        lay_run(st["points"], float(st["width_m"]) * 0.5 + HW_TREE_STREET_CLEAR_M)
+    for t in trails:
+        lay_run(t["points"], 1.5 + HW_TREE_OPEN_M)
+    for w in water:
+        for run in w.get("centerlines", []):
+            lay_run(run, CREEK_RIBBON_M * 0.5 + HW_TREE_OPEN_M)
+        if w.get("polygon"):
+            lay_run(w["polygon"] + w["polygon"][:1], HW_TREE_OPEN_M + 6.0)
+    for run in rail["centerlines"] + rail["branch_centerlines"]:
+        lay_run(run, 8.0 + HW_TREE_OPEN_M)
+    for lot in parking:
+        if lot.get("polygon"):
+            lay_run(lot["polygon"] + lot["polygon"][:1], HW_TREE_OPEN_M)
+    boxes = {}
+    for b in buildings:
+        c = b.get("centroid")
+        if not c:
+            continue
+        bw, bd = b.get("bbox_m") or [8.0, 8.0]
+        hx = bw * 0.5 + HW_TREE_BUILDING_CLEAR_M
+        hz = bd * 0.5 + HW_TREE_BUILDING_CLEAR_M
+        for ix in range(int((c[0] - hx) // cell), int((c[0] + hx) // cell) + 1):
+            for iz in range(int((c[1] - hz) // cell), int((c[1] + hz) // cell) + 1):
+                boxes.setdefault((ix, iz), []).append(
+                    (c[0] - hx, c[1] - hz, c[0] + hx, c[1] + hz))
+    stood = {}
+    for q in list(trees) + list(planted["points"]) + list(street_trees["points"]):
+        stood.setdefault((int(q[0] // cell), int(q[1] // cell)), []).append(tuple(q))
+
+    def around(table, p):
+        for jx in (int(p[0] // cell) - 1, int(p[0] // cell), int(p[0] // cell) + 1):
+            for jz in (int(p[1] // cell) - 1, int(p[1] // cell), int(p[1] // cell) + 1):
+                yield from table.get((jx, jz), ())
+
+    def clear(p):
+        for u, v, limit in segs.get((int(p[0] // cell), int(p[1] // cell)), ()):
+            if _pt_seg_dist(p, u, v) < limit:
+                return False
+        for x0, z0, x1, z1 in boxes.get((int(p[0] // cell), int(p[1] // cell)), ()):
+            if x0 <= p[0] <= x1 and z0 <= p[1] <= z1:
+                return False
+        if any(math.hypot(p[0] - q[0], p[1] - q[1]) < HW_TREE_SPACING_M for q in around(stood, p)):
+            return False
+        for lot in parking:
+            if lot.get("polygon") and abs(lot["center"][0] - p[0]) < 150.0 \
+                    and abs(lot["center"][1] - p[1]) < 150.0 \
+                    and _point_in_ring(p, lot["polygon"]):
+                return False
+        return True
+
+    points = []
+    for gi, (gx, gz, radius, count) in enumerate(HIGHWAY_TREES_GROVES):
+        accepted = 0
+        k = 0
+        budget = 400 * count
+        while accepted < count:
+            if k >= budget:
+                raise SystemExit(f"T-309 grove {gi + 1} at ({gx}, {gz}): only {accepted} "
+                                 f"of {count} trees fit its keep-outs")
+            h = hashlib.blake2b(f"T-309:{gi}:{k}".encode(), digest_size=8).digest()
+            k += 1
+            u1 = int.from_bytes(h[:4], "big") / 4294967296.0
+            u2 = int.from_bytes(h[4:], "big") / 4294967296.0
+            rr = radius * math.sqrt(u1)
+            th = 2.0 * math.pi * u2
+            pt = (round(gx + rr * math.cos(th), 2), round(gz + rr * math.sin(th), 2))
+            if not in_core(local_to_lonlat(pt[0], pt[1])) or not clear(pt):
+                continue
+            stood.setdefault((int(pt[0] // cell), int(pt[1] // cell)), []).append(pt)
+            points.append([pt[0], pt[1]])
+            accepted += 1
+    return {
+        "source": "T-309 interchange canopy: groves the USGS aerial shows and OSM "
+                  "does not map (distiller HIGHWAY_TREES_GROVES) — the loop "
+                  "island's northern grove, the sparse row along the diagonal "
+                  "ramp, and the wood between the slip ramp and the core edge. "
+                  "A fixed blake2b jitter under keep-outs; planted at runtime "
+                  "through the bake's own tree law.",
+        "points": points,
+    }
+
+
 # --- parking lots (T-182): the census §3 amenity=parking stock, verbatim ----
 #
 # Census rule (ames_census.py mode "campus", the parking census block): every
@@ -2711,6 +2925,13 @@ CENSUS_PINNED = {
                                     # (19 → 33)
     "parking_tailgate_ha": 25.0,    # 13.1 traced (T-302) + §3 tailgate total, same reveal
                                     # (8.9 → 11.9; the game's stock)
+    "highway_ways": 29,          # T-309: US 30's two roadways + every ramp over
+                                 # the box grown by HIGHWAY_EDGE_MARGIN_M, one
+                                 # entry per run (no way splits); 13.62 km
+    "highway_bridges": 6,        # two decks over Duff Avenue, two over the creek
+                                 # and two over the Skunk on the south edge
+    "trees_highway": 83,         # T-309's interchange canopy — HIGHWAY_TREES_GROVES
+                                 # expanded under its keep-outs (6 groves)
 }
 
 
@@ -2766,7 +2987,16 @@ def main():
     parking = build_parking(nodes, ways, tagged)
     street_trees = build_street_trees(streets, buildings, trees, planted, trails,
                                       water, rail, parking)
+    highway = build_highway(nodes, ways)
+    highway_trees = build_highway_trees(highway, streets, buildings, trees, planted,
+                                        street_trees, parking, trails, water, rail)
     pois = build_pois(nodes, ways, rels, tagged, rail, streets)
+
+    # The highway is scenery: nothing of it may leak into the street graph the
+    # traffic, the census and the car fleet read.
+    for s in streets:
+        if s["class"] in HIGHWAY_CLASSES:
+            raise SystemExit(f"street '{s['name']}' carries a highway class ({s['class']})")
 
     # --- pinned-count guards (the pack IS the census, made load-bearing) ---
     if len(buildings) != CENSUS_PINNED["buildings"]:
@@ -2826,6 +3056,9 @@ def main():
     if len(planted["points"]) != CENSUS_PINNED["trees_planted"]:
         raise SystemExit(f"planted trees {len(planted['points'])} != pinned "
                          f"{CENSUS_PINNED['trees_planted']}")
+    if len(highway_trees["points"]) != CENSUS_PINNED["trees_highway"]:
+        raise SystemExit(f"highway trees {len(highway_trees['points'])} != pinned "
+                         f"{CENSUS_PINNED['trees_highway']} — a grove's keep-outs moved")
     at_grade = [c for c in rail["crossings"] if c["grade"] == "at_grade"]
     if len(at_grade) != CENSUS_PINNED["rail_at_grade_vehicular"]:
         raise SystemExit(f"at-grade vehicular crossings {len(at_grade)} != "
@@ -2835,6 +3068,13 @@ def main():
     if len(parking) != CENSUS_PINNED["parking_lots"]:
         raise SystemExit(f"parking areas {len(parking)} != census "
                          f"{CENSUS_PINNED['parking_lots']}")
+    highway_km = round(sum(e["km"] for e in highway), 2)
+    highway_bridges = sum(1 for e in highway if e["bridge"])
+    if len(highway) != CENSUS_PINNED["highway_ways"] \
+            or highway_bridges != CENSUS_PINNED["highway_bridges"]:
+        raise SystemExit(f"highway {len(highway)} ways / {highway_bridges} bridges "
+                         f"!= pinned {CENSUS_PINNED['highway_ways']} / "
+                         f"{CENSUS_PINNED['highway_bridges']}")
     if len(tailgate) != CENSUS_PINNED["parking_tailgate_lots"]:
         raise SystemExit(f"tailgate lots {len(tailgate)} != census "
                          f"{CENSUS_PINNED['parking_tailgate_lots']}")
@@ -2928,6 +3168,22 @@ def main():
                               "(South Duff Avenue) through POI_FRONTAGE — the "
                               "nearest street of any name was Meadow Lane "
                               "Court behind the building (37°).",
+            "highway_note": "T-309 (no version bump — one key joins, the T-236/"
+                            "T-240/T-304 law): `highway` is US 30 as SCENERY — "
+                            "{ways, trees}. Every motorway / trunk way over the "
+                            "core box grown 50 m (links and nameless ways "
+                            "included) by the streets' own midpoint rule, one "
+                            "entry per run: the OSM centreline with class, ref, "
+                            "oneway, lanes, bridge and layer. Its widths are "
+                            "ESTIMATES (width_source says so). The highway "
+                            "carries no traffic: it is not in `streets`, "
+                            "ROAD_CLASSES is unchanged, and the traffic graph, "
+                            "the street census, the car fleet and the "
+                            "pedestrians do not move. `trees` is the "
+                            "interchange's canopy (the loop island's grove, the "
+                            "row along the diagonal ramp, the wood beside the "
+                            "slip ramp), planted from the USGS aerial and drawn "
+                            "at runtime.",
             "trees_planted_note": "T-240 (no version bump — one list joins): "
                                  "trees_planted {source, points} is the "
                                  "provenance-tagged planted-tree overlay — OSM "
@@ -3016,6 +3272,10 @@ def main():
                     sum(e["area_m2"] for e in tailgate) / 10000.0, 1),
                 "parking_bays": sum(1 for e in parking
                                     if e["kind"] in ("street_side", "lane")),
+                "highway_ways": len(highway),
+                "highway_km": highway_km,
+                "highway_bridges": highway_bridges,
+                "trees_highway": len(highway_trees["points"]),  # T-309's interchange canopy
             },
             "street_km": {
                 "named_drivable_in_core": street_km_stored,
@@ -3053,6 +3313,14 @@ def main():
         "trees": trees,
         "trees_planted": planted,
         "trees_street": street_trees,
+        "highway": {
+            "source": "T-309: US 30 and its ramps as scenery, off the OSM "
+                      "motorway / trunk / motorway_link / trunk_link ways over "
+                      "the core box grown 50 m (build_highway). Scenery only — "
+                      "no traffic.",
+            "ways": highway,
+            "trees": highway_trees,
+        },
     }
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
@@ -3094,6 +3362,9 @@ def main():
           f"trails {len(trails)} runs / {trail_km} km; planted trees "
           f"{len(planted['points'])} (the T-240 overlay); street trees "
           f"{len(street_trees['points'])} (the T-304 overlay)")
+    print(f"highway (T-309, scenery): {len(highway)} ways / {highway_km} km, "
+          f"{highway_bridges} bridges; interchange trees "
+          f"{len(highway_trees['points'])}")
     return 0
 
 
