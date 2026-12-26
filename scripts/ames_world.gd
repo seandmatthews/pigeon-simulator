@@ -347,6 +347,13 @@ var updrafts: AmesUpdrafts = null
 ## the graph, the street census, the fleet and the pedestrians never read it.
 var highway: AmesHighway = null
 
+## (T-312) Woods, prairie and farm fields where OSM maps them, built in the
+## finish slices off the pack's `landcover` layer: the ground tiles, the
+## woods' crown clumps and their flora bodies. Null on a pack without the
+## layer. Nothing gameplay reads it: the bird alone meets the canopy (the
+## flora layer), and the ground is paint.
+var landcover: AmesLandcover = null
+
 ## (T-234) The water trigger state, rebuilt with the world. `_water_bodies`
 ## holds one record per pack `water` entry — `{name, kind, poly, rings, segs,
 ## half_width, edges}` in pack-local metres, the queries' data half
@@ -1136,6 +1143,7 @@ func generate_step_finish_slice(slice_idx: int) -> void:
 			_build_rail_corridor() ## (T-194) The depot rides its chunk; this is the corridor dress: crossbucks, fence, the coal drag.
 			_build_highway() ## (T-309) US 30 and the Duff interchange — scenery over the pack's own layer.
 		7:
+			_build_landcover() ## (T-312) The woods' clumps, the fields' ground, the infields.
 			_build_venue_signs() ## (T-198) The Tier-1 venue names on their street walls.
 			_build_venue_signs_tiers() ## (T-199) Tiers 2–3 + the mourned ghost plaques.
 			_build_street_blades() ## (T-200) The spine street-name blades at the pinned corners.
@@ -1227,6 +1235,11 @@ func _finalize_finish_report() -> void:
 		"highway_quads": highway.surface_quads if highway != null else 0, ## (T-309) the highway surface.
 		"highway_spans": highway.spans.size() if highway != null else 0,
 		"highway_trees": highway.tree_records.size() if highway != null else 0,
+		"landcover_tiles": landcover.ground_tiles if landcover != null else 0, ## (T-312) the ground tiles.
+		"landcover_quads": landcover.ground_quads if landcover != null else 0,
+		"landcover_clumps": landcover.clump_count if landcover != null else 0,
+		"landcover_mm": landcover.clump_mm if landcover != null else 0, ## The clump MultiMeshes (outside the bake's render metric).
+		"landcover_shapes": landcover.shape_count if landcover != null else 0, ## The canopy's flora shapes.
 	}
 	## Deterministic identity: the bake manifest's total hash — a re-bake that
 	## moves a byte moves the fingerprint, exactly the layout-fingerprint
@@ -6677,6 +6690,21 @@ func _plant_grove(records: Array[Dictionary], root: Node3D) -> void:
 		var aabb := AABB(Vector3(-side * 0.5, 0.0, -side * 0.5), Vector3(side, 20.0, side))
 		_build_trees(grove, tile_root, _tile_center(tile), aabb)
 		_build_tree_colliders(grove, tile_root, _tile_center(tile))
+
+
+## (T-312) Woods, prairie and farm fields, built off the pack's `landcover`
+## layer: one `Landcover` root holding the ground tiles and the woods' clump
+## tiles with their flora bodies. A pack without the layer builds nothing.
+func _build_landcover() -> void:
+	var layer: Dictionary = AmesDataPack.landcover()
+	if (layer.get("ground", {}) as Dictionary).get("tiles", []).is_empty() \
+			and (layer.get("clumps", {}) as Dictionary).get("points", []).is_empty():
+		return
+	var root := Node3D.new()
+	root.name = "Landcover"
+	add_child(root)
+	landcover = AmesLandcover.new()
+	landcover.build(layer, root)
 
 
 ## Builds the whole corridor dress (the finish slice, after the fabric): the
