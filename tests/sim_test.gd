@@ -16926,6 +16926,16 @@ func _scenario_r5_cutover_ledger() -> void:
 	## MeshInstances outside this metric, like the landmarks'; the poses sit
 	## north of it, so their draws did not move.
 	## (T-302) Eight chapter houses: 62 stand-in boxes and trims left, 8 draws came.
+	## (T-302) University Village, measured and NOT re-pinned here: 73 stand-in
+	## buildings, 74 rows (one outline is an L), are five kit landmarks. 110
+	## massing parts and 97 roof prisms left (207 fewer instances, −15,008 B),
+	## and tile (1,-8) kept no prism, so its Roofs MultiMesh went: one node
+	## fewer. Their 73 occluder outlines and 124 ground-record boxes left with
+	## them (−45,024 B) and the rows file 222 standing surfaces (+7,104 B):
+	## 52,928 B fewer. Sixteen named rows carried a roof crumb and the
+	## landmarks carry one each: crumb_spots 31402, −11. Neither pose sees the
+	## village and no tile gained a MultiMesh: cruise, hover and max_mm hold.
+	## New numbers: 2045 / 76661 / 11811408 / 31402.
 	const AUDIT_MM_NODES := 2046
 	const AUDIT_INSTANCES := 76868
 	const AUDIT_BUFFER_BYTES := 11864336
