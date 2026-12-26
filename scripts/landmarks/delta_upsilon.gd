@@ -14,9 +14,9 @@ const REPLACES: Array[String] = ["way/246252165"]
 const HEIGHT := 15.8
 
 const BUFF := Color("#BEA88A")
-const CREAM := Color("#E8DCC0")
-const TIMBER := Color("#B4603C")
-const TILE := Color("#9C523E")
+const CREAM := Color("#F2E6C4")
+const TIMBER := Color("#C4622F")
+const TILE := Color("#A64F38")
 const STONE := Color("#CFC6B0")
 
 const FACE := 443.1 ## The east face, on the avenue.
@@ -25,7 +25,7 @@ const FACE := 443.1 ## The east face, on the avenue.
 static func build(kit: LandmarkKit) -> void:
 	kit.frame(Vector2.ZERO)
 	## The main block: three floors of buff brick with red-framed windows.
-	kit.facade(Vector3(436.85, 0, 81.85), Vector3(12.5, 9.5, 21.5), BUFF, "punched", 3, TIMBER, TILE)
+	kit.facade(Vector3(436.85, 0, 81.85), Vector3(12.5, 9.5, 21.5), BUFF, "punched", 3, Color("#7C4A38"), TILE)
 	kit.box(Vector3(436.85, 8.9, 81.85), Vector3(12.7, 0.6, 21.7), CREAM) ## The cream cornice.
 	kit.hip(Vector3(436.85, 9.5, 81.85), Vector3(21.5, 4.5, 12.5), TILE, 10.5, 90.0, 0.5)
 	## The north wing's steep gable to the street, with an attic window.
@@ -54,11 +54,11 @@ static func build(kit: LandmarkKit) -> void:
 	kit.box(Vector3(FACE + 0.05, 6.9, 88.8), Vector3(0.1, 2.4, 7.6), BUFF, 0.0, false)
 	GreekHouseRecipe.window(kit, Vector3(FACE + 0.1, 7.3, 88.8), 90.0, 1.1, 1.6, TIMBER)
 	CampusParts.dormer(kit, Vector3(442.0, 9.3, 88.8), 90.0, Vector3(2.6, 2.4, 2.4), TIMBER, TILE, TIMBER)
-	## The south bay: brick piers under a half-timbered floor and an open loggia
+	## The south bay: timber posts over the drive under a half-timbered floor and an open loggia
 	## of three arched openings, under its own hipped tile roof.
 	for x: float in [432.4, 442.5]:
 		for z: float in [93.3, 98.1]:
-			kit.box(Vector3(x, 0, z), Vector3(1.2, 3.4, 0.9), BUFF)
+			kit.box(Vector3(x, 0, z), Vector3(0.8, 3.4, 0.8), TIMBER)
 	kit.box(Vector3(437.45, 3.4, 95.7), Vector3(11.3, 0.4, 6.2), TIMBER)
 	kit.box(Vector3(FACE + 0.05, 3.8, 95.7), Vector3(0.2, 3.0, 6.2), CREAM, 0.0, false)
 	for z: float in [92.7, 94.75, 96.65, 98.7]:
@@ -67,9 +67,12 @@ static func build(kit: LandmarkKit) -> void:
 		kit.box(Vector3(FACE + 0.2, y, 95.7), Vector3(0.22, 0.25, 6.2), TIMBER, 0.0, false)
 	for z: float in [93.7, 97.7]:
 		GreekHouseRecipe.window(kit, Vector3(FACE + 0.2, 4.1, z), 90.0, 1.4, 2.2, TIMBER)
-	kit.box(Vector3(FACE + 0.1, 6.8, 95.7), Vector3(0.25, 2.7, 6.2), TIMBER, 0.0, false)
+	kit.box(Vector3(FACE + 0.1, 6.8, 95.7), Vector3(0.25, 2.7, 6.2), CREAM, 0.0, false)
+	kit.box(Vector3(FACE + 0.2, 9.25, 95.7), Vector3(0.22, 0.25, 6.2), TIMBER, 0.0, false)
+	for z: float in [92.7, 94.72, 96.68, 98.7]:
+		kit.box(Vector3(FACE + 0.2, 6.8, z), Vector3(0.22, 2.6, 0.22), TIMBER, 0.0, false)
 	for z: float in [93.75, 95.7, 97.65]:
-		CampusParts.arch(kit, Vector3(FACE + 0.23, 7.0, z), 90.0, Vector2(1.5, 2.3), GreekHouseRecipe.GLASS, 0.06)
+		CampusParts.arch(kit, Vector3(FACE + 0.23, 7.0, z), 90.0, Vector2(1.35, 2.1), GreekHouseRecipe.GLASS, 0.06)
 	kit.box(Vector3(437.45, 9.5, 95.7), Vector3(11.3, 0.6, 6.4), CREAM)
 	kit.hip(Vector3(437.45, 10.1, 95.7), Vector3(11.3, 3.4, 6.2), TILE, 4.0, 0.0, 0.5)
 	kit.box(Vector3(437.45, 3.8, 98.95), Vector3(10.7, 3.0, 0.2), CREAM, 0.0, false) ## The south gable's panels.

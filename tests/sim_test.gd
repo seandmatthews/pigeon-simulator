@@ -16921,11 +16921,12 @@ func _scenario_r5_cutover_ledger() -> void:
 	## ring points). The highway's own surface and bridge meshes are
 	## MeshInstances outside this metric, like the landmarks'; the poses sit
 	## north of it, so their draws did not move.
+	## (T-302) Eight chapter houses: 62 stand-in boxes and trims left, 8 draws came.
 	const AUDIT_MM_NODES := 2046
-	const AUDIT_INSTANCES := 76930
-	const AUDIT_BUFFER_BYTES := 11869920
+	const AUDIT_INSTANCES := 76868
+	const AUDIT_BUFFER_BYTES := 11864336
 	const AUDIT_MAX_MM_PER_CHUNK := 12 ## (T-302) Lincoln Way at Stanton: three landmarks share a tile.
-	const AUDIT_CRUISE_DRAWS := 874
+	const AUDIT_CRUISE_DRAWS := 882
 	const AUDIT_HOVER_DRAWS := 87
 	## The T-173 budgets, re-stated (the budget row's own consts — its
 	## re-pins re-pin here).

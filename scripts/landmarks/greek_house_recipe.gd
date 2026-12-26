@@ -29,31 +29,31 @@ static func portico(kit: LandmarkKit, at: Vector3, facing: float, width: float,
 				float(i) / (columns - 1))
 		var foot := CampusParts.point(at, facing, x, plinth, depth - radius * 1.6)
 		if square:
-			kit.box(foot + Vector3.UP * 0.15, Vector3(radius * 2.5, 0.3, radius * 2.5), stone, facing, false)
-			kit.box(foot + Vector3.UP * (shaft * 0.5 + 0.15), Vector3(radius * 2.0, shaft - 0.3, radius * 2.0),
+			kit.box(foot, Vector3(radius * 2.5, 0.3, radius * 2.5), stone, facing, false)
+			kit.box(foot + Vector3.UP * 0.3, Vector3(radius * 2.0, shaft - 0.6, radius * 2.0),
 					stone, facing, false)
-			kit.box(foot + Vector3.UP * (shaft - 0.15), Vector3(radius * 2.6, 0.3, radius * 2.6), stone, facing, false)
+			kit.box(foot + Vector3.UP * (shaft - 0.3), Vector3(radius * 2.6, 0.3, radius * 2.6), stone, facing, false)
 		else:
-			kit.box(foot + Vector3.UP * 0.15, Vector3(radius * 2.6, 0.3, radius * 2.6), stone, facing, false)
+			kit.box(foot, Vector3(radius * 2.6, 0.3, radius * 2.6), stone, facing, false)
 			kit.drum(foot + Vector3.UP * 0.3, radius, radius * 0.88, shaft - 0.9, stone, stone, 12, false)
 			kit.drum(foot + Vector3.UP * (shaft - 0.6), radius * 0.9, radius * 1.6, 0.6, stone, stone, 8, false)
-	kit.box(CampusParts.point(at, facing, 0, top + 0.45, depth * 0.5 + 0.1),
+	kit.box(CampusParts.point(at, facing, 0, top, depth * 0.5 + 0.1),
 			Vector3(width + 0.5, 0.9, depth + 0.3), stone, facing)
-	kit.box(CampusParts.point(at, facing, 0, top + 1.0, depth * 0.5 + 0.15),
+	kit.box(CampusParts.point(at, facing, 0, top + 0.9, depth * 0.5 + 0.15),
 			Vector3(width + 1.0, 0.2, depth + 0.6), stone, facing, false)
 	balustrade(kit, CampusParts.point(at, facing, 0, top + 1.1, depth + 0.3), facing,
 			width + 0.8, 0.95, rail)
 	for side: float in [-1.0, 1.0]: ## Two lamps flank the stair.
 		var post := CampusParts.point(at, facing, side * (width * 0.5 + 1.4), 0, depth + 2.2)
 		kit.drum(post, 0.09, 0.07, 3.0, LAMP, LAMP, 6)
-		kit.box(post + Vector3.UP * 3.1, Vector3(0.4, 0.5, 0.4), Color("#F4E6B8"), 0.0, false)
+		kit.box(post + Vector3.UP * 3.0, Vector3(0.4, 0.5, 0.4), Color("#F4E6B8"), 0.0, false)
 
 
 ## A rail of balusters along a horizontal run, `height` tall.
 static func balustrade(kit: LandmarkKit, at: Vector3, facing: float, length: float,
 		height: float, color: Color) -> void:
-	kit.box(at + Vector3.UP * (height - 0.08), Vector3(length, 0.16, 0.24), color, facing, false)
-	kit.box(at + Vector3.UP * 0.06, Vector3(length, 0.12, 0.2), color, facing, false)
+	kit.box(at + Vector3.UP * (height - 0.16), Vector3(length, 0.16, 0.24), color, facing, false)
+	kit.box(at, Vector3(length, 0.12, 0.2), color, facing, false)
 	var n := maxi(2, int(length / 0.6))
 	for i: int in n + 1:
 		var x := -length * 0.5 + length * i / n
@@ -65,8 +65,8 @@ static func balustrade(kit: LandmarkKit, at: Vector3, facing: float, length: flo
 ## `at` is the middle of its sill on the wall face.
 static func window(kit: LandmarkKit, at: Vector3, facing: float, width: float, height: float,
 		trim: Color, pane: Color = GLASS) -> void:
-	kit.box(at + Vector3.UP * (height * 0.5), Vector3(width, height, 0.12), trim, facing, false)
-	kit.box(at + Vector3.UP * (height * 0.5), Vector3(maxf(width - 0.3, 0.2), maxf(height - 0.3, 0.2), 0.16),
+	kit.box(at, Vector3(width, height, 0.12), trim, facing, false)
+	kit.box(at + Vector3.UP * 0.15, Vector3(maxf(width - 0.3, 0.2), maxf(height - 0.3, 0.2), 0.16),
 			pane, facing, false)
 
 

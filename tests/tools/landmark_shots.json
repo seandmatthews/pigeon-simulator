@@ -160,7 +160,7 @@
 	{"id": "greek_btp_north", "at": [761, 7, 50], "from": 20, "dist": 58, "eye": 15},
 	{"id": "greek_agr_east", "at": [651, 7, 173], "from": 100, "dist": 52, "eye": 5},
 	{"id": "greek_spe_west", "at": [808, 7, 248], "from": 270, "dist": 42, "eye": 5},
-	{"id": "iowa_house_east", "at": [-157, 5, 443], "from": 90, "dist": 38, "eye": 4},
+	{"id": "iowa_house_east", "at": [-157, 6, 440], "from": 42, "dist": 38, "eye": 5},
 	{"id": "greek_ash_air", "at": [436, 5, 130], "from": 115, "dist": 150, "eye": 70},
 	{"id": "greek_east_air", "at": [725, 5, 150], "from": 130, "dist": 210, "eye": 105}
 ]

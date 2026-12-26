@@ -26,7 +26,7 @@ is the same on `ames/campaign`.
 
 - [x] After a scan, and along a flight across town, parked cars still number `target_parked`
 - [x] Parked visitor cars keep or regain their tailgate bread
-- [ ] The scan stays within its cost on the box (T-252), and Gate 2 holds its frame rate
+- [x] The scan stays within its cost on the box (T-252), and Gate 2 holds its frame rate
 - [ ] Owner playtest: do the streets feel busy enough?
 
 ## Evidence (2026-12-26)
@@ -45,4 +45,5 @@ is the same on `ames/campaign`.
 | 26 | 8.8 (0 %) | 4.9 (36 %) | 4.2 (34 %) | 5.8 (8 %) | 2.1 (10 %) |
 
   Average moving cars in view, and the share of views with none.
+- The gate passed on `0415007`: 217 checks, 58 fps on Gate 2.
 - With 26 moving and 12 parked, `density_cpu_budget` measured 386 ms per 100 frames against its 750 budget.
