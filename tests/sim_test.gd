@@ -250,6 +250,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_ames_traffic_routes) ## T-178 — the traffic graph: census-shape lanes, Lincoln Way end-to-end, the live fleet on its directed lanes.
 	await _run_scenario(_scenario_ames_traffic_density) ## T-178 — the density law value-locked + the fleet's class mix at the cruise camera and low-hover positions, stable across seeds.
 	await _run_scenario(_scenario_ames_traffic_calm) ## T-179 — the T-166 calm etiquette re-derived on the real graph: staged honk gates, the pass on real lanes, the live fleet's hold/blinker/honk reads.
+	await _run_scenario(_scenario_parked_cars_stay_parked) ## T-308 — a flight across town keeps the parked fleet parked, near the pigeon, with its visitors' bread.
 	await _run_scenario(_scenario_fleet_roost_curtiss_hall) ## T-252 — the Curtiss Hall roost: every placement path driven with the pigeon parked deep inside the campus block, no car inside a massing, fell_outs 0, the fleet kept in the recycle band.
 	await _run_scenario(_scenario_ames_intersections) ## T-180 — the pinned corner set: census counts, adapted T-134 paint at measured widths, the T-143 relief, the signal phase, traffic obeys.
 	await _run_scenario(_scenario_south_spine_corners) ## T-242 — the south spine's corners: the pin law both
@@ -7628,18 +7629,18 @@ func _lane_seg_d2(p: Vector2, a: Vector2, b: Vector2) -> Dictionary:
 ##     downtown) > ... > 0.7 · 1.0 (residential · residential) — the
 ##     "arterial > downtown > residential" ordering the ticket pins, as the
 ##     constants the population model actually draws by;
-## (b) the fleet contract holds at every seed: 14 moving + 12 parked;
-## (c) arterial dominance at BOTH positions, aggregated over the 3 seeds:
-##     primary-class cars ≥ 12 (measured 16 cruise / 27 low-hover on the
-##     [60, 140] band the round-1 review forced) while residential-class
-##     cars ≤ 9 (measured 7 / 4) — Lincoln Way carries the fleet, residential
-##     fabric stays sparse — and every seed stages ≥ 10 of its 14 moving
-##     cars on arterial classes (primary + secondary + tertiary; measured
-##     minimum 12);
+## (b) the fleet contract holds at every seed: `target_moving` moving +
+##     `target_parked` parked;
+## (c) arterial dominance at BOTH positions, as shares of the moving fleet
+##     (T-308) so the bars hold at any `target_moving`: over the 3 seeds
+##     primary-class cars ≥ 2/7 (measured at 26 cars: 27 and 55 of 78) while
+##     residential-class cars stay under 1/3 and behind primary (22 and 5 of
+##     78), and every seed stages ≥ 9/14 of its cars on arterial classes
+##     (primary + secondary + tertiary; measured minimum 17 of 26);
 ## (d) the downtown fabric carries its local fleet: at the downtown Main
 ##     Street anchor every seed stages moving cars on downtown-district
 ##     streets (position-read through the world's own district rule,
-##     ≥ 4 of 14 — measured 9/4/11; the round-1 [60, 140] band pulls the
+##     ≥ 2/7 of the fleet — measured minimum 14 of 26; the round-1 [60, 140] band pulls the
 ##     anchor's periphery onto Main-adjacent side streets the strict 90 m
 ##     district rule does not claim, and the downtown TIER itself is the
 ##     value-locked 2.5× weight the law leg reads).
@@ -7660,6 +7661,7 @@ func _scenario_ames_traffic_density() -> void:
 		"low_hover": _city.to_global(Vector3(-30.0, 0.0, 0.0)) + Vector3(0.0, 4.0, 0.0),
 	}
 	var tally := {}
+	var staged := {} ## Moving cars staged per anchor, over its seeds.
 	var seed_arterial := {} ## (T-180) Per-anchor per-seed arterial counts on the record.
 	var fleet_ok := true
 	var arterial_per_seed_ok := true
@@ -7699,8 +7701,10 @@ func _scenario_ames_traffic_density() -> void:
 					if cls == "primary" or cls == "secondary" or cls == "tertiary":
 						arterial += 1
 				seed_arterial[anchor_name].append(arterial)
-				fleet_ok = fleet_ok and moving == 14 and parked == 12
-				## (T-180 re-pin) The per-seed dominance bar moves 10 → 9, the
+				fleet_ok = fleet_ok and moving == spawner.target_moving \
+						and parked == spawner.target_parked
+				staged[anchor_name] = int(staged.get(anchor_name, 0)) + moving
+				## (T-180 re-pin) The per-seed dominance bar moves 10 → 9 of 14, the
 				## measured minimum at the cruise anchor: the arterial stop
 				## lines moved out to the adapted setback (lane_off + 7.3 —
 				## 17.0 m on Lincoln Way, was the flat 8.8), and the staging
@@ -7711,7 +7715,7 @@ func _scenario_ames_traffic_density() -> void:
 				## substance holds: arterial classes stay the MAJORITY of
 				## every seeded fleet (measured cruise [11, 9, 12], low_hover
 				## [13, 14, 11]; the T-178 tree measured minimum 12).
-				arterial_per_seed_ok = arterial_per_seed_ok and arterial >= 9
+				arterial_per_seed_ok = arterial_per_seed_ok and arterial * 14 >= moving * 9
 				tally[anchor_name]["seeds"] = int(tally[anchor_name]["seeds"]) + 1
 				spawner.free()
 		## (d) the downtown leg at Main Street.
@@ -7733,20 +7737,21 @@ func _scenario_ames_traffic_density() -> void:
 					if _city.district_at(car.global_position) == "downtown":
 						downtown_cars += 1
 			downtown_district_min = mini(downtown_district_min, downtown_cars)
-			downtown_leg_ok = downtown_leg_ok and moving == 14 and downtown_cars >= 4
+			downtown_leg_ok = downtown_leg_ok and moving == spawner.target_moving \
+					and downtown_cars * 7 >= moving * 2
 			spawner.free()
 	_city.seed_value = 20260928 ## Restore the world's seed for the later legs.
 	await _wait_frames(2)
 	var agg_ok := true
 	for anchor_name: String in anchors:
 		var t: Dictionary = tally[anchor_name]
-		## (T-180 re-pin) The residential bar restates at the same reality:
-		## per ANCHOR the residential staging stays a minority — bounded and
-		## never leading the primary count (measured cruise 10 < 16,
-		## low_hover 4 < 27; the old aggregate ≤ 9 was derived at the 8.8 m
-		## flat stop line the adapted setbacks superseded).
-		agg_ok = agg_ok and int(t["primary"]) >= 12 \
-				and int(t["residential"]) <= 10 \
+		## Per ANCHOR the residential staging stays a minority: under a third
+		## of the fleet and never leading the primary count. (T-308: at 14
+		## cars it was 10 of 42; at 26 the arterials near the bird fill up
+		## and more spill onto side streets, 22 of 78.)
+		var n := int(staged.get(anchor_name, 0))
+		agg_ok = agg_ok and int(t["primary"]) * 7 >= n * 2 \
+				and int(t["residential"]) * 3 < n \
 				and int(t["residential"]) < int(t["primary"])
 	var print_tally := [] ## (the tallies print below; downtown_min rides the check)
 	for anchor_name: String in tally:
@@ -14397,7 +14402,8 @@ func _scenario_r3_cutover_swap_set() -> void:
 			"record": "cyride_hero_parts", "hero": "cyride_depot", "tol": 5.0},
 	]
 	## The honest-LOD0 remainder: the venue fixups stay (T-175's partition),
-	## named so a silently-retired gray storefront fails by name.
+	## named so a silently-retired gray storefront fails by name. (T-302) One a
+	## kit landmark replaces is retired on purpose: its real front stands there.
 	const HONEST_FIXUPS := [
 		"aunt_maudes", "blue_fish_poke", "blue_owl_bar", "cafe_beaudelaire",
 		"mickeys_irish_pub", "mr_burrito", "paddys_irish_pub", "sips",
@@ -14579,7 +14585,7 @@ func _scenario_r3_cutover_swap_set() -> void:
 	for fix: String in HONEST_FIXUPS:
 		if not placeholder_ids.has(fix):
 			bad.append("honest LOD0 lost: fixup %s missing from the bake" % fix)
-		elif world._row_superseded_placeholder(fix):
+		elif world._row_superseded_placeholder(fix) and not AmesLandmarks.replaces(fix):
 			bad.append("honest LOD0 lost: fixup %s superseded" % fix)
 	print("SIM DATA %s: records=%s offsets=%s superseded_parts=%d skipped_massing=%d honest_fixups=%d"
 			% [S, record_sizes, offsets, superseded_parts, skipped_massing,
@@ -15325,6 +15331,11 @@ func _scenario_venue_signs_tier1() -> void:
 			bad.append("%s lettering %.2f m overflows its %.2f m face" % [id,
 					width, face_w])
 		## The mount legs — against the committed bake body + the pack.
+		## (T-302) Two mounts moved with the kit-built Welch fronts, both still
+		## re-derived from the bake body below: Cy's blade hangs between the
+		## upper windows over the new awning (wall_u 90.0, mount_y 5.7, under
+		## the 7.6 m crown floor), and Mickey's box sits over the north bay
+		## (wall_u 44.3) so the pub's own green blade hangs over the door.
 		var form := str(rec["form"])
 		var face := str(rec["face"])
 		var yaw := float(rec["yaw"])
@@ -15926,6 +15937,10 @@ func _scenario_venue_signs_tiers() -> void:
 				bad.append("%s lettering %.2f m overflows its %.2f m face" % [id,
 						width, face_w])
 			## The mount legs — against the committed bake body + the pack.
+			## (T-302) Blue Fish Poke's box moved from its fixup box onto the
+			## street wall of the kit-built 123-127 Welch front (massing
+			## way/241365815, mount_y 3.9 under the 4 m bake box's top), the fixup
+			## being gone with the landmark.
 			var want_yaw := 0.0
 			if face == "poi":
 				## Free-standing forms stand at the pack POI, yawed onto the
@@ -17220,7 +17235,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	const RING_REPORT := {
 		## R1 — the base bake + the survival re-base (T-171/T-172/T-173/T-176).
 		"buildings": 10783,
-		"crumb_spots": 31414, ## (T-310) The mall replaces two roofs.  (T-234 r2) −167: the water placement guard drops
+		"crumb_spots": 31413, ## (T-302) Welch Avenue replaces one roof more; (T-310) the mall two.  (T-234 r2) −167: the water placement guard drops
 		## the spots that used to sit ON water (the field lattice on Ada
 		## Hayden's open water, the creek ribbons' wet-side ring points, the
 		## river bank's interior lattice) and the generalized shore rings
@@ -17348,11 +17363,12 @@ func _scenario_r5_cutover_ledger() -> void:
 	## ring points). The highway's own surface and bridge meshes are
 	## MeshInstances outside this metric, like the landmarks'; the poses sit
 	## north of it, so their draws did not move.
+	## (T-302) Eight chapter houses: 62 stand-in boxes and trims left, 8 draws came.
 	const AUDIT_MM_NODES := 2046
-	const AUDIT_INSTANCES := 76976
-	const AUDIT_BUFFER_BYTES := 11879920
+	const AUDIT_INSTANCES := 76868
+	const AUDIT_BUFFER_BYTES := 11864336
 	const AUDIT_MAX_MM_PER_CHUNK := 12 ## (T-302) Lincoln Way at Stanton: three landmarks share a tile.
-	const AUDIT_CRUISE_DRAWS := 872
+	const AUDIT_CRUISE_DRAWS := 882
 	const AUDIT_HOVER_DRAWS := 87
 	## The T-173 budgets, re-stated (the budget row's own consts — its
 	## re-pins re-pin here).
@@ -22865,8 +22881,8 @@ func _scenario_favor_meter_names_the_ceiling() -> void:
 ## `_recycle_far` re-anchor keeps the law: one crumb per living parked
 ## visitor after the churn (the T-184 re-pin: the staging anchor is the
 ## `ames_parking_census` downtown spot and the churn rides the graph
-## recycle — far unspent parked cars convert to traffic and RELEASE their
-## crumbs, spent ones swap like-for-like re-parked at a fresh curb). Zero
+## recycle — far parked cars move to fresh places and take their crumbs along
+## (T-308), spent ones swap like-for-like re-parked at a fresh curb). Zero
 ## RNG is structural (placement derives from the car transforms).
 func _scenario_bread_steal_favor_deltas() -> void:
 	Game.save_path = SIM_SAVE_PATH
@@ -23008,8 +23024,8 @@ func _scenario_bread_steal_favor_deltas() -> void:
 	## The recycle re-anchor keeps the law on the GRAPH branch (the T-184
 	## re-pin of the Windrow shuffle): relocate the pigeon 170 m west down
 	## Main Street — past the 160 m recycle radius, so the far half of the
-	## fleet churns (far unspent parked cars convert to traffic and RELEASE
-	## their crumbs; spent ones swap like-for-like re-parked at a fresh curb)
+	## fleet churns (T-308: far parked cars move to fresh places with their
+	## crumbs; spent ones swap like-for-like re-parked at a fresh curb)
 	## — and one crumb per living parked visitor holds afterwards.
 	await _set_up(true, _city.to_global(Vector3(2700.0, 22.0, -256.0)),
 			Vector3.ZERO)
@@ -23024,7 +23040,8 @@ func _scenario_bread_steal_favor_deltas() -> void:
 	for crumb in rig.living_crumbs():
 		if crumb.favor_delta == Game.favor_steal_visitor:
 			tailgates_after += 1
-	var recycle_ok := tailgates_after == parked_after
+	var recycle_ok := tailgates_after == parked_after \
+			and parked_after == parked_visitors ## (T-308) None drove off.
 	print("SIM DATA bread_steal_favor_deltas: tailgates %d/%d (quota %d) geometry=%s bijection=%d recycle %d/%d" % [
 			tailgate_crumbs.size(), parked_visitors,
 			roundi(float(car_rig.target_parked) * car_rig.visitor_share),
@@ -27761,6 +27778,89 @@ func _scenario_cyride_depot_yard() -> void:
 ## zone anchor under PLACE_BUDGET_MS, the constant measured on the gate box
 ## (the entry-hardware canary), not on dev.
 ## --- (T-252) the Curtiss Hall roost ------------------------------------------------
+
+
+## (T-308) The parked fleet stays parked. The pigeon stands at the spawn, then
+## hops across town in steps longer than the recycle radius, so every car is far
+## at every stop. After the scans at each stop: the parked and moving counts are
+## the targets, no two parked cars share a place, every parked car stands
+## on-world, each parked visitor has its one crumb, and at the stops with streets
+## and lots about them most of the parked cars are near the pigeon. A second scan
+## with the pigeon still moves none of them.
+func _scenario_parked_cars_stay_parked() -> void:
+	const S := "parked_cars_stay_parked"
+	const STOPS: Array[Vector3] = [ ## Lincoln Way at Welch, campus, downtown, South Duff.
+		Vector3(0.0, 40.0, 0.0), Vector3(380.0, 40.0, -300.0),
+		Vector3(2870.0, 40.0, -252.0), Vector3(3318.0, 40.0, 700.0),
+	]
+	const NEAR_SHARE := 0.5
+	var bad: PackedStringArray = PackedStringArray()
+	var world := _city as AmesWorld
+	var bread := BreadSpawner.new()
+	bread.city = _city
+	bread.respawn_interval = 60.0
+	add_child(bread)
+	await _wait_frames(4)
+	await _set_up(true, _city.to_global(STOPS[0]), Vector3.ZERO)
+	var spawner := CarSpawner.new()
+	spawner.city = _city
+	spawner.player = _player
+	spawner.bread_spawner = bread
+	spawner.name = "CarSpawner_parked"
+	add_child(spawner)
+	spawner.set_physics_process(false) ## The scans run by hand below.
+	await _wait_frames(4)
+	var visitors := roundi(float(spawner.target_parked) * spawner.visitor_share)
+	var worst_us := 0
+	var near_counts: PackedStringArray = PackedStringArray()
+	for stop: Vector3 in STOPS:
+		await _set_up(true, _city.to_global(stop), Vector3.ZERO)
+		await _wait_frames(2)
+		for _scan in 2:
+			var t0 := Time.get_ticks_usec()
+			spawner._recycle_far()
+			worst_us = maxi(worst_us, Time.get_ticks_usec() - t0)
+			await _wait_frames(2)
+		var anchor := Vector2(_player.global_position.x, _player.global_position.z)
+		var parked: Array[Car] = []
+		var moving := 0
+		for car in spawner.living_cars():
+			if car.mode == Car.Mode.PARKED:
+				parked.append(car)
+			else:
+				moving += 1
+		if parked.size() != spawner.target_parked or moving != spawner.target_moving:
+			bad.append("%v: %d parked, %d moving" % [stop, parked.size(), moving])
+		var near := 0
+		var crumbs := 0
+		var before: Dictionary = {}
+		for i: int in parked.size():
+			var at := parked[i].global_position
+			before[parked[i]] = at
+			if Vector2(at.x, at.z).distance_to(anchor) <= spawner.recycle_radius:
+				near += 1
+			if world.ground_height(at) > AmesWorld.GROUND_COVER_MAX:
+				bad.append("%v: a parked car stands in a building at %v" % [stop, at])
+			if parked[i].tailgate_crumb_alive():
+				crumbs += 1
+			for k: int in range(i + 1, parked.size()):
+				if at.distance_to(parked[k].global_position) < Car.HALF_LENGTH * 2.0:
+					bad.append("%v: two parked cars share a place at %v" % [stop, at])
+		near_counts.append(str(near))
+		if near < ceili(spawner.target_parked * NEAR_SHARE):
+			bad.append("%v: only %d parked cars near the pigeon" % [stop, near])
+		if crumbs != visitors:
+			bad.append("%v: %d tailgate crumbs want %d" % [stop, crumbs, visitors])
+		spawner._recycle_far()
+		for car: Car in before:
+			if Vector2(before[car].x, before[car].z).distance_to(anchor) <= spawner.recycle_radius \
+					and car.global_position.distance_to(before[car]) > 0.5:
+				bad.append("%v: a near parked car moved with the pigeon still" % stop)
+	print("SIM DATA %s: near=%s of %d, crumbs %d, worst scan %d us" % [
+			S, "/".join(near_counts), spawner.target_parked, visitors, worst_us])
+	_check(S, bad.is_empty(), "; ".join(bad))
+	spawner.free()
+	bread.free()
 
 
 ## The T-252 roost leg: the real pigeon parked at the autoplay's Curtiss Hall

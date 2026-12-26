@@ -1,6 +1,6 @@
 # T-310 — Commercial Ames is paved, and its biggest stores stand
 
-- **Status:** proposed · **Category:** visual-design · **Value (1-5):** 4 · **Risk (1-5):** 3
+- **Status:** doing · **Category:** visual-design · **Value (1-5):** 4 · **Risk (1-5):** 3
 - **Depends on:** T-309 (same generator and data)
 - **Refs:** T-302 (city-wide audit, 2026-12-26) · T-249 (dressed lots)
 

@@ -37,6 +37,10 @@ const ALL: Array[Script] = [
 	preload("res://scripts/landmarks/campustown_corner.gd"),
 	preload("res://scripts/landmarks/campustown_towers.gd"),
 	preload("res://scripts/landmarks/campustown_lofts.gd"),
+	preload("res://scripts/landmarks/welch_west_100.gd"),
+	preload("res://scripts/landmarks/welch_east_100.gd"),
+	preload("res://scripts/landmarks/welch_200.gd"),
+	preload("res://scripts/landmarks/campustown_sides.gd"),
 	preload("res://scripts/landmarks/main_street_west.gd"),
 	preload("res://scripts/landmarks/main_street_east.gd"),
 	preload("res://scripts/landmarks/sheldon_munn.gd"),
@@ -75,6 +79,17 @@ const ALL: Array[Script] = [
 	preload("res://scripts/landmarks/cranford.gd"),
 	preload("res://scripts/landmarks/st_johns.gd"),
 	preload("res://scripts/landmarks/north_grand_mall.gd"),
+	preload("res://scripts/landmarks/university_towers.gd"),
+	preload("res://scripts/landmarks/the_foundry.gd"),
+	preload("res://scripts/landmarks/ames_tribune.gd"),
+	preload("res://scripts/landmarks/delta_upsilon.gd"),
+	preload("res://scripts/landmarks/colonials_club.gd"),
+	preload("res://scripts/landmarks/phi_gamma_delta.gd"),
+	preload("res://scripts/landmarks/kappa_kappa_gamma.gd"),
+	preload("res://scripts/landmarks/alpha_gamma_rho.gd"),
+	preload("res://scripts/landmarks/sigma_phi_epsilon.gd"),
+	preload("res://scripts/landmarks/beta_theta_pi.gd"),
+	preload("res://scripts/landmarks/iowa_house.gd"),
 ]
 
 static var _replaced: Dictionary = {}
