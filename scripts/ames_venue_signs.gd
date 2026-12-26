@@ -156,12 +156,16 @@ const SIGNS: Array[Dictionary] = [
 		"form": "blade",
 		"body": "massing:way/241365820",
 		"face": "E", ## West side of Welch.
-		"wall_u": 92.24,
-		## (T-238) Under the crowns: a boulevard tree stands 1.7 m off this
-		## face with its crown floor at 7.6 m — at the T-197 parapet line
-		## (6.4) the blade's top sat inside the crown and its dark face read
-		## as part of the tree. The board now spans y 2.1…4.7.
-		"mount_y": 3.4,
+		## (T-302) 92.24 → 90.0: between the two upper windows, where the real
+		## blade hangs. (T-238) Under the crowns: a boulevard tree stands 1.7 m
+		## off this face with its crown floor at 7.6 m — at the T-197 parapet
+		## line (6.4) the blade's top sat inside the crown and its dark face
+		## read as part of the tree.
+		"wall_u": 90.0,
+		## (T-302) 3.4 → 5.7: the board now spans y 4.4…7.0, over the kit
+		## landmark's barrel awning (its top leaves the wall at 4.35) and still
+		## clear of the 7.6 m crown floor. The old board hung through the glass.
+		"mount_y": 5.7,
 		"letter": 0.15, ## 10 stacked lines x 1.6667 x 0.15 = 2.50 ≤ 2.6 board.
 		"band": Vector3.ZERO,
 		"body_color": Color(0, 0, 0, 0),
@@ -179,7 +183,12 @@ const SIGNS: Array[Dictionary] = [
 		"form": "box",
 		"body": "placeholder:mickeys_irish_pub",
 		"face": "E", ## West side of Welch, first bar off campus.
-		"wall_u": 46.32,
+		## (T-302) 46.32 → 44.3: over the north window bay, so the pub's own
+		## green blade (the kit landmark's, with its white disc) hangs over the
+		## door at 46.4 as in the photograph, clear of this box. The kit
+		## landmark builds the street wall on the fixup box's plane, so the
+		## mount stays on it.
+		"wall_u": 44.3,
 		"mount_y": 4.2, ## The low pub storefront band.
 		"letter": 0.30, ## 7.986 × 0.30 = 2.40 ≤ 2.8.
 		"band": Vector3.ZERO,
