@@ -22,14 +22,14 @@ signal game_over
 @export var start_value: float = 100.0 ## Value after spawn or reset().
 
 @export_group("Drain")
-## Gliding/idle drain per second. A pure glide from full lasts
-## max_value / drain_per_second ≈ 3.7 min; the design's "~3 min of lazy
-## flying" is a flap-glide mix (see the ticket for the tuned mix).
-@export var drain_per_second: float = 0.45
-@export var flap_drain_multiplier: float = 2.0 ## Drain scale while flap heat is up — climbing costs.
+## Gliding drain per second, the same in still air and inside an updraft. A
+## pure glide from full lasts max_value / drain_per_second ≈ 7.4 min.
+@export var drain_per_second: float = 0.225
+## Drain scale while flap heat is up: 0.99/s. Height is what costs hunger, so
+## an updraft pays by saving flaps, not by slowing the clock.
+@export var flap_drain_multiplier: float = 4.4
 @export var flap_heat_seconds: float = 0.7 ## Window after a flap impulse that still counts as "flapping".
 @export var grounded_drain_multiplier: float = 0.6 ## Drain scale while resting on the ground.
-@export var updraft_rest_fraction: float = 0.5 ## (T-262, restful soaring — the owner's 2026-12-21 pick) The share of the AIRBORNE drain a full-strength column rests away: the airborne rate is multiplied by (1 - this x the bird's `updraft_lift`), so a full column halves the drain (0.225/s circling) and it eases back to today's 0.45/s at the column's edge. Grounded keeps today's x0.6 with no rest — a roof inside a column is no cheaper than any other. At strength 0 the product is 1 and the node is byte-today (ames_hunger_pins gains this export's pin).
 
 ## The pigeon whose effort drives the drain — Main wires this via
 ## `player_path`; the sim harness assigns it directly.
@@ -95,16 +95,8 @@ func _physics_process(delta: float) -> void:
 	var rate := drain_per_second
 	if player.is_grounded:
 		rate *= grounded_drain_multiplier
-	else:
-		if _flap_heat > 0.0:
-			rate *= flap_drain_multiplier
-		## (T-262, restful soaring) Inside a live column the airborne drain
-		## eases down in proportion to the lift the bird feels — the climb is
-		## the cheap part of the flight and the thermals carry it. Nothing
-		## restores: circling forever still starves (100 / 0.225 ≈ 444 s
-		## against 222 s of straight glide), so the lose condition stands. At
-		## strength 0 the product is 1 and the rate is today's, byte for byte.
-		rate *= 1.0 - updraft_rest_fraction * clampf(player.updraft_lift, 0.0, 1.0)
+	elif _flap_heat > 0.0:
+		rate *= flap_drain_multiplier
 	value = value - rate * delta
 	if value <= 0.0 and not game_over_emitted:
 		game_over_emitted = true

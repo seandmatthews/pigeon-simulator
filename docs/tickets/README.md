@@ -638,6 +638,12 @@ passed **204 PASS / 0 FAIL / 0 SCRIPT ERROR**, and Web `index.pck` dropped from
 | T-268 | [Occluder audit & mobile/web skip](T-268-occluder-audit.md) | code-optimization | 3 | 1 | done |
 | T-269 | [Web export slimming & Caddy HTTP compression handoff](T-269-web-export-and-compression.md) | platform | 5 | 1 | done |
 
+## Hunger tuning (owner pick 2026-12-24)
+
+| ID | Ticket | Category | Value | Risk | Status |
+| -- | ------ | -------- | ----- | ---- | ------ |
+| T-301 | [Hunger drains at one steady rate; flapping costs slightly more](T-301-steady-hunger-drain.md) | gameplay | 4 | 2 | done (owner: feel) |
+
 ## Performance follow-up — boot freezes, runtime churn & WASM diet (2026-12-23)
 
 Second-pass audit after T-263…T-269 landed: targets the remaining **5.1 s** desktop

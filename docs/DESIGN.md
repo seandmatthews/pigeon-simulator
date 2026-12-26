@@ -45,8 +45,9 @@ Exact numbers live as exports in the named script. These are the values that sha
 mostly up near cruise; paced flaps beat mashing. Speed makes lift. Diving trades height for
 speed and pulling up trades it back. Too slow, and the bird stalls. Updrafts carry it for free.
 
-**Hunger** (`hunger.gd`) — drains with time: faster while flapping, slower on the ground and
-in updrafts. Eating happens on the ground, which is what makes the land/fly rhythm.
+**Hunger** (`hunger.gd`) — drains at one steady rate in the air, in or out of an updraft:
+over four times faster while flapping, slower on the ground. Updrafts save hunger by saving
+flaps. Eating happens on the ground, which is what makes the land/fly rhythm.
 
 **Poop** (`poop.gd`) — airborne only, with a short cooldown and no ammo limit. The drop
 inherits the bird's velocity, so aiming means leading the target. A reticle shows where it lands.
