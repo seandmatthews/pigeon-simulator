@@ -193,7 +193,9 @@ mkdir -p '$DEPLOY_PATH'
 # a page that was open or cached before this deploy can still load its town.
 # Pruning first is safe: rsync puts back any this build needs.
 [ ! -d '$DEPLOY_PATH/chunks' ] || find '$DEPLOY_PATH/chunks' -type f -mtime +30 -delete
-rsync -a --delete --filter='protect /chunks/*' --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r '$staging/' '$DEPLOY_PATH/'
+# The testing site lives in testing/ inside the production folder: a production
+# deploy must never treat it as a leftover.
+rsync -a --delete --filter='protect /chunks/*' --filter='protect /testing/' --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r '$staging/' '$DEPLOY_PATH/'
 # backstop: the world must traverse dirs and read files (caddy user), whatever
 # the rsync version does with --chmod on unchanged files
 find '$DEPLOY_PATH' -type d -exec chmod 755 {} +
@@ -250,14 +252,21 @@ EOF
 }
 
 # --- verify: the handoff's curl pair, with a first-deploy cert grace. -------
-# When the DNS guard had to fall back to 1.1.1.1 (stale local negative cache),
-# curl here would fail the same way — so verify pins to the guard-resolved IP.
+# The machine's own route goes first: inside the home network the public IP
+# reaches the router, not the site, and only the hosts file knows the way. When
+# the DNS guard had to fall back to 1.1.1.1 (stale local negative cache) that
+# route finds nothing, so the guard-resolved IP is the second try.
+fetch_public() {
+	curl -fsS --max-time 20 "$@" "$PUBLIC_URL/" 2>/dev/null && return 0
+	[ -n "${DEPLOY_RESOLVED_IP:-}" ] || return 1
+	curl -fsS --max-time 20 --resolve "$DEPLOY_DOMAIN:443:$DEPLOY_RESOLVED_IP" "$@" "$PUBLIC_URL/" 2>/dev/null
+}
+
 verify() {
 	log "Verifying $PUBLIC_URL/"
-	local head try attempts="${VERIFY_ATTEMPTS:-5}" pin=()
-	[ -n "${DEPLOY_RESOLVED_IP:-}" ] && pin=(--resolve "$DEPLOY_DOMAIN:443:$DEPLOY_RESOLVED_IP")
+	local head body try attempts="${VERIFY_ATTEMPTS:-5}"
 	for try in $(seq 1 "$attempts"); do
-		head="$(curl -fsSI --max-time 20 "${pin[@]}" "$PUBLIC_URL/" 2>/dev/null | head -1 | tr -d '\r' || true)"
+		head="$(fetch_public -I | head -1 | tr -d '\r' || true)"
 		if printf '%s' "$head" | grep -qE 'HTTP/.* 200'; then
 			# T-211 fix: capture-then-grep — a bare `curl | grep -q` early-exits on
 			# match and SIGPIPE-kills curl, and under `set -o pipefail` the whole
@@ -265,9 +274,9 @@ verify() {
 			# matches (the new box's path raced it every time; the old box's was
 			# fast enough to hide the bomb). printf is instant, so its pipe cannot
 			# SIGPIPE.
-			body="$(curl -fsS --max-time 20 "${pin[@]}" "$PUBLIC_URL/" 2>/dev/null || true)"
+			body="$(fetch_public || true)"
 			if printf '%s' "$body" | grep -qi '<html'; then
-				log "VERIFY OK: $head, HTML body served${DEPLOY_RESOLVED_IP:+ (pinned to $DEPLOY_RESOLVED_IP)}"
+				log "VERIFY OK: $head, HTML body served"
 				return 0
 			fi
 			log "HTTP 200 but the body lacked <html> (attempt $try/$attempts) — a shell read can race the publish; retrying"

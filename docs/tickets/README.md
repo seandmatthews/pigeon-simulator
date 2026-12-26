@@ -5,7 +5,7 @@ One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gate
 
 **Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below, then
 T-216, T-218, T-226, T-253, T-259, T-120 and the pre-Ames sweep tickets T-149…T-161 (check
-those against the current game first: T-290). T-213 is blocked. Next free ID: **T-301**.
+those against the current game first: T-290). T-213 is blocked. Next free ID: **T-307**.
 
 ## Adversarial review (2026-12-23)
 
@@ -657,3 +657,4 @@ churn, WebGL2 first-use shader compile hitches, and the stock 39.5 MB `index.was
 | T-298 | [Train & wildlife CPU/draw-call trims (`AmesTrain`, `Swan`, `Butterfly`)](T-298-train-and-wildlife-perf.md) | code-optimization | 3 | 1 | done |
 | T-299 | [WebGL2 first-use shader prewarm (eliminate first-flap/splat/updraft hitches)](T-299-webgl-shader-prewarm.md) | platform | 4 | 1 | done (Gate 3 browser check pending) |
 | T-300 | [Custom trimmed Godot 4.7 Web WASM template & `.wav`→`.ogg` SFX diet](T-300-custom-web-wasm-template-and-sfx-ogg.md) | platform | 4 | 2 | done (owner: ears and iOS Safari) |
+| T-306 | [A production deploy deletes the testing site](T-306-production-deploy-deletes-testing.md) | platform | 4 | 1 | done |
