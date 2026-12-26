@@ -75,6 +75,7 @@ const ALL: Array[Script] = [
 	preload("res://scripts/landmarks/cranford.gd"),
 	preload("res://scripts/landmarks/st_johns.gd"),
 	preload("res://scripts/landmarks/north_grand_mall.gd"),
+	preload("res://scripts/landmarks/university_towers.gd"),
 ]
 
 static var _replaced: Dictionary = {}
