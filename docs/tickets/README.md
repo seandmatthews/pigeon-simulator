@@ -654,7 +654,7 @@ passed **204 PASS / 0 FAIL / 0 SCRIPT ERROR**, and Web `index.pck` dropped from
 | T-305 | [The city's water towers stand where they really are](T-305-water-towers-true-positions.md) | visual-design | 4 | 1 | done |
 | T-309 | [US 30 and the Duff interchange](T-309-us-30-and-duff-interchange.md) | visual-design | 5 | 3 | done |
 | T-310 | [Commercial Ames is paved, and its biggest stores stand](T-310-commercial-lots-and-big-stores.md) | visual-design | 4 | 3 | proposed |
-| T-311 | [No tree stands in a road](T-311-trees-standing-in-roads.md) | visual-design | 4 | 2 | doing |
+| T-311 | [No tree stands in a road](T-311-trees-standing-in-roads.md) | visual-design | 4 | 2 | done |
 
 ## Performance follow-up — boot freezes, runtime churn & WASM diet (2026-12-23)
 

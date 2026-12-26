@@ -1,6 +1,6 @@
 # T-311 — No tree stands in a road
 
-- **Status:** doing · **Category:** visual-design · **Value (1-5):** 4 · **Risk (1-5):** 2
+- **Status:** done · **Category:** visual-design · **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** T-309 (same generator and data)
 - **Refs:** T-302 (blind landmark test, 2026-12-26) · T-304 (the generated street trees keep clear)
 
@@ -21,7 +21,7 @@ after it.
 - [x] No tree in any layer stands inside a drawn road (Gate 1b)
 - [x] No moved tree stands in a building, water or another road
 - [x] The generator reports how many trees it moved and dropped
-- [ ] Gates 1, 1b and 2 green on the box
+- [x] Gates 1, 1b and 2 green on the box
 
 ## Evidence (2026-12-26)
 
@@ -31,3 +31,4 @@ after it.
 - A separate check of the 232 new spots found none in a building's box, in water or in a parking lot.
 - Three trees changed kind with their district (oak 5,025, boulevard 3,751, shore 115). Two fewer tree meshes and
   two fewer cruise draws. Six road views were looked at and the lanes are clear.
+- Official gates on `ab95841`: all pass, 216 checks, 58 fps.
