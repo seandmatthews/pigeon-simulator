@@ -16797,7 +16797,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	const RING_REPORT := {
 		## R1 — the base bake + the survival re-base (T-171/T-172/T-173/T-176).
 		"buildings": 10783,
-		"crumb_spots": 31413, ## (T-302) Welch Avenue replaces one roof more; (T-310) the mall two.  (T-234 r2) −167: the water placement guard drops
+		"crumb_spots": 31402, ## (T-302) University Village: one per landmark, not per row; Welch Avenue replaces one roof more; (T-310) the mall two.  (T-234 r2) −167: the water placement guard drops
 		## the spots that used to sit ON water (the field lattice on Ada
 		## Hayden's open water, the creek ribbons' wet-side ring points, the
 		## river bank's interior lattice) and the generalized shore rings
@@ -16926,9 +16926,18 @@ func _scenario_r5_cutover_ledger() -> void:
 	## MeshInstances outside this metric, like the landmarks'; the poses sit
 	## north of it, so their draws did not move.
 	## (T-302) Eight chapter houses: 62 stand-in boxes and trims left, 8 draws came.
-	const AUDIT_MM_NODES := 2046
-	const AUDIT_INSTANCES := 76868
-	const AUDIT_BUFFER_BYTES := 11864336
+	## (T-302) University Village: 73 stand-in
+	## buildings, 74 rows (one outline is an L), are five kit landmarks. 110
+	## massing parts and 97 roof prisms left (207 fewer instances, −15,008 B),
+	## and tile (1,-8) kept no prism, so its Roofs MultiMesh went: one node
+	## fewer. Their 73 occluder outlines and 124 ground-record boxes left with
+	## them (−45,024 B) and the rows file 222 standing surfaces (+7,104 B):
+	## 52,928 B fewer. Sixteen named rows carried a roof crumb and the
+	## landmarks carry one each: crumb_spots 31402, −11. Neither pose sees the
+	## village and no tile gained a MultiMesh: cruise, hover and max_mm hold.
+	const AUDIT_MM_NODES := 2045
+	const AUDIT_INSTANCES := 76661
+	const AUDIT_BUFFER_BYTES := 11811408
 	const AUDIT_MAX_MM_PER_CHUNK := 12 ## (T-302) Lincoln Way at Stanton: three landmarks share a tile.
 	const AUDIT_CRUISE_DRAWS := 882
 	const AUDIT_HOVER_DRAWS := 87

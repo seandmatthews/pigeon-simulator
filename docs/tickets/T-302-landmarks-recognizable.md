@@ -152,6 +152,18 @@ Kappa Gamma, Alpha Gamma Rho, Sigma Phi Epsilon, Iowa House and Beta Theta Pi, w
 - Each has photographs of one or two sides. The other sides and all heights are estimates.
 - The other chapter houses keep their generic outlines.
 
+**University Village (2026-12-26).** Seventy-three rows in five kit landmarks, in one shared dress: a brick storey
+under a near-vertical grey shingle wall with a white-framed slot between units, a dark fascia and grey board fences.
+
+- Checked against the one photograph, a row in daylight: two storeys, the eave at 3.0 m, the shingle wall a fifth
+  taller than the brick, a 0.7 m slot and a 3.2 m panel every 3.9 m. The spec's 7.5 m top reads taller than the
+  photograph: 7.1 m.
+- Each row stands on the least rectangle of its OSM outline; one L is two rows. The untagged block at 1730 Stotts
+  Road, a carport and a shed stay as they were.
+- No photograph shows the back of a row, the roof behind the shingle wall, or which face is the street. The back gets
+  the same wall without slots, the roof a low ridge, and each fence goes towards the nearest village street that runs
+  parallel to its row.
+
 ## Verdicts
 
 Judged by the builder from [the before and after pictures](../references/t-302-landmarks/) (`before-after-*.jpg`,
@@ -163,7 +175,7 @@ real outline, colour and windows are there but a stranger to Ames would need the
 | Central campus | Campanile, Central Campus, Beardshear, Curtiss, MacKay, Catt, Marston, Morrill, Farm House, Marston Water Tower | Carver, Pearson, Ross, Heady | |
 | Union and library | Memorial Union, Fountain of the Four Seasons, Parks Library, Lake LaVerne | | |
 | West and north campus | campus power plant, Friley, Helser, College of Design, Molecular Biology, Student Innovation Center | State Gym, Beyer, Agronomy, Howe, Hoover, Black, Gerdin, Gilman, Hach, Lied, Armory | |
-| South-east campus | Reiman Gardens, Maple-Willow-Larch, Wallace and Wilson, Frederiksen Court | Vet Med, Kildee, Hansen, Martin, Eaton, Buchanan, Arboretum, eight Greek houses | University Village, the other Greek houses |
+| South-east campus | Reiman Gardens, Maple-Willow-Larch, Wallace and Wilson, Frederiksen Court | Vet Med, Kildee, Hansen, Martin, Eaton, Buchanan, Arboretum, eight Greek houses, University Village | the other Greek houses |
 | Iowa State Center | Jack Trice, Hilton, Stephens, Scheman, Fisher, football complex, East Gateway bridge, the lots | | |
 | Campustown | Welch Avenue, University Towers, The Foundry, clock tower, Fire Station 2, Legacy Tower, 23 Twenty, Cyclone Plaza, the Cranford, St. John's | Kingland, The Edge, Memorial Lutheran | Brickstone |
 | Downtown | Main Street, Sheldon-Munn, City Hall, Municipal Building, Masonic Temple, Methodist church, depot, Bandshell, power plant, public library, Tribune building | | |
