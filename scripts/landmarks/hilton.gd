@@ -3,22 +3,24 @@ extends RefCounted
 ## over a ring of leaning piers and dark recesses, white on top, with the glass
 ## doors and the name on its south front. Plan: OSM way 180651868 and a public
 ## aerial for the roof, which is an octagon of about 138 x 88 m. Heights are read
-## off a photograph of the south front against the mapped 25 m. The rim's corners
-## are lifted 1.4 m, so it reads as a crown from the air.
+## off a photograph of the south front against the mapped 25 m; the pier pitch
+## and the weathered grey-tan of the concrete follow the architect's hero
+## photograph (both estimates). The rim's corners are lifted 1.4 m, so it reads
+## as a crown from the air.
 
 const NAME := "Hilton"
 const AT := Vector2(1271.0, 191.0)
 const REPLACES: Array[String] = ["way/180651868"]
 const HEIGHT := 25.4
 
-const CONCRETE := Color("#CFC7B4")
-const PIER := Color("#D8D1C0")
-const RIM := Color("#DDD7C9")
-const RECESS := Color("#7F776B")
-const SLOT := Color("#4A4741")
-const ROOF := Color("#F1F0EA")
+const CONCRETE := Color("#B9B3A4") ## Board-formed concrete, weathered grey-tan.
+const PIER := Color("#AAA499")
+const RIM := Color("#C3BFB3")
+const RECESS := Color("#6E6860")
+const SLOT := Color("#3E3B36")
+const ROOF := Color("#E9E8E3")
 const GLASS := Color("#4B8790")
-const PLINTH := Color("#B5AE9F")
+const PLINTH := Color("#A39D90")
 
 
 ## The octagon `grow` metres out from the wall line, at height `y`.
@@ -44,14 +46,14 @@ static func build(kit: LandmarkKit) -> void:
 		var b: Vector3 = foot[(side + 1) % 8]
 		var c: Vector3 = head[(side + 1) % 8]
 		var d: Vector3 = head[side]
-		var bays := maxi(3, roundi(a.distance_to(b) / 9.0))
+		var bays := maxi(3, roundi(a.distance_to(b) / 6.5))
 		var out := (a + b).normalized()
 		out = Vector3(out.x, 0, out.z).normalized()
 		for i: int in bays + 1:
 			if side == 5 and i > 2 and i < bays - 2: ## The wide bay with the name.
 				continue
 			var t := float(i) / bays
-			kit.beam(a.lerp(b, t), d.lerp(c, t), 1.7, PIER, true)
+			kit.beam(a.lerp(b, t), d.lerp(c, t), 2.4, PIER, true)
 		## A ledge half way up and the dark slot under the rim.
 		var wall_a: Vector3 = _ring(-2.7, 0.0)[side]
 		var wall_b: Vector3 = _ring(-2.7, 0.0)[(side + 1) % 8]

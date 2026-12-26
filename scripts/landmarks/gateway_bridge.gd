@@ -1,10 +1,12 @@
 extends RefCounted
 ## The East Gateway footbridge (2022): from the stadium's east stands, over
-## University Boulevard between two tall grey towers that are open and red
-## inside, and on to the eastern lots. The towers stand on OSM ways 1085684765
-## and 1085684766; the deck's run east is read off the architect's drawing, and
-## all heights are estimated from their photograph. The real lettering and badges
-## are trademarks; ours says AMES.
+## University Boulevard between two tall grey walls slotted with red glass, each
+## fronted by the red steel stair tower whose roof rises from the truss to the
+## walls, its red V braces below, and on to the eastern lots. The towers stand
+## on OSM ways 1085684765 and 1085684766; the deck's run east is read off the
+## architect's drawing, the stair towers off the architect's dusk photograph,
+## and all heights are estimated from them. The real lettering and badges are
+## trademarks; ours says AMES.
 
 const NAME := "GatewayBridge"
 const AT := Vector2(1480.0, 973.0)
@@ -23,20 +25,28 @@ const DECK_Y := 6.4
 
 static func build(kit: LandmarkKit) -> void:
 	kit.frame(Vector2.ZERO)
-	for side: float in [-1.0, 1.0]: ## A tower: two grey walls, a red heart open to the road.
-		var x := 1480.5 + side * 18.6
+	for side: float in [-1.0, 1.0]: ## A tower: two grey walls with red slots, and the red steel stair tower
+		var x := 1480.5 + side * 18.6 ## that leans over the road between the truss and the walls.
 		for z: float in [966.9, 979.1]:
 			kit.box(Vector3(x, 0, z), Vector3(8.2, 15.0, 0.9), GREY)
-			for slit: float in [-1.6, 0.0, 1.6]: ## Red slots cut through the wall.
-				kit.box(Vector3(x + slit, 8.4, z), Vector3(0.45, 5.6, 1.0), RED, 0.0, false)
+			for slit: float in [-1.6, 0.0, 1.6]: ## Red slots the full height of the wall.
+				kit.box(Vector3(x + slit, 1.0, z), Vector3(0.45, 13.0, 1.0), RED, 0.0, false)
 		kit.box(Vector3(x + side * 3.7, 0, 973.0), Vector3(0.8, 6.0, 11.4), GREY)
 		kit.box(Vector3(x, 0, 973.0), Vector3(3.0, 5.8, 9.0), DEEP)
-		for i: int in 5: ## Red ribs lean out over the road from the outer wall's top.
+		## The red stair tower: a wedge of red glass and steel whose roof rises from the truss to the walls.
+		var wall_x := x - side * 4.1
+		var road_x := x - side * 9.0
+		kit.hull(Vector3(0, DECK_Y + 3.0, 0),
+				[Vector3(wall_x, 0, 966.8), Vector3(road_x, 0, 966.8), Vector3(road_x, 0, 979.2), Vector3(wall_x, 0, 979.2)],
+				[Vector3(wall_x, 5.6, 966.8), Vector3(road_x, 0.4, 966.8), Vector3(road_x, 0.4, 979.2), Vector3(wall_x, 5.6, 979.2)],
+				RED, DEEP, 0.0, false)
+		for i: int in 5: ## Its steel: ribs on the sloping roof line and a column against the walls.
 			var z := 968.2 + i * 2.4
-			kit.beam(Vector3(x + side * 3.6, 14.6, z), Vector3(x - side * 4.0, 14.6, z), 0.35, RED)
-			kit.beam(Vector3(x - side * 4.0, 14.6, z), Vector3(x - side * 6.6, 9.6, z), 0.35, RED)
-			kit.beam(Vector3(x + side * 3.6, DECK_Y, z), Vector3(x + side * 3.6, 14.6, z), 0.35, RED)
-			kit.beam(Vector3(x - side * 1.4, 0.4, z), Vector3(x - side * 5.0, 5.8, z), 0.4, RED)
+			kit.beam(Vector3(wall_x, DECK_Y + 8.6, z), Vector3(road_x, DECK_Y + 3.4, z), 0.35, DEEP)
+			kit.beam(Vector3(wall_x, DECK_Y, z), Vector3(wall_x, DECK_Y + 8.6, z), 0.35, DEEP)
+		for z: float in [969.0, 973.0, 977.0]: ## The red V braces under the truss end.
+			kit.beam(Vector3(x - side * 1.0, 0.3, z), Vector3(road_x, DECK_Y - 0.4, z), 0.5, RED)
+			kit.beam(Vector3(x - side * 9.6, 0.3, z), Vector3(x - side * 1.6, DECK_Y - 0.4, z), 0.5, RED)
 		kit.box(Vector3(x, 14.5, 973.0), Vector3(8.0, 0.3, 11.4), RED)
 	## The truss over the road.
 	var west := 1462.0

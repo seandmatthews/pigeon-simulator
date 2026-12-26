@@ -2,10 +2,17 @@ extends RefCounted
 ## Reiman Gardens: the glass butterfly house, whose two roof panes lift like wings
 ## from a low spine under a slanting steel truss; the stepped blue-glass
 ## conservatory; the cedar visitor centre with its stone chimney and pergola; the
-## open green bell frame of the Penkhus Campanile (50 ft); and Lake Helen's lily
-## pads among beds of colour. Plans: OSM ways 180765068, 479976960, 180765069,
-## 840743159 and 183932295. Only the campanile's height is sourced; the rest are
-## read off photographs.
+## open green bell frame of the Penkhus Campanile (50 ft) at the end of its
+## formal water garden; and Lake Helen's lily pads among beds of colour. Plans:
+## OSM ways 180765068, 479976960, 180765069, 840743159 and 183932295. Only the
+## campanile's height is sourced; the rest are read off photographs.
+##
+## The campanile and its garden follow three Commons photographs (RG Campanile;
+## Reiman Gardens 24 and 25, looking along the axis): the post spacing, ring
+## size, the five bells in the cage, the arbor's timber top, the basin sizes and
+## the plant counts are estimates read off them. The axis is surveyed: the rill
+## (way 863576029), its fountain (863576030) and the steps (863576032) line up
+## on the tower.
 
 const NAME := "ReimanGardens"
 const AT := Vector2(985.0, 1262.0)
@@ -24,12 +31,25 @@ const LIME := Color("#D9CCAC")
 const GREEN := Color("#5F9C86")
 const WATER := Color("#4FA9BE")
 
+const CAMPANILE := Vector2(1118.5, 1323.0)
+const AXIS_YAW := 155.8 ## Turns +x from the tower down the garden's axis, to the rose garden.
+const BRONZE := Color("#B08A3C")
+const GRAVEL := Color("#C49A7B")
+const MULCH := Color("#6B5A45")
+const LEAF := Color("#9FCF3A") ## The lime sweet-potato vine round the foot.
+const SALVIA := Color("#C4302B")
+const GRASS := Color("#D9B84F")
+const TIMBER := Color("#5A4636")
+const JET := Color("#EAF6FA")
+const RILL := Color("#4F8FA8")
+
 
 static func build(kit: LandmarkKit) -> void:
 	_butterfly_house(kit)
 	_conservatory(kit)
 	_visitor_centre(kit)
 	_campanile(kit)
+	_campanile_garden(kit)
 	_lake(kit)
 	_beds(kit)
 
@@ -152,24 +172,158 @@ static func _visitor_centre(kit: LandmarkKit) -> void:
 	kit.hip(Vector3(938.0, 8.8, 1300.6), Vector3(1.7, 1.0, 1.7), SHINGLE, 0.0, 0.0, 0.4)
 
 
-## An open green steel frame with rings of bells and a wire pyramid on top.
+## The Penkhus Campanile (50 ft): an open sage-green frame 2.3 m square on four
+## shouldered limestone piers, a pointed steel arch on every face, a ring hung
+## under the belfry floor on each face, five bells in the open cage, a shallow
+## pyramid cap inside four finials, and slim ribs rising to a point. Its faces
+## are square to the garden's axis, as the surveyed outline has it.
 static func _campanile(kit: LandmarkKit) -> void:
-	kit.frame(Vector2(1118.5, 1323.0), 24.0)
-	for x: float in [-1.25, 1.25]:
-		for z: float in [-1.25, 1.25]:
-			kit.box(Vector3(x, 0, z), Vector3(0.95, 1.6, 0.95), LIME)
-			kit.box(Vector3(x, 1.6, z), Vector3(0.36, 11.0, 0.36), GREEN)
-			kit.beam(Vector3(x, 12.6, z), Vector3(0, 15.2, 0), 0.24, GREEN)
-	for y: float in [3.6, 7.0, 9.4, 12.4]:
-		for side: float in [-1.25, 1.25]:
-			kit.beam(Vector3(-1.4, y, side), Vector3(1.4, y, side), 0.3, GREEN)
-			kit.beam(Vector3(side, y, -1.4), Vector3(side, y, 1.4), 0.3, GREEN)
-	kit.box(Vector3(0, 12.4, 0), Vector3(2.5, 0.2, 2.5), GREEN)
-	for bell: Vector3 in [Vector3(-0.5, 10.8, 0), Vector3(0.5, 10.4, 0.3), Vector3(0, 9.7, -0.4)]:
-		kit.drum(bell, 0.5, 0.2, 0.75, Color("#C99A3A"), Color("#C99A3A"), 10, false)
-	for ring: Array in [[9.0, Color("#F2C53D")], [7.4, Color("#C8414A")], [5.8, Color("#F4EFE2")]]:
-		kit.drum(Vector3.ZERO, ring[0], ring[0] - 0.3, 0.32 + (9.0 - ring[0]) * 0.03, ring[1], ring[1], 20, false)
-	kit.drum(Vector3.ZERO, 4.0, 4.0, 0.42, LIME, LIME, 20, false)
+	kit.frame(CAMPANILE, AXIS_YAW)
+	var half := 1.15
+	for x: float in [-half, half]:
+		for z: float in [-half, half]:
+			kit.box(Vector3(x, 0, z), Vector3(0.22, 13.0, 0.22), GREEN)
+			kit.hull(Vector3(x, 13.0, z), _square(0.14), _apex(4, 0.7), GREEN, GREEN, 0.0, false)
+	for x: float in [-1.5, 1.5]: ## The piers stand just outside the posts: a foot, a shoulder, a shaft.
+		for z: float in [-1.5, 1.5]:
+			kit.box(Vector3(x, 0, z), Vector3(1.0, 1.2, 1.0), LIME)
+			kit.hull(Vector3(x, 1.2, z), _square(0.5), _square(0.36, 0.35), LIME, LIME)
+			kit.box(Vector3(x, 1.55, z), Vector3(0.72, 0.95, 0.72), LIME)
+	for y: float in [4.3, 8.2, 12.75]: ## The ties.
+		for s: float in [-half, half]:
+			kit.beam(Vector3(-half, y, s), Vector3(half, y, s), 0.16, GREEN)
+			kit.beam(Vector3(s, y, -half), Vector3(s, y, half), 0.16, GREEN)
+	for s: float in [-half, half]: ## The belfry floor, and a pointed arch with its mullion on every face.
+		kit.beam(Vector3(-half, 11.2, s), Vector3(half, 11.2, s), 0.3, GREEN)
+		kit.beam(Vector3(s, 11.2, -half), Vector3(s, 11.2, half), 0.3, GREEN)
+		for x: float in [-half, half]:
+			kit.beam(Vector3(x, 2.6, s), Vector3(0, 4.3, s), 0.12, GREEN)
+			kit.beam(Vector3(s, 2.6, x), Vector3(s, 4.3, 0), 0.12, GREEN)
+		kit.beam(Vector3(0, 2.6, s), Vector3(0, 3.4, s), 0.12, GREEN)
+		kit.beam(Vector3(s, 2.6, 0), Vector3(s, 3.4, 0), 0.12, GREEN)
+		kit.beam(Vector3(-half, 2.6, s), Vector3(half, 2.6, s), 0.14, GREEN)
+		kit.beam(Vector3(s, 2.6, -half), Vector3(s, 2.6, half), 0.14, GREEN)
+		_ring(kit, Vector3(0, 10.35, s), 0.65, 0.09, false)
+		_ring(kit, Vector3(s, 10.35, 0), 0.65, 0.09, true)
+	## The bells: one large in the middle, four small at the cage's corners.
+	kit.drum(Vector3(0, 11.5, 0), 0.5, 0.28, 0.85, BRONZE, BRONZE, 10, false)
+	for x: float in [-0.62, 0.62]:
+		for z: float in [-0.62, 0.62]:
+			kit.drum(Vector3(x, 11.5, z), 0.3, 0.18, 0.6, BRONZE, BRONZE, 8, false)
+	kit.hip(Vector3(0, 13.0, 0), Vector3(2.9, 0.55, 2.9), GREEN, 0.0, 0.0, 0.0)
+	for x: float in [-half, half]: ## The ribs of the open pyramid, from finial tip to point.
+		for z: float in [-half, half]:
+			kit.beam(Vector3(x, 13.7, z), Vector3(0, 15.2, 0), 0.09, GREEN)
+
+
+## The Campanile Garden: the axial walk the photographs look down, from the
+## rose garden's landing past a timber-topped arbor on limestone piers, along a
+## stone rill and two basins, to the great red rose before the tower.
+## A clump of tall feather grass: two plumes, widest at the middle.
+static func _grass(kit: LandmarkKit, at: Vector3) -> void:
+	for k: int in 2:
+		var a := PI * k + at.x
+		var foot := at + Vector3(cos(a), 0.0, sin(a)) * 0.22
+		var tall := 1.1 + 0.25 * k
+		kit.drum(foot, 0.06, 0.2, tall * 0.55, GRASS.darkened(0.12), GRASS, 3, false)
+		kit.drum(foot + Vector3.UP * tall * 0.55, 0.2, 0.02, tall * 0.6, GRASS, GRASS, 3, false)
+
+
+static func _campanile_garden(kit: LandmarkKit) -> void:
+	kit.frame(CAMPANILE, AXIS_YAW)
+	## Ground cover round the foot: lime vine, red salvia, a ring of tall grasses.
+	kit.patch(_circle(0.0, 0.0, 5.4, 20), 0.05, MULCH)
+	for i: int in 12:
+		var a := TAU * i / 12.0 + 0.26
+		kit.drum(Vector3(cos(a) * 4.2, 0.05, sin(a) * 4.2), 1.2, 0.75, 0.5, LEAF, LEAF, 6, false)
+		if i % 3 != 1:
+			kit.drum(Vector3(cos(a + 0.2) * 3.1, 0.05, sin(a + 0.2) * 3.1), 0.6, 0.35, 0.75,
+					SALVIA, SALVIA, 5, false)
+	for i: int in 16:
+		var a := TAU * i / 16.0
+		if absf(wrapf(a, -PI, PI)) < 0.6: ## Keep the walk's mouth clear.
+			continue
+		_grass(kit, Vector3(cos(a) * 6.0, 0.0, sin(a) * 6.0))
+	## The walk, from the foot to the landing at the bottom of the rose garden's steps.
+	kit.patch(_rect(5.2, 50.5, -2.6, 2.6), 0.04, GRAVEL)
+	kit.box(Vector3((8.5 + 44.0) * 0.5, 0.0, 0.0), Vector3(35.5, 0.3, 1.1), LIME)
+	kit.box(Vector3((8.5 + 44.0) * 0.5, 0.3, 0.0), Vector3(35.3, 0.04, 0.7), RILL, 0.0, false)
+	kit.drum(Vector3(41.0, 0.0, 0.0), 3.0, 3.0, 0.45, LIME, RILL, 16)
+	kit.drum(Vector3(41.0, 0.45, 0.0), 0.12, 0.05, 1.6, JET, JET, 6, false)
+	kit.drum(Vector3(24.0, 0.0, 0.0), 1.3, 1.3, 0.4, LIME, RILL, 12)
+	kit.drum(Vector3(24.0, 0.4, 0.0), 0.1, 0.04, 1.1, JET, JET, 6, false)
+	for side: float in [-1.0, 1.0]: ## Seat walls and grass beds flank the walk.
+		kit.patch(_rect(8.0, 44.0, side * 2.7, side * 6.4), 0.03, MULCH)
+		for d: float in [14.0, 20.0, 30.0, 36.0]:
+			kit.box(Vector3(d, 0.0, side * 3.4), Vector3(2.0, 0.45, 0.6), LIME)
+		for i: int in 9:
+			var d := 9.5 + i * 4.0
+			if i % 2 == 0:
+				_grass(kit, Vector3(d, 0.03, side * 5.2))
+			else:
+				kit.drum(Vector3(d, 0.03, side * 5.2), 0.6, 0.45, 0.7, LEAF, LEAF, 5, false)
+	## The arbor: two limestone piers under a dark timber top, a tall pediment facing the tower.
+	for side: float in [-1.0, 1.0]:
+		kit.box(Vector3(46.9, 0.0, side * 3.7), Vector3(1.4, 4.8, 1.4), LIME)
+		kit.box(Vector3(46.9, 4.8, side * 3.7), Vector3(1.7, 0.3, 1.7), LIME.lightened(0.15))
+	kit.box(Vector3(46.9, 5.1, 0.0), Vector3(1.8, 0.5, 9.0), TIMBER)
+	kit.gable(Vector3(46.9, 5.6, 0.0), Vector3(2.4, 1.9, 9.4), TIMBER, TIMBER, 0.0, 0.2, false)
+	kit.box(Vector3(46.9, 7.5, 0.0), Vector3(0.18, 1.0, 0.18), TIMBER, 0.0, false)
+	## The great red rose on its stem, before the tower.
+	kit.box(Vector3(9.0, 0.0, 0.0), Vector3(0.22, 3.0, 0.22), Color("#2E7D4F"))
+	for side: float in [-1.0, 1.0]:
+		kit.hull(Vector3(9.0 + side * 0.1, 1.3, 0.0), [Vector3(0, 0, 0), Vector3(0, 0.3, 0),
+				Vector3(side * 0.9, 0.25, 0.35), Vector3(side * 0.9, -0.05, 0.35)],
+				[Vector3(0, 0.06, 0), Vector3(0, 0.36, 0), Vector3(side * 0.9, 0.31, 0.35),
+				Vector3(side * 0.9, 0.01, 0.35)], Color("#3E9A5F"), Color("#3E9A5F"), 0.0, false)
+	kit.hull(Vector3(9.0, 2.9, 0.0), _ngon(8, 1.05), _ngon(8, 0.6, 1.0), Color("#D8102A"),
+			Color("#D8102A"), 0.0, false)
+	kit.hull(Vector3(9.0, 3.9, 0.0), _ngon(8, 0.6), _ngon(8, 0.2, 0.45), Color("#A50C20"),
+			Color("#A50C20"), 0.0, false)
+
+
+## Four corner offsets of an axis-aligned square of half-width `h`, lifted `up`.
+static func _square(h: float, up: float = 0.0) -> Array:
+	return [Vector3(-h, up, -h), Vector3(h, up, -h), Vector3(h, up, h), Vector3(-h, up, h)]
+
+
+## `n` points all at the same apex, for a pyramid over an `n`-gon.
+static func _apex(n: int, up: float) -> Array:
+	var out: Array = []
+	for i: int in n:
+		out.append(Vector3(0.0, up, 0.0))
+	return out
+
+
+## A ring of beams standing in a face of the tower: `flat` lays it in the x face.
+static func _ring(kit: LandmarkKit, at: Vector3, radius: float, tube: float, flat: bool) -> void:
+	for i: int in 10:
+		var a := TAU * i / 10.0
+		var b := TAU * (i + 1) / 10.0
+		var p := Vector3(0.0, cos(a), sin(a)) if flat else Vector3(cos(a), sin(a), 0.0)
+		var q := Vector3(0.0, cos(b), sin(b)) if flat else Vector3(cos(b), sin(b), 0.0)
+		kit.beam(at + p * radius, at + q * radius, tube, GREEN)
+
+
+## `n` offsets round a circle of `radius`, lifted `up`.
+static func _ngon(n: int, radius: float, up: float = 0.0) -> Array:
+	var out: Array = []
+	for i: int in n:
+		var a := TAU * i / n
+		out.append(Vector3(cos(a) * radius, up, sin(a) * radius))
+	return out
+
+
+static func _circle(x: float, z: float, radius: float, n: int) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i: int in n:
+		var a := TAU * i / n
+		out.append(Vector2(x + cos(a) * radius, z + sin(a) * radius))
+	return out
+
+
+static func _rect(x0: float, x1: float, z0: float, z1: float) -> PackedVector2Array:
+	return PackedVector2Array([Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z1)])
 
 
 static func _lake(kit: LandmarkKit) -> void:

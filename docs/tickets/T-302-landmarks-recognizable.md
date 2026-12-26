@@ -134,6 +134,24 @@ Chamberlain and Stanton are kit landmarks, matched to photographs front by front
   agree on two bays each side of a central door, so it was rebuilt that way.
 - Estimates: University Towers' penthouse and mast, The Foundry's storey heights, the Tribune's chimney and wings.
 
+**Second pass on the nine landmarks both reviewers missed (2026-12-26).** Rebuilt closer to their photographs: the
+Reiman campanile and its garden, Lied, Gerdin, State Gym, the Armory, Maple-Willow-Larch, the East Gateway bridge,
+Hilton's south front and the Hansen Center. Their shots now look from the side a visitor sees.
+
+- No ground photograph of the Armory was found; its span follows Day's written account and its roof an
+  aerial. The rise and the rust shade are estimates.
+- State Gym's windows and end parapets follow two photographs of 1913. Pier spacings are read off photographs.
+- Mapped trees still hide part of State Gym's north side and Lied's doors.
+- Not yet blind-tested again.
+
+**Eight chapter houses (2026-12-26).** Delta Upsilon, Theta Delta Chi (the Colonials Club), Phi Gamma Delta, Kappa
+Kappa Gamma, Alpha Gamma Rho, Sigma Phi Epsilon, Iowa House and Beta Theta Pi, with their names left off.
+
+- Checked side by side with their photographs. Phi Gamma Delta, Iowa House and Sigma Phi Epsilon were rebuilt after
+  that check: a one-storey porch, two broad gables round a corner, and a low gabled block.
+- Each has photographs of one or two sides. The other sides and all heights are estimates.
+- The other chapter houses keep their generic outlines.
+
 ## Verdicts
 
 Judged by the builder from [the before and after pictures](../references/t-302-landmarks/) (`before-after-*.jpg`,
@@ -145,7 +163,7 @@ real outline, colour and windows are there but a stranger to Ames would need the
 | Central campus | Campanile, Central Campus, Beardshear, Curtiss, MacKay, Catt, Marston, Morrill, Farm House, Marston Water Tower | Carver, Pearson, Ross, Heady | |
 | Union and library | Memorial Union, Fountain of the Four Seasons, Parks Library, Lake LaVerne | | |
 | West and north campus | campus power plant, Friley, Helser, College of Design, Molecular Biology, Student Innovation Center | State Gym, Beyer, Agronomy, Howe, Hoover, Black, Gerdin, Gilman, Hach, Lied, Armory | |
-| South-east campus | Reiman Gardens, Maple-Willow-Larch, Wallace and Wilson, Frederiksen Court | Vet Med, Kildee, Hansen, Martin, Eaton, Buchanan, Arboretum | University Village, Greek houses |
+| South-east campus | Reiman Gardens, Maple-Willow-Larch, Wallace and Wilson, Frederiksen Court | Vet Med, Kildee, Hansen, Martin, Eaton, Buchanan, Arboretum, eight Greek houses | University Village, the other Greek houses |
 | Iowa State Center | Jack Trice, Hilton, Stephens, Scheman, Fisher, football complex, East Gateway bridge, the lots | | |
 | Campustown | Welch Avenue, University Towers, The Foundry, clock tower, Fire Station 2, Legacy Tower, 23 Twenty, Cyclone Plaza, the Cranford, St. John's | Kingland, The Edge, Memorial Lutheran | Brickstone |
 | Downtown | Main Street, Sheldon-Munn, City Hall, Municipal Building, Masonic Temple, Methodist church, depot, Bandshell, power plant, public library, Tribune building | | |
@@ -154,7 +172,7 @@ real outline, colour and windows are there but a stranger to Ames would need the
 - The plain ones have their true outlines, heights and windows, but no photograph of them was found.
 - The grain elevators stay: T-195 put them there on purpose. Downtown's real one came down in 1979.
 - Owner's decisions (2026-12-26): a little whimsy is welcome and the town need not match 1:1. The grain elevators
-  stay, the Iowa State Center lots stay whole with no building sites drawn, and plain "AMES" lettering is fine.
+  stay, the Iowa State Center lots stay whole with no building sites drawn, and plain "AMES" lettering is fine. The airport is left out.
 - **Blind naming test (2026-12-26).** Two AI reviewers named 54 unlabelled pictures. On first guesses, marked
   against the key, GLM-5.4 got 28 and GLM-5.3-Flash 21; 29 were named by at least one. Neither knows Ames well:
   both took Curtiss for Beardshear, though it matches its photographs. Missed by both and worth a second pass: the

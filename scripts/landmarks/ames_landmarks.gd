@@ -82,6 +82,14 @@ const ALL: Array[Script] = [
 	preload("res://scripts/landmarks/university_towers.gd"),
 	preload("res://scripts/landmarks/the_foundry.gd"),
 	preload("res://scripts/landmarks/ames_tribune.gd"),
+	preload("res://scripts/landmarks/delta_upsilon.gd"),
+	preload("res://scripts/landmarks/colonials_club.gd"),
+	preload("res://scripts/landmarks/phi_gamma_delta.gd"),
+	preload("res://scripts/landmarks/kappa_kappa_gamma.gd"),
+	preload("res://scripts/landmarks/alpha_gamma_rho.gd"),
+	preload("res://scripts/landmarks/sigma_phi_epsilon.gd"),
+	preload("res://scripts/landmarks/beta_theta_pi.gd"),
+	preload("res://scripts/landmarks/iowa_house.gd"),
 ]
 
 static var _replaced: Dictionary = {}
