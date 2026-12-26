@@ -20756,6 +20756,13 @@ func _scenario_stepped_boot_pins() -> void:
 							+ stepped.car_spawner.target_parked \
 	and stepped.city.traffic_graph != null \
 			and stepped.city.traffic_graph.run_count() == 2044
+	print("SIM DATA stepped boot counts (have/want): tourists %d/%d elders %d/%d crumbs %d/%d cars %d/%d" % [
+		stepped.tourist_spawner.living_tourists().size(), want_zone_tourists,
+		stepped.elder_spawner.living_elders().size(), want_zone_elders,
+		stepped.bread_spawner.living_crumbs().size(), stepped.bread_spawner.target_count,
+		stepped.car_spawner.living_cars().size(),
+		stepped.car_spawner.target_moving + stepped.car_spawner.target_parked,
+	])
 	## The staged spawners are regenerated-wired: a forced rebuild must re-seed
 	## them — restarts keep working on the stepped path. (T-177 re-pin) The
 	## "foreign seed" leg becomes the data-identity law: the Ames world is a

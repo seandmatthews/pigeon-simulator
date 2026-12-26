@@ -372,6 +372,7 @@ func _boot_stepped() -> void:
 	_apply_web_diet() ## (T-129, leg 3) Web-only overrides, before any phase runs.
 	_apply_mobile_diet() ## Mobile performance tier (no-op on desktop).
 	player.process_mode = Node.PROCESS_MODE_DISABLED ## The pigeon hangs frozen while the world builds under it.
+	_hold_recycle_scans(true)
 	_boot_run_phase("city_ground", func() -> void: city.generate_step_ground())
 	_signal_web_progress(0.05)
 	await _boot_paint()
@@ -471,11 +472,19 @@ func _boot_stepped() -> void:
 		return
 	_stop_shader_prewarm()
 	_finish_boot()
+	_hold_recycle_scans(false)
 	player.process_mode = Node.PROCESS_MODE_INHERIT ## The world stands under it — the pigeon flies.
 	print("BOOT phase=total ms=%d phases=%d" % [
 			Time.get_ticks_msec() - t0, boot_trace.size()])
 	boot_finished.emit()
 	_signal_web_ready() ## (T-129, leg 2) The web shell fades its loader from here.
+
+
+## Holds the band spawners' recycle scans while the world loads, so a slow load
+## hands over the population it staged, not one the scan has already moved.
+func _hold_recycle_scans(held: bool) -> void:
+	for spawner: BandSpawner in [car_spawner, tourist_spawner]:
+		spawner.set_physics_process(not held)
 
 
 ## (T-129) One boot phase: run it, record and print its ms — the trace line the
