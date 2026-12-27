@@ -674,10 +674,11 @@ func _scenario_ames_data_integrity() -> void:
 	# strip, T-204's south strip and T-205's north strip — every count's v1
 	# census pin and the strips' deltas recorded in the tickets; ames_bbox_east
 	# diff-proves the east+south stories, ames_extension_north the north
-	# story) ---
+	# story. (T-310) +2 buildings, +2 named, +2 authored: the east-edge rule
+	# keeps South Duff's two big stores, both named in the survey) ---
 	var counts: Dictionary = meta.get("counts", {})
-	if int(counts.get("buildings", 0)) != 10783:
-		bad.append("buildings=%s (v4 pin 10783; v3 4960)" % counts.get("buildings"))
+	if int(counts.get("buildings", 0)) != 10785:
+		bad.append("buildings=%s (v4 pin 10783 + T-310's 2 stores; v3 4960)" % counts.get("buildings"))
 	var named_n := 0
 	var authored_n := 0
 	for b: Dictionary in AmesDataPack.buildings():
@@ -685,10 +686,10 @@ func _scenario_ames_data_integrity() -> void:
 			named_n += 1
 		if str(b.get("class", "")) == "authored":
 			authored_n += 1
-	if named_n != 682:
-		bad.append("named_buildings=%d (v4 pin 682; v3 616)" % named_n)
-	if authored_n != 682:
-		bad.append("authored=%d (v4 pin 682 authored-named; v3 616)" % authored_n)
+	if named_n != 684:
+		bad.append("named_buildings=%d (v4 pin 682 + T-310's 2 stores; v3 616)" % named_n)
+	if authored_n != 684:
+		bad.append("authored=%d (v4 pin 682 authored-named + T-310's 2 stores; v3 616)" % authored_n)
 	if AmesDataPack.trees().size() != 6753:
 		bad.append("trees=%d (v4 pin 6753; v3 6106)" % AmesDataPack.trees().size())
 	var t1 := AmesDataPack.pois_of(1).size()
@@ -1932,14 +1933,17 @@ func _scenario_ames_filler_variants() -> void:
 	const S := "ames_filler_variants"
 	## The v4 district totals the dressing inherited (the committed manifest's
 	## own pre-T-206 totals; the bbox scenario pins their pack derivation).
+	## (T-310) +2 residential: South Duff's two big stores, kept by the
+	## east-edge rule, have their centres off every named commercial street,
+	## so the district rule files them as residential.
 	const DISTRICT_TOTALS := {
-		"residential": 9480, "lincolnway": 622, "campus": 292,
+		"residential": 9482, "lincolnway": 622, "campus": 292,
 		"downtown": 272, "campustown": 117,
 	}
 	## Today's landing, pinned exactly (re-pinned per re-bake like bbox_east).
 	const VARIANT_TOTALS := {
 		"residential/gable_hi": 4647, "residential/gable_lo": 4612,
-		"residential/parapet": 220,
+		"residential/parapet": 222, ## (T-310) +2: both stores wear the parapet.
 		"downtown/cornice": 271,
 		"campustown/parapet": 47, "campustown/flat": 47,
 		"campustown/penthouse": 23,
@@ -1948,7 +1952,7 @@ func _scenario_ames_filler_variants() -> void:
 	}
 	const DRESS_TOTALS := {
 		"porch_deck": 2100, "porch_canopy": 2100, "chimney": 1688,
-		"cornice": 377, "parapet": 1609, "screen": 304, "penthouse": 23,
+		"cornice": 377, "parapet": 1619, "screen": 304, "penthouse": 23, ## (T-310) +10 parapets: one on each of the two stores' 10 parts (the larger store's outline is nine).
 	}
 	## The baker's gable law, transcribed (no-self-test): house scale by wall
 	## height AND footprint (T-231), with the ridge-rise backstop.
@@ -3829,8 +3833,11 @@ func _scenario_ames_bbox_east() -> void:
 	const V1_PARKING_HA := 73.6
 	const V1_STREET_KM := 91.93
 	const V1_EXTRA3_KM := 99.6
-	const EAST_BUILDINGS := 711 ## v2 397 (44/3/350); the v3 south widening
-	const EAST_NAMED := 58 ##    grew the box past the strip's southern tail
+	## (T-310) +2 buildings, +2 named: the east-edge rule keeps South Duff's
+	## two big stores, whose centres lie east of the v1 edge, so the census
+	## §6 rule files them in the east strip, both named → authored.
+	const EAST_BUILDINGS := 713 ## v2 397 (44/3/350); the v3 south widening
+	const EAST_NAMED := 60 ##    grew the box past the strip's southern tail
 	const EAST_SEMI := 3 ##      (+113 SE-corner buildings) and the v4 north
 	const EAST_PROCEDURAL := 650 ## widening past its northern tail (+201
 	const EAST_TREES := 78 ##    NE-corner buildings; the east guard fires
@@ -4044,8 +4051,10 @@ func _scenario_ames_bbox_east() -> void:
 					strip_proc += 1
 	if strip != EAST_BUILDINGS or strip_named != EAST_NAMED \
 			or strip_semi != EAST_SEMI or strip_proc != EAST_PROCEDURAL:
-		bad.append("east strip split %d (%d/%d/%d) want %d (%d/%d/%d) — east of "
-				+ "the v1 edge" % [strip, strip_named, strip_semi, strip_proc,
+		## The brackets round the joined halves: `+` binds looser than `%`, so
+		## without them the format reads the second half alone and fails.
+		bad.append(("east strip split %d (%d/%d/%d) want %d (%d/%d/%d) — east of "
+				+ "the v1 edge") % [strip, strip_named, strip_semi, strip_proc,
 				EAST_BUILDINGS, EAST_NAMED, EAST_SEMI, EAST_PROCEDURAL])
 	## The south strip split, the same proof mirrored: south of the v2 south
 	## edge AND west of the v1 east edge — disjoint from the east bucket by
@@ -4069,8 +4078,8 @@ func _scenario_ames_bbox_east() -> void:
 					south_proc += 1
 	if south != SOUTH_BUILDINGS or south_named != SOUTH_NAMED \
 			or south_semi != SOUTH_SEMI or south_proc != SOUTH_PROCEDURAL:
-		bad.append("south strip split %d (%d/%d/%d) want %d (%d/%d/%d) — south "
-				+ "of the v2 edge, west of the v1 east edge" % [south,
+		bad.append(("south strip split %d (%d/%d/%d) want %d (%d/%d/%d) — south "
+				+ "of the v2 edge, west of the v1 east edge") % [south,
 				south_named, south_semi, south_proc, SOUTH_BUILDINGS,
 				SOUTH_NAMED, SOUTH_SEMI, SOUTH_PROCEDURAL])
 	## The north strip split, the same proof mirrored again (T-205): north of
@@ -4095,8 +4104,8 @@ func _scenario_ames_bbox_east() -> void:
 					north_proc += 1
 	if north != NORTH_BUILDINGS or north_named != NORTH_NAMED \
 			or north_semi != NORTH_SEMI or north_proc != NORTH_PROCEDURAL:
-		bad.append("north strip split %d (%d/%d/%d) want %d (%d/%d/%d) — north "
-				+ "of the v3 edge, west of the v1 east edge" % [north,
+		bad.append(("north strip split %d (%d/%d/%d) want %d (%d/%d/%d) — north "
+				+ "of the v3 edge, west of the v1 east edge") % [north,
 				north_named, north_semi, north_proc, NORTH_BUILDINGS,
 				NORTH_NAMED, NORTH_SEMI, NORTH_PROCEDURAL])
 	for key: String in ["buildings_east_strip", "buildings_east_strip_named",
@@ -17630,8 +17639,8 @@ func _scenario_r5_cutover_ledger() -> void:
 	## derivation authority).
 	const RING_REPORT := {
 		## R1 — the base bake + the survival re-base (T-171/T-172/T-173/T-176).
-		"buildings": 10783,
-		"crumb_spots": 31402, ## (T-302) University Village: one per landmark, not per row; Welch Avenue replaces one roof more; (T-310) the mall two.  (T-234 r2) −167: the water placement guard drops
+		"buildings": 10785, ## (T-310) +2: the two big stores on South Duff, kept by the east-edge rule.
+		"crumb_spots": 31401, ## (T-310) −1: those two stores were two named roofs with a crumb each, and are one landmark with one. (T-302) University Village: one per landmark, not per row; Welch Avenue replaces one roof more; (T-310) the mall two.  (T-234 r2) −167: the water placement guard drops
 		## the spots that used to sit ON water (the field lattice on Ada
 		## Hayden's open water, the creek ribbons' wet-side ring points, the
 		## river bank's interior lattice) and the generalized shore rings
@@ -17700,15 +17709,15 @@ func _scenario_r5_cutover_ledger() -> void:
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT
 	## committed tree — the T-207 v6 bake).
 	const BAKE_SCHEMA := "ames_chunks/v7"
-	const BAKE_SHA256 := "c52f17c8aefecf529891ba4c58fe3591ec56d29ea056aedba6b9dfad94c1f2a0" ## (T-302 re-pin: brighter ground, streets and shingles, every count unchanged; T-305 re-pin: the two city tanks moved, 4 tiles changed; T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
+	const BAKE_SHA256 := "6a364533557df52de3c3c21efe7f7396dd39663e4fc06aeaa6a6768b9b4d20ca" ## (T-310 re-pin: the two big stores on South Duff — the 2 chunks they stand in and the manifest changed, massing +2 / dress +10; T-302 re-pin: brighter ground, streets and shingles, every count unchanged; T-305 re-pin: the two city tanks moved, 4 tiles changed; T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
 	const BAKE_TILES := 555
 	const MANIFEST_TOTALS := {
-		"massing": 10783, "roofs": 12870, "dress": 8201, "trees": 8891,
+		"massing": 10785, "roofs": 12870, "dress": 8211, "trees": 8891, ## (T-310) +2 massing, one per store; +10 dress, a parapet on each of their 10 parts (the larger store's outline is nine).
 		"trail_quads": 924, "lawn_tris": 4647, "water_tris": 913, ## (T-236) 375 lakes + 538 river.
 		"placeholders": 106,
 	}
 	const DISTRICT_TOTALS := {
-		"residential": 9480, "lincolnway": 622, "campus": 292,
+		"residential": 9482, "lincolnway": 622, "campus": 292, ## (T-310) +2: the two stores' centres lie off every named commercial street, so the district rule files them as residential.
 		"downtown": 272, "campustown": 117,
 	}
 	## The bbox consts (the pack meta carries them; `ames_bbox_east` /
@@ -17784,12 +17793,14 @@ func _scenario_r5_cutover_ledger() -> void:
 	## ground records add 64 B. No instance moved.
 	## (T-310) The commercial lots' pavement: 35 tile meshes that are
 	## MeshInstances outside this metric, like the highway's and the
-	## landmarks'. The two big stores on South Duff are one kit landmark for
-	## two massing boxes; its two outlines and its plant file polygon ground
-	## records. The audit's values stand here until T-310 re-measures them.
+	## landmarks'; nothing moved. The two big stores on South Duff are two
+	## massing entries the east-edge rule keeps (hidden under the landmark,
+	## so no instance or node moved) and one kit landmark: its two outlines
+	## (43 ring points) and its 51 plant boxes (4 points each) file 247
+	## polygon ground-record points, +1,976 B.
 	const AUDIT_MM_NODES := 2045
 	const AUDIT_INSTANCES := 76661
-	const AUDIT_BUFFER_BYTES := 11811472
+	const AUDIT_BUFFER_BYTES := 11813448
 	const AUDIT_MAX_MM_PER_CHUNK := 12 ## (T-302) Lincoln Way at Stanton: three landmarks share a tile.
 	const AUDIT_CRUISE_DRAWS := 882
 	const AUDIT_HOVER_DRAWS := 87

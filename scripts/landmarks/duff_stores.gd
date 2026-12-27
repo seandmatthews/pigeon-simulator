@@ -10,15 +10,17 @@ extends RefCounted
 ## units round the roofs' edges and none in the smaller store's middle. The
 ## larger store's west face comes from one photograph: a tan wall under a wide
 ## coloured band, a pale strip above it, a glazed entrance under a flat
-## canopy, tall dark light poles and blue cube cart signs by the doors; the
-## aerial shows both stores' door aprons about where the doors stand here.
-## The smaller store's front is an ESTIMATE in the same chain style (no
-## photograph of it was found): a light grey wall, a red-brown band and a
-## dark red canopy.
+## canopy, tall dark light poles and blue cube cart signs by the doors. The
+## smaller store's west front comes from another photograph, of its pickup
+## entrance: grey precast on a darker base, a RED block over the entrance
+## rising past the roof line, a thin silver canopy along the walkway, and a
+## beige north wing under a red strip; it has no band. The aerial shows both
+## stores' door aprons about where the doors stand here.
 ##
 ## Legal: no business name, logo, bullseye or sunburst is drawn anywhere. The
-## bands carry the plain word STORE in the town's block letters, one door
-## carries GARDEN, and every other pole sign is blank but for a white bar.
+## larger store's band and the smaller store's red block carry the plain word
+## STORE in the town's block letters, one door carries GARDEN, and every
+## other pole sign is blank but for a white bar.
 ##
 ## Estimates: eaves 10 m and 11 m, the plant's sizes and heights, the exact
 ## places of the doors along their west faces, the canopy depths, the pole
@@ -82,8 +84,8 @@ const SOUTH_EAVE := 11.0
 ## The dark canopy strips along the west edges of both roofs (aerial): the
 ## lower roof over the front walkways, painted 2 cm above the membrane. Each
 ## is the store's own outline cut at its strip's east boundary; the smaller
-## store's mapped outline leaves its north half out (the canopy there stands
-## beyond the outline, and is not drawn).
+## store's mapped outline leaves its north half out (the lower roof there
+## stands beyond the outline, and is not drawn).
 const NORTH_STRIP: Array[Vector2] = [
 	Vector2(3538.0, 429.29), Vector2(3530.1, 429.3), Vector2(3530.1, 423.4),
 	Vector2(3528.1, 423.4), Vector2(3528.1, 399.8), Vector2(3530.3, 399.8),
@@ -101,11 +103,18 @@ const PARAPET := 0.9 ## The pale lip's height round each roof.
 const COPING := 0.5 ## ... and its width, half on the wall and half on the roof.
 const BAND := 0.3 ## How far the coloured band stands off its wall.
 const LETTER_STANDOFF := 0.08
+const NORTH_BASE_H := 3.2 ## How high the smaller store's darker base course runs.
+const WALK_CANOPY_Y := 4.9 ## The smaller store's walkway canopy, at its underside.
+const NORTH_WALK_REACH := 5.0 ## How far that canopy reaches over the walkway.
+const TOWER_RISE := 3.5 ## How far the red block rises past the smaller store's eave.
+const TOWER_DEPTH := 2.5 ## ... and how deep it sits into the wall it stands on.
 
-const NORTH_WALL := Color("#C9C9C4") ## Light grey precast (estimate).
-const NORTH_BAND := Color("#8E4A3C") ## Red-brown, the chain style's band.
+const NORTH_WALL := Color("#A7A9AA") ## Grey precast panels (the photograph).
+const NORTH_BASE := Color("#7D7F81") ## The darker base course of the same wall.
+const NORTH_RED := Color("#C31432") ## The entrance block, and the north wing's strip.
+const NORTH_BEIGE := Color("#D6CFC0") ## The north wing (the photograph).
 const NORTH_ROOF := Color("#DCD4C5") ## White membrane, brown-stained (aerial).
-const NORTH_CANOPY := Color("#7A2E2A")
+const WALK_CANOPY := Color("#C9CBCD") ## The thin silver canopy along the walkway.
 const SOUTH_WALL := Color("#CFC3A8") ## Tan brick (the photograph, overcast).
 const SOUTH_BAND := Color("#2F6FA8") ## The wide blue band.
 const SOUTH_ROOF := Color("#E5E5E0") ## White membrane roof (aerial).
@@ -117,8 +126,9 @@ const GLASS := Color("#24303A")
 const MULLION := Color("#D8D8D2")
 const WHITE := Color("#F2F1EC")
 const POLE := Color("#B9BCBE") ## Galvanised grey: sign masts and cart-sign posts.
-const FACE_NORTH := Color("#8A3A2E") ## The smaller store's blank sign face.
+const FACE_NORTH := NORTH_RED ## The smaller store's sign face.
 const FACE_SOUTH := Color("#1F3F6E") ## The larger store's.
+const DARK_FRAME := Color("#3A3C3E") ## The smaller store's door frames (the photograph).
 const LAMP := Color("#2B2D30") ## The lot light poles.
 const CUBE := Color("#2F6FA8") ## The cart signs.
 const APRON := Color("#A8A59D") ## Concrete, lighter than the lots' asphalt.
@@ -158,14 +168,16 @@ static func build(kit: LandmarkKit) -> void:
 	kit.frame(Vector2.ZERO)
 	kit.patch(_packed(NORTH_APRON), FLAT, APRON)
 	kit.patch(_packed(SOUTH_APRON), FLAT, APRON)
-	_store(kit, NORTH_RING, NORTH_EAVE, NORTH_WALL, NORTH_ROOF, NORTH_BAND, 6.5, 9.5)
-	_store(kit, SOUTH_RING, SOUTH_EAVE, SOUTH_WALL, SOUTH_ROOF, SOUTH_BAND, 6.0, 10.5)
+	_shell(kit, NORTH_RING, NORTH_EAVE, NORTH_WALL, NORTH_ROOF)
+	_shell(kit, SOUTH_RING, SOUTH_EAVE, SOUTH_WALL, SOUTH_ROOF)
+	_band(kit, SOUTH_RING, SOUTH_BAND, 6.0, 10.5)
 	kit.patch(_packed(NORTH_STRIP), NORTH_EAVE + 0.02, CANOPY_ROOF)
 	kit.patch(_packed(SOUTH_STRIP), SOUTH_EAVE + 0.02, CANOPY_ROOF)
-	## The smaller store's front: a glass portal with a dark red canopy on the
-	## widest step of its west face, the word on the band above it.
-	_entrance(kit, 3535.5, 362.7, 20.0, 5.2, NORTH_CANOPY, 5.0)
-	_letters(kit, "STORE", 3535.5, 8.0, 362.7, 2.2)
+	## The smaller store's front, off the photograph: the pickup doors on the
+	## widest step of its west face, under the walkway canopy and the red
+	## block that carries the word.
+	_north_front(kit)
+	_entrance(kit, 3535.5, 362.7, 20.0, WALK_CANOPY_Y - 0.4, WALK_CANOPY, 0.0, DARK_FRAME)
 	## The larger store's front: the main doors under a white canopy on its
 	## long south bay, the garden door north of it.
 	_entrance(kit, 3509.7, 794.5, 30.0, 5.2, SOUTH_CANOPY, 5.0)
@@ -216,15 +228,11 @@ static func _packed(points: Array[Vector2]) -> PackedVector2Array:
 	return out
 
 
-## One store: its real outline as a plain-walled block with a flat roof, the
-## coloured band and the pale coping following every edge, the band from
-## `band_lo` to `band_hi` up the wall.
-static func _store(kit: LandmarkKit, ring: Array[Vector2], eave: float, wall: Color,
-		roof: Color, band: Color, band_lo: float, band_hi: float) -> void:
-	var outline := PackedVector2Array()
-	for p: Vector2 in ring:
-		outline.append(p)
-	kit.extrude(Vector3.ZERO, outline, eave, wall, roof)
+## Every edge of `ring` that has one: its ends, midpoint, outward normal
+## (settled against the outline), the yaw that lays a box along it, and its
+## length — for the trims that follow the walls.
+static func _edges(ring: Array[Vector2], outline: PackedVector2Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
 	var n := ring.size()
 	for i: int in n:
 		var a := ring[i]
@@ -233,18 +241,82 @@ static func _store(kit: LandmarkKit, ring: Array[Vector2], eave: float, wall: Co
 		if along.length() < 0.01:
 			continue
 		var mid := (a + b) * 0.5
-		var out := Vector2(along.y, -along.x).normalized()
-		if Geometry2D.is_point_in_polygon(mid + out * 0.05, outline):
-			out = -out ## The other side is the street side.
-		var turn := rad_to_deg(atan2(-along.y, along.x))
-		var length := along.length()
-		## Each bar runs its own thickness past both ends: at an outer corner
-		## the two bars then close the mitre, and at a step the run lies inside
-		## the wall.
-		kit.box(Vector3(mid.x + out.x * BAND * 0.5, band_lo, mid.y + out.y * BAND * 0.5),
-				Vector3(length + 2.0 * BAND, band_hi - band_lo, BAND), band, turn, false)
+		var normal := Vector2(along.y, -along.x).normalized()
+		if Geometry2D.is_point_in_polygon(mid + normal * 0.05, outline):
+			normal = -normal ## The other side is the street side.
+		out.append({"a": a, "b": b, "mid": mid, "out": normal,
+				"turn": rad_to_deg(atan2(-along.y, along.x)), "length": along.length()})
+	return out
+
+
+## One store: its real outline as a plain-walled block with a flat roof and
+## the pale coping following every edge. Each coping bar runs its own width
+## past both ends: at an outer corner the two bars then close the mitre, and
+## at a step the run lies over the roof.
+static func _shell(kit: LandmarkKit, ring: Array[Vector2], eave: float, wall: Color,
+		roof: Color) -> void:
+	var outline := _packed(ring)
+	kit.extrude(Vector3.ZERO, outline, eave, wall, roof)
+	for edge: Dictionary in _edges(ring, outline):
+		var mid: Vector2 = edge["mid"]
 		kit.box(Vector3(mid.x, eave, mid.y),
-				Vector3(length + 2.0 * COPING, PARAPET, COPING), CREAM, turn, false)
+				Vector3(float(edge["length"]) + 2.0 * COPING, PARAPET, COPING), CREAM,
+				float(edge["turn"]), false)
+
+
+## The coloured band, `band_lo` to `band_hi` up the wall, following every
+## edge. Each bar runs its own thickness past both ends: at an outer corner
+## the two bars then close the mitre, and at a step the run lies inside the
+## wall.
+static func _band(kit: LandmarkKit, ring: Array[Vector2], band: Color, band_lo: float,
+		band_hi: float) -> void:
+	for edge: Dictionary in _edges(ring, _packed(ring)):
+		var mid: Vector2 = edge["mid"]
+		var normal: Vector2 = edge["out"]
+		kit.box(Vector3(mid.x + normal.x * BAND * 0.5, band_lo, mid.y + normal.y * BAND * 0.5),
+				Vector3(float(edge["length"]) + 2.0 * BAND, band_hi - band_lo, BAND), band,
+				float(edge["turn"]), false)
+
+
+## The smaller store's west front, off the photograph: the darker base course
+## and the thin silver walkway canopy along every west-facing edge and the
+## return between them, so the canopy keeps its reach across the steps; the
+## north wing is beige under a red strip instead. Over the pickup doors'
+## bay, the red block runs from the canopy up past the roof line and carries
+## the word. None of it is solid: a car may park at the wall, and the bird
+## lands on the roof the outline gives.
+static func _north_front(kit: LandmarkKit) -> void:
+	for edge: Dictionary in _edges(NORTH_RING, _packed(NORTH_RING)):
+		var mid: Vector2 = edge["mid"]
+		var normal: Vector2 = edge["out"]
+		var turn := float(edge["turn"])
+		var length := float(edge["length"])
+		var faces_west := normal.x < -0.5
+		## An east-west return of the west front: it lies west of the store's
+		## middle and is neither the north nor the south wall.
+		var is_return := absf(normal.y) > 0.5 \
+				and maxf((edge["a"] as Vector2).x, (edge["b"] as Vector2).x) < 3545.0
+		if not (faces_west or is_return):
+			continue
+		var wing := mid.x > 3539.0 ## The beige north wing.
+		if faces_west:
+			kit.box(Vector3(mid.x + normal.x * 0.04, 0.0, mid.y + normal.y * 0.04),
+					Vector3(length, NORTH_EAVE if wing else NORTH_BASE_H, 0.08),
+					NORTH_BEIGE if wing else NORTH_BASE, turn, false)
+		var strip := WALK_CANOPY if mid.x < 3539.0 else NORTH_RED
+		kit.box(Vector3(mid.x + normal.x * NORTH_WALK_REACH * 0.5, WALK_CANOPY_Y,
+				mid.y + normal.y * NORTH_WALK_REACH * 0.5),
+				Vector3(length, 0.12, NORTH_WALK_REACH), strip, turn, false)
+		if faces_west:
+			kit.box(Vector3(mid.x + normal.x * (NORTH_WALK_REACH - 0.1), WALK_CANOPY_Y - 0.45,
+					mid.y + normal.y * (NORTH_WALK_REACH - 0.1)),
+					Vector3(length, 0.6, 0.2), strip, turn, false)
+	var face_x := 3535.5 - 0.3 ## The red block stands a little proud of the wall.
+	kit.box(Vector3(face_x + TOWER_DEPTH * 0.5, WALK_CANOPY_Y + 0.12, 362.75),
+			Vector3(TOWER_DEPTH, NORTH_EAVE + TOWER_RISE - WALK_CANOPY_Y - 0.12, 31.5),
+			NORTH_RED, 0.0, false)
+	BlockLetters.write(kit, "STORE", Vector3(face_x, 9.0, 362.75), Vector3(0, 0, 1),
+			Vector3.UP, 2.6, WHITE, LETTER_STANDOFF)
 
 
 ## A word in block letters, centred at (`wall_x`, `y`, `zc`) on a west face:
@@ -266,17 +338,20 @@ static func _plant(kit: LandmarkKit, units: Array, eave: float) -> void:
 
 
 ## A glazed entrance set into a west face at `x`: a run of dark glass between
-## pale mullions, under a flat canopy cantilevered `reach` out over the lot.
-## Nothing reaches the ground beside the glass, so a car may park at the wall.
+## `frame` mullions, and, where `reach` is above zero, a flat canopy
+## cantilevered that far out over the lot. Nothing reaches the ground beside
+## the glass, so a car may park at the wall.
 static func _entrance(kit: LandmarkKit, x: float, zc: float, width: float, height: float,
-		canopy: Color, reach: float) -> void:
+		canopy: Color, reach: float, frame: Color = MULLION) -> void:
 	kit.box(Vector3(x - 0.05, 0.0, zc), Vector3(0.1, height, width), GLASS, 0.0, false)
-	kit.box(Vector3(x - 0.12, 0.0, zc), Vector3(0.12, 0.35, width), MULLION.darkened(0.3), 0.0, false)
-	kit.box(Vector3(x - 0.12, height - 0.3, zc), Vector3(0.12, 0.3, width), MULLION, 0.0, false)
+	kit.box(Vector3(x - 0.12, 0.0, zc), Vector3(0.12, 0.35, width), frame.darkened(0.3), 0.0, false)
+	kit.box(Vector3(x - 0.12, height - 0.3, zc), Vector3(0.12, 0.3, width), frame, 0.0, false)
 	var bays := maxi(int(width / 3.5), 1)
 	for i: int in bays + 1:
 		var z := zc - width * 0.5 + width * i / float(bays)
-		kit.box(Vector3(x - 0.12, 0.0, z), Vector3(0.12, height, 0.14), MULLION, 0.0, false)
+		kit.box(Vector3(x - 0.12, 0.0, z), Vector3(0.12, height, 0.14), frame, 0.0, false)
+	if reach <= 0.0:
+		return ## The canopy is the front's own, drawn along its whole walkway.
 	kit.box(Vector3(x - reach * 0.5, height + 0.4, zc), Vector3(reach, 0.35, width + 2.0),
 			canopy, 0.0, false)
 	kit.box(Vector3(x - reach + 0.15, height + 0.15, zc), Vector3(0.3, 0.85, width + 2.0),

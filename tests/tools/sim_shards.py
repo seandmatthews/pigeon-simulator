@@ -36,6 +36,13 @@ WALL_CLOCK = {
     "parking_boot_speedup",
     "survival_boot_speedup",
     "traffic_placement_budget",
+    # (T-310) The pavement's boot budget (`PAVING_BUDGET_MS`): the same law.
+    "commercial_lots_paved",
+    # (T-310) No budget, but its pace leg is a frame-stepped shot at ONE parked
+    # car: beside seven other Godots a hitching physics step can land a drop
+    # on a second car too, and the window books 12, not 6. Alone, and in the
+    # one-process gate, it is the deterministic check it always was.
+    "ames_economy_pins",
 }
 
 # Seconds, for a first run with no measured times yet; the rest count as 1.
