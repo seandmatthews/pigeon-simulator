@@ -261,6 +261,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_cyride_depot_yard) ## T-241 — the CyRide depot stands on its true outline and its yard parks the buses.
 	await _run_scenario(_scenario_parking_lot_asphalt) ## T-249 — every dressed lot is painted; no car stands on grass, none past the core box.
 	await _run_scenario(_scenario_commercial_lots_paved) ## T-310 — every other commercial lot of 0.15 ha or more is paved with stall lines: the rule re-derived whole-list, nothing painted over a street, a building, water or a dressed lot, one mesh per tile, paint only, inside its boot budget.
+	await _run_scenario(_scenario_duff_stores) ## T-310 — South Duff's two big stores stand as one landmark on their real outlines: the east-edge rule kept exactly them, solid on the outline and bare a metre off the front, the doors open onto pavement, only plain words drawn, every mast, pole and cart sign in a lot or on an apron on bare ground clear of streets and buildings, and no parked car under any of them.
 	await _run_scenario(_scenario_parking_boot_speedup) ## T-294 — the parking guards decide what the whole-list walks decided (curb marking, street, rail, the chain) and the derivation fits its boot budget; lot-car shapes ride the server.
 	await _run_scenario(_scenario_ames_economy_pins) ## T-183 — the economy scale: the M2 favor pins diff-proven across the build, the favor benches live at their pack-derived positions with the share loop closing, the reach gate at the spend targets.
 	await _run_scenario(_scenario_laverne_swans) ## T-185 — the LaVerne shore read + the two ambient swans: exactly 2, always in the water, the yield law, the shore polish, the dims re-pin.
@@ -11768,6 +11769,232 @@ func _scenario_commercial_lots_paved() -> void:
 			on_road, in_wall, on_water, on_dressed, outside, off_lot, off_piece, ms, PAVING_BUDGET_MS])
 	_check(S, bad.is_empty(), "; ".join(bad) if not bad.is_empty() else "-")
 	world.queue_free()
+
+
+## (T-310) South Duff's two biggest stores stand as ONE kit landmark on their
+## real outlines, and the avenue's pole signs stand where they claim to. Proves,
+## on a fresh resident world:
+## A. THE EAST-EDGE RULE LANDED EXACTLY THEM — the pack names as kept past the
+##    centre rule (`meta.east_edge_kept`) the two ids the landmark replaces,
+##    each an authored building of the pack, and no other.
+## B. REAL SHAPES, SOLID ON THE OUTLINE — the landmark stands once; at the
+##    midpoint of every ring edge the standing surface is the store's eave one
+##    metre IN, and on every edge that faces west it is bare ground one metre
+##    OUT (the apron and the lot are paint), so what the bird lands on follows
+##    the mapped outline edge for edge.
+## C. THE DOORS OPEN ONTO PAVEMENT — a metre inside every apron edge the
+##    ground is bare (nothing solid) and outside both stores.
+## D. NO BUSINESS NAME — every word the landmark's block letters draw is a
+##    plain word (STORE, GARDEN), and it draws at least one.
+## E. THE SIGNS AND POLES — every mast, lot light and cart sign stands in a
+##    mapped lot or on an apron, on bare ground (visual only: nothing is
+##    solid, so no stall moved for it), half a metre clear of every street's
+##    asphalt and of every building box; every pole sign is blank or carries a
+##    plain word, and at least one carries one.
+## F. NO CAR SHARES THEIR GROUND — no dressing stall or gap slot of any lot
+##    puts its car's footprint over a mast, pole or cart sign; the two store
+##    lots must hold cars, or the check read nothing.
+## Red-before (no landmark): no landmark is named DuffStores.
+func _scenario_duff_stores() -> void:
+	const S := "duff_stores"
+	const PLAIN_WORDS: Array[String] = ["STORE", "GARDEN"]
+	const STORE_LOT_IDS: Array[String] = ["way/196545547", "way/196544343"]
+	const CLEAR_M := 0.5
+	var car_half := Vector2(AmesParking.DRESS_BODY_SIZE.x, AmesParking.DRESS_BODY_SIZE.z) * 0.5
+	var script: Script = null
+	for landmark: Script in AmesLandmarks.ALL:
+		if str(landmark.get_script_constant_map().get("NAME", "")) == "DuffStores":
+			script = landmark
+	if script == null:
+		_check(S, false, "no landmark is named DuffStores — the stores are plain blocks, or absent")
+		return
+	var facts: Dictionary = script.get_script_constant_map()
+	var bad: PackedStringArray = PackedStringArray()
+	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	world.position = AMES_WORLD_OFFSET
+	add_child(world)
+	await get_tree().physics_frame
+	var rings: Array[PackedVector2Array] = [
+		_vec2_ring(facts["NORTH_RING"]), _vec2_ring(facts["SOUTH_RING"])]
+	var eaves: Array[float] = [float(facts["NORTH_EAVE"]), float(facts["SOUTH_EAVE"])]
+	var aprons: Array[PackedVector2Array] = [
+		_vec2_ring(facts["NORTH_APRON"]), _vec2_ring(facts["SOUTH_APRON"])]
+
+	## --- A. the rule kept exactly the two stores -----------------------------
+	var replaces: Array = facts["REPLACES"]
+	var kept: Array = AmesDataPack.meta().get("east_edge_kept", [])
+	if kept.size() != replaces.size():
+		bad.append("the pack says the east-edge rule kept %d buildings; the landmark replaces %d" % [
+				kept.size(), replaces.size()])
+	for id: String in replaces:
+		if not kept.has(id):
+			bad.append("%s is not among the buildings the east-edge rule kept" % id)
+		var building: Dictionary = AmesDataPack.building_by_id(id)
+		if building.is_empty() or str(building.get("class", "")) != "authored":
+			bad.append("%s is not an authored building of the pack" % id)
+	for id: Variant in kept:
+		if not replaces.has(id):
+			bad.append("the east-edge rule kept %s, which no landmark builds" % str(id))
+
+	## --- B. solid on the outline ----------------------------------------------
+	if world.find_children("HeroDuffStores", "Node3D", true, false).size() != 1:
+		bad.append("the stores do not stand exactly once")
+	var record: Dictionary = world.landmark_parts.get("DuffStores", {})
+	var eave_off := 0
+	var west_solid := 0
+	var edges := 0
+	var west_edges := 0
+	for s: int in rings.size():
+		var ring: PackedVector2Array = rings[s]
+		for i: int in ring.size():
+			var mid := (ring[i] + ring[(i + 1) % ring.size()]) * 0.5
+			var along := ring[(i + 1) % ring.size()] - ring[i]
+			var out := Vector2(along.y, -along.x).normalized()
+			if Geometry2D.is_point_in_polygon(mid + out * 0.05, ring):
+				out = -out
+			edges += 1
+			var inside := world.ground_height(world.to_global(
+					Vector3(mid.x - out.x, 0.0, mid.y - out.y)))
+			if absf(inside - eaves[s]) > 0.01:
+				eave_off += 1
+			## East of the stores lies the scenery strip; the front is what the
+			## apron and the lot must leave clear.
+			if out.x < -0.5:
+				west_edges += 1
+				if world.ground_height(world.to_global(
+						Vector3(mid.x + out.x, 0.0, mid.y + out.y))) > 0.0:
+					west_solid += 1
+	if eave_off > 0:
+		bad.append("%d of %d edge midpoints do not stand at their store's eave" % [eave_off, edges])
+	if west_solid > 0 or west_edges == 0:
+		bad.append("%d of %d west-front edge midpoints have solid ground a metre outside" % [
+				west_solid, west_edges])
+
+	## --- C. the aprons ---------------------------------------------------------
+	var apron_probes := 0
+	for apron: PackedVector2Array in aprons:
+		for i: int in apron.size():
+			var mid := (apron[i] + apron[(i + 1) % apron.size()]) * 0.5
+			var along := apron[(i + 1) % apron.size()] - apron[i]
+			var out := Vector2(along.y, -along.x).normalized()
+			if Geometry2D.is_point_in_polygon(mid + out * 0.05, apron):
+				out = -out
+			var probe := mid - out
+			if not Geometry2D.is_point_in_polygon(probe, apron):
+				continue ## The strip is narrower than a metre here.
+			apron_probes += 1
+			if world.ground_height(world.to_global(Vector3(probe.x, 0.0, probe.y))) > 0.0:
+				bad.append("something solid stands on an apron at %s" % str(probe))
+				break
+			for ring: PackedVector2Array in rings:
+				if Geometry2D.is_point_in_polygon(probe, ring):
+					bad.append("an apron probe lies inside a store at %s" % str(probe))
+					break
+	if apron_probes < 10:
+		bad.append("only %d apron probes read" % apron_probes)
+
+	## --- D. plain words only ---------------------------------------------------
+	var words: Array = record.get("words", [])
+	if words.is_empty():
+		bad.append("the landmark draws no word: its bands and signs are blank")
+	for word: Variant in words:
+		if not PLAIN_WORDS.has(str(word)):
+			bad.append("the landmark draws a word that is not a plain one")
+
+	## --- E. the signs and the poles -------------------------------------------
+	var posts: Array = [] ## [x, z, the thing's half width]
+	var lettered := 0
+	for pylon: Array in facts["PYLONS"]:
+		var word := str(pylon[6])
+		if word != "":
+			lettered += 1
+			if not PLAIN_WORDS.has(word):
+				bad.append("a pole sign carries a word that is not a plain one")
+		posts.append([float(pylon[0]), float(pylon[1]), 0.4])
+	if lettered == 0:
+		bad.append("no pole sign carries a word")
+	for at: Vector2 in facts["LIGHTS"]:
+		posts.append([at.x, at.y, 0.15])
+	for at: Vector2 in facts["CARTS"]:
+		posts.append([at.x, at.y, 0.5])
+	var lot_rings: Array[PackedVector2Array] = []
+	for lot: Dictionary in AmesDataPack.parking():
+		var poly: Array = lot.get("polygon", [])
+		if poly.size() >= 3:
+			lot_rings.append(AmesBaker._pack_points(poly))
+	var off_lot := 0
+	var solid := 0
+	var on_road := 0
+	var in_wall := 0
+	for post: Array in posts:
+		var p := Vector2(float(post[0]), float(post[1]))
+		var half := float(post[2])
+		var held := false
+		for ring: PackedVector2Array in lot_rings:
+			if Geometry2D.is_point_in_polygon(p, ring):
+				held = true
+				break
+		for ring: PackedVector2Array in aprons:
+			if Geometry2D.is_point_in_polygon(p, ring):
+				held = true
+		if not held:
+			off_lot += 1
+		if world.ground_height(world.to_global(Vector3(p.x, 0.0, p.y))) > 0.0:
+			solid += 1
+		for street: Dictionary in AmesDataPack.streets():
+			var run: Array = street.get("points", [])
+			var asphalt := float(street.get("width_m", 0.0)) * 0.5 + half + CLEAR_M
+			for k: int in run.size() - 1:
+				if _point_seg_dist(p, Vector2(float(run[k][0]), float(run[k][1])),
+						Vector2(float(run[k + 1][0]), float(run[k + 1][1]))) < asphalt:
+					on_road += 1
+					break
+		for building: Dictionary in AmesDataPack.buildings():
+			var c: Array = building["centroid"]
+			var size: Array = building["bbox_m"]
+			if absf(p.x - float(c[0])) < float(size[0]) * 0.5 + half \
+					and absf(p.y - float(c[1])) < float(size[1]) * 0.5 + half:
+				in_wall += 1
+				break
+	if off_lot + solid + on_road + in_wall > 0:
+		bad.append("posts off every lot and apron %d, on solid ground %d, on a street %d, in a building box %d" % [
+				off_lot, solid, on_road, in_wall])
+
+	## --- F. no car shares their ground ----------------------------------------
+	var checked := 0
+	var near := 0
+	var shared := 0
+	for lot: AmesParking.Lot in world.parking.lots:
+		if STORE_LOT_IDS.has(lot.id):
+			checked += lot.stalls.size() + lot.gaps.size()
+		for xf: Transform3D in lot.stalls + lot.gaps:
+			var origin := Vector2(xf.origin.x, xf.origin.z)
+			for post: Array in posts:
+				if origin.distance_to(Vector2(float(post[0]), float(post[1]))) > 8.0:
+					continue
+				near += 1
+				var local := xf.affine_inverse() * Vector3(float(post[0]), 0.0, float(post[1]))
+				if absf(local.x) < car_half.x + float(post[2]) + 0.05 \
+						and absf(local.z) < car_half.y + float(post[2]) + 0.05:
+					shared += 1
+	if checked == 0:
+		bad.append("the two store lots hold no dressing car — the ground-sharing check read nothing")
+	if shared > 0:
+		bad.append("%d cars share the ground of a mast, pole or cart sign" % shared)
+
+	print("SIM DATA %s: kept %d; %d ring edges (eave off %d), %d west-front edges (solid outside %d); apron probes %d; words %d; posts %d (off lot %d, solid %d, on street %d, in building %d), lettered signs %d; store-lot cars %d, near checks %d, shared %d" % [
+			S, kept.size(), edges, eave_off, west_edges, west_solid, apron_probes, words.size(),
+			posts.size(), off_lot, solid, on_road, in_wall, lettered, checked, near, shared])
+	_check(S, bad.is_empty(), "; ".join(bad) if not bad.is_empty() else "-")
+	world.queue_free()
+
+
+## A landmark constant's `Array[Vector2]` as the packed ring the ring tests take.
+func _vec2_ring(points: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p: Vector2 in points:
+		out.append(p)
+	return out
 
 
 ## (T-310) The paving rule by brute force: the street clouds whole (no cells),

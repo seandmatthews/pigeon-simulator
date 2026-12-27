@@ -24,6 +24,11 @@
   "bbox_east_note": "v2 (T-203): east edge widened +248 m for Bandshell Park + the S Duff corridor context; buildings east of core_bbox_east_v1 classify by the census §6 rule (build_buildings)",
   "bbox_south_note": "v3 (T-204): south edge widened +1.0 km to 42.0030 (SUMMARY §3's planned window) for Reiman Gardens + the ISU Vet Med campus + the south blocks; buildings south of core_bbox_south_v2 classify by the census §6 rule (build_buildings)",
   "bbox_north_note": "v4 (T-205): north edge widened to 42.0780 past the whole Ada Hayden Heritage Park (relation 12032468, bbox lat 42.05999..42.07618 — the ticket's twin-lakes/trail-ring criteria need the park at data geometry and walkable; SUMMARY §3's own +1.6 km north window (42.0500) stops ~2 km short of it), landing the park + Moore Memorial + Inis Grove + The Cafe (2616 Northridge Pkwy) + the north blocks; buildings north of core_bbox_north_v3 classify by the census §6 rule. v4 also joins named water bodies (>= 1 ha) and the north parks' trails (build_water / build_trails).",
+  "east_edge_note": "T-310 (no version bump — the census grew by two): a footprint the centre rule leaves out is kept when it straddles the core's EAST edge and no other, is 2,000 m² or more, and part of its outline lies inside the core. It lands the two biggest stores on South Duff; east_edge_kept names them.",
+  "east_edge_kept": [
+   "way/186655755",
+   "way/98658314"
+  ],
   "water_river_note": "T-236 (no version bump — an array grows, the schema does not): the South Skunk River joins water[] as kind=river, LAST, after the creeks — a mapped bank polygon (relation 1782893) clipped to the core edge, with no centerlines (so no T-176 crumb ring rides it); width is the mapped banks', never an estimate (build_rivers).",
   "poi_facing_note": "T-238 (no version bump): hickory_park's facing_deg follows its survey frontage street (South Duff Avenue) through POI_FRONTAGE — the nearest street of any name was Meadow Lane Court behind the building (37°).",
   "highway_note": "T-309 (no version bump — one key joins, the T-236/T-240/T-304 law): `highway` is US 30 as SCENERY — {ways, trees}. Every motorway / trunk way over the core box grown 50 m (links and nameless ways included) by the streets' own midpoint rule, one entry per run: the OSM centreline with class, ref, oneway, lanes, bridge and layer. Its widths are ESTIMATES (width_source says so). The highway carries no traffic: it is not in `streets`, ROAD_CLASSES is unchanged, and the traffic graph, the street census, the car fleet and the pedestrians do not move. `trees` is the interchange's canopy (the loop island's grove, the row along the diagonal ramp, the wood beside the slip ramp), planted from the USGS aerial and drawn at runtime.",
@@ -36,11 +41,11 @@
   },
   "outlines_note": "T-303 (v5): every building with a readable outline carries its walls. `yaw` (radians, omitted when 0) is Godot's rotation about +Y of the building's local frame; `parts` is a list of disjoint [cx, cz, w, d] rectangles in world metres, w along the yawed local x and d along its local z. `parts` is omitted when the building IS its bounding box (one axis-aligned rectangle of bbox_m at centroid) - that is most of the town. A height of exactly 10 m per tagged level was a bad import: those buildings carry height_m null and height_src 'levels' (or 'facts', from tools/ames_building_facts.csv, when that optional file overrides them). centroid and bbox_m are unchanged.",
   "outlines": {
-   "buildings": 10781,
+   "buildings": 10783,
    "median_err": 0.0605,
    "rotated": 3911,
-   "multi_part": 2506,
-   "bbox_only": 5449,
+   "multi_part": 2507,
+   "bbox_only": 5450,
    "levels_only": 11,
    "facts_joined": 512
   },
@@ -51,12 +56,12 @@
   },
   "facing_convention": "compass degrees, 0 = north (-Z), 90 = east (+X); Godot yaw = -deg_to_rad(facing_deg)",
   "counts": {
-   "buildings": 10783,
-   "named_buildings": 682,
-   "authored_buildings": 682,
+   "buildings": 10785,
+   "named_buildings": 684,
+   "authored_buildings": 684,
    "procedural_buildings": 10101,
-   "buildings_east_strip": 711,
-   "buildings_east_strip_named": 58,
+   "buildings_east_strip": 713,
+   "buildings_east_strip_named": 60,
    "buildings_east_strip_semi_tagged": 3,
    "buildings_east_strip_procedural": 650,
    "buildings_south_strip": 713,
@@ -267628,6 +267633,82 @@
    ]
   },
   {
+   "id": "way/186655755",
+   "name": "Walmart Supercenter",
+   "class": "authored",
+   "census_class": "authored-named",
+   "levels": null,
+   "height_m": null,
+   "centroid": [
+    3574.77,
+    742.21
+   ],
+   "bbox_m": [
+    130.1,
+    184.6
+   ],
+   "wgs84": [
+    -93.606925,
+    42.016098
+   ],
+   "parts": [
+    [
+     3575.1,
+     736.82,
+     95.81,
+     173.74
+    ],
+    [
+     3522.83,
+     765.97,
+     8.72,
+     125.84
+    ],
+    [
+     3631.4,
+     750.09,
+     16.79,
+     44.11
+    ],
+    [
+     3562.94,
+     826.29,
+     71.49,
+     5.2
+    ],
+    [
+     3514.39,
+     794.53,
+     8.16,
+     39.16
+    ],
+    [
+     3519.88,
+     658.52,
+     14.64,
+     17.13
+    ],
+    [
+     3514.39,
+     718.35,
+     8.16,
+     30.61
+    ],
+    [
+     3582.51,
+     831.69,
+     32.37,
+     5.61
+    ],
+    [
+     3628.58,
+     657.53,
+     11.15,
+     15.17
+    ]
+   ]
+  },
+  {
    "id": "way/186726454",
    "name": "Cinemark Movies 12",
    "class": "authored",
@@ -366285,6 +366366,26 @@
      20.3,
      19.88
     ]
+   ]
+  },
+  {
+   "id": "way/98658314",
+   "name": "Target",
+   "class": "authored",
+   "census_class": "authored-named",
+   "levels": null,
+   "height_m": null,
+   "centroid": [
+    3581.97,
+    368.59
+   ],
+   "bbox_m": [
+    107.7,
+    121.5
+   ],
+   "wgs84": [
+    -93.606838,
+    42.019462
    ]
   },
   {

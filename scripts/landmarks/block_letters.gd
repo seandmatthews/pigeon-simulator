@@ -37,6 +37,7 @@ static func width(text: String, height: float) -> float:
 ## middle of the text and `thickness` how far the letters stand off the surface.
 static func write(kit: LandmarkKit, text: String, at: Vector3, right: Vector3, up: Vector3,
 		height: float, color: Color, thickness: float = 0.15) -> void:
+	kit.words.append(text) ## On the record, so a gate can read what a sign says.
 	var cell := height / 7.0
 	var start := at - right * width(text, height) * 0.5 + up * height * 0.5
 	for i: int in text.length():

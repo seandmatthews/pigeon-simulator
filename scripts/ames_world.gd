@@ -3785,6 +3785,7 @@ func _build_landmarks(chunk_root: Node3D, tile: Vector2i, center: Vector3,
 		landmark_parts[str(facts["NAME"])] = {
 			"bounds": kit.bounds(), "parts": kit.parts, "perch": kit.perch,
 			"walls": kit.walls.size(), "triangles": kit.verts.size() / 3,
+			"words": kit.words,
 		}
 
 

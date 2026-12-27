@@ -27,6 +27,7 @@ var colors := PackedColorArray()
 var solids: Array[Dictionary] = [] ## {shape, xf}
 var tops: Array[Dictionary] = [] ## {ring, top}: standing surfaces.
 var parts: Array[Dictionary] = [] ## {name, lo, hi}: bounds of each call, for the gates.
+var words: Array[String] = [] ## Every word the block letters drew, in draw order, for the gates.
 var perch := Vector3.INF ## Where the roof crumb lies.
 
 var _frame := Transform3D.IDENTITY
