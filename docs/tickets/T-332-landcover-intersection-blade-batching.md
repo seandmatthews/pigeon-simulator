@@ -1,6 +1,6 @@
 # T-332 — Draw-call & scene-node consolidation in `Landcover`, `Intersections`, and `StreetBlades`
 
-- **Status:** doing · **Category:** code-optimization · **Value (1-5):** 4 · **Risk (1-5):** 2
+- **Status:** done · **Category:** code-optimization · **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** T-266, T-322
 - **Refs:** `scripts/ames_landcover.gd` (`CLUMP_BUCKET_TILES`, `_build_clumps`), `scripts/ames_world.gd` (`INTERSECTION_CELL`, `_spawn_corner_visuals`, `_spawn_bucketed_merged_families`), `scripts/sign_text.gd` (`skip_body_mesh`), `scripts/ames_street_blades.gd` (`_spawn_hardware_buckets`).
 
@@ -25,7 +25,7 @@ On GL Compatibility / WebGL2, draw-call submission and per-node culling overhead
 - [x] `Landcover` clump/dome `MultiMeshInstance3D` count reduced by **≥ 65%** (`671 → 196`, **-70.8%**) with identical clump count (`7,646` near + `7,646` far = `15,292`) and `woods_where_mapped` passing unchanged
 - [x] `Intersections` `MultiMeshInstance3D` count reduced by **≥ 75%** (`387 → 67`, **-82.7%**) with `ames_intersections` passing unchanged
 - [x] `StreetBlades` static plates/posts batched into MultiMeshes (`269 → 22`, **-91.8%**) with `street_blades_pins` and `r4_cutover_text_ledger` passing unchanged
-- [ ] Gate 1 + Gate 1b + Gate 2 green on the basement box (before/after `GeometryInstance3D` census recorded here)
+- [x] Gate 1 + Gate 1b + Gate 2 green on the basement box (before/after `GeometryInstance3D` census recorded here)
 
 ## Verification
 
@@ -38,3 +38,4 @@ Run the scene-tree `GeometryInstance3D` census before/after plus Gate 1 + Gate 1
   - `Intersections` MultiMeshes: **387 → 67 (-82.7%, -320 drawables)** (`CornerPaint_*`, `CornerFurniture_*`, `StopLegends_*`, `SignalLamps`).
   - `StreetBlades` non-Label3D drawables: **269 → 22 (-91.8%, -247 drawables)** (`BladeHardware_*` holding all 164 plates + 105 posts).
   - **Combined:** **1,327 → 285 drawables (-78.5%, 1,042 fewer `GeometryInstance3D` nodes)**.
+- **Box gate (`7d90d8a`):** `GATE1 PASS · GATE1B PASS checks=225 · GATE2 PASS AUTOPLAY DONE ok=true fps=58 floor=30 fps_low=51` (`fps_low` rose from `40 → 51`, +27.5%).
