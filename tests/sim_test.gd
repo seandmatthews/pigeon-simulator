@@ -282,6 +282,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_ames_materials_shader_diet) ## T-331 — water shares ground's compiled Shader, still foliage compiles out TIME/sin(), and facade carries far early-out + streamlined mobile variant.
 	await _run_scenario(_scenario_draw_call_consolidation) ## T-332 — Landcover clumps, Intersections static furniture/paint, and StreetBlades plates/posts are consolidated into bucketed MultiMeshes within strict draw-call ceilings.
 	await _run_scenario(_scenario_unranged_world_geometry) ## T-333 — every GeometryInstance3D under AmesWorld has a visibility_range_end except the ground plate and city-wide monolithic LotFlats/SignalLamps.
+	await _run_scenario(_scenario_streamed_mount_and_tree_buffer) ## T-334 — streamed mounts skip discarded baked record builders, and bulk `_build_trees()` buffer matches per-instance transforms/colors.
 	await _run_scenario(_scenario_r3_cutover_swap_set) ## T-196 — the R3 cutover: the ring's swap set complete (every hero ticket's slot swapped, zero orphan placeholders at hero positions), the supersede identity against the ring table, the honest LOD0 remainder intact.
 	await _run_scenario(_scenario_sign_text_legibility) ## T-197 — the sign capability: typology scenes at their pinned dims and letter heights, faces on the bundled OFL font at cap-true pixel sizes, the legibility budget locked per typology.
 	await _run_scenario(_scenario_credits_screen_content) ## T-197 — the credits screen: the three attribution classes (OSM, photos, font) live on the title screen.
@@ -29354,10 +29355,13 @@ func _scenario_streamed_world_matches() -> void:
 				if not PER_CHUNK_REPORT.has(key) and streamed.last_report[key] != want_report[key]:
 					bad.append("boot report: %s is %s, want %s" % [
 							key, streamed.last_report[key], want_report[key]])
+			var stream_t0 := Time.get_ticks_usec()
 			for tile: Vector2i in streamed._manifest_by_tile:
 				streamed.stream_update_for_pos(Vector3(
 						(tile.x + 0.5) * AmesBaker.CHUNK_SIZE, 0.0,
 						(tile.y + 0.5) * AmesBaker.CHUNK_SIZE), Vector3.ZERO, 64)
+			var stream_ms := float(Time.get_ticks_usec() - stream_t0) * 0.001
+			print("SIM DATA streamed_world_matches: remaining_mount_ms=%.1f" % stream_ms)
 	var metrics := streamed.render_metrics()
 	for key: String in ["chunk_count", "mm_nodes", "instances"]:
 		if metrics[key] != want_metrics[key]:
@@ -30902,6 +30906,121 @@ func _scenario_unranged_world_geometry() -> void:
 		bad.append("unranged count=%d > 3 (was 184): %s" % [unranged.size(), ", ".join(unranged)])
 	print("SIM DATA %s: total_gi=%d unranged=%d (was 184) allowlist=[%s]" % [
 			S, total_gi, unranged.size(), ", ".join(unranged)])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-334) Verifies two chunk-mount optimizations:
+##   A. `_build_trees()` bulk `mm.buffer` matches the reference Basis(UP, a)
+##      scaled transform + Color for every tree instance across sampled chunks.
+##   B. Streamed chunk mounts (`_records_baked == true`) take the skip path
+##      without touching `_chunks`, `_ground_polys`, `_roof_spots`,
+##      `_hero_roof_tops`, or `_fabric_row_slots`.
+func _scenario_streamed_mount_and_tree_buffer() -> void:
+	const S := "streamed_mount_and_tree_buffer"
+	var bad := PackedStringArray()
+	var world := _city as AmesWorld
+	var manifest := AmesBaker.read_manifest(AmesWorld.CHUNKS_DIR)
+	var checked_chunks := 0
+	var checked_trees := 0
+	var max_err := 0.0
+	for entry: Dictionary in manifest.get("chunks", []):
+		if checked_chunks >= 12:
+			break
+		var tile := Vector2i(int(entry["cx"]), int(entry["cz"]))
+		var cnode := world.get_node_or_null("Chunks/Chunk_%d_%d" % [tile.x, tile.y]) as Node3D
+		if cnode == null:
+			continue
+		var has_tree_mm := false
+		for arch: String in [AmesBaker.TREE_OAK, AmesBaker.TREE_BOULEVARD, AmesBaker.TREE_SHORE]:
+			if cnode.get_node_or_null("Trees%s" % arch.capitalize()) != null:
+				has_tree_mm = true
+				break
+		if not has_tree_mm:
+			continue
+		var doc := AmesBaker.read_chunk(AmesWorld.CHUNKS_DIR, str(entry["file"]))
+		var trees: Array = doc.get("trees", [])
+		var center := cnode.position
+		var by_arch: Dictionary = {}
+		for i: int in trees.size():
+			var a := str(trees[i]["t"])
+			if not by_arch.has(a):
+				by_arch[a] = []
+			(by_arch[a] as Array).append(i)
+		for arch: String in [AmesBaker.TREE_OAK, AmesBaker.TREE_BOULEVARD, AmesBaker.TREE_SHORE]:
+			var idxs: Array = by_arch.get(arch, [])
+			if idxs.is_empty():
+				continue
+			var mmi := cnode.get_node_or_null("Trees%s" % arch.capitalize()) as MultiMeshInstance3D
+			if mmi == null or mmi.multimesh == null or mmi.multimesh.instance_count != idxs.size():
+				bad.append("chunk %s Trees%s missing or count mismatch" % [str(tile), arch])
+				continue
+			var buf := AmesWorld._pack_trees_buffer(trees, idxs, center)
+			if buf.size() != idxs.size() * 16:
+				bad.append("chunk %s Trees%s buffer len %d != %d" % [
+						str(tile), arch, buf.size(), idxs.size() * 16])
+				continue
+			for k: int in idxs.size():
+				var tr: Dictionary = trees[idxs[k]]
+				var p: Array = tr["p"]
+				var s: Array = tr["s"]
+				var c: Array = tr["c"]
+				var rot := Basis(Vector3.UP, float(tr.get("a", 0.0)))
+				var b := Basis(rot.x * float(s[0]), rot.y * float(s[1]), rot.z * float(s[2]))
+				var o := Vector3(float(p[0]), float(p[1]), float(p[2])) - center
+				var off := k * 16
+				var want: Array[float] = [
+					b.x.x, b.y.x, b.z.x, o.x,
+					b.x.y, b.y.y, b.z.y, o.y,
+					b.x.z, b.y.z, b.z.z, o.z,
+					float(c[0]), float(c[1]), float(c[2]), 1.0,
+				]
+				var err := 0.0
+				for j: int in 16:
+					err = maxf(err, absf(buf[off + j] - want[j]))
+				max_err = maxf(max_err, err)
+				if err > 1e-4 and bad.size() < 4:
+					bad.append("tree %s[%d] err=%.6f" % [arch, k, err])
+				checked_trees += 1
+		checked_chunks += 1
+	if checked_trees < 500:
+		bad.append("only checked %d trees (want >= 500)" % checked_trees)
+
+	## Leg B: streamed mount skip path.
+	var prev_override := AmesWorld.stream_override
+	AmesWorld.stream_override = 1
+	var streamed := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	streamed.position = Vector3(-9200.0, 0.0, 9200.0)
+	add_child(streamed)
+	var boot_chunks := int(streamed.render_metrics()["chunk_count"])
+	if not streamed._records_baked:
+		bad.append("streamed world did not load baked records")
+	if streamed._skipped_baked_record_mounts != boot_chunks:
+		bad.append("boot skipped=%d != boot_chunks=%d" % [
+				streamed._skipped_baked_record_mounts, boot_chunks])
+	var before_counts := [
+		streamed._chunks.size(), streamed._ground_polys.size(),
+		streamed._roof_spots.size(), streamed._hero_roof_tops.size(),
+		streamed._fabric_row_slots.size(),
+	]
+	streamed.stream_update_for_pos(Vector3(2800.0, 30.0, -250.0), Vector3.ZERO, 32)
+	var after_chunks := int(streamed.render_metrics()["chunk_count"])
+	var after_counts := [
+		streamed._chunks.size(), streamed._ground_polys.size(),
+		streamed._roof_spots.size(), streamed._hero_roof_tops.size(),
+		streamed._fabric_row_slots.size(),
+	]
+	if after_chunks <= boot_chunks:
+		bad.append("streamed update mounted no additional chunks")
+	if streamed._skipped_baked_record_mounts != after_chunks:
+		bad.append("after update skipped=%d != chunks=%d" % [
+				streamed._skipped_baked_record_mounts, after_chunks])
+	if after_counts != before_counts:
+		bad.append("baked record counts mutated on streamed mount: %s -> %s" % [
+				str(before_counts), str(after_counts)])
+	streamed.free()
+	AmesWorld.stream_override = prev_override
+	print("SIM DATA %s: checked_chunks=%d checked_trees=%d max_err=%.7f streamed_skips=%d" % [
+			S, checked_chunks, checked_trees, max_err, after_chunks])
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 

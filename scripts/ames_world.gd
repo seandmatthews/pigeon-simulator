@@ -584,6 +584,7 @@ var _stream_scan_clock: float = 0.0
 ## True when a streamed world loaded the whole town's baked records at boot:
 ## chunks mounting later must not file their own a second time.
 var _records_baked: bool = false
+var _skipped_baked_record_mounts: int = 0 ## (T-334) Streamed chunk mounts that skipped discarded record builders.
 
 
 static func is_streamed() -> bool:
@@ -955,6 +956,7 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 		var t := Vector2i(int(entry["cx"]), int(entry["cz"]))
 		_manifest_by_tile[t] = entry
 	_records_baked = false
+	_skipped_baked_record_mounts = 0
 	if is_streamed():
 		_boot_chunks_queue = _spawn_region_entries()
 		var records := AmesChunkRecords.load_for(bake_sha256())
@@ -3860,25 +3862,11 @@ func _build_chunk_from_text(entry: Dictionary, text: String,
 	var back_again := _stream_seen.has(tile)
 	_stream_seen[tile] = true
 	var cost_before := Vector3i(_mm_count, _instance_count, _buffer_bytes)
-	## The baked records already hold this chunk's. Building it files them again,
-	## so let it file into empty ones and put the town's back — including the
-	## ground-poly spatial grid and count so `ground_height()` does not re-index
-	## 3,131 polygons after every streamed mount (T-321).
-	var chunks := _chunks
-	var ground_polys := _ground_polys
-	var ground_poly_grid := _ground_poly_grid
-	var ground_poly_count := _ground_poly_count
-	var roof_spots := _roof_spots
-	var hero_roof_tops := _hero_roof_tops
-	var fabric_row_slots := _fabric_row_slots
-	_chunks = {}
-	_ground_polys = []
-	_ground_poly_grid = {}
-	_ground_poly_count = -1
-	_roof_spots = []
-	_hero_roof_tops = {}
-	_fabric_row_slots = []
-	## A chunk that comes back must not file its trees and hero parts twice.
+	## (T-334) `_mount_chunk` and the hero builders skip filing `_chunks`,
+	## `_ground_polys`, `_roof_spots`, `_hero_roof_tops`, and `_fabric_row_slots`
+	## whenever `_records_baked` is true, so no throwaway save/restore is needed.
+	## A chunk that comes back after unload must still not file its trees and
+	## hero parts twice.
 	var tree_crowns := _tree_crowns
 	var marston := marston_hero_parts
 	var tanks := civic_tank_hero_parts
@@ -3898,13 +3886,6 @@ func _build_chunk_from_text(entry: Dictionary, text: String,
 		civic_tank_hero_parts = tanks
 		elevator_hero_parts = elevator
 		cyride_hero_parts = cyride
-	_chunks = chunks
-	_ground_polys = ground_polys
-	_ground_poly_grid = ground_poly_grid
-	_ground_poly_count = ground_poly_count
-	_roof_spots = roof_spots
-	_hero_roof_tops = hero_roof_tops
-	_fabric_row_slots = fabric_row_slots
 	return true
 
 
@@ -3962,15 +3943,18 @@ func _mount_chunk(entry: Dictionary, tile: Vector2i, chunk: Dictionary) -> void:
 
 	_build_chunk_occluder(chunk_root, chunk, center)
 	var chunk_body := _build_chunk_colliders(chunk_root, chunk, center)
-	_build_ground_record(chunk)
-	_collect_roof_spots(chunk) ## (T-176) the roof-crumb hosts, while the doc is in hand.
+	if not _records_baked:
+		_build_ground_record(chunk)
+		_collect_roof_spots(chunk) ## (T-176) the roof-crumb hosts, while the doc is in hand.
+	else:
+		_skipped_baked_record_mounts += 1
 	_build_marston_hero(chunk_root, chunk, center, chunk_body) ## (T-190) the water-tower hero rides its own chunk.
 	_build_civic_tank_heroes(chunk_root, chunk, center, chunk_body) ## (T-193) the city tanks ride theirs.
 	_build_elevator_hero(chunk_root, chunk, center, chunk_body) ## (T-195) the SE cluster rides its carrier chunk.
 	_build_cyride_hero(chunk_root, chunk, center, chunk_body) ## (T-241) the CyRide depot rides its carrier chunk.
 	_build_landmarks(chunk_root, tile, center, chunk_body)
-	_collect_fabric_row_slots(chunk) ## (T-192) the frontage-row walk, while the doc is in hand.
 	if not _records_baked:
+		_collect_fabric_row_slots(chunk) ## (T-192) the frontage-row walk, while the doc is in hand.
 		AmesVenueSigns.collect_bodies_from_chunk(chunk, _sign_bodies) ## (T-320) avoid re-reading 555 chunk JSONs.
 
 
@@ -3996,17 +3980,18 @@ func _build_landmarks(chunk_root: Node3D, tile: Vector2i, center: Vector3,
 		kit.commit(str(facts["NAME"]), chunk_root, center, body, _facade_mesh)
 		for node: GeometryInstance3D in chunk_root.get_node("Hero%s" % facts["NAME"]).get_children():
 			node.visibility_range_end = MOBILE_FLAT_RANGE_END if Game.is_mobile() else FLAT_RANGE_END ## Past the haze (T-326).
-		for surface: Dictionary in kit.tops:
-			var ring: PackedVector2Array = surface["ring"]
-			var lo := Vector2.INF
-			var hi := -Vector2.INF
-			for p: Vector2 in ring:
-				lo = lo.min(p)
-				hi = hi.max(p)
-			_ground_polys.append({"ring": ring, "lo": lo, "hi": hi, "top": surface["top"]})
-			_buffer_bytes += ring.size() * 2 * 4
-		if kit.perch.is_finite() and not (facts["REPLACES"] as Array).is_empty():
-			_hero_roof_tops[str(facts["REPLACES"][0])] = kit.perch
+		if not _records_baked:
+			for surface: Dictionary in kit.tops:
+				var ring: PackedVector2Array = surface["ring"]
+				var lo := Vector2.INF
+				var hi := -Vector2.INF
+				for p: Vector2 in ring:
+					lo = lo.min(p)
+					hi = hi.max(p)
+				_ground_polys.append({"ring": ring, "lo": lo, "hi": hi, "top": surface["top"]})
+				_buffer_bytes += ring.size() * 2 * 4
+			if kit.perch.is_finite() and not (facts["REPLACES"] as Array).is_empty():
+				_hero_roof_tops[str(facts["REPLACES"][0])] = kit.perch
 		landmark_parts[str(facts["NAME"])] = {
 			"bounds": kit.bounds(), "parts": kit.parts, "perch": kit.perch,
 			"walls": kit.walls.size(), "triangles": kit.verts.size() / 3,
@@ -4268,22 +4253,35 @@ func _build_trees(chunk: Dictionary, chunk_root: Node3D, center: Vector3,
 		if indices.is_empty():
 			continue
 		var mm := _new_multimesh(indices.size(), _tree_meshes[arch])
-		for k in indices.size():
-			var tr: Dictionary = trees[indices[k]]
-			var p: Array = tr["p"]
-			var s: Array = tr["s"]
-			var c: Array = tr["c"]
-			var rot := Basis(Vector3.UP, float(tr.get("a", 0.0)))
-			mm.set_instance_transform(k, Transform3D(
-					Basis(rot.x * float(s[0]), rot.y * float(s[1]),
-							rot.z * float(s[2])),
-					Vector3(float(p[0]), float(p[1]), float(p[2])) - center))
-			mm.set_instance_color(k, Color(float(c[0]), float(c[1]), float(c[2])))
+		mm.buffer = _pack_trees_buffer(trees, indices, center)
 		var mobile := Game.is_mobile()
 		_add_chunk_mm(chunk_root, "Trees%s" % arch.capitalize(), mm, aabb,
 				MOBILE_TREE_RANGE_END if mobile else TREE_RANGE_END,
 				MOBILE_TREE_RANGE_FADE if mobile else TREE_RANGE_FADE,
 				not mobile)
+
+
+## (T-334) Packs one archetype's tree transforms and colors into a flat
+## 16-float-per-instance MultiMesh buffer (12-float 3x4 transform + RGBA).
+static func _pack_trees_buffer(trees: Array, indices: Array, center: Vector3) -> PackedFloat32Array:
+	var buf := PackedFloat32Array()
+	buf.resize(indices.size() * 16)
+	var off := 0
+	for k: int in indices.size():
+		var tr: Dictionary = trees[indices[k]]
+		var p: Array = tr["p"]
+		var s: Array = tr["s"]
+		var c: Array = tr["c"]
+		_xf_row(buf, off, float(s[0]), float(s[1]), float(s[2]),
+				float(tr.get("a", 0.0)),
+				float(p[0]) - center.x, float(p[1]) - center.y,
+				float(p[2]) - center.z)
+		buf[off + 12] = float(c[0])
+		buf[off + 13] = float(c[1])
+		buf[off + 14] = float(c[2])
+		buf[off + 15] = 1.0
+		off += 16
+	return buf
 
 
 ## (T-217) The canopy's collision — ONE layer-7 `flora` StaticBody3D per
@@ -5022,23 +5020,24 @@ func _build_marston_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
 	## Ground record: the hero files its own true tops where the superseded
 	## placeholders used to — the balcony ring (the trestle's walkable crown)
 	## and the tank top (the survey answer kept; the cone tip files nothing).
-	var tiles: Dictionary = {}
-	var bytes := 0
-	bytes += _file_ground_box(tiles, [c.x, MARSTON_BALCONY_TOP - 0.25, c.y],
-			[MARSTON_BALCONY_R * 2.0, 0.5, MARSTON_BALCONY_R * 2.0])
-	bytes += _file_ground_box(tiles, [c.x, (MARSTON_TANK_BOTTOM + MARSTON_TANK_TOP) * 0.5, c.y],
-			[MARSTON_TANK_RADIUS * 2.0, MARSTON_TANK_TOP - MARSTON_TANK_BOTTOM,
-			MARSTON_TANK_RADIUS * 2.0])
-	for key: Vector2i in tiles:
-		var record: Dictionary = _chunks.get(key, {})
-		var ground: PackedFloat32Array = record.get("ground", PackedFloat32Array())
-		ground.append_array(PackedFloat32Array(tiles[key]))
-		record["ground"] = ground
-		_chunks[key] = record
-	_buffer_bytes += bytes
-	## The roof-crumb host: one ROOF spot at the hero's true top — the cone
-	## tip, byte-identical to the bake-derived cap-part pin this swap retires.
-	_hero_roof_tops[MARSTON_TOWER_HERO_ID] = Vector3(c.x, MARSTON_TOTAL, c.y)
+	if not _records_baked:
+		var tiles: Dictionary = {}
+		var bytes := 0
+		bytes += _file_ground_box(tiles, [c.x, MARSTON_BALCONY_TOP - 0.25, c.y],
+				[MARSTON_BALCONY_R * 2.0, 0.5, MARSTON_BALCONY_R * 2.0])
+		bytes += _file_ground_box(tiles, [c.x, (MARSTON_TANK_BOTTOM + MARSTON_TANK_TOP) * 0.5, c.y],
+				[MARSTON_TANK_RADIUS * 2.0, MARSTON_TANK_TOP - MARSTON_TANK_BOTTOM,
+				MARSTON_TANK_RADIUS * 2.0])
+		for key: Vector2i in tiles:
+			var record: Dictionary = _chunks.get(key, {})
+			var ground: PackedFloat32Array = record.get("ground", PackedFloat32Array())
+			ground.append_array(PackedFloat32Array(tiles[key]))
+			record["ground"] = ground
+			_chunks[key] = record
+		_buffer_bytes += bytes
+		## The roof-crumb host: one ROOF spot at the hero's true top — the cone
+		## tip, byte-identical to the bake-derived cap-part pin this swap retires.
+		_hero_roof_tops[MARSTON_TOWER_HERO_ID] = Vector3(c.x, MARSTON_TOTAL, c.y)
 	## Retain the part record (world-local AABBs, bands, colors) for the gates;
 	## `mesh` marks the named mesh extras so the gate can count the trestle
 	## schedule against the render MM separately.
@@ -6731,19 +6730,20 @@ func _build_elevator_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3
 	## the walk answers the T-175 massing gave (silos 34, headhouse 38, bins
 	## 12) survive the swap exactly (the walk-parity law; the flag path would
 	## double-file the headhouse, so the parity walk is explicit).
-	var tiles: Dictionary = {}
-	var bytes := 0
-	for ph2: Dictionary in chunk.get("placeholders", []):
-		if str(ph2.get("id", "")) != ELEVATOR_CLUSTER_HERO_ID:
-			continue
-		bytes += _file_ground_box(tiles, ph2["p"], ph2["s"])
-	for key: Vector2i in tiles:
-		var tile_record: Dictionary = _chunks.get(key, {})
-		var ground: PackedFloat32Array = tile_record.get("ground", PackedFloat32Array())
-		ground.append_array(PackedFloat32Array(tiles[key]))
-		tile_record["ground"] = ground
-		_chunks[key] = tile_record
-	_buffer_bytes += bytes
+	if not _records_baked:
+		var tiles: Dictionary = {}
+		var bytes := 0
+		for ph2: Dictionary in chunk.get("placeholders", []):
+			if str(ph2.get("id", "")) != ELEVATOR_CLUSTER_HERO_ID:
+				continue
+			bytes += _file_ground_box(tiles, ph2["p"], ph2["s"])
+		for key: Vector2i in tiles:
+			var tile_record: Dictionary = _chunks.get(key, {})
+			var ground: PackedFloat32Array = tile_record.get("ground", PackedFloat32Array())
+			ground.append_array(PackedFloat32Array(tiles[key]))
+			tile_record["ground"] = ground
+			_chunks[key] = tile_record
+		_buffer_bytes += bytes
 	## Retain the part record (world-local bands, positions, sizes, colors);
 	## `mesh` marks the named round families so the gate walks one record.
 	for b3: Dictionary in boxes:
@@ -7506,9 +7506,10 @@ func _build_cyride_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
 	for p: Vector2 in CYRIDE_RING:
 		lo = lo.min(p)
 		hi = hi.max(p)
-	_ground_polys.append({"ring": CYRIDE_RING, "lo": lo, "hi": hi, "top": CYRIDE_H})
-	_buffer_bytes += CYRIDE_RING.size() * 2 * 4 ## The polygon ground record's floats.
-	_hero_roof_tops[CYRIDE_HERO_ID] = Vector3(CYRIDE_CRUMB_XZ.x, CYRIDE_H, CYRIDE_CRUMB_XZ.y)
+	if not _records_baked:
+		_ground_polys.append({"ring": CYRIDE_RING, "lo": lo, "hi": hi, "top": CYRIDE_H})
+		_buffer_bytes += CYRIDE_RING.size() * 2 * 4 ## The polygon ground record's floats.
+		_hero_roof_tops[CYRIDE_HERO_ID] = Vector3(CYRIDE_CRUMB_XZ.x, CYRIDE_H, CYRIDE_CRUMB_XZ.y)
 	cyride_hero_parts.append({
 		"hero": "cyride_depot", "band": "ring",
 		"p": Vector3((lo.x + hi.x) * 0.5, CYRIDE_H * 0.5, (lo.y + hi.y) * 0.5),
