@@ -96,6 +96,10 @@ python tests/tools/landmark_shots.py campanile hilton    # by name prefix; --lis
 It prints the path of a contact sheet. Add a view for a new landmark to
 `tests/tools/landmark_shots.json`.
 
+After a change to water, ground layers or their depth, run the flicker check: it counts
+blinking pixels from seven fixed views (the command is at the top of
+`tests/tools/flicker_probe.gd`).
+
 What needs the owner's eyes, ears or thumbs goes in [`docs/PLAYTEST.md`](docs/PLAYTEST.md)
 as one line. Report it as pending; never as passed.
 
