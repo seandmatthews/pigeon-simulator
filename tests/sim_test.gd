@@ -138,6 +138,7 @@ var _player: Player
 var _city: City
 var _ground: StaticBody3D ## The flat test-world floor — poop splat scenarios assert hits on it.
 var _failures: int = 0
+var _expecting_errors: bool = false ## (T-313) The running scenario called `_expect_error`.
 var _game_over_fires: int = 0 ## Signal counters survive inside lambdas only as members.
 var _hunger_changed_fires: int = 0 ## (T-075) Storm counter for hunger_game_over_once — member for the same reason.
 var _dropped: Array[Poop] = [] ## Poops the test player released (T-006).
@@ -227,6 +228,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_arboretum_planted) ## T-240 — the ISU Arboretum's planted-tree overlay: provenance, keep-outs, spacing, and every point baked with an archetype.
 	await _run_scenario(_scenario_street_trees) ## T-304 — the residential street rows: off the roads, clear of the houses, apart, and on few enough tiles for the draw budget.
 	await _run_scenario(_scenario_no_tree_in_a_road) ## T-311 — no tree of any layer stands on a street's drawn asphalt.
+	await _run_scenario(_scenario_woods_where_mapped) ## T-312 — every mapped wood's clump is drawn, on its own wood, clear of streets, rails, lots, lakes and walls; the bird lands on the canopy and takes off again.
 	await _run_scenario(_scenario_ames_bbox_east) ## T-203 — the v2 bbox east: the new consts, Bandshell Park playable inside the core (ground, hero supersede, bread reach), the census re-pins diff-proven against the recorded v1 pins.
 	await _run_scenario(_scenario_ames_extension_north) ## T-205 — the v4 bbox north: the consts, Ada Hayden's twin quarry lakes at data geometry (the twin-lobed ring, the quarry shore), the trail ring walkable-adjacent, The Cafe placed at its true Northridge position, the north parks per data.
 	await _run_scenario(_scenario_ames_world_render_budget) ## T-173 — the resident bake inside the draw/memory budget.
@@ -313,10 +315,12 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_water_is_not_ground) ## T-234 — water is not a landing surface: the splash-and-bounce over both lakes, the creek walk-in, the data-driven areas, the dry bridges, no splat on a lake.
 	await _run_scenario(_scenario_water_boot_triangulation) ## T-292 — the water prisms' engine-triangulated fill: N−2 triangles per ring at the ring's area, and the areas' footprint equals the water queries' data.
 	await _run_scenario(_scenario_updraft_lift) ## T-262 — the thermal column: the lift, the steady hunger (T-301), the zero reads, the edge geometry, the rest drop, the untouched neighbors.
+	await _run_scenario(_scenario_updraft_ride) ## T-318 — the updraft autopilot: the hands-off spiral, the way out, the hand-back.
 	await _run_scenario(_scenario_updraft_lifecycle) ## T-262 — the pool, the density pin, the 20-minute invariant sweep and the 17-stop floor tour.
 	await _run_scenario(_scenario_updraft_crossing) ## T-262 — spawn to downtown on one bar: the OFF leg, the seeded ON placements, the floor under the real bird.
 	await _run_scenario(_scenario_updraft_perf_budget) ## T-262 — the stream pool's structure, ranges, boxes, shadows, shader reads and the ledger poses' frustum count.
 	await _run_scenario(_scenario_edge_nudge_turns_home) ## T-023 — the prevention layer ahead of the guard: past the apron the course bends home.
+	await _run_scenario(_scenario_landing_heading_survives_drift) ## T-314 — float drift from a long flight must not turn the landed bird north.
 	await _run_scenario(_scenario_hunger_drain)
 	await _run_scenario(_scenario_hunger_game_over)
 	await _run_scenario(_scenario_bread_eating)
@@ -450,6 +454,14 @@ func _check(scenario: String, ok: bool, detail: String) -> void:
 		print("SIM FAIL %s: %s" % [scenario, detail])
 
 
+## (T-313) Gate 1b fails on any engine `ERROR:` line. A scenario that provokes
+## one on purpose names it here first, by a piece of its text; the gate then
+## accepts lines holding that text until this scenario ends.
+func _expect_error(text: String) -> void:
+	_expecting_errors = true
+	print("SIM EXPECTS ERROR: %s" % text)
+
+
 ## (T-257) Runs ONE top-level scenario under the report law: a scenario that
 ## produces no result fails the run with a line naming it. Scenario functions
 ## are coroutines — a runtime error mid-flight (the T-250 shape: a property
@@ -472,6 +484,9 @@ func _run_scenario(scenario: Callable) -> void:
 			return
 	_scenario_checks = 0
 	await scenario.call()
+	if _expecting_errors:
+		_expecting_errors = false
+		print("SIM EXPECTS END")
 	if _scenario_checks == 0:
 		_failures += 1
 		print("SIM FAIL %s: reported no result — the scenario died mid-flight (T-257)" % scenario.get_method())
@@ -2662,6 +2677,155 @@ func _scenario_no_tree_in_a_road() -> void:
 	print("SIM DATA %s: %d trees checked, %d in a road" % [S, points.size(), in_road])
 	_check(S, in_road == 0 and not points.is_empty(),
 			"%d trees stand in a road: %s" % [in_road, "; ".join(where)])
+
+
+## (T-312) The woods stand where OSM maps them, and what the pack carries is what
+## the world draws. Every clump centre lies in a mapped wood or scrub patch or in
+## its fringe, and the trunks' reach stays off streets, rails, lots and lakes
+## (the pack, measured) and off every solid thing (rays through the live world,
+## so landmarks that joined after the distill count too). A bird-sized body
+## lands on the canopy and leaves it again.
+func _scenario_woods_where_mapped() -> void:
+	const S := "woods_where_mapped"
+	const CELL := 64.0
+	const FRINGE := 22.5 ## The distiller's WOOD_FRINGE_M, and half a metre for rounding.
+	const NAMED := 6
+	var bad: PackedStringArray = PackedStringArray()
+	var world := _city as AmesWorld
+	var cover: AmesLandcover = world.landcover
+	var floats := AmesDataPack.landcover_clumps()
+	var n := floats.size() / 4
+	if cover == null or n == 0:
+		_check(S, false, "the pack or the world carries no woods")
+		return
+	# --- what is drawn: each clump once near, once far, once solid ---
+	var near_drawn := 0
+	var far_drawn := 0
+	for node: Node in world.get_node("Landcover").get_children():
+		if node is MultiMeshInstance3D:
+			var count: int = (node as MultiMeshInstance3D).multimesh.instance_count
+			if String(node.name).ends_with("Canopy"):
+				far_drawn += count
+			else:
+				near_drawn += count
+	if near_drawn != n or far_drawn != n or cover.shape_count != n:
+		bad.append("%d clumps in the pack: %d drawn near, %d far, %d solid"
+				% [n, near_drawn, far_drawn, cover.shape_count])
+	# --- the ground's colours: every part names a swatch the palette holds ---
+	var parts := 0
+	for tile: Dictionary in (AmesDataPack.landcover()["ground"] as Dictionary)["tiles"]:
+		for part: Dictionary in tile["parts"]:
+			parts += 1
+			var kind := int(part["k"])
+			if kind < 0 or kind >= AmesLandcover.KINDS.size() \
+					or int(part["c"]) >= (AmesLandcover.PALETTE[AmesLandcover.KINDS[kind]] as Array).size():
+				bad.append("ground part of kind %d swatch %d has no colour" % [kind, int(part["c"])])
+	# --- on a mapped patch ---
+	var points := PackedVector2Array()
+	var by_cell: Dictionary = {}
+	for i: int in n:
+		points.append(cover.clump_xz(i))
+		var cell := Vector2i((points[i] / CELL).floor())
+		if not by_cell.has(cell):
+			by_cell[cell] = PackedInt32Array()
+		by_cell[cell].append(i)
+	var mapped := PackedByteArray()
+	mapped.resize(n)
+	for patch: Dictionary in AmesDataPack.landcover()["polygons"]:
+		if not str(patch["kind"]) in ["wood", "scrub"]:
+			continue
+		var ring := AmesDataPack.landcover_ring(patch)
+		var box := Rect2(ring[0], Vector2.ZERO)
+		for p: Vector2 in ring:
+			box = box.expand(p)
+		for i: int in _street_trees_near(by_cell, box.grow(FRINGE), CELL):
+			if mapped[i] == 0 and (Geometry2D.is_point_in_polygon(points[i], ring)
+					or _ring_dist(points[i], ring) <= FRINGE):
+				mapped[i] = 1
+	if mapped.count(0) > 0:
+		bad.append("%d clumps stand on no mapped wood, first at %s" % [mapped.count(0), points[mapped.find(0)]])
+	# --- off the pavement, the rails, the lots and the lakes ---
+	var reach := AmesLandcover.CLUMP_TRUNK_ZONE_M
+	var runs: Array = []
+	for street: Dictionary in AmesDataPack.streets():
+		runs.append([str(street.get("name", "a street")), street["points"], float(street["width_m"]) * 0.5])
+	for line: Array in AmesDataPack.rail().get("centerlines", []):
+		runs.append(["the railway", line, 1.5])
+	var where: PackedStringArray = PackedStringArray()
+	for run: Array in runs:
+		var pts: Array = run[1]
+		var gap := float(run[2]) + reach
+		for k: int in pts.size() - 1:
+			var a := Vector2(pts[k][0], pts[k][1])
+			var b := Vector2(pts[k + 1][0], pts[k + 1][1])
+			for i: int in _street_trees_near(by_cell, Rect2(a, Vector2.ZERO).expand(b).grow(gap), CELL):
+				if _point_seg_dist(points[i], a, b) < gap:
+					where.append("%s at %s" % [run[0], points[i]])
+	for area: Dictionary in AmesDataPack.parking() + AmesDataPack.water():
+		var ring := PackedVector2Array()
+		for p: Array in area.get("polygon", []):
+			ring.append(Vector2(p[0], p[1]))
+		if ring.size() < 3:
+			continue
+		var box := Rect2(ring[0], Vector2.ZERO)
+		for p: Vector2 in ring:
+			box = box.expand(p)
+		for i: int in _street_trees_near(by_cell, box.grow(reach), CELL):
+			if Geometry2D.is_point_in_polygon(points[i], ring) or _ring_dist(points[i], ring) < reach:
+				where.append("%s at %s" % [str(area.get("name", "a lot")), points[i]])
+	# --- off everything solid: five rays a clump through the world layer ---
+	var space := world.get_world_3d().direct_space_state
+	for i: int in n:
+		for off: Vector2 in [Vector2.ZERO, Vector2(reach, 0), Vector2(-reach, 0), Vector2(0, reach), Vector2(0, -reach)]:
+			var p := points[i] + off
+			var query := PhysicsRayQueryParameters3D.create(world.to_global(Vector3(p.x, 60.0, p.y)),
+					world.to_global(Vector3(p.x, 0.6, p.y)), 1)
+			var hit := space.intersect_ray(query)
+			if not hit.is_empty():
+				where.append("%s at %s" % [(hit["collider"] as Node).name, points[i]])
+				break
+	if not where.is_empty():
+		bad.append("%d clumps too close: %s" % [where.size(), "; ".join(where.slice(0, NAMED))])
+	# --- the bird: down onto a crown, and up off it ---
+	var radius := _player_collider_radius()
+	for i: int in [0, n / 2, n - 1]:
+		var crown := cover.crown_cylinder(i)
+		var axis: Vector3 = crown["axis"]
+		var top := float(crown["top"])
+		var bird := CharacterBody3D.new()
+		var shape := CollisionShape3D.new()
+		var sphere := SphereShape3D.new()
+		sphere.radius = radius
+		shape.shape = sphere
+		bird.add_child(shape)
+		bird.collision_layer = 2
+		bird.collision_mask = 69 ## world + npc + flora — the player class.
+		add_child(bird)
+		bird.global_position = world.to_global(axis + Vector3.UP * (top + 4.0))
+		for _i: int in 90:
+			bird.velocity = Vector3.DOWN * 6.0
+			bird.move_and_slide()
+		var rest := world.to_local(bird.global_position).y
+		if absf(rest - top - radius) > 0.2:
+			bad.append("clump %d: the bird came to rest at %.2f, the crown's top is %.2f" % [i, rest, top])
+		for _i: int in 30:
+			bird.velocity = Vector3(3.0, 4.0, 0.0)
+			bird.move_and_slide()
+		var rise := world.to_local(bird.global_position).y - rest
+		if rise < 1.5:
+			bad.append("clump %d: the bird rose only %.2f m off the canopy" % [i, rise])
+		bird.queue_free()
+	print("SIM DATA %s: %d clumps drawn near and far, %d near MultiMeshes, %d ground tiles, %d ground parts"
+			% [S, n, cover.clump_mm, cover.ground_tiles, parts])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## Distance from `p` to the nearest edge of a closed ring.
+func _ring_dist(p: Vector2, ring: PackedVector2Array) -> float:
+	var best := INF
+	for k: int in ring.size():
+		best = minf(best, _point_seg_dist(p, ring[k], ring[(k + 1) % ring.size()]))
+	return best
 
 
 ## Indices of the trees filed in any cell `box` touches.
@@ -12972,11 +13136,11 @@ func _scenario_main_street_fabric() -> void:
 		blade_recount += 1
 	var blades := 0
 	var neons := 0
-	var blade_at := Vector3.ZERO
+	var blade_spots: Array[Vector3] = []
 	for part7: Dictionary in fabric_record:
 		if str(part7["band"]) == "blade":
 			blades += 1
-			blade_at = part7["p"]
+			blade_spots.append(part7["p"])
 		elif str(part7["band"]) == "blade_neon":
 			neons += 1
 	if blades != blade_recount or neons != blades * 2:
@@ -13002,9 +13166,14 @@ func _scenario_main_street_fabric() -> void:
 		if fabric_root.get_node_or_null("Furniture") == null:
 			bad.append("the furniture collision body is missing")
 
-	var blade_top := world.ground_height(world.to_global(Vector3(blade_at.x, 0.0, blade_at.z)))
-	if absf(blade_top - 7.4) > 0.05:
-		bad.append("ground record at the blade answers %.3f != its top 7.4" % blade_top)
+	## The bird can stand on every blade. (T-302) Whiskey River's own tall blade
+	## closes over the plain one at x 3168.41, so its top is the higher one.
+	for blade_at: Vector3 in blade_spots:
+		var want_top := 9.41 if absf(blade_at.x - 3168.41) < 1.0 else 7.4
+		var blade_top := world.ground_height(world.to_global(Vector3(blade_at.x, 0.0, blade_at.z)))
+		if absf(blade_top - want_top) > 0.05:
+			bad.append("ground record at the blade at x %.1f answers %.3f != its top %.2f" % [
+					blade_at.x, blade_top, want_top])
 	_check(S, bad.is_empty(), "fabric=%d cornices=%d lamps=%d blades=%d; %s"
 			% [fabric_record.size(), cornices, lamps, blades, "; ".join(bad)])
 	world.queue_free()
@@ -17462,7 +17631,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	const RING_REPORT := {
 		## R1 — the base bake + the survival re-base (T-171/T-172/T-173/T-176).
 		"buildings": 10783,
-		"crumb_spots": 31413, ## (T-302) Welch Avenue replaces one roof more; (T-310) the mall two.  (T-234 r2) −167: the water placement guard drops
+		"crumb_spots": 31402, ## (T-302) University Village: one per landmark, not per row; Welch Avenue replaces one roof more; (T-310) the mall two.  (T-234 r2) −167: the water placement guard drops
 		## the spots that used to sit ON water (the field lattice on Ada
 		## Hayden's open water, the creek ribbons' wet-side ring points, the
 		## river bank's interior lattice) and the generalized shore rings
@@ -17601,13 +17770,26 @@ func _scenario_r5_cutover_ledger() -> void:
 	## MeshInstances outside this metric, like the landmarks'; the poses sit
 	## north of it, so their draws did not move.
 	## (T-302) Eight chapter houses: 62 stand-in boxes and trims left, 8 draws came.
+	## (T-302) Eight chapter houses: 62 stand-in boxes and trims left, 8 draws came.
+	## (T-302) University Village: 73 stand-in
+	## buildings, 74 rows (one outline is an L), are five kit landmarks. 110
+	## massing parts and 97 roof prisms left (207 fewer instances, −15,008 B),
+	## and tile (1,-8) kept no prism, so its Roofs MultiMesh went: one node
+	## fewer. Their 73 occluder outlines and 124 ground-record boxes left with
+	## them (−45,024 B) and the rows file 222 standing surfaces (+7,104 B):
+	## 52,928 B fewer. Sixteen named rows carried a roof crumb and the
+	## landmarks carry one each: crumb_spots 31402, −11. Neither pose sees the
+	## village and no tile gained a MultiMesh: cruise, hover and max_mm hold.
+	## (T-302) Whiskey River's tall blade is solid and can be landed on: its two
+	## ground records add 64 B. No instance moved.
 	## (T-310) The commercial lots' pavement: 35 tile meshes that are
 	## MeshInstances outside this metric, like the highway's and the
-	## landmarks'. Re-measured on the tree that merged audit/ames-likeness
-	## (ca6ffb6): every term here is that branch's own — nothing moved.
-	const AUDIT_MM_NODES := 2046
-	const AUDIT_INSTANCES := 76868
-	const AUDIT_BUFFER_BYTES := 11864336
+	## landmarks'. The two big stores on South Duff are one kit landmark for
+	## two massing boxes; its two outlines and its plant file polygon ground
+	## records. The audit's values stand here until T-310 re-measures them.
+	const AUDIT_MM_NODES := 2045
+	const AUDIT_INSTANCES := 76661
+	const AUDIT_BUFFER_BYTES := 11811472
 	const AUDIT_MAX_MM_PER_CHUNK := 12 ## (T-302) Lincoln Way at Stanton: three landmarks share a tile.
 	const AUDIT_CRUISE_DRAWS := 882
 	const AUDIT_HOVER_DRAWS := 87
@@ -19273,6 +19455,23 @@ func _expected_sign_plaque(city: City, info: Dictionary) -> Transform3D:
 
 ## The hunger clock ticks in flight, visibly faster while flapping than while
 ## gliding, and slowest of all while resting grounded.
+## (T-314) A long flight leaves the bird's basis very slightly stretched. The
+## ground's levelling step must still start from the heading it landed on: with
+## the drift unhandled, Basis.slerp logs an engine error and starts from
+## identity, so one step throws the bird tens of degrees towards north.
+func _scenario_landing_heading_survives_drift() -> void:
+	const YAW_DEG := 120.0
+	await _set_up(false, Vector3(0.0, 0.4, 0.0), Vector3.ZERO, YAW_DEG)
+	var clean := Basis(Vector3.UP, deg_to_rad(YAW_DEG)) * Basis(Vector3.RIGHT, -0.2)
+	_player.transform.basis = Basis(clean.x * 1.0004, clean.y, clean.z)
+	_player._level_attitude(1.0 / 60.0)
+	var fwd := -_player.transform.basis.z
+	var off_deg := absf(rad_to_deg(angle_difference(deg_to_rad(YAW_DEG), atan2(-fwd.x, -fwd.z))))
+	_check("landing_heading_survives_drift", off_deg < 0.5,
+			"one levelling step turned the landed bird %.2f deg off its heading (bar < 0.5)" % off_deg)
+	await _set_up(false, Vector3(0.0, 0.4, 0.0), Vector3.ZERO)
+
+
 func _scenario_hunger_drain() -> void:
 	var hunger := Hunger.new()
 	hunger.player = _player
@@ -28953,6 +29152,7 @@ func _family_mm_nodes(parent: Node, family: String) -> Array[MultiMeshInstance3D
 ##     refuses corrupted chunks loudly via SHA-256 verification.
 func _scenario_ames_window_budget() -> void:
 	const S := "ames_window_budget"
+	_expect_error("sha mismatch") ## The damaged chunk below must be refused out loud.
 	var bad := PackedStringArray()
 	var prev_override := AmesWorld.stream_override
 	## Desktop resident identity unchanged.
@@ -29102,6 +29302,7 @@ func _scenario_streamed_world_matches() -> void:
 ##   D. THE GAME — Main never starts a run over a failed boot.
 ## Every request must name its chunk by content.
 func _scenario_chunk_download_failures() -> void:
+	_expect_error("is unavailable — the world cannot start") ## The spawn chunk that never comes.
 	var bad := PackedStringArray()
 	var prev_override := AmesWorld.stream_override
 	var prev_delays := AmesChunkFetcher.retry_delays
@@ -29323,10 +29524,160 @@ func _updraft_rig() -> Array:
 	add_child(world)
 	await get_tree().physics_frame
 	_player.updraft_world = world
+	_player.updraft_assist = false ## These rows fly the raw thermal; `updraft_ride` turns it on.
 	_player.respawn_point = world.spawn_point ## (T-262) the guard's reset beat lands in town.
 	if world.updrafts != null:
 		world.updrafts.player = _player
 	return [world, world.updrafts]
+
+
+## (T-318) The updraft autopilot. A hands-off bird that glides into a column is
+## spiralled up it and let go near the top on the heading it came in on; one
+## fresh steering press hands the controls back at once and the same column does
+## not take them again; a bird low over the base is left alone.
+func _scenario_updraft_ride() -> void:
+	const S := "updraft_ride"
+	const MAX_FRAMES := 45 * 60
+	var bad: PackedStringArray = PackedStringArray()
+	var rig := await _updraft_rig()
+	var world: AmesWorld = rig[0]
+	var ups: AmesUpdrafts = rig[1]
+	ups.set_physics_process(false) ## The harness drives step() on a frozen set.
+	_player.updraft_assist = true
+	var leg := _updraft_leg_site(world)
+	var focus_local := Vector2(leg.x, leg.z + 2200.0)
+	var focus_global := world.to_global(Vector3(focus_local.x, 0.0, focus_local.y))
+	var axis := world.to_global(leg)
+	var rider := _player.updraft_rider
+
+	# --- the ride, entered left, right and dead centre, slow and diving --------
+	for entry: Array in [["axis on the left", 12.0, 13.0], ["axis on the right", -12.0, 13.0],
+			["dead centre", 0.0, 13.0], ["fast", 12.0, 26.0], ["slow", -12.0, 6.0]]:
+		_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
+		_release_flight_actions()
+		_player.reset_flight(axis + Vector3(entry[1], 40.0, 45.0), 0.0)
+		_player.velocity = Vector3(0.0, 0.0, -float(entry[2]))
+		var began := -1
+		var ended := -1
+		var stalled := 0
+		var widest := 0.0
+		var steepest_bank := 0.0
+		var last_vy := 0.0
+		var hardest_jolt := 0.0
+		var turned := 0.0
+		var last_flat := Vector2(0.0, -1.0)
+		for i: int in MAX_FRAMES:
+			await get_tree().physics_frame
+			ups.step(1.0 / 60.0, focus_global)
+			var flat := Vector2(_player.velocity.x, _player.velocity.z)
+			if rider.active:
+				if began < 0:
+					began = i
+				turned += last_flat.angle_to(flat)
+				if i - began > 180: ## Settled onto the circle.
+					widest = maxf(widest, Vector2(_player.position.x - axis.x,
+							_player.position.z - axis.z).length())
+					steepest_bank = maxf(steepest_bank, absf(rad_to_deg(_player.bank_angle)))
+					hardest_jolt = maxf(hardest_jolt, absf(_player.velocity.y - last_vy))
+				stalled += int(_player.stalled and i - began > 60)
+			elif began >= 0:
+				ended = i
+				break
+			last_vy = _player.velocity.y
+			last_flat = flat
+		var seconds := float(ended - began) / 60.0
+		var height := _player.position.y - axis.y
+		var off_heading := absf(rad_to_deg(last_flat.angle_to(Vector2(0.0, -1.0))))
+		print("SIM DATA %s: %s: %.1f s, out at %.0f m (%s), %.1f turns, heading %.0f deg off, widest %.1f m, bank %.0f deg, jolt %.2f m/s, stalled %d" % [
+				S, entry[0], seconds, height, rider.last_release, absf(turned) / TAU,
+				off_heading, widest, steepest_bank, hardest_jolt, stalled])
+		if began < 0 or ended < 0:
+			bad.append("%s: the ride %s" % [entry[0], "never began" if began < 0 else "never ended"])
+			continue
+		if rider.last_release != "top" or height < 150.0:
+			bad.append("%s: let go at %.0f m for '%s'" % [entry[0], height, rider.last_release])
+		if seconds > 32.0:
+			bad.append("%s: the climb took %.1f s" % [entry[0], seconds])
+		if off_heading > 20.0:
+			bad.append("%s: left %.0f degrees off the entry heading" % [entry[0], off_heading])
+		if widest > AmesUpdrafts.CORE_RADIUS + 4.0:
+			bad.append("%s: the spiral ran %.1f m wide" % [entry[0], widest])
+		if steepest_bank > 32.0 or hardest_jolt > 0.5:
+			bad.append("%s: not gentle: bank %.0f degrees, jolt %.2f m/s" % [
+					entry[0], steepest_bank, hardest_jolt])
+		if stalled > 0:
+			bad.append("%s: %d stalled ticks" % [entry[0], stalled])
+		if signf(turned) == signf(entry[1]) and entry[1] != 0.0:
+			bad.append("%s: circled away from the axis" % entry[0])
+		## Let go means gone: a hands-off bird leaves the lift and is not retaken.
+		for i: int in 300:
+			await get_tree().physics_frame
+			ups.step(1.0 / 60.0, focus_global)
+			if rider.active:
+				bad.append("%s: the column took the bird again" % entry[0])
+				break
+		if _player.updraft_lift > 0.0:
+			bad.append("%s: still in the lift 5 s after letting go" % entry[0])
+
+	# --- steering: a fresh press takes over; a key held on the way in does not --
+	for held: bool in [false, true]:
+		_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
+		_release_flight_actions()
+		_player.reset_flight(axis + Vector3(12.0, 40.0, 18.0), 0.0)
+		_player.velocity = Vector3(0.0, 0.0, -13.0)
+		if held:
+			Input.action_press("turn_left")
+		await _wait_frames(30)
+		var riding_early := rider.active
+		Input.action_release("turn_left")
+		await _wait_frames(90)
+		var riding := rider.active
+		Input.action_press("turn_right")
+		await _wait_frames(3)
+		var gave_back := not rider.active and rider.last_release == "steer"
+		Input.action_release("turn_right")
+		await _wait_frames(20)
+		if not riding_early or not riding:
+			bad.append("held=%s: the ride did not hold through the entry" % held)
+		if not gave_back:
+			bad.append("held=%s: a steering press did not take over" % held)
+		if rider.active:
+			bad.append("held=%s: the column took the bird straight back" % held)
+
+	# --- low flight over the base stays the player's ----------------------------
+	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
+	_release_flight_actions()
+	_player.reset_flight(axis + Vector3(4.0, 2.0, 0.0), 0.0)
+	_player.velocity = Vector3(0.0, 0.0, -13.0)
+	await _wait_frames(4)
+	if rider.active:
+		bad.append("the autopilot took a bird 2 m over the ground")
+
+	# --- a ridden column outlives its natural death until the ride ends ---------
+	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
+	_player.reset_flight(axis + Vector3(12.0, 40.0, 18.0), 0.0)
+	_player.velocity = Vector3(0.0, 0.0, -13.0)
+	await _wait_frames(30)
+	var ridden: AmesUpdrafts.Column = rider.column
+	if ridden == null:
+		bad.append("no ride for the lifetime read")
+	else:
+		ridden.age = ridden.lifetime + 1.0
+		ups.step(1.0 / 60.0, focus_global)
+		if ridden.strength < 1.0 or not rider.active:
+			bad.append("the column died under its rider")
+		rider.reset()
+		ups.step(1.0 / 60.0, focus_global)
+		ups.step(1.0 / 60.0, focus_global)
+		if ridden.strength >= 1.0:
+			bad.append("the column did not die once the ride was over")
+
+	_release_flight_actions()
+	_player.updraft_assist = false
+	ups.player = null
+	_player.updraft_world = null
+	world.queue_free()
+	_check(S, bad.is_empty(), "; ".join(bad))
 
 
 ## (T-262) The lift row's frozen-set staging: slot 0 at the leg site, the
@@ -30437,7 +30788,7 @@ func _scenario_updraft_lift() -> void:
 	hunger = Hunger.new()
 	hunger.player = _player
 	add_child(hunger)
-	_player.reset_flight(axis + Vector3(35.0, 30.0, 0.0), 0.0)
+	_player.reset_flight(axis + Vector3(AmesUpdrafts.EDGE_RADIUS + 5.0, 30.0, 0.0), 0.0)
 	_player.velocity = Vector3(0.0, 0.0, -12.7)
 	hunger0 = hunger.value
 	for i: int in WINDOW_HI:
@@ -30500,18 +30851,18 @@ func _scenario_updraft_lift() -> void:
 
 	# --- leg c: the zero reads ------------------------------------------------
 	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
-	var zero_off_axis: float = ups.lift_at(axis + Vector3(35.0, 100.0, 0.0))
+	var zero_off_axis: float = ups.lift_at(axis + Vector3(AmesUpdrafts.EDGE_RADIUS + 5.0, 100.0, 0.0))
 	var zero_above_top: float = ups.lift_at(axis + Vector3(0.0, 205.0, 0.0))
-	print("SIM DATA %s: leg c lift_at 35 m off axis %.3f, 5 m above top %.3f" % [
+	print("SIM DATA %s: leg c lift_at 5 m past the edge %.3f, 5 m above top %.3f" % [
 			S, zero_off_axis, zero_above_top])
 	if zero_off_axis != 0.0:
-		bad.append("leg c: lift_at 35 m off axis = %.3f, want exactly 0.0" % zero_off_axis)
+		bad.append("leg c: lift_at 5 m past the edge = %.3f, want exactly 0.0" % zero_off_axis)
 	if zero_above_top != 0.0:
 		bad.append("leg c: lift_at 5 m above top = %.3f, want exactly 0.0" % zero_above_top)
 
 	# --- leg d: the 3 s glides match their no-column controls to 1 cm --------
 	for glide: Array in [
-		["off_axis", axis + Vector3(35.0, 30.0, 0.0)],
+		["off_axis", axis + Vector3(AmesUpdrafts.EDGE_RADIUS + 5.0, 30.0, 0.0)],
 		["above_top", axis + Vector3(0.0, 210.0, 0.0)],
 	]:
 		var ends: Array[Vector3] = []

@@ -91,6 +91,11 @@ const ALL: Array[Script] = [
 	preload("res://scripts/landmarks/beta_theta_pi.gd"),
 	preload("res://scripts/landmarks/iowa_house.gd"),
 	preload("res://scripts/landmarks/duff_stores.gd"),
+	preload("res://scripts/landmarks/university_village_north_west.gd"),
+	preload("res://scripts/landmarks/university_village_north_east.gd"),
+	preload("res://scripts/landmarks/university_village_south_west.gd"),
+	preload("res://scripts/landmarks/university_village_south_central.gd"),
+	preload("res://scripts/landmarks/university_village_south_east.gd"),
 ]
 
 static var _replaced: Dictionary = {}

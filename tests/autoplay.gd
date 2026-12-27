@@ -97,6 +97,13 @@ var _next_shot: float = 1.0
 var _shot_dir: String = ""
 var _fps_sum: float = 0.0
 var _fps_samples: int = 0
+## (T-313) The mean above hides a stall, so the worst one-second reading rides
+## the DONE line too. Boot and the restart's rebuild are not flight, so readings
+## start FPS_LOW_GRACE_MS after each.
+const FPS_LOW_GRACE_MS := 3000
+var _fps_low: float = INF
+var _fps_low_from_ms: int = 0
+var _fps_last: float = -1.0
 var _splats: int = 0 ## Poop splats that landed during the run (T-006 evidence).
 var _poses_seen: Dictionary = {} ## Pigeon poses the run showed (T-011 evidence).
 var _max_live_effects: int = 0 ## Peak one-shot juice bursts alive at once (T-013 evidence).
@@ -165,6 +172,7 @@ func _physics_process(delta: float) -> void:
 	_elapsed += delta
 	_fps_sum += Engine.get_frames_per_second()
 	_fps_samples += 1
+	_note_fps_low()
 	_trace(_elapsed)
 	if _ames:
 		_drive_ames(_elapsed, delta)
@@ -190,6 +198,23 @@ func _physics_process(delta: float) -> void:
 ## header); the Windrow run keeps its 30 s.
 func _run_seconds() -> float:
 	return AMES_RUN_SECONDS if _ames else RUN_SECONDS
+
+
+## Keeps the lowest one-second frame rate seen in flight, and logs each slow
+## second with its place so a dip can be found again.
+func _note_fps_low() -> void:
+	var now := Time.get_ticks_msec()
+	if _fps_low_from_ms == 0:
+		_fps_low_from_ms = now + FPS_LOW_GRACE_MS
+	var fps := Engine.get_frames_per_second()
+	if now < _fps_low_from_ms or fps == _fps_last:
+		return
+	_fps_last = fps
+	_fps_low = minf(_fps_low, fps)
+	if fps < 30.0:
+		var at: Vector3 = _player.position if is_instance_valid(_player) else Vector3.ZERO
+		print("AUTOPLAY SLOW fps=%.0f t=%.1f pos=(%.0f, %.0f, %.0f) phase=%d" % [
+				fps, _elapsed, at.x, at.y, at.z, _restart_phase])
 
 
 ## The DONE line: alive + a clean T-010 restart + live audio (T-012) all gate
@@ -231,10 +256,10 @@ func _finish() -> void:
 	var loop_ok: bool = not _ames or eaten >= 1
 	var poses := _poses_seen.keys()
 	poses.sort()
-	print("AUTOPLAY DONE ok=%s world=%s crumb_target=%d loop_ok=%s t=%.1f fps=%.0f player=(%.1f, %.1f, %.1f) speed=%.2f hunger=%.0f eaten=%d splats=%d tourists=%d panics=%d honks=%d fell_outs=%d shares=%d relocations=%d score=%d high=%d restart=%s run_score=%d run_tourists=%d run_cars=%d poses=%s effects=%d shake_peak=%.2f sfx=%s ambience=%s updraft_ticks=%d colguard=%d" % [
+	print("AUTOPLAY DONE ok=%s world=%s crumb_target=%d loop_ok=%s t=%.1f fps=%.0f fps_low=%.0f player=(%.1f, %.1f, %.1f) speed=%.2f hunger=%.0f eaten=%d splats=%d tourists=%d panics=%d honks=%d fell_outs=%d shares=%d relocations=%d score=%d high=%d restart=%s run_score=%d run_tourists=%d run_cars=%d poses=%s effects=%d shake_peak=%.2f sfx=%s ambience=%s updraft_ticks=%d colguard=%d" % [
 			ok, "ames" if _ames else "windrow",
 			_spawner.target_count if _spawner != null and is_instance_valid(_spawner) else -1, loop_ok,
-			_elapsed, fps, where.x, where.y, where.z,
+			_elapsed, fps, _fps_low if is_finite(_fps_low) else -1.0, where.x, where.y, where.z,
 			_player.velocity.length() if alive else 0.0, _hunger.value, eaten, _splats,
 			tourists, panics, honks, fell_outs, shares, relocations, Game.score, Game.high_score,
 			_restart_ok, _pre_score, _pre_tourists, _pre_cars, ",".join(poses),
@@ -270,6 +295,7 @@ func _watch_score_screen() -> void:
 		print("AUTOPLAY restart: score screen up at t=%.1f — labels_ok=%s, restarting" % [
 				_elapsed, _screen_labels_ok])
 		_game.restart_run()
+		_fps_low_from_ms = Time.get_ticks_msec() + FPS_LOW_GRACE_MS
 		_restart_ok = _screen_labels_ok \
 				and not get_tree().paused and not screen.visible \
 				and Game.score == 0 and Game.tourist_hits == 0 and Game.car_hits == 0 \

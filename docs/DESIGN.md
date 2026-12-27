@@ -43,7 +43,8 @@ Exact numbers live as exports in the named script. These are the values that sha
 
 **Flight** (`player.gd`) — arcade, not simulation. A flap pushes up and forward when slow and
 mostly up near cruise; paced flaps beat mashing. Speed makes lift. Diving trades height for
-speed and pulling up trades it back. Too slow, and the bird stalls. Updrafts carry it for free.
+speed and pulling up trades it back. Too slow, and the bird stalls. Fly into an
+updraft and it carries the bird up in a slow spiral for free; steering takes over at any time.
 
 **Hunger** (`hunger.gd`) — drains at one steady rate in the air, in or out of an updraft:
 over four times faster while flapping, slower on the ground. Updrafts save hunger by saving

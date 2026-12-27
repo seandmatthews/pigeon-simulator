@@ -1,11 +1,11 @@
-extends SceneTree
+extends Node
 ## (T-201 diagnostic) Derives the campus-plaque mount table from the resident
 ## world: each hero's built part-record union AABB + the individual part boxes
 ## (so a plaque wall_u/mount_y can be picked on REAL wall geometry), the
 ## committed bake bodies for the hero slots, and the Oswald string widths of
 ## the candidate plaque texts at the planned letter heights. Run:
-##   ~/bin/Godot_v4.7.2-stable_win64_console.exe --headless --path . \
-##     --script tools/probe_campus_plaques.gd
+##   python tests/tools/box.py godot -- --headless --path . \
+##       res://tools/probe_campus_plaques.tscn
 
 const WORLD_SCENE: PackedScene = preload("res://scenes/ames_world.tscn")
 
@@ -38,7 +38,7 @@ const TEXTS: Array[String] = [
 ]
 
 
-func _init() -> void:
+func _ready() -> void:
 	## 1. The committed bake bodies for the hero slots (ALL parts per id —
 	## hero slots carry placeholder stacks: block/dome/canopy parts).
 	var manifest: Dictionary = AmesBaker.read_manifest(AmesWorld.CHUNKS_DIR)
@@ -52,9 +52,9 @@ func _init() -> void:
 			bake.get_or_add(str(ph.get("id", "")), []).append(ph)
 	## 2. The resident world with its heroes built.
 	var world := WORLD_SCENE.instantiate() as AmesWorld
-	get_root().add_child(world)
+	add_child(world)
 	for i: int in 30:
-		await process_frame
+		await get_tree().process_frame
 		if not world.last_report.is_empty():
 			break
 	print("world report ready: %s" % [not world.last_report.is_empty()])
@@ -97,4 +97,4 @@ func _init() -> void:
 		var k := wpx / (float(SignText.FONT_SIZE_PX) * SignText.CAP_HEIGHT_EM)
 		print("  '%s'  k=%.3f m per letter-m  (w@0.18=%.2f w@0.22=%.2f w@0.28=%.2f)"
 				% [t, k, k * 0.18, k * 0.22, k * 0.28])
-	quit(0)
+	get_tree().quit(0)

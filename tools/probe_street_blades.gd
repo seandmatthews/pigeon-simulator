@@ -1,10 +1,10 @@
-extends SceneTree
+extends Node
 ## (T-200 diagnostic) Exercises the street-blade derivation over the resident
 ## graph: the pinned-corner spine walk, the module's mount derivation (mast
 ## stacks / posts), plate fits and yaw laws — plus the mast-const twin
 ## equality against the world. Run:
-##   ~/bin/Godot_v4.7.2-stable_win64_console.exe --headless --path . \
-##     --script tools/probe_street_blades.gd
+##   python tests/tools/box.py godot -- --headless --path . \
+##       res://tools/probe_street_blades.tscn
 
 const SPINE_NAMES: Array[String] = [
 	"Lincoln Way", "East Lincoln Way",
@@ -17,10 +17,10 @@ const SPINE_NAMES: Array[String] = [
 ]
 
 
-func _init() -> void:
+func _ready() -> void:
 	var graph := AmesTrafficGraph.new()
 	var root := Node3D.new()
-	get_root().add_child(root)
+	add_child(root)
 	var records := AmesStreetBlades.build(graph, root)
 	var lines: Array[String] = []
 	var post_count := 0
@@ -75,4 +75,4 @@ func _init() -> void:
 	print("pinned corners touching the spine: %d" % corners)
 	for line: String in lines:
 		print(line)
-	quit(0)
+	get_tree().quit(0)

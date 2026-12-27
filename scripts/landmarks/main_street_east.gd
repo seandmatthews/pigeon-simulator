@@ -24,7 +24,8 @@ const REPLACES: Array[String] = [
 const HEIGHT := 14.5
 
 ## One shop front a row: which side of the street, middle, front line, width,
-## depth, floors, brick, parapet and awning.
+## depth, floors, brick, parapet and awning; "pub" or "brick pub"
+## gives it a dark shop front.
 const ROOMS: Array[Array] = [
 	["north", 3026.5, -271.5, 7.9, 27.9, 2, MainStreetRoom.GREY, "plain", MainStreetRoom.NO_AWNING],
 	["north", 3033.9, -271.6, 7.7, 28.0, 2, MainStreetRoom.ROSE, "step", MainStreetRoom.NO_AWNING],
@@ -60,13 +61,13 @@ const ROOMS: Array[Array] = [
 	["south", 3097.2, -248.2, 5.0, 15.6, 1, MainStreetRoom.CREAM, "plain", MainStreetRoom.NO_AWNING],
 	["south", 3102.3, -248.3, 7.1, 21.9, 2, MainStreetRoom.YELLOW, "step", MainStreetRoom.RED_AWNING],
 	["south", 3109.4, -248.5, 8.0, 23.1, 2, MainStreetRoom.PLUM, "step", MainStreetRoom.NO_AWNING],
-	["south", 3116.3, -248.6, 6.7, 22.6, 2, MainStreetRoom.ORANGE, "arch", MainStreetRoom.NO_AWNING],
+	["south", 3116.3, -248.6, 6.7, 22.6, 2, MainStreetRoom.ORANGE, "arch", MainStreetRoom.NO_AWNING, "pub"],
 	["south", 3122.4, -248.7, 6.5, 22.1, 2, MainStreetRoom.RED, "dentil", MainStreetRoom.GREEN_AWNING],
 	["south", 3127.9, -248.9, 5.5, 22.1, 2, MainStreetRoom.BUFF, "step", MainStreetRoom.NO_AWNING],
 	["south", 3142.1, -249.4, 7.4, 20.2, 2, MainStreetRoom.CREAM, "step", MainStreetRoom.RED_AWNING],
 	["south", 3149.4, -249.6, 7.9, 19.3, 2, MainStreetRoom.WINE, "corbel", MainStreetRoom.NO_AWNING],
 	["south", 3157.0, -249.7, 8.1, 18.4, 2, MainStreetRoom.BUFF, "step", MainStreetRoom.PLUM_AWNING],
-	["south", 3168.4, -250.1, 15.4, 18.6, 2, MainStreetRoom.PLUM, "step", MainStreetRoom.NO_AWNING],
+	["south", 3168.4, -250.1, 15.4, 18.6, 2, MainStreetRoom.RED, "corbel", MainStreetRoom.NO_AWNING, "brick pub"],
 	["south", 3179.7, -250.3, 7.9, 16.5, 2, MainStreetRoom.ORANGE, "step", MainStreetRoom.GREEN_AWNING],
 	["south", 3186.4, -250.3, 6.1, 15.5, 2, MainStreetRoom.RED, "dentil", MainStreetRoom.NO_AWNING],
 	["south", 3193.3, -250.6, 8.3, 14.9, 1, MainStreetRoom.CREAM, "step", MainStreetRoom.RED_AWNING],
@@ -84,4 +85,28 @@ static func build(kit: LandmarkKit) -> void:
 	kit.frame(Vector2.ZERO)
 	for room: Array in ROOMS:
 		MainStreetRoom.build(kit, room)
+	_whiskey_river_blade(kit)
 	kit.crumb(Vector3(3053.1, 13.2, -285.8))
+
+
+## Whiskey River's sign: a tall black blade with a rounded top, standing off the
+## upper floor, its name in red capitals one above the other on both sides (as in
+## photographs of the bar). It closes over the plain bar blade the street's dress
+## hangs at this spot (`_build_main_street_fabric` in ames_world.gd).
+static func _whiskey_river_blade(kit: LandmarkKit) -> void:
+	const NAME_DOWN := "WHISKEY RIVER"
+	const AT_BLADE := Vector3(3168.41, 3.6, -250.82)
+	const BOARD := Color("#1D1B1F")
+	const TUBE := Color("#FF6A4D")
+	const PITCH := 0.4
+	const LETTER := 0.35
+	const WIDER := 2.4 ## The real letters are broad.
+	var tall := NAME_DOWN.length() * PITCH + 0.2
+	kit.box(AT_BLADE, Vector3(0.5, tall, 1.25), BOARD)
+	kit.hip(AT_BLADE + Vector3.UP * tall, Vector3(0.5, 0.25, 1.25), BOARD, 0.5, 0.0, 0.0, 0.95)
+	kit.hip(AT_BLADE + Vector3.UP * (tall + 0.25), Vector3(0.5, 0.16, 0.95), BOARD, 0.5, 0.0, 0.0, 0.4)
+	for i: int in NAME_DOWN.length():
+		var y := AT_BLADE.y + tall - 0.1 - (i + 0.5) * PITCH
+		for side: float in [-1.0, 1.0]:
+			BlockLetters.write(kit, NAME_DOWN[i], Vector3(AT_BLADE.x + side * 0.25, y, AT_BLADE.z),
+					Vector3(0, 0, -side) * WIDER, Vector3.UP, LETTER, TUBE, 0.02)

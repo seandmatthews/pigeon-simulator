@@ -267,13 +267,20 @@ func _physics_process(_delta: float) -> void:
 	## this node processes through pause (ALWAYS), so the countdown runs even
 	## while the tree is frozen and the re-pause lands on the tick the window
 	## ends. One tick of the window is the tick the step command itself ran in.
+	var step_ended := false
 	if _step_active and _step_frames_left > 0:
 		_step_frames_left -= 1
 		if _step_frames_left <= 0:
 			_step_active = false
+			step_ended = true
 			get_tree().paused = true
 	_frame += 1
 	_state_file.store_line(JSON.stringify(_snapshot()))
+	if step_ended:
+		## The state goes out before the event, so whoever waits on the event
+		## (`pilot.py act`) reads the tick the step ended on.
+		_state_file.flush()
+		_log_event("pilot_step_done", {})
 	if _frame % 30 == 0:
 		_state_file.flush()
 		_events_file.flush()
@@ -1029,6 +1036,7 @@ func _snapshot() -> Dictionary:
 		out["off_world_resets"] = player.get("off_world_resets") ## (T-095) Guard-fire count in the state stream.
 		out["splashes"] = player.get("splashes") ## (T-234) Water touches in the state stream — the pilot repro's counter read.
 		out["updraft"] = snappedf(player.get("updraft_lift"), 0.01) ## (T-262) The column strength the bird stands in — the pilot lift checks read it.
+		out["riding"] = player.get("is_riding_updraft") ## (T-318) The updraft autopilot is flying.
 	if hunger_node != null:
 		out["hunger"] = snappedf(hunger_node.get("value"), 0.01)
 	if game != null:

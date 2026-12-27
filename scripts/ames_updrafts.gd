@@ -33,9 +33,12 @@ extends Node
 ## --- tuned shape (§1; the bracketed values are the ticket's starting law) ---
 
 ## Full-strength core radius (m) about the axis.
-const CORE_RADIUS := 15.0
+const CORE_RADIUS := 20.0
 ## Fade-out radius (m): strength falls linearly CORE_RADIUS → EDGE_RADIUS.
-const EDGE_RADIUS := 30.0
+const EDGE_RADIUS := 35.0
+## Speed (m/s) of the rising air at full strength: the wind the bird feels and
+## the pace the puffs climb at.
+const RISE_SPEED := 8.0
 ## Column top (m) above the base. Reach before strength — height is the
 ## first lever to spend, lift speed the last (the ticket's Why).
 const TOP_HEIGHT := 200.0
@@ -117,7 +120,7 @@ render_mode blend_mix, depth_draw_never, unshaded, specular_disabled;
 uniform float range_end = 1500.0;
 uniform float seed_phase = 0.0;
 uniform float column_top = 200.0;
-uniform float rise_speed = 6.0;
+uniform float rise_speed = 8.0;
 // The column's life strength, fed per node (measured on the box 2026-12-22:
 // both this and INSTANCE_CUSTOM.x reach the fragment under GL Compatibility
 // and Forward+ alike — the streams' invisibility was never the channel).
@@ -133,7 +136,7 @@ void vertex() {
 	// identity so both renderers place the instances identically).
 	float phase = fract(INSTANCE_CUSTOM.x + seed_phase);
 	float strength = clamp(life_strength, 0.0, 1.0);
-	// One rise loop base -> top: 33.3 s at 6 m/s over 200 m.
+	// One rise loop base -> top.
 	float p = fract(phase + TIME * rise_speed / column_top);
 	// The column base in WORLD space: the node's own origin, read off the
 	// matrix the renderer builds (the instance transforms are WRITTEN
@@ -270,7 +273,8 @@ func step(delta: float, pigeon_pos: Vector3) -> void:
 			col.age += delta
 			## Natural death: the same tick the replacement is born, so the
 			## slot's strength pair never stops summing to one.
-			if col.age >= col.lifetime and out == null:
+			## A column the bird is riding waits for the ride to end.
+			if col.age >= col.lifetime and out == null and not _is_ridden(col):
 				_handover(i, col)
 				col = _slots[i]["col"]
 				out = _slots[i]["out"]
@@ -303,6 +307,22 @@ func lift_at(global_pos: Vector3) -> float:
 		if out != null:
 			best = maxf(best, _column_lift(out, local))
 	return best
+
+
+## The column whose full-strength core holds this pack-local point's XZ, or
+## null: where the autopilot (`UpdraftRider`) may take hold.
+func core_at(local: Vector3) -> Column:
+	for i: int in _slots.size():
+		var col: Column = _slots[i]["col"]
+		if col != null and col.strength > 0.0 \
+				and Vector2(local.x, local.z).distance_to(col.site) <= CORE_RADIUS:
+			return col
+	return null
+
+
+func _is_ridden(col: Column) -> bool:
+	return player != null and is_instance_valid(player) \
+			and player.updraft_rider.column == col
 
 
 ## TRUE when a live column's axis stands within `radius` (m, world XZ) of the
@@ -666,7 +686,7 @@ func _make_stream(i: int) -> MultiMeshInstance3D:
 	mat.set_shader_parameter("range_end", _range_end)
 	mat.set_shader_parameter("seed_phase", fposmod(float(i) * 0.618034, 1.0))
 	mat.set_shader_parameter("column_top", TOP_HEIGHT)
-	mat.set_shader_parameter("rise_speed", 6.0)
+	mat.set_shader_parameter("rise_speed", RISE_SPEED)
 	node.material_override = mat
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visibility_range_end = _range_end

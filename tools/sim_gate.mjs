@@ -9,7 +9,7 @@
 // (rc + SIM PASS/FAIL lines) and adds the Gate-1 hard-error scan
 // (SCRIPT ERROR lines fail; Godot's benign "resources still in use at exit"
 // line is stripped exactly as the gate scans strip it).
-// GODOT_BIN overrides the binary. List-form spawns only.
+// GODOT_BIN names the binary and is required. List-form spawns only.
 import { spawnSync } from 'node:child_process'
 
 
@@ -32,8 +32,13 @@ function ensureAddon() {
   cpSync(ADDON_SRC, 'addons/godot_mcp', { recursive: true })
 }
 
+// Godot runs on the gate box, never on the owner's desktop (AGENTS.md, hard
+// rule 1), so there is no default binary and Windows is refused outright.
 const GODOT = process.env.GODOT_BIN
-  || 'C:\\Users\\matth\\Desktop\\Godot_v4.7.2-stable_win64_console.exe'
+if (process.platform === 'win32' || !GODOT) {
+  console.log('sim_gate: REFUSING: run this on the gate box with GODOT_BIN set to its Godot 4.7.2 (python tests/tools/box.py run -- ...)')
+  process.exit(2)
+}
 const TIMEOUT_MS = 30 * 60_000
 
 ensureAddon()

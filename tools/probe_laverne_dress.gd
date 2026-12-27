@@ -4,8 +4,8 @@ extends Node3D
 ## reed sliver's in-water read and its edge distance, the pale fringe hug and
 ## the swan circuit's clearance/span. Run (a SCENE run — the world chain
 ## needs the autoloads, `--script` mode has none):
-##   ~/bin/Godot_v4.7.2-stable_win64_console.exe --headless --path . \
-##     res://tools/probe_laverne_dress.tscn
+##   python tests/tools/box.py godot -- --headless --path . \
+##       res://tools/probe_laverne_dress.tscn
 
 var _world: AmesWorld
 

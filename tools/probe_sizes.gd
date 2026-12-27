@@ -3,8 +3,8 @@ extends SceneTree
 ## every visual (MeshInstance3D + every MultiMesh instance) and prints the
 ## instances whose largest world-space dimension exceeds THRESHOLD — the
 ## "enormous blobs" census. Run:
-##   ~/bin/Godot_v4.7.2-stable_win64_console.exe --headless --path . \
-##     --script tools/probe_sizes.gd
+##   python tests/tools/box.py godot -- --headless --path . \
+##       --script tools/probe_sizes.gd
 
 const THRESHOLD := 8.0 ## Report anything whose max world dimension exceeds this (m).
 const TOP_N := 60

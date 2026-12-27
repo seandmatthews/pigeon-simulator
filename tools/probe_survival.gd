@@ -7,8 +7,9 @@ extends Node3D
 ## and the tourist crowd the populate actually staged. Evidence for the
 ## difficulty plan — it reads only. Run (a SCENE run: the world chain needs the
 ## autoloads, the `--script` mode has none):
-##   PIGEON_NO_PERSIST=1 ~/bin/Godot_v4.7.2-stable_win64_console.exe --headless \
-##     --path . res://tools/probe_survival.tscn -- <absolute output path>
+##   python tests/tools/box.py run -- env PIGEON_NO_PERSIST=1 \
+##       '$HOME/bin/Godot_v4.7.2-stable_linux.x86_64' --headless --path . \
+##       res://tools/probe_survival.tscn -- <absolute output path on the box>
 
 var _main: Node3D
 

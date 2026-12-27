@@ -149,7 +149,8 @@ const IMPACT_SPEED_KEPT := 0.4
 @export var splash_ring_scene: PackedScene = preload("res://scenes/splash_ring.tscn") ## The one-off ripple the splash leaves on the water.
 
 @export_group("Updraft") ## T-262: the thermal columns — rising air the wing flies through.
-@export var updraft_climb_speed: float = 6.0 ## Vertical wind (m/s) of a full-strength column — the circling bird climbs ≈ 5 m/s on it, a little better than flapping's measured 4.9. (The ticket's pinned starting value; the tuned value is recorded in T-262.)
+@export var updraft_climb_speed: float = AmesUpdrafts.RISE_SPEED ## Vertical wind (m/s) of a full-strength column; the circling bird climbs about 1 m/s slower than this, twice what flapping manages.
+@export var updraft_assist: bool = true ## (T-318) Fly the spiral for the player inside a column; off leaves the raw thermal.
 
 ## The world whose water the bird reads (T-234). Main wires the resident
 ## Ames world in at the spawn corridor (`_place_pigeon_on_corridor`, the
@@ -178,6 +179,13 @@ var updraft_ticks: int = 0
 ## wing feels moves UP at `updraft_climb_speed × strength`; the airborne
 ## model runs air-relative on it and the wind is added back at the end.
 var _updraft_w: float = 0.0
+
+## (T-318) The autopilot that spirals the bird up a column.
+var updraft_rider := UpdraftRider.new()
+
+## True while the autopilot is flying: the HUD hint and the state stream read it.
+var is_riding_updraft: bool:
+	get: return updraft_rider.active
 
 ## Water touches this run (T-234) — the sim scenario's and the pilot's
 ## machine evidence ("splash counter incremented").
@@ -257,6 +265,7 @@ func reset_flight(pos: Vector3, yaw_deg: float = 0.0) -> void:
 	stalled = false
 	updraft_lift = 0.0 ## (T-262) a teleport starts clean; the poll re-reads next tick.
 	_updraft_w = 0.0
+	updraft_rider.reset()
 	_air_grace = 2
 	_set_state(State.AIR)
 	pigeon.reset_pose()
@@ -391,12 +400,18 @@ func _poll_updraft() -> void:
 	if updraft_world == null or updraft_world.updrafts == null:
 		updraft_lift = 0.0
 		_updraft_w = 0.0
+		updraft_rider.reset()
 		return
 	var lift := updraft_world.updrafts.lift_at(global_position)
 	updraft_lift = lift
 	_updraft_w = updraft_climb_speed * lift
 	if lift > 0.0:
 		updraft_ticks += 1
+	if updraft_assist:
+		updraft_rider.update(self, updraft_world.updrafts,
+				Input.get_axis("turn_right", "turn_left"), Game.pitch_axis(), get_physics_process_delta_time())
+	else:
+		updraft_rider.reset()
 
 
 ## The airborne half of the state machine: the full flight model, or the skid
@@ -544,6 +559,7 @@ func _waddle(delta: float) -> void:
 	forward_speed = 0.0
 	updraft_lift = 0.0 ## (T-262) lift is airborne-only — a grounded bird feels no column, and the evidence reads must not see a stale strength.
 	_updraft_w = 0.0
+	updraft_rider.reset()
 	## (T-254 r2) The floor-contact push shrank 2.0 -> 0.25: the recovery
 	## equilibrium under this push IS the ground sink (measured 3.7 cm at
 	## -2.0 on both the legacy and the seated collider — the round-2 finding
@@ -582,16 +598,17 @@ func _waddle(delta: float) -> void:
 ## old easing scale (ground_level_rate 6.0 ≈ 0.1 per 60 Hz frame, the old step
 ## clamp) so the waddle keeps its smooth right-up rather than a snap, but the
 ## terminal state is now exactly upright — measured roll and pitch 0, yaw
-## whatever the waddle turn left. Basis.slerp needs orthonormal inputs (the
-## player basis only ever receives rotations) and the trailing
-## .orthonormalized() re-pins the basis against accumulated float drift.
+## whatever the waddle turn left. Basis.slerp needs orthonormal inputs: a long
+## flight's rotations add up to enough float drift that it refuses the basis and
+## starts from identity, which turns the landed bird to face north. So the
+## basis is orthonormalized before the slerp as well as after it.
 func _level_attitude(delta: float) -> void:
 	var fwd := -transform.basis.z
 	var flat := Vector3(fwd.x, 0.0, fwd.z)
 	if flat.length_squared() > 0.000001:  # a vertical nose cannot stand on a floor; guard the skid anyway
 		var yaw := atan2(-flat.x, -flat.z)  # Basis(UP, yaw).z == (sin yaw, 0, cos yaw) == -fwd_flat
 		var level := Basis(Vector3.UP, yaw)
-		transform.basis = transform.basis.slerp(level, clampf(ground_level_rate * delta, 0.0, 1.0)).orthonormalized()
+		transform.basis = transform.basis.orthonormalized().slerp(level, clampf(ground_level_rate * delta, 0.0, 1.0)).orthonormalized()
 
 
 ## The presentation (T-011) mirrors this state machine every physics frame:
@@ -710,13 +727,16 @@ func _steer(delta: float) -> void:
 	# inside the ±max_bank envelope at the normal bank_rate — the cant becomes
 	# a transient instead of a state, and roll feels the same both ways.
 	var roll := _measured_roll()
-	var target_roll := clampf(turn_input * max_bank + _home_nudge_bank(), -max_bank, max_bank)
+	var riding := updraft_rider.active ## (T-318) The autopilot's commands stand in for the player's.
+	var target_roll := updraft_rider.bank if riding \
+			else clampf(turn_input * max_bank + _home_nudge_bank(), -max_bank, max_bank)
 	var new_roll := move_toward(roll, target_roll, bank_rate * authority * delta)
 	rotate_object_local(Vector3.BACK, new_roll - roll)
 	if absf(new_roll) > 0.01:
 		# Yaw follows the bank: pigeon-like, not tank-like.
 		rotate_y((new_roll / max_bank) * full_bank_yaw_rate * authority * delta)
-	var pitch_input := Game.pitch_axis() ## (T-122) Invert-pitch flows through the one helper.
+	var pitch_input := updraft_rider.pitch_command if riding \
+			else Game.pitch_axis() ## (T-122) Invert-pitch flows through the one helper.
 	# (T-083, adopting T-062) Bound the attitude at the input: the pitch term
 	# fades to zero across the band from `pitch_auth_full_deg` to
 	# `pitch_auth_zero_deg` of |body pitch| — the same nose-sine read the sim's
@@ -751,7 +771,7 @@ func _steer(delta: float) -> void:
 	# is not perfectly commutative at large pitch (the body-right step shifts
 	# measured roll a little when up is far from vertical), but that residual
 	# is MEASURED — the bank controller above closes on it the very next frame.
-	if not stalled and absf(pitch_input) < 0.01:
+	if not stalled and not riding and absf(pitch_input) < 0.01:
 		# (T-262) The trim's speed guard and flow read the AIR-relative
 		# velocity: inside a column the nose chases the bird's motion through
 		# the rising air, so "a hands-off dive stays a dive" holds there too —
@@ -859,7 +879,7 @@ func _apply_flight_forces(delta: float, grounded: bool) -> void:
 	# dives sit below `flare_max_sink` (the speed tool keeps its speed), and the
 	# grounded skid keeps its own friction.
 	var pitch_input := Game.pitch_axis() ## (T-122) The flare gate reads the inverted axis too.
-	if not grounded and pitch_input > 0.0 \
+	if not grounded and pitch_input > 0.0 and not updraft_rider.active \
 			and air.y < 0.0 and air.y > -flare_max_sink: ## (T-262) air-relative descent.
 		var bleed := 1.0 - flare_drag * pitch_input * delta
 		air.x *= bleed
