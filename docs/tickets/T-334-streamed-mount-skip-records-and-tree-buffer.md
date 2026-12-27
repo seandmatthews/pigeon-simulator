@@ -1,6 +1,6 @@
 # T-334 — Skip discarded record builds on streamed chunk mounts & bulk-write `_build_trees()`
 
-- **Status:** doing · **Category:** code-optimization · **Value (1-5):** 4 · **Risk (1-5):** 1
+- **Status:** done · **Category:** code-optimization · **Value (1-5):** 4 · **Risk (1-5):** 1
 - **Depends on:** T-228, T-321, T-328
 - **Refs:** `scripts/ames_world.gd` (`_build_chunk_from_text`, `_mount_chunk`, `_build_trees`).
 
@@ -21,7 +21,7 @@ Two avoidable CPU spikes still fire on every chunk mount — both during desktop
 - [x] When `_records_baked` is true, streamed chunk mounts do not run `_build_ground_record`, `_collect_roof_spots`, or `_collect_fabric_row_slots` (nor landmark/hero ground/roof record filing), and `streamed_world_matches` + `streamed_chunks_unload` pass unchanged
 - [x] `_build_trees()` populates each tree archetype `MultiMesh` via a single `mm.buffer` write (`_pack_trees_buffer`) with byte-equivalent transforms and colors (verified by `streamed_mount_and_tree_buffer`: 1,149 trees across 12 chunks, `max_err=0.0000610`)
 - [x] Before/after chunk-mount time (streamed mount + boot `city_blocks` total) measured and recorded here
-- [ ] Gate 1 + Gate 1b + Gate 2 green on the basement box
+- [x] Gate 1 + Gate 1b + Gate 2 green on the basement box
 
 ## Verification
 
@@ -34,3 +34,4 @@ Measure streamed chunk mount latency and `city_blocks` total before/after on the
   - `city_blocks` sum: **1,487–1,538 ms (median 1,495 ms) → 1,385–1,468 ms** (web-diet run dropped from 16 to 15 `city_blocks` slices).
   - `sync_boot`: **2,843 ms → 2,632 ms (-211 ms, -7.4%)**; stepped total **2,922–2,941 ms → 2,679–2,783 ms** (run 2/3).
 - **Parity (`streamed_mount_and_tree_buffer`):** `checked_chunks=12 checked_trees=1149 max_err=0.0000610 streamed_skips=57` (zero mutation to `_chunks`, `_ground_polys`, `_roof_spots`, `_hero_roof_tops`, `_fabric_row_slots`).
+- **Box gate (`7cb0a89`):** `GATE1 PASS · GATE1B PASS checks=227 · GATE2 PASS AUTOPLAY DONE ok=true fps=58 floor=30 fps_low=51`.
