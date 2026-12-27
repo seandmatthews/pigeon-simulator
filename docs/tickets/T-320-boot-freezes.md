@@ -45,3 +45,13 @@ After T-292…T-295 eliminated the water/survival/parking boot bottlenecks, the 
 | `slice_7` → `s8` + `s9` + `s10` (landcover + signs) | 544.02 ms | 78.75 + 92.62 + 26.71 ms | **-345.9 ms (-63.6%)**, peak **-451 ms** |
 | **Total `finish`** | **2,051.53 ms** | **1,301.83 ms** | **-749.7 ms (-36.5%)** |
 | **Peak single finish slice** | **544.02 ms** | **184.00 ms** (`s1`) | **-360.0 ms (-66.2%)** |
+
+**In the browser (testing site, Chrome on the box, one run each, 2026-12-27).** The longest finish step fell from
+503 to 304 ms and the finish steps together from 2,402 to 2,095 ms. The whole boot hardly moved: 12,189 → 11,986 ms.
+The sign re-read and the full chunk build are native costs that the web never paid, and about 5 s of the web boot
+lies between the phases (T-324).
+
+**Merge review.** `box.py gate` on `59186b2`: PASS, 222 checks, 58 fps, fps_low 51. Rebaking `chunk_records.bin` gives
+the same bytes. 29 fixed views differ from the old code's by no more than two runs of the old code differ from each
+other. Added in review: only a resident world uses the sign bodies collected at mount; a streamed one without
+its records reads the files, as before.

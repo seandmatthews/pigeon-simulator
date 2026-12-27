@@ -5,7 +5,7 @@ One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gate
 
 **Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below, then
 T-216, T-218, T-226, T-253, T-259, T-120 and the pre-Ames sweep tickets T-149…T-161 (check
-those against the current game first: T-290). T-213 is blocked. Next free ID: **T-324**.
+those against the current game first: T-290). T-213 is blocked. Next free ID: **T-330**.
 
 ## Adversarial review (2026-12-23)
 
@@ -690,3 +690,9 @@ churn, WebGL2 first-use shader compile hitches, and the stock 39.5 MB `index.was
 | T-321 | [Streaming hitches on the web (ground-poly grid, double SHA-256, flight mount budget)](T-321-web-streaming-hitches.md) | code-optimization | 4 | 1 | done |
 | T-322 | [Fewer draws (`AmesLandcover` ground buckets + mobile canopy domes + `LunchBenches` bucketing)](T-322-fewer-draws.md) | code-optimization | 4 | 1 | done |
 | T-323 | [Tree and landmark colliders without a `CollisionShape3D` node each](T-323-shape-owner-colliders.md) | code-optimization | 4 | 1 | done |
+| T-324 | [Five seconds of the web boot are in no phase](T-324-web-boot-unlisted-time.md) | platform | 4 | 2 | proposed |
+| T-325 | [The web build ships data only the baker reads](T-325-web-runtime-data-pack.md) | platform | 5 | 3 | proposed |
+| T-326 | [Landmarks draw at any distance](T-326-landmark-draw-distance.md) | code-optimization | 3 | 3 | proposed |
+| T-327 | [Traffic is the biggest cost of a physics tick](T-327-traffic-physics-on-phones.md) | code-optimization | 4 | 3 | proposed |
+| T-328 | [The web build never unloads the town behind you](T-328-unload-far-chunks-on-web.md) | platform | 3 | 4 | proposed |
+| T-329 | [Updrafts seen from afar look like pale dots](T-329-far-updrafts-look-like-dots.md) | visual-design | 2 | 2 | proposed |
