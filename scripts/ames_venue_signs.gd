@@ -581,15 +581,17 @@ const SIGNS_T2: Array[Dictionary] = [
 		"body": "massing:way/269752175",
 		"face": "N", ## South side of the 100 block.
 		"wall_u": 3168.41,
-		"mount_y": 5.2,
+		"mount_y": 3.27, ## On the shop front's dark board, under the red blade.
 		"letter": 0.30, ## 6.327 × 0.30 = 1.90 ≤ 2.8.
 		"band": Vector3.ZERO,
-		"body_color": Color(0, 0, 0, 0),
-		"text_color": Color(0, 0, 0, 0),
+		"body_color": Color(0.07, 0.07, 0.08),
+		"text_color": Color(0.82, 0.78, 0.68),
 		"lit": 0,
 		"staged": false,
 		"note": "VENUES 2.7 (132-134 Main): saloon-style signboard on the "
-			+ "south sidewalk row. Census-named bake massing; Main "
+			+ "south sidewalk row. The bar's own sign is the tall red "
+			+ "blade above (main_street_east.gd); this names the door "
+			+ "at eye level. Census-named bake massing; Main "
 			+ "frontage 11.4 m.",
 	},
 	{
@@ -599,7 +601,7 @@ const SIGNS_T2: Array[Dictionary] = [
 		"body": "massing:way/269752154",
 		"face": "N",
 		"wall_u": 3116.26,
-		"mount_y": 5.2,
+		"mount_y": 3.27, ## On the shop front's dark board.
 		"letter": 0.26, ## 9.221 × 0.26 = 2.40 ≤ 2.8.
 		"band": Vector3.ZERO,
 		"body_color": Color(0.07, 0.07, 0.08), ## VENUES 2.8: dark paint.

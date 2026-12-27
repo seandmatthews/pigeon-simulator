@@ -19,6 +19,10 @@ const GREEN_AWNING := Color("#2C7A58")
 const RED_AWNING := Color("#C03530")
 const PLUM_AWNING := Color("#7A3548")
 
+## A pub's shop front: dark window frames, posts and sign board, and no awning.
+const PUB := Color("#5C6468") ## The facade's dark metal trim.
+const PUB_BOARD := Color("#23262A")
+
 const STONE := Color("#E3D8C2")
 const TILE := Color("#B9573A")
 const TAR := Color("#77756F")
@@ -35,8 +39,15 @@ static func build(kit: LandmarkKit, room: Array) -> void:
 	var wall: Color = room[6]
 	var top := FLOORS[floors]
 	var trim := STONE if wall != CREAM and wall != WHITE else Color("#CFC4AE")
+	var pub: bool = room.size() > 9
 	kit.facade(Vector3(x, 0, front - out * depth * 0.5), Vector3(width, top, depth), wall,
-			"storefront", floors, trim, TAR)
+			"storefront", floors, PUB if pub else trim, TAR)
+	if pub: ## The board over the glass hides the facade's striped awnings.
+		var inside := width - 1.2 ## Rooms overlap a little; stay off the neighbours.
+		kit.box(Vector3(x, 2.6, front + out * 0.04), Vector3(inside, 1.2, 0.18), PUB_BOARD, 0.0, false)
+		kit.box(Vector3(x, 0, front + out * 0.04), Vector3(inside, 0.75, 0.18), PUB_BOARD, 0.0, false)
+		if room[9] == "brick pub": ## Brick right down to the board, with no stone band.
+			kit.box(Vector3(x, 3.8, front + out * 0.03), Vector3(inside, 1.55, 0.14), wall, 0.0, false)
 	## The parapet stands above the roof line and gives every room its own top.
 	kit.box(Vector3(x, top, front - out * 0.25), Vector3(width, 0.6, 0.5), wall)
 	match room[7]:

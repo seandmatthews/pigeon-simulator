@@ -12470,11 +12470,11 @@ func _scenario_main_street_fabric() -> void:
 		blade_recount += 1
 	var blades := 0
 	var neons := 0
-	var blade_at := Vector3.ZERO
+	var blade_spots: Array[Vector3] = []
 	for part7: Dictionary in fabric_record:
 		if str(part7["band"]) == "blade":
 			blades += 1
-			blade_at = part7["p"]
+			blade_spots.append(part7["p"])
 		elif str(part7["band"]) == "blade_neon":
 			neons += 1
 	if blades != blade_recount or neons != blades * 2:
@@ -12500,9 +12500,14 @@ func _scenario_main_street_fabric() -> void:
 		if fabric_root.get_node_or_null("Furniture") == null:
 			bad.append("the furniture collision body is missing")
 
-	var blade_top := world.ground_height(world.to_global(Vector3(blade_at.x, 0.0, blade_at.z)))
-	if absf(blade_top - 7.4) > 0.05:
-		bad.append("ground record at the blade answers %.3f != its top 7.4" % blade_top)
+	## The bird can stand on every blade. (T-302) Whiskey River's own tall blade
+	## closes over the plain one at x 3168.41, so its top is the higher one.
+	for blade_at: Vector3 in blade_spots:
+		var want_top := 9.41 if absf(blade_at.x - 3168.41) < 1.0 else 7.4
+		var blade_top := world.ground_height(world.to_global(Vector3(blade_at.x, 0.0, blade_at.z)))
+		if absf(blade_top - want_top) > 0.05:
+			bad.append("ground record at the blade at x %.1f answers %.3f != its top %.2f" % [
+					blade_at.x, blade_top, want_top])
 	_check(S, bad.is_empty(), "fabric=%d cornices=%d lamps=%d blades=%d; %s"
 			% [fabric_record.size(), cornices, lamps, blades, "; ".join(bad)])
 	world.queue_free()
