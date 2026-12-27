@@ -5,8 +5,8 @@ extends SceneTree
 ## live elder SEATED composite (SEAT_SINK + hunch + hair mount applied the
 ## way _animate does) so the bench-math constants can be checked against
 ## reality. Run:
-##   ~/bin/Godot_v4.7.2-stable_win64_console.exe --headless --path . \
-##     --script tools/probe_sit_geometry.gd
+##   python tests/tools/box.py godot -- --headless --path . \
+##       --script tools/probe_sit_geometry.gd
 ## (T-163) Adds the seat-contact law's three lines on BOTH surfaces —
 ##   (a) thigh-vs-seat-top: the sitting line's min-y over the seat plan's
 ##       z-band (feet/shin bins excluded) vs the seat top;
@@ -86,12 +86,12 @@ func _measure_clip_geometry() -> void:
 		print("%s end (len %.3f s): %s" % [clip, a.length, _bone_line(_rig)])
 	anim.play("Rig|Idle", 0.0)
 	anim.seek(0.0, true)
-	_skeleton(_rig).force_update_all_bones()
+	_skeleton(_rig).force_update_all_bone_transforms()
 	print("Rig|Idle frame 0:           %s" % _bone_line(_rig))
 	## Sit_Idle mid-hold too, in case frame 0 is a blend-in artifact.
 	var sit: Animation = anim.get_animation("Rig|Sitting_Idle")
 	anim.seek(sit.length * 0.5, true)
-	_skeleton(_rig).force_update_all_bones()
+	_skeleton(_rig).force_update_all_bone_transforms()
 	print("Rig|Idle mid (0.83 s):      %s" % _bone_line(_rig))
 
 

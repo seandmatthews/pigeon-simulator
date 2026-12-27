@@ -1,9 +1,9 @@
-extends SceneTree
+extends Node
 ## The people-locomotion constants census (T-165): re-measures the T-138 rig's
 ## clip/stride numbers live — the persistent form of the 2026-11-04 throwaway
 ## probe whose numbers are recorded in the ticket ledger. Run headless:
-##   ~/bin/Godot_v4.7.2-stable_win64_console.exe --headless --path . \
-##     --script tools/probe_walk_constants.gd
+##   python tests/tools/box.py godot -- --headless --path . \
+##       res://tools/probe_walk_constants.tscn
 ##
 ## Five printed sections:
 ##   1. the pinned constants echoed from `PeopleRig`;
@@ -47,24 +47,16 @@ const FEET: Array[String] = ["DEF-foot.L", "DEF-foot.R"]
 ## shipped as-is by T-165 (its follow-up fix is a separate owner decision).
 const LEDGER_WALK_STRIDE_MEASURED := 1.3337
 const LEDGER_SPRINT_STRIDE_MEASURED := 2.0859
-## A standalone `--script` SceneTree run does not resolve the project's global
-## class names — the rig script comes in as an explicit preload.
 const RigScript := preload("res://scripts/people_rig.gd")
 
 var _rig: RigScript
 
 
-func _initialize() -> void:
-	## Add the rig here, run the census from _process: a SceneTree script's
-	## `_initialize` runs BEFORE the tree iterates, so _ready/@onready resolve
-	## only after the first frame (the probe_sizes.gd convention).
+func _ready() -> void:
 	_rig = (load("res://scenes/people_rig.tscn") as PackedScene).instantiate()
-	root.add_child(_rig)
-
-
-func _process(_delta: float) -> bool:
+	add_child(_rig)
+	await get_tree().process_frame ## The rig's own nodes are ready after one frame.
 	_census(_rig)
-	return true
 
 
 func _census(rig: RigScript) -> void:
@@ -164,7 +156,7 @@ func _census(rig: RigScript) -> void:
 	var verdict_ok := lengths_ok and strides_ok and inplace_ok
 	print("=== census %s ===" % ("GREEN — every printed number inside tolerance"
 			if verdict_ok else "RED — see the flagged sections above"))
-	quit(0 if verdict_ok else 1)
+	get_tree().quit(0 if verdict_ok else 1)
 
 
 ## Plays `clip` at rate 1.0 from frame 0, steps one full loop at
