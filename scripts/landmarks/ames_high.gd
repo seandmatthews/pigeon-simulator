@@ -4,20 +4,22 @@ extends RefCounted
 ## classroom wings. Plan: OSM way 1089111012; looks from one photograph of the
 ## entrance and a USGS aerial; heights estimated. The school's badge is left out.
 ##
-## The grounds, read off an aerial of the 2020s: the stadium south-west of the
-## school, an eight-lane track round a narrow field lettered AMES in its end
-## zones, with the home stand and press box along one straight and a roofed
-## stand along the other; the practice field west of the school; the three
-## mapped lots (OSM ways 1089111056, 1089111047, 1089111057) with their stall
-## rows, none of them big enough for the game to pave; and the mapped drives
-## between them. OSM's football pitch (way 199421736) lies 40 m south of the
-## field the aerial shows, so the track is placed from the aerial. No court is
-## mapped or visible at the school; the basketball pitch 470 m south-east is the
-## elementary school's.
+## The grounds, read off a true-scale aerial of the 2020s (square metres on both
+## axes; the earlier pictures this file was first measured from were squashed
+## north-south, and OSM's outlines now line up with this one). The stadium
+## south-west of the school: an eight-lane track round the mapped football pitch
+## (OSM way 199421736, a regulation 109 x 49 m), lettered AMES in its end zones,
+## with the home stand and press box along the north-west straight and a roofed
+## stand over the south-east straight; the striped lawn on the old school's site
+## west of the school (the old building is demolished and not in OSM); the three
+## mapped lots (OSM ways 1089111056, 1089111047, 1089111057) and the unmapped
+## one by 20th Street, with their stall rows; and the mapped drives between them.
+## The two sheds by the track (OSM ways 1089111016 and 1089111013) are the ticket
+## booths, plain pale boxes. No court is mapped or visible at the school.
 
 const NAME := "AmesHigh"
 const AT := Vector2(1429.4, -1943.9)
-const REPLACES: Array[String] = ["way/1089111012"]
+const REPLACES: Array[String] = ["way/1089111012", "way/1089111016", "way/1089111013"]
 const HEIGHT := 17.4
 
 const TAN := Color("#D9CDB4")
@@ -38,15 +40,20 @@ const ALUMINIUM := Color("#C8CAC8")
 const SEAT := Color("#8E9498")
 const BLEACHER_BLUE := Color("#9FB3C0")
 const PRESS := Color("#D8D4C8")
+const BOOTH := Color("#E3E0D6") ## The ticket booths by the track.
 
-## The stadium: the track's centre and its turn, then its straights' half-length
-## and the outer radius of its ends, in metres along and across the axis.
-const STADIUM_AT := Vector2(1284.8, -1785.9)
-const STADIUM_YAW := -14.5
-const TRACK_HALF := 57.0
-const TRACK_R := 33.6
+## The stadium is centred on the mapped pitch and turned with it: the pitch's
+## axis runs 19.75 degrees south of east. +x of the frame runs down the pitch
+## toward its east end, +z toward the south-east straight.
+const STADIUM_AT := Vector2(1289.6, -1781.9)
+const STADIUM_YAW := -19.75
+const TRACK_HALF := 46.0 ## Half the straights' length, to the curves' centres.
+const TRACK_R := 45.5 ## The outer radius of the eight lanes.
 const LANES := 8
 const LANE := 1.22
+const FIELD_HALF := 54.7 ## The end lines, 120 yards apart.
+const FIELD_WIDE := 24.5 ## The sidelines, 160 feet apart.
+const GOAL := 45.7 ## The goal lines.
 
 
 static func build(kit: LandmarkKit) -> void:
@@ -81,7 +88,8 @@ static func build(kit: LandmarkKit) -> void:
 	BlockLetters.write(kit, "AMES HIGH", CampusParts.point(wall, turn + 90.0, 0, 0, 0.2),
 			CampusParts.point(Vector3.ZERO, turn + 90.0, 1, 0, 0), Vector3.UP, 2.2, ORANGE, 0.25)
 	_stadium(kit)
-	_practice_field(kit)
+	_booths(kit)
+	_old_site(kit)
 	_lots(kit)
 	kit.crumb(Vector3(1450.9, 9.6, -1990.0))
 
@@ -101,7 +109,7 @@ static func _oval(half: float, radius: float) -> PackedVector2Array:
 ## The stadium: the blue-grey ring, seven white lines between its eight lanes,
 ## the striped field with its lines and lettered end zones, and the two stands.
 static func _stadium(kit: LandmarkKit) -> void:
-	kit.frame(STADIUM_AT, STADIUM_YAW) ## +x runs along the straights toward the east end.
+	kit.frame(STADIUM_AT, STADIUM_YAW)
 	kit.patch(_oval(TRACK_HALF, TRACK_R), 0.055, TRACK)
 	for lane: int in LANES - 1:
 		var r := TRACK_R - (lane + 1) * LANE
@@ -119,47 +127,60 @@ static func _stadium(kit: LandmarkKit) -> void:
 						Vector2(end * TRACK_HALF + cos(a0) * (r + 0.06), sin(a0) * (r + 0.06))]), 0.065, LINE)
 	var inner := TRACK_R - LANES * LANE
 	kit.patch(_oval(TRACK_HALF, inner), 0.07, TURF)
-	for i: int in 8: ## Mowing stripes across the field.
+	for i: int in 10: ## Mowing stripes across the field, goal line to goal line.
 		if i % 2 == 0:
-			_rect(kit, -45.6 + i * 11.4, -45.6 + (i + 1) * 11.4, -inner + 1.5, inner - 1.5, 0.074, STRIPE)
-	## The field: 100 yards between its goal lines and two end zones, narrower
-	## than regulation to fit the infield.
-	_rect(kit, 45.6, 54.7, -18.5, 18.5, 0.078, END_ZONE)
-	_rect(kit, -54.7, -45.6, -18.5, 18.5, 0.078, END_ZONE)
+			_rect(kit, -FIELD_HALF + i * FIELD_HALF / 5.0, -FIELD_HALF + (i + 1) * FIELD_HALF / 5.0,
+					-inner + 1.5, inner - 1.5, 0.074, STRIPE)
+	## The field: the regulation pitch OSM maps, its two end zones dark.
+	_rect(kit, GOAL, FIELD_HALF, -FIELD_WIDE, FIELD_WIDE, 0.078, END_ZONE)
+	_rect(kit, -FIELD_HALF, -GOAL, -FIELD_WIDE, FIELD_WIDE, 0.078, END_ZONE)
 	for side: float in [-1.0, 1.0]:
-		_rect(kit, -54.7, 54.7, side * 18.5 - 0.08, side * 18.5 + 0.08, 0.082, LINE)
-		_rect(kit, side * 54.7 - 0.08, side * 54.7 + 0.08, -18.5, 18.5, 0.082, LINE)
-		_rect(kit, side * 45.6 - 0.1, side * 45.6 + 0.1, -18.5, 18.5, 0.082, LINE)
+		_rect(kit, -FIELD_HALF, FIELD_HALF, side * FIELD_WIDE - 0.08, side * FIELD_WIDE + 0.08, 0.082, LINE)
+		_rect(kit, side * FIELD_HALF - 0.08, side * FIELD_HALF + 0.08, -FIELD_WIDE, FIELD_WIDE, 0.082, LINE)
+		_rect(kit, side * GOAL - 0.1, side * GOAL + 0.1, -FIELD_WIDE, FIELD_WIDE, 0.082, LINE)
 	for k: int in range(-4, 5):
-		_rect(kit, k * 9.14 - 0.06, k * 9.14 + 0.06, -18.5, 18.5, 0.082, LINE)
-	BlockLetters.write(kit, "AMES", Vector3(50.1, 0.09, 0.0), Vector3(0, 0, -1), Vector3(-1, 0, 0), 5.0, LINE, 0.02)
-	BlockLetters.write(kit, "AMES", Vector3(-50.1, 0.09, 0.0), Vector3(0, 0, 1), Vector3(1, 0, 0), 5.0, LINE, 0.02)
+		_rect(kit, k * 9.14 - 0.06, k * 9.14 + 0.06, -FIELD_WIDE, FIELD_WIDE, 0.082, LINE)
+	BlockLetters.write(kit, "AMES", Vector3(50.2, 0.09, 0.0), Vector3(0, 0, -1), Vector3(-1, 0, 0), 6.0, LINE, 0.02)
+	BlockLetters.write(kit, "AMES", Vector3(-50.2, 0.09, 0.0), Vector3(0, 0, 1), Vector3(1, 0, 0), 6.0, LINE, 0.02)
 	## The home stand rises away from the north-west straight, its press box on top.
-	kit.hull(Vector3.ZERO, [Vector3(-26, 0, -37), Vector3(44, 0, -37), Vector3(44, 0, -49), Vector3(-26, 0, -49)],
-			[Vector3(-26, 1.6, -37), Vector3(44, 1.6, -37), Vector3(44, 8.0, -49), Vector3(-26, 8.0, -49)],
+	kit.hull(Vector3.ZERO, [Vector3(-35, 0, -47), Vector3(50, 0, -47), Vector3(50, 0, -58), Vector3(-35, 0, -58)],
+			[Vector3(-35, 1.6, -47), Vector3(50, 1.6, -47), Vector3(50, 8.0, -58), Vector3(-35, 8.0, -58)],
 			ALUMINIUM, ALUMINIUM)
-	for v: float in [-39.5, -42.0, -44.5, -47.0]:
-		kit.box(Vector3(9.0, 1.6 + (-v - 37.0) * 6.4 / 12.0, v), Vector3(70.0, 0.12, 0.3), SEAT, 0.0, false)
-	kit.box(Vector3(6.0, 8.0, -46.5), Vector3(12.0, 3.0, 5.0), PRESS)
-	kit.box(Vector3(6.0, 9.0, -43.95), Vector3(12.1, 1.2, 0.1), GLASS, 0.0, false)
-	## The visitors' stand, roofed in blue, along the south-east straight.
-	kit.hull(Vector3.ZERO, [Vector3(-52, 0, 37), Vector3(6, 0, 37), Vector3(6, 0, 46.5), Vector3(-52, 0, 46.5)],
-			[Vector3(-52, 1.6, 37), Vector3(6, 1.6, 37), Vector3(6, 6.0, 46.5), Vector3(-52, 6.0, 46.5)],
+	for v: float in [-49.5, -52.0, -54.5, -57.0]:
+		kit.box(Vector3(7.5, 1.6 + (-v - 47.0) * 6.4 / 11.0, v), Vector3(85.0, 0.12, 0.3), SEAT, 0.0, false)
+	kit.box(Vector3(20.0, 8.0, -55.5), Vector3(16.0, 3.0, 4.5), PRESS)
+	kit.box(Vector3(20.0, 9.0, -53.2), Vector3(16.1, 1.2, 0.1), GLASS, 0.0, false)
+	## The visitors' stand along the south-east straight, roofed in blue: the
+	## roof runs out over the outer lanes on posts.
+	kit.hull(Vector3.ZERO, [Vector3(-32, 0, 47), Vector3(32, 0, 47), Vector3(32, 0, 58), Vector3(-32, 0, 58)],
+			[Vector3(-32, 1.6, 47), Vector3(32, 1.6, 47), Vector3(32, 6.0, 58), Vector3(-32, 6.0, 58)],
 			BLEACHER_BLUE, BLEACHER_BLUE)
+	kit.box(Vector3(0.0, 8.6, 48.5), Vector3(66.0, 0.3, 21.0), BLEACHER_BLUE)
+	for i: int in 9:
+		kit.box(Vector3(-32.0 + i * 8.0, 0.0, 46.5), Vector3(0.35, 8.6, 0.35), SEAT)
+	for v: float in [49.5, 52.0, 54.5, 57.0]:
+		kit.box(Vector3(0.0, 1.6 + (v - 47.0) * 4.4 / 11.0, v), Vector3(64.0, 0.12, 0.3), SEAT, 0.0, false)
 
 
-## The practice field west of the school, laid out east and west.
-static func _practice_field(kit: LandmarkKit) -> void:
+## The two ticket booths by the track: small flat pale boxes where the game
+## drew pitched-roof houses.
+static func _booths(kit: LandmarkKit) -> void:
 	kit.frame(Vector2.ZERO)
-	_rect(kit, 1195.0, 1312.0, -2050.0, -2001.0, 0.055, TURF)
-	_rect(kit, 1198.8, 1207.9, -2045.5, -2005.5, 0.06, END_ZONE)
-	_rect(kit, 1299.1, 1308.2, -2045.5, -2005.5, 0.06, END_ZONE)
-	for z: float in [-2045.5, -2005.5]:
-		_rect(kit, 1198.8, 1308.2, z - 0.08, z + 0.08, 0.065, LINE)
-	for x: float in [1198.8, 1308.2, 1207.9, 1299.1]:
-		_rect(kit, x - 0.08, x + 0.08, -2045.5, -2005.5, 0.065, LINE)
-	for k: int in range(-4, 5):
-		_rect(kit, 1253.5 + k * 9.14 - 0.06, 1253.5 + k * 9.14 + 0.06, -2045.5, -2005.5, 0.065, LINE)
+	kit.box(Vector3(1189.6, 0, -1829.7), Vector3(10.0, 4.6, 19.4), BOOTH, -11.5)
+	kit.box(Vector3(1189.6, 4.6, -1829.7), Vector3(10.8, 0.35, 20.2), ROOF, -11.5)
+	kit.box(Vector3(1189.6, 2.6, -1829.7), Vector3(10.1, 1.1, 19.5), GLASS, -11.5, false)
+	kit.box(Vector3(1420.8, 0, -1763.9), Vector3(7.4, 4.0, 11.4), BOOTH)
+	kit.box(Vector3(1420.8, 4.0, -1763.9), Vector3(8.0, 0.3, 12.0), ROOF)
+	kit.box(Vector3(1420.8, 2.3, -1763.9), Vector3(7.5, 0.9, 11.5), GLASS, 0.0, false)
+
+
+## The old school's site west of the drive, mown in stripes in the aerial. The
+## building itself is gone and OSM does not hold it, so only the lawn is drawn.
+static func _old_site(kit: LandmarkKit) -> void:
+	kit.frame(Vector2.ZERO)
+	for i: int in 9:
+		_rect(kit, 1194.0 + i * 13.1, 1194.0 + (i + 1) * 13.1, -2066.0, -1994.0, 0.056,
+				TURF if i % 2 == 0 else STRIPE)
 
 
 const LOT_NORTH: Array = [
@@ -187,9 +208,10 @@ const LOT_EAST: Array = [
 const LOT_STAFF: Array = [
 	Vector2(1495.0, -2005.1), Vector2(1511.9, -2013.9), Vector2(1466.9, -2099.3), Vector2(1449.9, -2090.4),
 ]
-const LOT_PRACTICE: Array = [Vector2(1256.0, -2090.0), Vector2(1330.0, -2090.0), Vector2(1330.0, -2056.0), Vector2(1256.0, -2056.0)]
+## The unmapped lot between 20th Street and the striped lawn.
+const LOT_PRACTICE: Array = [Vector2(1194.0, -2101.0), Vector2(1322.0, -2101.0), Vector2(1322.0, -2066.0), Vector2(1194.0, -2066.0)]
 ## The mapped drives, each a centreline: the west drive from 20th Street, the
-## loop road round the west fields, the entrance drive, the east drive and the
+## loop road round the west grounds, the entrance drive, the east drive and the
 ## north lot's aisles.
 const DRIVE_WEST: Array = [
 	Vector2(1322.8, -2122.6), Vector2(1323.1, -2055.1), Vector2(1325.6, -2040.9), Vector2(1330.4, -2029.0),
@@ -235,15 +257,15 @@ static func _lots(kit: LandmarkKit) -> void:
 	for lot: PackedVector2Array in [north, east, staff, practice]:
 		kit.patch(lot, 0.05, ASPHALT)
 	## Stall rows: lines across the row, every 2.75 m along it.
-	for z: float in [-1734.5, -1760.0, -1779.5]:
+	for z: float in [-1774.0, -1754.0, -1735.0]:
 		_stalls(kit, north, Vector2(1540.0, z), Vector2.RIGHT, 100.0)
 	for x: float in [1536.0, 1550.0, 1564.0, 1578.0, 1592.0, 1606.0]:
 		_stalls(kit, east, Vector2(x, -1850.0), Vector2.DOWN, 75.0)
 	var long := Vector2(0.467, 0.884) ## The staff lot's long axis.
 	for side: float in [-6.0, 0.0, 6.0]:
 		_stalls(kit, staff, Vector2(1480.9, -2052.2) + Vector2(0.884, -0.467) * side, long, 44.0)
-	for z: float in [-2059.5, -2078.5]:
-		_stalls(kit, practice, Vector2(1293.0, z), Vector2.RIGHT, 34.0)
+	for z: float in [-2089.0, -2073.0]:
+		_stalls(kit, practice, Vector2(1259.0, z), Vector2.RIGHT, 59.0)
 
 
 ## One row of stalls: white lines five metres long across the row, every 2.75 m
