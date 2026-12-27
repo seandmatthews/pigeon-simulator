@@ -38,6 +38,7 @@ func _build_probes() -> void:
 	_add_quad_probe("SplashRing", SplashRing.make_material(0.42))
 	_add_updraft_probe()
 	_add_sign_probes()
+	_add_ames_materials_probes()
 
 
 ## Reads `process_material` and `draw_pass_1` off a throwaway scene instance
@@ -125,6 +126,37 @@ func _add_sign_probes() -> void:
 	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(label)
 	probe_names.append("SignLabel")
+
+
+## (T-335) Shared `AmesMaterials` world shaders so WebGL2 compiles all 8
+## variants during the loading screen rather than on first flight frame.
+func _add_ames_materials_probes() -> void:
+	var mobile := Game.is_mobile()
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE
+	box.material = AmesMaterials.facade_for(mobile)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = box
+	mm.instance_count = 1
+	mm.set_instance_transform(0, Transform3D())
+	mm.set_instance_color(0, Color.WHITE)
+	mm.set_instance_custom_data(0, Color(3.2, 0.0, 0.0, 0.5))
+	var facade_node := MultiMeshInstance3D.new()
+	facade_node.name = "AmesFacade"
+	facade_node.multimesh = mm
+	facade_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(facade_node)
+	probe_names.append("AmesFacade")
+	_add_quad_probe("AmesGround", AmesMaterials.ground())
+	_add_quad_probe("AmesPlate", AmesMaterials.plate(AmesBaker.DISTRICT_GROUND["residential"]))
+	_add_quad_probe("AmesWater", AmesMaterials.water(AmesWorld.WATER_ROUGHNESS))
+	_add_quad_probe("AmesFoliage", AmesMaterials.foliage(not mobile))
+	_add_quad_probe("AmesLandmark", AmesMaterials.landmark())
+	_add_quad_probe("AmesMatte", AmesMaterials.matte())
+	_add_quad_probe("AmesMatteTwoSided", AmesMaterials.matte_two_sided())
 
 
 func _add_quad_probe(probe_name: String, mat: Material) -> void:

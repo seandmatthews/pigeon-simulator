@@ -118,9 +118,10 @@ const STREAM_POOL := 24
 ## is the column's base (the node only ever moves), `INV_VIEW_MATRIX[3]` the
 ## camera. Whatever comes close to the camera fades, so a ride is never blinded.
 const STRIP_SEGMENTS := 24
+const MOBILE_STRIP_SEGMENTS := 12 ## (T-335) Halve helix ribbon verts/tris on mobile.
 const STREAM_SHADER := "
 shader_type spatial;
-render_mode blend_mix, depth_draw_never, unshaded, specular_disabled, cull_disabled, fog_disabled;
+render_mode blend_mix, depth_draw_never, unshaded, specular_disabled, fog_disabled;
 
 uniform float range_end = 1500.0;
 uniform float seed_phase = 0.0;
@@ -143,40 +144,50 @@ void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	vec3 cam = INV_VIEW_MATRIX[3].xyz;
 	float cam_dist = length(cam - origin);
-	float far_off = smoothstep(200.0, 1000.0, cam_dist);
-	vec3 at;
-	vec3 along;
-	float width;
-	float alpha;
+	// (T-335) Collapse whole strips whose per-strip fade is zero so invisible or
+	// out-of-range columns and close-in shafts rasterize zero fragments.
+	float strip_fade = clamp(life_strength, 0.0, 1.0)
+			* (1.0 - smoothstep(range_end - %f, range_end - %f, cam_dist));
 	if (v_shaft > 0.5) {
-		at = origin + vec3(0.0, UV.y * column_top, 0.0);
-		along = vec3(0.0, 1.0, 0.0);
-		width = 52.0;
-		alpha = mix(0.30, 0.50, far_off)
-				* smoothstep(20.0, 70.0, length(cam.xz - origin.xz));
-	} else {
-		// The streamer slides up its own helix and starts again below the ground,
-		// both ends faded, so a restart is never seen.
-		float travel = column_top + STREAMER_LENGTH;
-		float middle = fract(phase + TIME * rise_speed / travel) * travel - STREAMER_LENGTH * 0.5;
-		float h = middle + (UV.y - 0.5) * STREAMER_LENGTH;
-		float angle = phase * 47.1 + h * TURN;
-		float radius = mix(11.0, 19.0, fract(phase * 7.3)) * mix(1.0, 1.4, far_off);
-		at = origin + vec3(cos(angle) * radius, h, sin(angle) * radius);
-		along = normalize(vec3(-sin(angle) * radius * TURN, 1.0, cos(angle) * radius * TURN));
-		width = clamp(length(cam - at) * MIN_ANGLE, 3.0, 13.0);
-		alpha = 0.9 * sin(UV.y * 3.14159265) * smoothstep(0.0, 10.0, h);
+		strip_fade *= smoothstep(20.0, 70.0, length(cam.xz - origin.xz));
 	}
-	vec3 to_cam = cam - at;
-	vec3 across = cross(along, to_cam);
-	across = dot(across, across) < 0.0001 ? vec3(1.0, 0.0, 0.0) : normalize(across);
-	vec3 world_pos = at + across * (UV.x - 0.5) * width;
-	VERTEX = world_pos - origin; // The node only ever moves: model space is world space from its origin.
-	float h_share = (at.y - origin.y) / column_top;
-	v_alpha = alpha * (1.0 - smoothstep(0.75, 1.0, h_share))
-			* clamp(life_strength, 0.0, 1.0)
-			* (1.0 - smoothstep(range_end - %f, range_end - %f, cam_dist))
-			* smoothstep(5.0, 14.0, length(to_cam));
+	if (strip_fade < 0.004) {
+		VERTEX = vec3(0.0);
+		v_alpha = 0.0;
+	} else {
+		float far_off = smoothstep(200.0, 1000.0, cam_dist);
+		vec3 at;
+		vec3 along;
+		float width;
+		float alpha;
+		if (v_shaft > 0.5) {
+			at = origin + vec3(0.0, UV.y * column_top, 0.0);
+			along = vec3(0.0, 1.0, 0.0);
+			width = 52.0;
+			alpha = mix(0.30, 0.50, far_off);
+		} else {
+			// The streamer slides up its own helix and starts again below the ground,
+			// both ends faded, so a restart is never seen.
+			float travel = column_top + STREAMER_LENGTH;
+			float middle = fract(phase + TIME * rise_speed / travel) * travel - STREAMER_LENGTH * 0.5;
+			float h = middle + (UV.y - 0.5) * STREAMER_LENGTH;
+			float angle = phase * 47.1 + h * TURN;
+			float radius = mix(11.0, 19.0, fract(phase * 7.3)) * mix(1.0, 1.4, far_off);
+			at = origin + vec3(cos(angle) * radius, h, sin(angle) * radius);
+			along = normalize(vec3(-sin(angle) * radius * TURN, 1.0, cos(angle) * radius * TURN));
+			width = clamp(length(cam - at) * MIN_ANGLE, 3.0, 13.0);
+			alpha = 0.9 * sin(UV.y * 3.14159265) * smoothstep(0.0, 10.0, h);
+		}
+		vec3 to_cam = cam - at;
+		vec3 across = cross(along, to_cam);
+		across = dot(across, across) < 0.0001 ? vec3(1.0, 0.0, 0.0) : normalize(across);
+		vec3 world_pos = at + across * (UV.x - 0.5) * width;
+		VERTEX = world_pos - origin; // The node only ever moves: model space is world space from its origin.
+		float h_share = (at.y - origin.y) / column_top;
+		v_alpha = alpha * (1.0 - smoothstep(0.75, 1.0, h_share))
+				* strip_fade
+				* smoothstep(5.0, 14.0, length(to_cam));
+	}
 }
 
 void fragment() {
@@ -645,7 +656,7 @@ static func stream_shader() -> Shader:
 
 func _build_pools() -> void:
 	_shader = stream_shader()
-	_strip = _make_strip()
+	_strip = _make_strip(MOBILE_STRIP_SEGMENTS if Game.is_mobile() else STRIP_SEGMENTS)
 	_area_shape = CylinderShape3D.new()
 	_area_shape.radius = EDGE_RADIUS
 	_area_shape.height = TOP_HEIGHT
@@ -660,18 +671,21 @@ func _build_pools() -> void:
 
 
 ## A flat strip whose UVs run 0..1 across and up; the shader does the rest.
-static func _make_strip() -> ArrayMesh:
+## Wound clockwise seen from the billboard camera (`across = along × to_cam`,
+## so `(P01 - P00) × (P10 - P00) = along × across` opposes `to_cam`, Godot's
+## front face — T-335 drops `cull_disabled`).
+static func _make_strip(segments: int = STRIP_SEGMENTS) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
-	for i: int in STRIP_SEGMENTS + 1:
-		var up := float(i) / STRIP_SEGMENTS
+	for i: int in segments + 1:
+		var up := float(i) / float(segments)
 		for side: int in 2:
 			verts.append(Vector3(side - 0.5, up, 0.0))
 			uvs.append(Vector2(side, up))
 		if i > 0:
 			var k := i * 2
-			indices.append_array(PackedInt32Array([k - 2, k - 1, k, k - 1, k + 1, k]))
+			indices.append_array(PackedInt32Array([k - 2, k, k - 1, k - 1, k, k + 1]))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts

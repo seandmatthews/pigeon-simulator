@@ -30744,6 +30744,8 @@ func _scenario_shader_prewarm() -> void:
 		"SplatBurst", "FeatherPoof", "DustPuff",
 		"PoopBall", "PoopSplat", "SplashRing",
 		"UpdraftStream", "SignLit", "SignUnlit", "SignLabel",
+		"AmesFacade", "AmesGround", "AmesPlate", "AmesWater",
+		"AmesFoliage", "AmesLandmark", "AmesMatte", "AmesMatteTwoSided",
 	]
 	var juice_before := get_tree().get_nodes_in_group("juice_effects").size()
 	var poops_before := get_tree().get_nodes_in_group("poops").size()
@@ -30765,6 +30767,25 @@ func _scenario_shader_prewarm() -> void:
 		var gp := rig.get_node_or_null(pname) as GPUParticles3D
 		if gp == null or gp.process_material == null or gp.draw_pass_1 == null or not gp.emitting:
 			bad.append("%s particle probe incomplete" % pname)
+	## (T-335) Verify AmesMaterials probes share the exact cached ShaderMaterials.
+	var fac_node := rig.get_node_or_null("AmesFacade") as MultiMeshInstance3D
+	if fac_node == null or fac_node.multimesh == null or not fac_node.multimesh.use_custom_data \
+			or not is_same((fac_node.multimesh.mesh as PrimitiveMesh).material,
+					AmesMaterials.facade_for(Game.is_mobile())):
+		bad.append("AmesFacade probe missing custom-data MultiMesh or shared facade material")
+	var mat_checks: Array = [
+		["AmesGround", AmesMaterials.ground()],
+		["AmesWater", AmesMaterials.water(AmesWorld.WATER_ROUGHNESS)],
+		["AmesFoliage", AmesMaterials.foliage(not Game.is_mobile())],
+		["AmesLandmark", AmesMaterials.landmark()],
+		["AmesMatte", AmesMaterials.matte()],
+		["AmesMatteTwoSided", AmesMaterials.matte_two_sided()],
+	]
+	for pair: Array in mat_checks:
+		var mi := rig.get_node_or_null(str(pair[0])) as MeshInstance3D
+		var mat := (mi.mesh as PrimitiveMesh).material if mi != null and mi.mesh is PrimitiveMesh else null
+		if not is_same(mat, pair[1]):
+			bad.append("%s does not share cached AmesMaterials material" % str(pair[0]))
 	rig.free()
 	## Stepped-boot lifecycle check: mounts on the camera across paint frames,
 	## then removes and frees itself synchronously before `boot_finished`.
@@ -32110,6 +32131,32 @@ func _scenario_updraft_perf_budget() -> void:
 							and mat.shader.code.contains("INV_VIEW_MATRIX[3]"))
 	if not shader_reads:
 		bad.append("no stream shader reads MODEL_MATRIX[3] and INV_VIEW_MATRIX[3] — a stream that cannot see its node origin cannot know where its column is")
+	## (T-335) Verify cull_disabled was dropped, early strip collapse is in place,
+	## mobile strip halves triangle count, and strip triangles wind CW toward +Z.
+	var scode := AmesUpdrafts.stream_shader().code
+	if scode.contains("cull_disabled"):
+		bad.append("updraft STREAM_SHADER still carries cull_disabled")
+	if not scode.contains("strip_fade < 0.004"):
+		bad.append("updraft STREAM_SHADER missing zero-fade vertex collapse")
+	var d_strip := AmesUpdrafts._make_strip(AmesUpdrafts.STRIP_SEGMENTS)
+	var m_strip := AmesUpdrafts._make_strip(AmesUpdrafts.MOBILE_STRIP_SEGMENTS)
+	var d_tris := (d_strip.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	var m_tris := (m_strip.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	if d_tris != AmesUpdrafts.STRIP_SEGMENTS * 2 or m_tris != AmesUpdrafts.MOBILE_STRIP_SEGMENTS * 2 \
+			or m_tris * 2 != d_tris:
+		bad.append("strip tris desktop=%d mobile=%d want %d/%d" % [
+				d_tris, m_tris, AmesUpdrafts.STRIP_SEGMENTS * 2, AmesUpdrafts.MOBILE_STRIP_SEGMENTS * 2])
+	var sverts: PackedVector3Array = m_strip.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var sidx: PackedInt32Array = m_strip.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+	for t: int in range(0, sidx.size(), 3):
+		var p0 := sverts[sidx[t]]
+		var p1 := sverts[sidx[t + 1]]
+		var p2 := sverts[sidx[t + 2]]
+		## In strip space, +X = across, +Y = along, +Z = to_cam. Godot front
+		## faces are CW seen from +Z, so (p1 - p0) x (p2 - p0) must point -Z.
+		if (p1 - p0).cross(p2 - p0).z >= 0.0:
+			bad.append("updraft strip tri %d wound CCW (would be back-face culled)" % (t / 3))
+			break
 	var areas := world.get_node("UpdraftAreas").get_children()
 	if areas.size() > AmesUpdrafts.STREAM_POOL:
 		bad.append("%d trigger areas, want at most %d" % [areas.size(), AmesUpdrafts.STREAM_POOL])
