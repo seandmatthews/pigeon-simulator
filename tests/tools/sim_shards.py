@@ -50,7 +50,7 @@ HEAVY = {
     "survival_boot_speedup": 95, "ames_traffic_routes": 94, "stepped_boot_pins": 33,
     "ames_traffic_calm": 25, "ames_filler_variants": 24, "ames_bake_determinism": 23,
     "updraft_lifecycle": 21, "ames_economy_pins": 17, "updraft_crossing": 16,
-    "mobile_perf_tier": 13, "streamed_world_matches": 13, "parking_boot_speedup": 11,
+    "mobile_perf_tier": 13, "streamed_world_matches": 13, "streamed_chunks_unload": 15, "parking_boot_speedup": 11,
     "edge_cue_engages_before_seam": 10, "ames_tree_collision": 10, "updraft_lift": 10,
 }
 

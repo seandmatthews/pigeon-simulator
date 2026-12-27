@@ -564,6 +564,9 @@ static var stream_override: int = -1
 const STREAM_BOOT_RADIUS_TILES := 2 ## 5x5 spawn campus ring (~25 chunks).
 ## A chunk is wanted while its nearest edge is within the haze plus this (m)...
 const STREAM_LEAD := 150.0
+## ...and dropped once it is this much further out (T-328). The gap keeps a bird
+## circling on the line from loading and dropping the same chunk over and over.
+const STREAM_UNLOAD_SLACK := 300.0
 const STREAM_MOUNTS_PER_FRAME := 2
 const STREAM_SCAN_SECONDS := 0.25
 const STREAM_READY_SECONDS := 0.05 ## Between mounts while downloads wait, so a burst of them never fills every frame.
@@ -572,6 +575,8 @@ const STREAM_READY_SECONDS := 0.05 ## Between mounts while downloads wait, so a 
 const STREAM_MOUNT_BUDGET_MS := 6.0
 var _manifest_by_tile: Dictionary = {} ## Vector2i -> manifest entry Dictionary.
 var _stream_mounted: Dictionary = {} ## Vector2i -> true
+var _stream_seen: Dictionary = {} ## Vector2i -> true, once mounted; stays when the chunk is dropped (T-328).
+var _stream_cost: Dictionary = {} ## Vector2i -> Vector3i, what mounting it added to the draw, instance and byte counts.
 var _fetcher: AmesChunkFetcher = null ## Made on first use; see `_chunk_fetcher()`.
 var _stream_sha_failures: int = 0
 var _stream_player: Node3D = null
@@ -939,6 +944,8 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	_chunk_build_idx = 0
 	_manifest_by_tile = {}
 	_stream_mounted = {}
+	_stream_seen = {}
+	_stream_cost = {}
 	if _fetcher != null:
 		_fetcher.free() ## Drops any download still on its way.
 		_fetcher = null
@@ -1109,6 +1116,39 @@ static func stream_reach() -> float:
 
 static func _stream_lead_pos(local_pos: Vector3, local_vel: Vector3) -> Vector3:
 	return local_pos + (Vector3(local_vel.x, 0.0, local_vel.z) * 12.0).limit_length(512.0)
+
+
+## (T-328) Drops at most `limit` mounted chunks that lie well past the reach of
+## both the bird and the point it is flying to, and returns how many went. Only
+## a world that placed itself from the baked records may forget a chunk: the
+## records keep answering for ground, bread and signs, and the chunk mounts again
+## on the way back.
+func stream_unload_far(local_pos: Vector3, local_vel: Vector3 = Vector3.ZERO, limit: int = 1) -> int:
+	if not is_streamed() or not _records_baked:
+		return 0
+	var ahead := _stream_lead_pos(local_pos, local_vel)
+	var keep := stream_reach() + STREAM_UNLOAD_SLACK
+	var dropped := 0
+	for tile: Vector2i in _stream_mounted.keys():
+		if dropped >= limit:
+			break
+		if _tile_gap(local_pos, tile) > keep and _tile_gap(ahead, tile) > keep:
+			_unmount_chunk(tile)
+			dropped += 1
+	return dropped
+
+
+func _unmount_chunk(tile: Vector2i) -> void:
+	var chunk_root := _chunks_root.get_node("Chunk_%d_%d" % [tile.x, tile.y]) as Node3D
+	var cost: Vector3i = _stream_cost[tile]
+	_chunk_count -= 1
+	_mm_count -= cost.x
+	_instance_count -= cost.y
+	_buffer_bytes -= cost.z
+	_stream_cost.erase(tile)
+	_stream_mounted.erase(tile)
+	_chunks_root.remove_child(chunk_root) ## Now, so the name is free if the chunk comes straight back.
+	chunk_root.queue_free()
 
 
 ## (T-228) Flight-approach streaming tick: enqueues unmounted chunks within
@@ -1420,8 +1460,9 @@ func _process(delta: float) -> void:
 			var vel := Vector3.ZERO
 			if _stream_player is CharacterBody3D:
 				vel = (_stream_player as CharacterBody3D).velocity
-			stream_update_for_pos(to_local(_stream_player.global_position), vel,
-					STREAM_MOUNTS_PER_FRAME, STREAM_MOUNT_BUDGET_MS)
+			var at := to_local(_stream_player.global_position)
+			if stream_update_for_pos(at, vel, STREAM_MOUNTS_PER_FRAME, STREAM_MOUNT_BUDGET_MS) == 0:
+				stream_unload_far(at, vel) ## Never in the same frame as a mount.
 	if _lamp_mm == null:
 		return
 	var phase := TrafficControl.signal_phase()
@@ -3754,6 +3795,9 @@ func _build_chunk_from_text(entry: Dictionary, text: String,
 	if not _records_baked:
 		_mount_chunk(entry, tile, parsed)
 		return true
+	var back_again := _stream_seen.has(tile)
+	_stream_seen[tile] = true
+	var cost_before := Vector3i(_mm_count, _instance_count, _buffer_bytes)
 	## The baked records already hold this chunk's. Building it files them again,
 	## so let it file into empty ones and put the town's back — including the
 	## ground-poly spatial grid and count so `ground_height()` does not re-index
@@ -3772,7 +3816,26 @@ func _build_chunk_from_text(entry: Dictionary, text: String,
 	_roof_spots = []
 	_hero_roof_tops = {}
 	_fabric_row_slots = []
+	## A chunk that comes back must not file its trees and hero parts twice.
+	var tree_crowns := _tree_crowns
+	var marston := marston_hero_parts
+	var tanks := civic_tank_hero_parts
+	var elevator := elevator_hero_parts
+	var cyride := cyride_hero_parts
+	if back_again:
+		_tree_crowns = {}
+		marston_hero_parts = []
+		civic_tank_hero_parts = []
+		elevator_hero_parts = []
+		cyride_hero_parts = []
 	_mount_chunk(entry, tile, parsed)
+	_stream_cost[tile] = Vector3i(_mm_count, _instance_count, _buffer_bytes) - cost_before
+	if back_again:
+		_tree_crowns = tree_crowns
+		marston_hero_parts = marston
+		civic_tank_hero_parts = tanks
+		elevator_hero_parts = elevator
+		cyride_hero_parts = cyride
 	_chunks = chunks
 	_ground_polys = ground_polys
 	_ground_poly_grid = ground_poly_grid

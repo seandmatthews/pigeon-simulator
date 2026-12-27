@@ -421,6 +421,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_off_world_return_beat) ## T-087 — after its bare-harness sibling: owns one instanced Main in its own space.
 	await _run_scenario(_scenario_edge_cue_engages_before_seam) ## T-244 — instanced-Main like its sibling: the cue rectangle law + the fly-out-before-the-seam behavior on all four axes.
 	await _run_scenario(_scenario_world_edge_fog_pins) ## T-330 — the haze is complete before the town stops being drawn or loaded.
+	await _run_scenario(_scenario_streamed_chunks_unload) ## T-328 — the web build drops far chunks and takes them back unchanged.
 	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
 	await _run_scenario(_scenario_ames_window_budget) ## T-228 — progressive chunk streaming: spawn-ring boot, flight-approach mounts, SHA-256 refusal, desktop resident unchanged.
 	await _run_scenario(_scenario_streamed_world_matches) ## T-272 — a streamed (web) town places the same bread, tables, cornices and updrafts as a resident one, and streaming the rest in adds nothing twice.
@@ -28965,6 +28966,82 @@ func _scenario_world_edge_fog_pins() -> void:
 		bad.append("the plate is lit, or not the residential ground's colour")
 	main_res.free()
 	_check("world_edge_fog_pins", bad.is_empty(), "; ".join(bad))
+
+
+## (T-328) A streamed world drops the town it has left behind and takes it back.
+## A bird flies from the campus to downtown, up to Ada Hayden and home, on phone
+## settings. At every step nothing inside the haze is missing and the number of
+## chunks stays bounded; back home, the world counts, answers and owns exactly
+## what it did when it set out, so repeated trips cannot pile anything up.
+func _scenario_streamed_chunks_unload() -> void:
+	const S := "streamed_chunks_unload"
+	const MOST_CHUNKS := 150 ## The keep circle (1,550 m) and the lead's; the whole town is 555.
+	const STEP := 128.0
+	var bad := PackedStringArray()
+	var prev_override := AmesWorld.stream_override
+	AmesWorld.stream_override = 1
+	Game.mobile_override = 1
+	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	world.position = Vector3(-9500.0, 0.0, 9500.0)
+	add_child(world)
+	var home := world.to_local(world.spawn_point)
+	var route: Array[Vector3] = [home, Vector3(2800.0, 30.0, -250.0), Vector3(1450.0, 30.0, -4500.0), home]
+	var first_lap := {}
+	var most := 0
+	var holes := 0
+	for lap: int in 2:
+		for leg: int in route.size() - 1:
+			var way := route[leg + 1] - route[leg]
+			var steps := ceili(way.length() / STEP)
+			for i: int in steps + 1:
+				var at := route[leg] + way * (float(i) / steps)
+				world.stream_update_for_pos(at, way.normalized() * 20.0, 999)
+				world.stream_unload_far(at, way.normalized() * 20.0, 999)
+				most = maxi(most, world._stream_mounted.size())
+				for tile: Vector2i in world._manifest_by_tile:
+					if AmesWorld._tile_gap(at, tile) <= AmesWorld.MOBILE_HAZE_END and not world._stream_mounted.has(tile):
+						holes += 1
+		world.stream_unload_far(home, Vector3.ZERO, 999)
+		await get_tree().process_frame ## queue_free lands.
+		var crowns := 0
+		for tile: Vector2i in world._tree_crowns:
+			crowns += (world._tree_crowns[tile] as PackedFloat32Array).size()
+		var now := {
+			"metrics": world.render_metrics(), "chunk nodes": world.get_node("Chunks").get_child_count(),
+			"nodes": world.get_node("Chunks").find_children("*", "", true, false).size(),
+			"hero parts": _hero_part_counts(world), "tree crowns": crowns,
+			"ground records": world._ground_polys.size(), "roof spots": world._roof_spots.size(),
+			"ground": _ground_samples(world),
+		}
+		if lap == 0:
+			first_lap = now
+		for key: String in now:
+			if now[key] != first_lap[key]:
+				bad.append("%s changed between the first and second trip" % key)
+		if int(now["metrics"]["chunk_count"]) != now["chunk nodes"]:
+			bad.append("chunk_count %d, but %d chunks stand" % [now["metrics"]["chunk_count"], now["chunk nodes"]])
+	if holes > 0:
+		bad.append("%d times a chunk inside the haze was missing" % holes)
+	if most > MOST_CHUNKS:
+		bad.append("%d chunks at once, want at most %d" % [most, MOST_CHUNKS])
+	## The bird's own scan must do the dropping, too.
+	var far_bird := Node3D.new()
+	add_child(far_bird)
+	far_bird.global_position = world.to_global(Vector3(1450.0, 30.0, -4500.0))
+	var home_tile := world._tile_of_local(home)
+	world.set_stream_player(far_bird)
+	for i: int in 900:
+		if not world._stream_mounted.has(home_tile):
+			break
+		world._process(AmesWorld.STREAM_SCAN_SECONDS)
+	if world._stream_mounted.has(home_tile):
+		bad.append("the world's own tick never dropped the spawn chunk")
+	far_bird.free()
+	print("SIM DATA %s: at most %d chunks of %d at once" % [S, most, world._manifest_by_tile.size()])
+	world.free()
+	Game.mobile_override = -1
+	AmesWorld.stream_override = prev_override
+	_check(S, bad.is_empty(), "; ".join(bad))
 
 
 ## Universal render/CPU optimizations + mobile performance tier: verifies
