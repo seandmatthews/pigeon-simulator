@@ -15,6 +15,8 @@ const HINT_GROUND := "Grounded! W/S waddle · A/D turn · Space flap off · walk
 ## the apron — the one place with no floor ahead — naming WHY the course keeps
 ## bending home, ahead of the T-042 guard's fall.
 const HINT_EDGE := "Nothing out there — turn back"
+## (T-318) Shown while the updraft autopilot flies: what is happening, and how to stop it.
+const HINT_UPDRAFT := "Riding the updraft — steer to take over"
 ## (T-060) The lead coach: shown on the same slot while the pigeon is airborne
 ## with a clean tourist-splat slate and a living tourist strolling ahead within
 ## coach_range. A ~15 m lead is the right order for a 4 m drop at cruise:
@@ -982,6 +984,8 @@ func _update_hint() -> void:
 			and _tourist_ahead_within(coach_range)
 	var want := COACH_POOP if eligible \
 			else (HINT_GROUND if player.is_grounded else HINT_AIR)
+	if player.is_riding_updraft:
+		want = HINT_UPDRAFT
 	if hint_label.text != want:
 		hint_label.text = want
 

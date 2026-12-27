@@ -313,6 +313,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_water_is_not_ground) ## T-234 — water is not a landing surface: the splash-and-bounce over both lakes, the creek walk-in, the data-driven areas, the dry bridges, no splat on a lake.
 	await _run_scenario(_scenario_water_boot_triangulation) ## T-292 — the water prisms' engine-triangulated fill: N−2 triangles per ring at the ring's area, and the areas' footprint equals the water queries' data.
 	await _run_scenario(_scenario_updraft_lift) ## T-262 — the thermal column: the lift, the steady hunger (T-301), the zero reads, the edge geometry, the rest drop, the untouched neighbors.
+	await _run_scenario(_scenario_updraft_ride) ## T-318 — the updraft autopilot: the hands-off spiral, the way out, the hand-back.
 	await _run_scenario(_scenario_updraft_lifecycle) ## T-262 — the pool, the density pin, the 20-minute invariant sweep and the 17-stop floor tour.
 	await _run_scenario(_scenario_updraft_crossing) ## T-262 — spawn to downtown on one bar: the OFF leg, the seeded ON placements, the floor under the real bird.
 	await _run_scenario(_scenario_updraft_perf_budget) ## T-262 — the stream pool's structure, ranges, boxes, shadows, shader reads and the ledger poses' frustum count.
@@ -28842,10 +28843,160 @@ func _updraft_rig() -> Array:
 	add_child(world)
 	await get_tree().physics_frame
 	_player.updraft_world = world
+	_player.updraft_assist = false ## These rows fly the raw thermal; `updraft_ride` turns it on.
 	_player.respawn_point = world.spawn_point ## (T-262) the guard's reset beat lands in town.
 	if world.updrafts != null:
 		world.updrafts.player = _player
 	return [world, world.updrafts]
+
+
+## (T-318) The updraft autopilot. A hands-off bird that glides into a column is
+## spiralled up it and let go near the top on the heading it came in on; one
+## fresh steering press hands the controls back at once and the same column does
+## not take them again; a bird low over the base is left alone.
+func _scenario_updraft_ride() -> void:
+	const S := "updraft_ride"
+	const MAX_FRAMES := 45 * 60
+	var bad: PackedStringArray = PackedStringArray()
+	var rig := await _updraft_rig()
+	var world: AmesWorld = rig[0]
+	var ups: AmesUpdrafts = rig[1]
+	ups.set_physics_process(false) ## The harness drives step() on a frozen set.
+	_player.updraft_assist = true
+	var leg := _updraft_leg_site(world)
+	var focus_local := Vector2(leg.x, leg.z + 2200.0)
+	var focus_global := world.to_global(Vector3(focus_local.x, 0.0, focus_local.y))
+	var axis := world.to_global(leg)
+	var rider := _player.updraft_rider
+
+	# --- the ride, entered left, right and dead centre, slow and diving --------
+	for entry: Array in [["axis on the left", 12.0, 13.0], ["axis on the right", -12.0, 13.0],
+			["dead centre", 0.0, 13.0], ["fast", 12.0, 26.0], ["slow", -12.0, 6.0]]:
+		_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
+		_release_flight_actions()
+		_player.reset_flight(axis + Vector3(entry[1], 40.0, 45.0), 0.0)
+		_player.velocity = Vector3(0.0, 0.0, -float(entry[2]))
+		var began := -1
+		var ended := -1
+		var stalled := 0
+		var widest := 0.0
+		var steepest_bank := 0.0
+		var last_vy := 0.0
+		var hardest_jolt := 0.0
+		var turned := 0.0
+		var last_flat := Vector2(0.0, -1.0)
+		for i: int in MAX_FRAMES:
+			await get_tree().physics_frame
+			ups.step(1.0 / 60.0, focus_global)
+			var flat := Vector2(_player.velocity.x, _player.velocity.z)
+			if rider.active:
+				if began < 0:
+					began = i
+				turned += last_flat.angle_to(flat)
+				if i - began > 180: ## Settled onto the circle.
+					widest = maxf(widest, Vector2(_player.position.x - axis.x,
+							_player.position.z - axis.z).length())
+					steepest_bank = maxf(steepest_bank, absf(rad_to_deg(_player.bank_angle)))
+					hardest_jolt = maxf(hardest_jolt, absf(_player.velocity.y - last_vy))
+				stalled += int(_player.stalled and i - began > 60)
+			elif began >= 0:
+				ended = i
+				break
+			last_vy = _player.velocity.y
+			last_flat = flat
+		var seconds := float(ended - began) / 60.0
+		var height := _player.position.y - axis.y
+		var off_heading := absf(rad_to_deg(last_flat.angle_to(Vector2(0.0, -1.0))))
+		print("SIM DATA %s: %s: %.1f s, out at %.0f m (%s), %.1f turns, heading %.0f deg off, widest %.1f m, bank %.0f deg, jolt %.2f m/s, stalled %d" % [
+				S, entry[0], seconds, height, rider.last_release, absf(turned) / TAU,
+				off_heading, widest, steepest_bank, hardest_jolt, stalled])
+		if began < 0 or ended < 0:
+			bad.append("%s: the ride %s" % [entry[0], "never began" if began < 0 else "never ended"])
+			continue
+		if rider.last_release != "top" or height < 150.0:
+			bad.append("%s: let go at %.0f m for '%s'" % [entry[0], height, rider.last_release])
+		if seconds > 32.0:
+			bad.append("%s: the climb took %.1f s" % [entry[0], seconds])
+		if off_heading > 20.0:
+			bad.append("%s: left %.0f degrees off the entry heading" % [entry[0], off_heading])
+		if widest > AmesUpdrafts.CORE_RADIUS + 4.0:
+			bad.append("%s: the spiral ran %.1f m wide" % [entry[0], widest])
+		if steepest_bank > 32.0 or hardest_jolt > 0.5:
+			bad.append("%s: not gentle: bank %.0f degrees, jolt %.2f m/s" % [
+					entry[0], steepest_bank, hardest_jolt])
+		if stalled > 0:
+			bad.append("%s: %d stalled ticks" % [entry[0], stalled])
+		if signf(turned) == signf(entry[1]) and entry[1] != 0.0:
+			bad.append("%s: circled away from the axis" % entry[0])
+		## Let go means gone: a hands-off bird leaves the lift and is not retaken.
+		for i: int in 300:
+			await get_tree().physics_frame
+			ups.step(1.0 / 60.0, focus_global)
+			if rider.active:
+				bad.append("%s: the column took the bird again" % entry[0])
+				break
+		if _player.updraft_lift > 0.0:
+			bad.append("%s: still in the lift 5 s after letting go" % entry[0])
+
+	# --- steering: a fresh press takes over; a key held on the way in does not --
+	for held: bool in [false, true]:
+		_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
+		_release_flight_actions()
+		_player.reset_flight(axis + Vector3(12.0, 40.0, 18.0), 0.0)
+		_player.velocity = Vector3(0.0, 0.0, -13.0)
+		if held:
+			Input.action_press("turn_left")
+		await _wait_frames(30)
+		var riding_early := rider.active
+		Input.action_release("turn_left")
+		await _wait_frames(90)
+		var riding := rider.active
+		Input.action_press("turn_right")
+		await _wait_frames(3)
+		var gave_back := not rider.active and rider.last_release == "steer"
+		Input.action_release("turn_right")
+		await _wait_frames(20)
+		if not riding_early or not riding:
+			bad.append("held=%s: the ride did not hold through the entry" % held)
+		if not gave_back:
+			bad.append("held=%s: a steering press did not take over" % held)
+		if rider.active:
+			bad.append("held=%s: the column took the bird straight back" % held)
+
+	# --- low flight over the base stays the player's ----------------------------
+	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
+	_release_flight_actions()
+	_player.reset_flight(axis + Vector3(4.0, 2.0, 0.0), 0.0)
+	_player.velocity = Vector3(0.0, 0.0, -13.0)
+	await _wait_frames(4)
+	if rider.active:
+		bad.append("the autopilot took a bird 2 m over the ground")
+
+	# --- a ridden column outlives its natural death until the ride ends ---------
+	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
+	_player.reset_flight(axis + Vector3(12.0, 40.0, 18.0), 0.0)
+	_player.velocity = Vector3(0.0, 0.0, -13.0)
+	await _wait_frames(30)
+	var ridden: AmesUpdrafts.Column = rider.column
+	if ridden == null:
+		bad.append("no ride for the lifetime read")
+	else:
+		ridden.age = ridden.lifetime + 1.0
+		ups.step(1.0 / 60.0, focus_global)
+		if ridden.strength < 1.0 or not rider.active:
+			bad.append("the column died under its rider")
+		rider.reset()
+		ups.step(1.0 / 60.0, focus_global)
+		ups.step(1.0 / 60.0, focus_global)
+		if ridden.strength >= 1.0:
+			bad.append("the column did not die once the ride was over")
+
+	_release_flight_actions()
+	_player.updraft_assist = false
+	ups.player = null
+	_player.updraft_world = null
+	world.queue_free()
+	_check(S, bad.is_empty(), "; ".join(bad))
 
 
 ## (T-262) The lift row's frozen-set staging: slot 0 at the leg site, the
@@ -29956,7 +30107,7 @@ func _scenario_updraft_lift() -> void:
 	hunger = Hunger.new()
 	hunger.player = _player
 	add_child(hunger)
-	_player.reset_flight(axis + Vector3(35.0, 30.0, 0.0), 0.0)
+	_player.reset_flight(axis + Vector3(AmesUpdrafts.EDGE_RADIUS + 5.0, 30.0, 0.0), 0.0)
 	_player.velocity = Vector3(0.0, 0.0, -12.7)
 	hunger0 = hunger.value
 	for i: int in WINDOW_HI:
@@ -30019,18 +30170,18 @@ func _scenario_updraft_lift() -> void:
 
 	# --- leg c: the zero reads ------------------------------------------------
 	_updraft_freeze_set(ups, world, Vector2(leg.x, leg.z), focus_local)
-	var zero_off_axis: float = ups.lift_at(axis + Vector3(35.0, 100.0, 0.0))
+	var zero_off_axis: float = ups.lift_at(axis + Vector3(AmesUpdrafts.EDGE_RADIUS + 5.0, 100.0, 0.0))
 	var zero_above_top: float = ups.lift_at(axis + Vector3(0.0, 205.0, 0.0))
-	print("SIM DATA %s: leg c lift_at 35 m off axis %.3f, 5 m above top %.3f" % [
+	print("SIM DATA %s: leg c lift_at 5 m past the edge %.3f, 5 m above top %.3f" % [
 			S, zero_off_axis, zero_above_top])
 	if zero_off_axis != 0.0:
-		bad.append("leg c: lift_at 35 m off axis = %.3f, want exactly 0.0" % zero_off_axis)
+		bad.append("leg c: lift_at 5 m past the edge = %.3f, want exactly 0.0" % zero_off_axis)
 	if zero_above_top != 0.0:
 		bad.append("leg c: lift_at 5 m above top = %.3f, want exactly 0.0" % zero_above_top)
 
 	# --- leg d: the 3 s glides match their no-column controls to 1 cm --------
 	for glide: Array in [
-		["off_axis", axis + Vector3(35.0, 30.0, 0.0)],
+		["off_axis", axis + Vector3(AmesUpdrafts.EDGE_RADIUS + 5.0, 30.0, 0.0)],
 		["above_top", axis + Vector3(0.0, 210.0, 0.0)],
 	]:
 		var ends: Array[Vector3] = []

@@ -174,7 +174,9 @@ def live_sessions() -> dict:
 def tail_lines(path: Path, n: int):
     if not path.is_file():
         return []
-    lines = path.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+    text = path.read_text(encoding="utf-8", errors="replace")
+    # The game writes through a buffer, so the last line can be half there.
+    lines = text[:text.rfind("\n") + 1].strip().splitlines()
     return lines[-n:] if n else lines
 
 
