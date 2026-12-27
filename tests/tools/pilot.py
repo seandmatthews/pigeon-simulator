@@ -15,6 +15,7 @@ Usage:
                   [--time-scale 0.1] [--shown] [--gl] [--headless] [--local]
   pilot.py fetch  --session <id> [--last 12]    (box sessions: pull frame PNGs here)
   pilot.py send   --session <id> '{"action":"flap","frames":7}'
+  pilot.py act    --session <id> --step 60 [--picture] '{"action":"flap","frames":7}' ...
   pilot.py state  --session <id> [--tail 1]
   pilot.py events --session <id> [--tail 20]
   pilot.py wait   --session <id> --scene Main [--timeout 15]
@@ -53,6 +54,7 @@ session dir, `fetch` pulls frame PNGs (the stream is written on the box).
 the only way a Godot process starts here; `focuscheck` needs it too.
 """
 import argparse
+import base64
 import ctypes
 import json
 import os
@@ -358,6 +360,35 @@ def cmd_events(a):
         print("pilot: no events yet")
         return
     print("\n".join(lines))
+
+
+def cmd_act(a):
+    """One turn: freeze, run the commands, advance --step ticks, freeze again,
+    and print one JSON line: the state it ended on, what happened, a picture."""
+    sid = a.session
+    if not read_claim(sid):
+        sys.exit(f"pilot: session '{sid}' has no live claim - did start finish?")
+    events = session_dir(sid) / "events.jsonl"
+    seen = events.stat().st_size if events.is_file() else 0
+    drop_command(sid, "\n".join(['{"pause": true}'] + a.payload + [json.dumps({"step": max(1, a.step)})]))
+    fresh, deadline = [], time.time() + a.step / 60.0 * 3 + 20
+    while not any(e.get("ev") == "pilot_step_done" for e in fresh):
+        if time.time() > deadline:
+            sys.exit("pilot: the step never finished (is the game still running?)")
+        time.sleep(0.05)
+        with events.open("rb") as fh:
+            fh.seek(seen)
+            text = fh.read().decode("utf-8", "replace")
+        fresh = [json.loads(x) for x in text[:text.rfind("\n") + 1].splitlines() if x.strip()]
+    out = {"state": json.loads(tail_lines(session_dir(sid) / "state.jsonl", 1)[-1]), "events": fresh}
+    if a.picture:
+        shot = session_dir(sid) / "act.jpg"
+        code, text = take_shot(sid, str(shot))
+        if code:
+            out["picture_error"] = text
+        else:
+            out["picture"] = base64.b64encode(shot.read_bytes()).decode("ascii")
+    print(json.dumps(out))
 
 
 def cmd_wait(a):
@@ -799,7 +830,7 @@ def _remote_main(a) -> None:
     argv = [x for x in sys.argv[1:] if x != "--local"]
     headless = "--headless" in argv
     # `shot` reads the display too (xdotool/xwd): it needs DISPLAY like a boot does.
-    rendered = a.cmd in ("start", "shot") and not headless
+    rendered = a.cmd in ("start", "shot", "act") and not headless
     if a.cmd == "start":
         print("pilot: sessions run on the box (%s) — --local is the owner's opt-in (T-261)" % box.BOX_HOST)
         box.sync()
@@ -902,6 +933,13 @@ def main():
         sess(s)
         s.add_argument("--tail", type=int, default=1 if name == "state" else 20)
         s.set_defaults(fn=fn)
+
+    s = sub.add_parser("act", help="one turn: run commands, advance N ticks frozen-to-frozen, report as JSON")
+    sess(s)
+    s.add_argument("payload", nargs="*", help="pilot commands, one JSON object each")
+    s.add_argument("--step", type=int, default=30, help="physics ticks to advance (60 = 1 s)")
+    s.add_argument("--picture", action="store_true", help="include a JPEG of the window, base64")
+    s.set_defaults(fn=cmd_act)
 
     s = sub.add_parser("wait", help="block until the state's scene field matches")
     sess(s)
