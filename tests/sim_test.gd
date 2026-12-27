@@ -17103,9 +17103,11 @@ func _scenario_r5_cutover_ledger() -> void:
 	## 52,928 B fewer. Sixteen named rows carried a roof crumb and the
 	## landmarks carry one each: crumb_spots 31402, −11. Neither pose sees the
 	## village and no tile gained a MultiMesh: cruise, hover and max_mm hold.
+	## (T-302) Whiskey River's tall blade is solid and can be landed on: its two
+	## ground records add 64 B. No instance moved.
 	const AUDIT_MM_NODES := 2045
 	const AUDIT_INSTANCES := 76661
-	const AUDIT_BUFFER_BYTES := 11811408
+	const AUDIT_BUFFER_BYTES := 11811472
 	const AUDIT_MAX_MM_PER_CHUNK := 12 ## (T-302) Lincoln Way at Stanton: three landmarks share a tile.
 	const AUDIT_CRUISE_DRAWS := 882
 	const AUDIT_HOVER_DRAWS := 87
