@@ -1,6 +1,6 @@
 # T-310 — Commercial Ames is paved, and its biggest stores stand
 
-- **Status:** doing · **Category:** visual-design · **Value (1-5):** 4 · **Risk (1-5):** 3
+- **Status:** done · **Category:** visual-design · **Value (1-5):** 4 · **Risk (1-5):** 3
 - **Depends on:** T-309 (same generator and data)
 - **Refs:** T-302 (city-wide audit, 2026-12-26) · T-249 (dressed lots)
 
@@ -22,8 +22,7 @@ stores stand on lawn or tan dirt. Duff's two biggest stores are missing altogeth
 - [x] Shots of South Duff and the mall show paved lots and both big stores
 - [x] No lot paints over a street, a building or water
 - [x] Draw counts stay inside the ledger's budgets
-- [ ] Gates 1, 1b and 2 green on the box. Run by hand on the working tree, all green (below); the formal
-  `box.py gate` needs a pushed ref, which this task forbids, so the box waits for it.
+- [x] Gates 1, 1b and 2 green on the box — `box.py gate` on the merged `8471f55`, 2026-12-26: 222 checks, passed
 
 ## Evidence (2026-12-26)
 

@@ -1,6 +1,6 @@
 # T-302 — Every Ames landmark is recognizable
 
-- **Status:** doing · **Category:** visual-design · **Value (1-5):** 5 · **Risk (1-5):** 3
+- **Status:** done · **Category:** visual-design · **Value (1-5):** 5 · **Risk (1-5):** 3
 - **Depends on:** T-280, T-303, T-304
 - **Refs:** owner 2026-12-24: "absolutely all landmarks should be easily recognizable", "a brighter and slightly more whimsical match"
 
@@ -20,7 +20,8 @@ found many that are a plain box, turned the wrong way, or the wrong colour.
 
 ## Acceptance criteria
 
-- [ ] Every landmark in the audit has a verdict from its after picture, and none is worse than "recognizable" — verdicts below; nine entries stay plain for want of a photograph
+- [ ] Every landmark in the audit has a verdict from its after picture, and none is worse than "recognizable" — **left open on purpose.** Every landmark has a verdict below, but North Grand Mall, Brickstone
+      and the smaller Greek houses are still plain: no photograph of them was found. A photograph would close it
 - [x] Every kit landmark keeps the shared laws (Gate 1b `landmarks`)
 - [x] Heights, plans and colours name their source in the landmark's own file; estimates say so
 - [x] Before and after pictures are saved with this ticket
@@ -142,7 +143,7 @@ Hilton's south front and the Hansen Center. Their shots now look from the side a
   aerial. The rise and the rust shade are estimates.
 - State Gym's windows and end parapets follow two photographs of 1913. Pier spacings are read off photographs.
 - Mapped trees still hide part of State Gym's north side and Lied's doors.
-- Not yet blind-tested again.
+- Blind-tested again on 2026-12-26: see the third naming test below.
 
 **Eight chapter houses (2026-12-26).** Delta Upsilon, Theta Delta Chi (the Colonials Club), Phi Gamma Delta, Kappa
 Kappa Gamma, Alpha Gamma Rho, Sigma Phi Epsilon, Iowa House and Beta Theta Pi, with their names left off.
@@ -220,7 +221,7 @@ real outline, colour and windows are there but a stranger to Ames would need the
 | Iowa State Center | Jack Trice, Hilton, Stephens, Scheman, Fisher, football complex, East Gateway bridge, the lots | | |
 | Campustown | Welch Avenue, University Towers, The Foundry, clock tower, Fire Station 2, Legacy Tower, 23 Twenty, Cyclone Plaza, the Cranford, St. John's | Kingland, The Edge, Memorial Lutheran | Brickstone |
 | Downtown | Main Street, Sheldon-Munn, City Hall, Municipal Building, Masonic Temple, Methodist church, depot, Bandshell, power plant, public library, Tribune building | | |
-| Around town | water towers, Hickory Park, Ames High, Ada Hayden | Mary Greeley, McFarland, Brookside | North Grand Mall, South Duff stores |
+| Around town | water towers, Hickory Park, Ames High, Ada Hayden, Mary Greeley | McFarland, Brookside, South Duff stores | North Grand Mall |
 
 - The plain ones have their true outlines, heights and windows, but no photograph of them was found.
 - The grain elevators stay: T-195 put them there on purpose. Downtown's real one came down in 1979.
@@ -231,6 +232,11 @@ real outline, colour and windows are there but a stranger to Ames would need the
   both took Curtiss for Beardshear, though it matches its photographs. Missed by both and worth a second pass: the
   Reiman Gardens tower, Lied, the Armory, Gerdin, State Gym, Maple-Willow-Larch, Hansen, Hilton's south front and
   the East Gateway bridge. Both also saw landmarks standing on blank lawn, and trees in the road (T-311).
+- **Third naming test (2026-12-26).** 72 pictures, half to each of two reviewers. First guesses named 34; looking at
+  photographs afterwards raised that to 42. On the 54 pictures used before, about 26 were named against 28: **no
+  measurable gain** from the second pass by this test. The reviewers are not locals and again took Curtiss for
+  Beardshear, so it measures fame as much as likeness. Somebody who knows Ames is the real judge (`PLAYTEST.md`).
+  Every fault they claimed was looked at and none was real, bar one: updrafts seen from far off read as pale dots.
 
 ## Two Main Street pubs (2026-12-26)
 
