@@ -126,10 +126,18 @@ const BLADE_RUN_MARGIN := 0.5
 ## Builds the blade set under `root` (a plain Node3D — the world supplies it)
 ## and returns one record per blade for the gate + the world report:
 ## {id, street, anchor, district, signal, mount, stack, edge, letter, plate,
-## pos, yaw, node} — pack-frame coordinates (the world node IS the pack
-## frame). Post mounts also stand a `Post_<id>` mesh part under `root`.
+## pos, yaw, node, post_pos, post_height} — pack-frame coordinates (the world
+## node IS the pack frame). (T-332) All static green blade plates and gray
+## posts are batched into spatially bucketed MultiMeshes (`BladeHardware_*`)
+## instead of 269 individual BoxMesh nodes.
+const BUCKET_CELL_M := 1024.0
+
+
 static func build(graph: AmesTrafficGraph, root: Node3D) -> Array[Dictionary]:
 	var records: Array[Dictionary] = []
+	var hardware_cells: Dictionary = {} ## Vector2i -> Array of [Transform3D, Color]
+	var plate_col: Color = SignText.SPEC[SignText.Typology.STREET]["body_color"]
+	var post_h := POST_MOUNT_Y - BLADE_BODY.y * 0.5
 	for a in graph.intersection_count():
 		if graph.intersection_pin(a) == AmesTrafficGraph.PIN_NONE:
 			continue
@@ -152,7 +160,6 @@ static func build(graph: AmesTrafficGraph, root: Node3D) -> Array[Dictionary]:
 			if not mast.is_empty():
 				mount = "mast"
 				slot = stack
-				var right: Vector3 = mast["right"]
 				var station: Vector3 = mast["station"]
 				var y := MAST_ARM_Y - ARM_BLADE_CLEAR - BLADE_BODY.y * 0.5 \
 						- float(slot) * (BLADE_BODY.y + ARM_BLADE_STACK_GAP)
@@ -172,11 +179,22 @@ static func build(graph: AmesTrafficGraph, root: Node3D) -> Array[Dictionary]:
 			sign.name = "Blade_%s" % blade_id.replace("/", "_").replace(" ", "_")
 			sign.text = nm
 			sign.body_scale = plate
+			sign.skip_body_mesh = true
 			sign.position = pos
 			sign.rotation = Vector3(0.0, yaw, 0.0)
 			root.add_child(sign)
+			var cell := Vector2i(floori(pos.x / BUCKET_CELL_M), floori(pos.z / BUCKET_CELL_M))
+			if not hardware_cells.has(cell):
+				hardware_cells[cell] = []
+			var plate_xf := Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(plate), pos)
+			(hardware_cells[cell] as Array).append([plate_xf, plate_col])
+			var post_pos := Vector3.ZERO
 			if mount == "post":
-				_post_mesh(root, blade_id, pos)
+				post_pos = Vector3(pos.x, post_h * 0.5, pos.z)
+				var post_xf := Transform3D(
+						Basis.from_scale(Vector3(POST_THICK, post_h, POST_THICK)),
+						post_pos)
+				(hardware_cells[cell] as Array).append([post_xf, POST_COLOR])
 			records.append({
 				"id": blade_id,
 				"street": nm,
@@ -191,8 +209,71 @@ static func build(graph: AmesTrafficGraph, root: Node3D) -> Array[Dictionary]:
 				"pos": pos,
 				"yaw": yaw,
 				"node": sign,
+				"post_pos": post_pos,
+				"post_height": post_h if mount == "post" else 0.0,
 			})
+	_spawn_hardware_buckets(root, hardware_cells)
 	return records
+
+
+static var _hardware_box_mesh: BoxMesh = null
+
+
+static func _spawn_hardware_buckets(root: Node3D, cells: Dictionary) -> void:
+	if cells.is_empty():
+		return
+	if _hardware_box_mesh == null:
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3.ONE
+		mesh.material = AmesMaterials.matte()
+		_hardware_box_mesh = mesh
+	var vis_range := 170.0 if Game.is_mobile() else 240.0
+	for cell: Vector2i in cells:
+		var items: Array = cells[cell]
+		var n := items.size()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = _hardware_box_mesh
+		mm.instance_count = n
+		var buf := PackedFloat32Array()
+		buf.resize(n * 16)
+		var lo := Vector3(INF, INF, INF)
+		var hi := Vector3(-INF, -INF, -INF)
+		var off := 0
+		for k: int in n:
+			var item: Array = items[k]
+			var xf: Transform3D = item[0]
+			var b := xf.basis
+			var o := xf.origin
+			var c: Color = item[1]
+			buf[off] = b.x.x
+			buf[off + 1] = b.y.x
+			buf[off + 2] = b.z.x
+			buf[off + 3] = o.x
+			buf[off + 4] = b.x.y
+			buf[off + 5] = b.y.y
+			buf[off + 6] = b.z.y
+			buf[off + 7] = o.y
+			buf[off + 8] = b.x.z
+			buf[off + 9] = b.y.z
+			buf[off + 10] = b.z.z
+			buf[off + 11] = o.z
+			buf[off + 12] = c.r
+			buf[off + 13] = c.g
+			buf[off + 14] = c.b
+			buf[off + 15] = c.a
+			off += 16
+			lo = lo.min(o)
+			hi = hi.max(o)
+		mm.buffer = buf
+		mm.custom_aabb = AABB(lo - Vector3.ONE * 3.0, (hi - lo) + Vector3.ONE * 6.0)
+		var node := MultiMeshInstance3D.new()
+		node.name = "BladeHardware_%d_%d" % [cell.x, cell.y]
+		node.multimesh = mm
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_end = vis_range
+		root.add_child(node)
 
 
 ## One corner's mast-arm pose for the blade hang — the world's

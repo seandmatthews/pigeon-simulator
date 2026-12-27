@@ -225,7 +225,7 @@ const LUNCH_SITTER_RANGE_END := 350.0
 const LUNCH_SITTER_RANGE_FADE := 50.0
 ## (T-266) Spatial bucketing cell sizes & horizons for Intersections and Parking
 ## (desktop + mobile alike, culling unseen far-town corners and lots).
-const INTERSECTION_CELL := 512.0
+const INTERSECTION_CELL := 1024.0
 const INTERSECTION_RANGE := 750.0
 const PARKING_CELL := 512.0
 const PARKING_RANGE := 950.0
@@ -1671,23 +1671,23 @@ func _spawn_corner_visuals(paint: Array[Transform3D],
 	var mobile := Game.is_mobile()
 	var icell := MOBILE_INTERSECTION_CELL if mobile else INTERSECTION_CELL
 	var irange := MOBILE_INTERSECTION_RANGE if mobile else INTERSECTION_RANGE
-	_spawn_bucketed_family(root, "CrosswalkPaint", paint, COLOR_CROSSWALK,
-			icell, irange, [], _flat_quad_mesh)
-	_spawn_bucketed_family(root, "StopLines", stop_lines, COLOR_CROSSWALK,
-			icell, irange, [], _flat_quad_mesh)
-	_spawn_bucketed_family(root, "SignPosts", posts, COLOR_SIGN_POST,
-			icell, irange)
-	_spawn_bucketed_family(root, "StopFaces", red_bars, COLOR_STOP_SIGN,
-			icell, irange)
-	_spawn_bucketed_family(root, "StopBorders", border_bars, COLOR_SIGN_WHITE,
-			icell, irange)
-	_spawn_bucketed_family(root, "Plaques", plaques, COLOR_SIGN_WHITE,
-			icell, irange)
+	## (T-332) Merge static flat paint (crosswalks + stop bars) into one
+	## bucketed MultiMesh family and all 6 static vertex-colored box families
+	## (posts, stop faces/borders, plaques, masts, signal heads) into one
+	## bucketed MultiMesh family per spatial cell (~387 → ~70 draw calls).
+	_spawn_bucketed_merged_families(root, "CornerPaint", [
+		{"xfs": paint, "color": COLOR_CROSSWALK},
+		{"xfs": stop_lines, "color": COLOR_CROSSWALK},
+	], icell, irange, _flat_quad_mesh)
+	_spawn_bucketed_merged_families(root, "CornerFurniture", [
+		{"xfs": posts, "color": COLOR_SIGN_POST},
+		{"xfs": red_bars, "color": COLOR_STOP_SIGN},
+		{"xfs": border_bars, "color": COLOR_SIGN_WHITE},
+		{"xfs": plaques, "color": COLOR_SIGN_WHITE},
+		{"xfs": masts, "color": COLOR_MAST},
+		{"xfs": heads, "color": COLOR_HEAD},
+	], icell, irange)
 	_spawn_corner_legends(root, legends, icell, irange)
-	_spawn_bucketed_family(root, "Masts", masts, COLOR_MAST,
-			icell, irange)
-	_spawn_bucketed_family(root, "Heads", heads, COLOR_HEAD,
-			icell, irange)
 	var lamp_mm := _new_multimesh(lamps.size())
 	for i in lamps.size():
 		lamp_mm.set_instance_transform(i, lamps[i])
@@ -1725,6 +1725,67 @@ func _spawn_corner_family(root: Node3D, node_name: String,
 		if range_fade > 0.0:
 			node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	root.add_child(node)
+
+
+## (T-332) Buckets multiple same-mesh vertex-colored transform queues together
+## into ONE MultiMeshInstance3D per spatial cell (writes bulk `mm.buffer`).
+func _spawn_bucketed_merged_families(root: Node3D, base_name: String,
+		groups: Array, cell_size: float, range_end: float,
+		mesh: Mesh = null) -> void:
+	var cells: Dictionary = {} ## Vector2i -> Array of [Transform3D, Color]
+	for grp: Dictionary in groups:
+		var xfs: Array = grp["xfs"]
+		var color: Color = grp["color"]
+		for i: int in xfs.size():
+			var xf: Transform3D = xfs[i]
+			var o := xf.origin
+			var cell := Vector2i(floori(o.x / cell_size), floori(o.z / cell_size))
+			if not cells.has(cell):
+				cells[cell] = []
+			(cells[cell] as Array).append([xf, color])
+	var fix_winding := mesh == _flat_quad_mesh
+	for cell: Vector2i in cells:
+		var items: Array = cells[cell]
+		var n := items.size()
+		var mm := _new_multimesh(n, mesh)
+		var buf := PackedFloat32Array()
+		buf.resize(n * 16)
+		var lo := Vector3(INF, INF, INF)
+		var hi := Vector3(-INF, -INF, -INF)
+		var off := 0
+		for k: int in n:
+			var item: Array = items[k]
+			var xf: Transform3D = _ensure_positive_det(item[0]) if fix_winding else item[0]
+			var b := xf.basis
+			var o := xf.origin
+			var c: Color = item[1]
+			buf[off] = b.x.x
+			buf[off + 1] = b.y.x
+			buf[off + 2] = b.z.x
+			buf[off + 3] = o.x
+			buf[off + 4] = b.x.y
+			buf[off + 5] = b.y.y
+			buf[off + 6] = b.z.y
+			buf[off + 7] = o.y
+			buf[off + 8] = b.x.z
+			buf[off + 9] = b.y.z
+			buf[off + 10] = b.z.z
+			buf[off + 11] = o.z
+			buf[off + 12] = c.r
+			buf[off + 13] = c.g
+			buf[off + 14] = c.b
+			buf[off + 15] = c.a
+			off += 16
+			lo = lo.min(o)
+			hi = hi.max(o)
+		mm.buffer = buf
+		mm.custom_aabb = AABB(lo - Vector3.ONE * 4.0, (hi - lo) + Vector3.ONE * 8.0)
+		var node := MultiMeshInstance3D.new()
+		node.name = "%s_%d_%d" % [base_name, cell.x, cell.y]
+		node.multimesh = mm
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_end = range_end
+		root.add_child(node)
 
 
 ## Spatially buckets a large world-wide transform queue into `cell_size` m grid

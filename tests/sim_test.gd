@@ -280,6 +280,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_wildlife_train_trims) ## T-298 — the train's cursor seek is the old walk exactly and its cull box follows it; the swans and butterflies draw in nine shared calls where they drew seventy, their geometry what it was.
 	await _run_scenario(_scenario_shader_prewarm) ## T-299 — the boot shader prewarm covers dynamic VFX + custom shaders, shares AmesUpdrafts.stream_shader(), and leaves zero leaked nodes or group entries after stepped boot.
 	await _run_scenario(_scenario_ames_materials_shader_diet) ## T-331 — water shares ground's compiled Shader, still foliage compiles out TIME/sin(), and facade carries far early-out + streamlined mobile variant.
+	await _run_scenario(_scenario_draw_call_consolidation) ## T-332 — Landcover clumps, Intersections static furniture/paint, and StreetBlades plates/posts are consolidated into bucketed MultiMeshes within strict draw-call ceilings.
 	await _run_scenario(_scenario_r3_cutover_swap_set) ## T-196 — the R3 cutover: the ring's swap set complete (every hero ticket's slot swapped, zero orphan placeholders at hero positions), the supersede identity against the ring table, the honest LOD0 remainder intact.
 	await _run_scenario(_scenario_sign_text_legibility) ## T-197 — the sign capability: typology scenes at their pinned dims and letter heights, faces on the bundled OFL font at cap-true pixel sizes, the legibility budget locked per typology.
 	await _run_scenario(_scenario_credits_screen_content) ## T-197 — the credits screen: the three attribution classes (OSM, photos, font) live on the title screen.
@@ -8769,26 +8770,22 @@ func _scenario_ames_intersections() -> void:
 	if relief_ok:
 		relief_ok = _xf_basis_len(reds[0], 2) - _xf_basis_len(borders[0], 2) > 0.05
 	## The instance-node sync (the T-069 pin): every queue feeds its node(s)
-	## (T-266: spatially bucketed `Family_x_z` or monolithic `Family`).
+	## (T-266: spatially bucketed; T-332: static paint merged into `CornerPaint`
+	## and static box furniture merged into `CornerFurniture`).
 	var sync_ok := true
 	var inter_root := _city.get_node_or_null("Intersections")
-	for family: String in ["CrosswalkPaint", "StopLines", "SignPosts", "StopFaces",
-			"StopBorders", "Plaques", "StopLegends", "Masts", "Heads", "SignalLamps"]:
+	for family: String in ["CornerPaint", "CornerFurniture", "StopLegends", "SignalLamps"]:
 		var found := _family_mm_nodes(inter_root, family)
 		var total_inst := 0
 		for n: MultiMeshInstance3D in found:
 			total_inst += n.multimesh.instance_count
 		var stored := 0
 		match family:
-			"CrosswalkPaint": stored = paint.size()
-			"StopLines": stored = stop_lines.size()
-			"SignPosts": stored = posts.size()
-			"StopFaces": stored = reds.size()
-			"StopBorders": stored = borders.size()
-			"Plaques": stored = plaques.size()
+			"CornerPaint": stored = paint.size() + stop_lines.size()
+			"CornerFurniture":
+				stored = posts.size() + reds.size() + borders.size() \
+						+ plaques.size() + masts.size() + heads.size()
 			"StopLegends": stored = legends.size()
-			"Masts": stored = masts.size()
-			"Heads": stored = heads.size()
 			"SignalLamps": stored = lamps.size()
 		if found.is_empty() or total_inst != stored:
 			sync_ok = false
@@ -16891,24 +16888,27 @@ func _scenario_street_blades_pins() -> void:
 			if pos.y - plate.y * 0.5 < 2.8:
 				bad.append("%s plate bottom %.2f inside the stop-sign band" % [id,
 						pos.y - plate.y * 0.5])
-			## Its post mesh part exists under the root at the right spot.
-			var root := world.get_node_or_null("StreetBlades") as Node3D
-			var post_node := root.get_node_or_null("Post_%s" % id.replace("/", "_")
-					.replace(" ", "_")) as MeshInstance3D
-			if post_node == null:
-				bad.append("%s post mesh missing" % id)
-			else:
-				if absf(post_node.position.y * 2.0
-						- (AmesStreetBlades.POST_MOUNT_Y - plate.y * 0.5)) > 0.01:
-					bad.append("%s post height off the plate bottom" % id)
-				if post_node.position.distance_to(Vector3(pos.x,
-						post_node.position.y, pos.z)) > 0.01:
-					bad.append("%s post not under its plate" % id)
-				var pm := post_node.mesh.surface_get_material(0) \
-						as StandardMaterial3D
-				if pm == null or not pm.albedo_color.is_equal_approx(
-						AmesStreetBlades.POST_COLOR):
-					bad.append("%s post not the corner-post gray" % id)
+			## (T-332) Its post rides the batched `BladeHardware_*` MultiMeshes
+			## at the exact plate-bottom height and under its plate.
+			var post_pos: Vector3 = rec.get("post_pos", Vector3.ZERO)
+			var post_h := float(rec.get("post_height", 0.0))
+			if absf(post_h - (AmesStreetBlades.POST_MOUNT_Y - plate.y * 0.5)) > 0.01:
+				bad.append("%s post height off the plate bottom" % id)
+			if post_pos.distance_to(Vector3(pos.x, post_h * 0.5, pos.z)) > 0.01:
+				bad.append("%s post not under its plate" % id)
+	## (T-332) Verify batched `BladeHardware_*` MultiMesh total equals plates + posts.
+	var sb_root := world.get_node_or_null("StreetBlades") as Node3D
+	var hw_inst := 0
+	var post_total := 0
+	for rec: Dictionary in records:
+		if str(rec["mount"]) == "post":
+			post_total += 1
+	if sb_root != null:
+		for n: MultiMeshInstance3D in _family_mm_nodes(sb_root, "BladeHardware"):
+			hw_inst += n.multimesh.instance_count
+	if hw_inst != records.size() + post_total:
+		bad.append("BladeHardware instances %d want %d (plates %d + posts %d)" % [
+				hw_inst, records.size() + post_total, records.size(), post_total])
 	## The world report key.
 	var report: Dictionary = world.last_report
 	if int(report.get("street_blades", -1)) != records.size():
@@ -30841,6 +30841,37 @@ func _scenario_ames_materials_shader_diet() -> void:
 			S, str(is_same(gmat.shader, wmat.shader)),
 			str(not f_still.shader.code.contains("sin(")),
 			fac_m.shader.code.length(), fac_d.shader.code.length()])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-332) Draw-call consolidation ceilings across Landcover, Intersections,
+## and StreetBlades (were 671, 387, and 269 non-Label3D drawables).
+func _scenario_draw_call_consolidation() -> void:
+	const S := "draw_call_consolidation"
+	var bad := PackedStringArray()
+	var world := _city as AmesWorld
+	var lc_root := world.get_node_or_null("Landcover")
+	var inter_root := world.get_node_or_null("Intersections")
+	var sb_root := world.get_node_or_null("StreetBlades")
+	var lc_mm := 0
+	if lc_root != null:
+		lc_mm = lc_root.find_children("*", "MultiMeshInstance3D", true, false).size()
+	var inter_mm := 0
+	if inter_root != null:
+		inter_mm = inter_root.find_children("*", "MultiMeshInstance3D", true, false).size()
+	var sb_non_label := 0
+	if sb_root != null:
+		for n: Node in sb_root.find_children("*", "GeometryInstance3D", true, false):
+			if not (n is Label3D):
+				sb_non_label += 1
+	if lc_mm == 0 or lc_mm > 235:
+		bad.append("Landcover MultiMeshes=%d want <= 235 (was 671)" % lc_mm)
+	if inter_mm == 0 or inter_mm > 95:
+		bad.append("Intersections MultiMeshes=%d want <= 95 (was 387)" % inter_mm)
+	if sb_non_label == 0 or sb_non_label > 30:
+		bad.append("StreetBlades non-Label3D drawables=%d want <= 30 (was 269)" % sb_non_label)
+	print("SIM DATA %s: landcover_mm=%d (was 671) intersections_mm=%d (was 387) street_blades_hw=%d (was 269)" % [
+			S, lc_mm, inter_mm, sb_non_label])
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 

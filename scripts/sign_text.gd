@@ -162,6 +162,10 @@ const POLE_CABINET_Y := 4.4 ## Cabinet center height (cabinet top 5.7).
 @export var text_color: Color = Color(0, 0, 0, 0)
 ## 0 = typology default (boxes/blades/poles lit, plaques not), 1 = off, 2 = on.
 @export_enum("Default", "Off", "On") var lit_mode: int = 0
+## (T-332) When true, omits the per-sign BoxMesh body so an external spawner
+## (e.g. AmesStreetBlades) can batch hundreds of identical plates into
+## MultiMeshes while keeping SignText's Label3D faces and metadata intact.
+@export var skip_body_mesh: bool = false
 
 ## The effective capital height this sign letters at (the export or default).
 func effective_letter_height() -> float:
@@ -223,7 +227,8 @@ func _build() -> void:
 	var body_range := _body_visibility_range()
 	match typology:
 		Typology.PLAQUE, Typology.BOX, Typology.STREET:
-			_box_part("Body", size, Vector3.ZERO, body_mat, body_range)
+			if not skip_body_mesh:
+				_box_part("Body", size, Vector3.ZERO, body_mat, body_range)
 		Typology.BLADE:
 			## The vertical board with its rounded top (the photo-07 silhouette)
 			## and the two bracket arms reaching back toward the wall (−z).

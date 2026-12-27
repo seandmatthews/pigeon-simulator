@@ -157,6 +157,8 @@ const VARIANTS: Array[Dictionary] = [
 
 ## Number of 256 m pack ground tiles merged along each axis per ground mesh (T-322).
 const GROUND_BUCKET_TILES := 4
+## Number of 256 m tiles merged along each axis per clump/dome MultiMesh bucket (T-332).
+const CLUMP_BUCKET_TILES := 3
 
 var ground_tiles := 0
 var ground_quads := 0
@@ -176,7 +178,9 @@ var _crown_mid := PackedFloat32Array() ## The cylinder's centre height.
 var _meshes: Array[ArrayMesh] = []
 var _dome: ArrayMesh = null
 var _tile_clumps: Dictionary = {} ## Cached `_by_tile()` table (T-322).
-var _tile_aabb := AABB(Vector3(-TILE_M * 0.5, 0.0, -TILE_M * 0.5), Vector3(TILE_M, CLUMP_HEIGHT, TILE_M))
+var _tile_aabb := AABB(Vector3(-TILE_M * CLUMP_BUCKET_TILES * 0.5, 0.0,
+		-TILE_M * CLUMP_BUCKET_TILES * 0.5),
+		Vector3(TILE_M * CLUMP_BUCKET_TILES, CLUMP_HEIGHT, TILE_M * CLUMP_BUCKET_TILES))
 
 ## Shared across builds: the quad index pattern (grown to the largest tile
 ## ever built and sliced to size), the palettes as colours, the cylinders and
@@ -391,13 +395,24 @@ func _variant_meshes() -> void:
 ## tree canopy's fade band; the domes fade in where the crowns fade out and
 ## out toward the fog.
 func _build_clumps(root: Node3D) -> void:
+	## (T-332) Merge 256 m tiles into CLUMP_BUCKET_TILES × CLUMP_BUCKET_TILES
+	## (512 m) buckets so woodland MultiMesh draw calls drop by ~70% while
+	## keeping per-clump variants, hashes and colliders byte-identical.
 	var by_tile := _by_tile()
-	var keys: Array = by_tile.keys()
+	var by_bucket: Dictionary = {} ## Vector2i bucket -> Array[int] clump indices
+	for tile: Vector2i in by_tile:
+		var bkey := Vector2i(floori(float(tile.x) / float(CLUMP_BUCKET_TILES)),
+				floori(float(tile.y) / float(CLUMP_BUCKET_TILES)))
+		if not by_bucket.has(bkey):
+			by_bucket[bkey] = []
+		(by_bucket[bkey] as Array).append_array(by_tile[tile] as Array)
+	var keys: Array = by_bucket.keys()
 	keys.sort_custom(func(u: Vector2i, v: Vector2i) -> bool:
 		return u.x < v.x or (u.x == v.x and u.y < v.y))
 	var mobile := Game.is_mobile()
-	for tile: Vector2i in keys:
-		var indices: Array = by_tile[tile]
+	var bucket_m := TILE_M * float(CLUMP_BUCKET_TILES)
+	for bkey: Vector2i in keys:
+		var indices: Array = by_bucket[bkey]
 		var order: Array[int] = []
 		for v: int in VARIANTS.size():
 			for i: int in indices:
@@ -406,8 +421,8 @@ func _build_clumps(root: Node3D) -> void:
 		var n := order.size()
 		var buf := PackedFloat32Array()
 		buf.resize(INSTANCE_FLOATS * n)
-		var cx := (float(tile.x) + 0.5) * TILE_M
-		var cz := (float(tile.y) + 0.5) * TILE_M
+		var cx := (float(bkey.x) + 0.5) * bucket_m
+		var cz := (float(bkey.y) + 0.5) * bucket_m
 		for k: int in n:
 			var i := order[k]
 			var roll := int(_rolls[i])
@@ -435,14 +450,14 @@ func _build_clumps(root: Node3D) -> void:
 			var last := first
 			while last < n and _variant[order[last]] == v:
 				last += 1
-			_mm_node(root, "Tile_%d_%d_Clumps%d" % [tile.x, tile.y, v], _meshes[v], centre,
+			_mm_node(root, "Tile_%d_%d_Clumps%d" % [bkey.x, bkey.y, v], _meshes[v], centre,
 					buf.slice(INSTANCE_FLOATS * first, INSTANCE_FLOATS * last), mobile, false)
 			clump_mm += 1
 			first = last
 		## (T-322) On mobile the near clumps already cover the entire band up to
 		## MOBILE_RANGE_END, so far canopy domes are completely redundant.
 		if not mobile:
-			_mm_node(root, "Tile_%d_%d_Canopy" % [tile.x, tile.y], _dome, centre, buf, mobile, true)
+			_mm_node(root, "Tile_%d_%d_Canopy" % [bkey.x, bkey.y], _dome, centre, buf, mobile, true)
 			dome_count += n
 		clump_count += n
 
