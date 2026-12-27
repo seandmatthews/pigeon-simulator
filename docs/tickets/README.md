@@ -3,9 +3,11 @@
 One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gates:
 [`VERIFICATION.md`](../../VERIFICATION.md). Phases: [`ROADMAP.md`](../ROADMAP.md).
 
-**Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below, then
-T-216, T-218, T-226, T-253, T-259, T-120 and the pre-Ames sweep tickets T-149…T-161 (check
-those against the current game first: T-290). T-213 is blocked. Next free ID: **T-330**.
+**Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below, the
+[performance re-review](#performance-re-review--post-ames-overhaul-2026-12-27) tickets
+(T-331…T-336, plus T-324, T-325, T-327), then T-216, T-218, T-226, T-253, T-259, T-120 and
+the pre-Ames sweep tickets T-149…T-161 (check those against the current game first: T-290).
+T-213 is blocked. Next free ID: **T-337**.
 
 ## Adversarial review (2026-12-23)
 
@@ -697,3 +699,20 @@ churn, WebGL2 first-use shader compile hitches, and the stock 39.5 MB `index.was
 | T-328 | [The web build never unloads the town behind you](T-328-unload-far-chunks-on-web.md) | platform | 3 | 4 | done (a long flight on a real iPhone is open) |
 | T-329 | [Updrafts seen from afar look like pale dots](T-329-far-updrafts-look-like-dots.md) | visual-design | 2 | 2 | done (the owner's look is open) |
 | T-330 | [From far away the town looks like flat green land](T-330-haze-hides-the-end-of-the-town.md) | visual-design | 5 | 2 | done (the owner's look on a phone is open) |
+
+## Performance re-review — post-Ames overhaul (2026-12-27)
+
+Third-pass audit on `550473a` after the T-302–T-319 visual overhaul and T-320–T-330
+streaming/haze/updraft passes landed. Measured via a live stepped-boot + scene-tree census
+on the basement box (`city_nodes=7,262`, `gi=4,279`, `no_range=184`, `shadow=1,938`,
+`boot_total=2,905 ms`). Complements open tickets **T-324** (5 s unlisted web boot gap),
+**T-325** (runtime data pack diet), and **T-327** (traffic physics on phones) with zero overlap.
+
+| ID | Ticket | Category | Value | Risk | Status |
+| -- | ------ | -------- | ----- | ---- | ------ |
+| T-331 | [`AmesMaterials` shader diet: facade distance early-out, ground culling & deduplicated shaders](T-331-ames-materials-shader-diet.md) | code-optimization | 5 | 2 | proposed |
+| T-332 | [Draw-call & scene-node consolidation in `Landcover`, `Intersections`, and `StreetBlades`](T-332-landcover-intersection-blade-batching.md) | code-optimization | 4 | 2 | proposed |
+| T-333 | [Range-cull the 184 infinite-distance `GeometryInstance3D`s behind the T-330 haze](T-333-range-cull-unranged-world-geometry.md) | code-optimization | 4 | 1 | proposed |
+| T-334 | [Skip discarded record builds on streamed chunk mounts & bulk-write `_build_trees()`](T-334-streamed-mount-skip-records-and-tree-buffer.md) | code-optimization | 4 | 1 | proposed |
+| T-335 | [Updraft spiral mobile geometry/overdraw trims & `AmesMaterials` in `ShaderPrewarm`](T-335-updraft-mobile-trims-and-shader-prewarm.md) | platform | 4 | 1 | proposed |
+| T-336 | [Citizen `PeopleRig` mesh/material sharing & signal-driven `Area3D` checks (`Tourist`, `Elder`)](T-336-citizen-rig-sharing-and-area-signals.md) | code-optimization | 3 | 1 | proposed |

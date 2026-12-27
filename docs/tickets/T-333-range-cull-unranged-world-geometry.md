@@ -1,0 +1,46 @@
+# T-333 — Range-cull the 184 infinite-distance `GeometryInstance3D`s behind the T-330 haze
+
+- **Status:** proposed · **Category:** code-optimization · **Value (1-5):** 4 · **Risk (1-5):** 1
+- **Depends on:** T-326, T-330
+- **Refs:** `scripts/ames_paving.gd` (`_make_tiles`), `scripts/ames_landcover.gd` (`_build_ground`), `scripts/ames_highway.gd` (`_make_tiles`, `_emit_spans`), `scripts/ames_world.gd` (heroes, `DowntownFabric`, `RailCorridor`, `CampusLawn`), `scripts/ames_venue_signs.gd`.
+
+## Why
+
+A live scene-tree census on `550473a` found **184 `GeometryInstance3D` nodes** still have `visibility_range_end == 0` (infinite draw distance), so Godot submits them across the entire 6×7 km city even when they sit kilometres behind the T-330 haze wall (`MOBILE_HAZE_END = 1,100 m`, `HAZE_END = 2,200 m`):
+
+| Branch | Unranged `GeometryInstance3D`s | Shadow-casting |
+| --- | ---: | ---: |
+| `Chunks` (Marston, CivicTanks, Elevator, CyRide heroes — missed by T-326) | 41 | varies |
+| `Landcover/Ground` super-tiles | 40 | 0 |
+| `CommercialLots` asphalt + stall-line tiles | 35 | 0 |
+| `Highway` surface tiles + bridge structures | 29 | 5 |
+| `VenueSigns` + `VenueSignsTiers` (cart/truck props) | 14 | 14 |
+| `DowntownFabric` cornices & furniture | 8 | 8 |
+| `RailCorridor` crossbucks & fence | 8 | 4 |
+| `CampusLawn`, `Intersections`, `Parking`, `CampusPlaques`, `Lake`, `Static`, `ParkingLots` | 9 | 2 |
+
+On mobile, where `MOBILE_FLAT_RANGE_END = 1,250 m` and `mobile_camera_far` clips past the haze, submitting 35 commercial-lot meshes, 29 US 30 tiles, 40 landcover ground tiles, and 14 shadow-casting food-truck props from across town wastes draw calls and vertex shading every frame for zero visible pixels.
+
+## What
+
+1. Set `visibility_range_end` to `MOBILE_FLAT_RANGE_END` (mobile) / `FLAT_RANGE_END` (desktop) — matching the T-326/T-330 past-the-haze horizon — on:
+   - `AmesLandcover/Ground` super-tiles
+   - `CommercialLots` tiles (`AmesPaving._make_tiles()`)
+   - `AmesHighway` surface tiles and bridge structures (`AmesHighway._make_tiles()`, `_emit_spans()`)
+   - Non-LandmarkKit chunk heroes (`_build_marston_hero`, `_build_civic_tank_heroes`, `_build_elevator_hero`, `_build_cyride_hero`)
+   - `CampusLawn`, `RailCorridor` crossbucks/fence, and the remaining `Intersections`/`Parking`/`Lake` nodes.
+2. Set closer detail ranges (matching `DRESS_RANGE_END` / `MOBILE_DRESS_RANGE_END`, and disable mobile shadows) on street-level props:
+   - `DowntownFabric` cornices & maroon furniture (`8` MultiMeshes)
+   - `VenueSigns` / `VenueSignsTiers` Superdog cart & Carlos Quesadilla truck props (`14` meshes).
+3. Leave the ground plate (`Static`) unranged so the horizon floor never clips.
+
+## Acceptance criteria
+
+- [ ] Unranged `GeometryInstance3D` count under `City` drops from **184 → ≤ 2** (ground plate only)
+- [ ] No visible pop-in: every ranged surface/hero stays visible until past the T-330 haze (`MOBILE_FLAT_RANGE_END` / `FLAT_RANGE_END`), and street-level props match the existing `DRESS_RANGE_END` convention
+- [ ] Add a Gate 1b invariant check (or extend T-326's check) ensuring new world branches don't silently regress to infinite draw distance
+- [ ] Gate 1 + Gate 1b + Gate 2 green on the basement box
+
+## Verification
+
+Run the `no_range` scene-tree census before/after plus Gate 1 + Gate 1b + Gate 2 on the basement box.
