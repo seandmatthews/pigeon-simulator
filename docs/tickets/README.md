@@ -4,8 +4,7 @@ One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gate
 [`VERIFICATION.md`](../../VERIFICATION.md). Phases: [`ROADMAP.md`](../ROADMAP.md).
 
 **Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below, the
-[performance re-review](#performance-re-review--post-ames-overhaul-2026-12-27) tickets
-(T-331…T-336, plus T-324, T-325, T-327), then T-216, T-218, T-226, T-253, T-259, T-120 and
+remaining perf tickets (T-324, T-325, T-327), then T-216, T-218, T-226, T-253, T-259, T-120 and
 the pre-Ames sweep tickets T-149…T-161 (check those against the current game first: T-290).
 T-213 is blocked. Next free ID: **T-337**.
 
@@ -715,4 +714,4 @@ on the basement box (`city_nodes=7,262`, `gi=4,279`, `no_range=184`, `shadow=1,9
 | T-333 | [Range-cull the 184 infinite-distance `GeometryInstance3D`s behind the T-330 haze](T-333-range-cull-unranged-world-geometry.md) | code-optimization | 4 | 1 | done |
 | T-334 | [Skip discarded record builds on streamed chunk mounts & bulk-write `_build_trees()`](T-334-streamed-mount-skip-records-and-tree-buffer.md) | code-optimization | 4 | 1 | done |
 | T-335 | [Updraft spiral mobile geometry/overdraw trims & `AmesMaterials` in `ShaderPrewarm`](T-335-updraft-mobile-trims-and-shader-prewarm.md) | platform | 4 | 1 | done |
-| T-336 | [Citizen `PeopleRig` mesh/material sharing & signal-driven `Area3D` checks (`Tourist`, `Elder`)](T-336-citizen-rig-sharing-and-area-signals.md) | code-optimization | 3 | 1 | doing |
+| T-336 | [Citizen `PeopleRig` mesh/material sharing & signal-driven `Area3D` checks (`Tourist`, `Elder`)](T-336-citizen-rig-sharing-and-area-signals.md) | code-optimization | 3 | 1 | done |
