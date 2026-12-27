@@ -29086,7 +29086,7 @@ func _scenario_mobile_perf_tier() -> void:
 		bad.append("desktop applied mobile_diet")
 	var desk_world := desk.city as AmesWorld
 	for pair: Array in [
-		["Intersections", "CrosswalkPaint"],
+		["Intersections", "CornerPaint"],
 		["Parking", "LotBodies"],
 	]:
 		var bnodes := _family_mm_nodes(desk_world.get_node_or_null(pair[0]), pair[1])
