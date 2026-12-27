@@ -888,5 +888,6 @@ func _make_tiles(root: Node3D) -> void:
 		node.name = "Tile_%d_%d" % [cx, key - cx * 65536]
 		node.mesh = mesh
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_end = AmesWorld.MOBILE_FLAT_RANGE_END if Game.is_mobile() else AmesWorld.FLAT_RANGE_END
 		tiles.add_child(node)
 		tile_count += 1

@@ -281,6 +281,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_shader_prewarm) ## T-299 — the boot shader prewarm covers dynamic VFX + custom shaders, shares AmesUpdrafts.stream_shader(), and leaves zero leaked nodes or group entries after stepped boot.
 	await _run_scenario(_scenario_ames_materials_shader_diet) ## T-331 — water shares ground's compiled Shader, still foliage compiles out TIME/sin(), and facade carries far early-out + streamlined mobile variant.
 	await _run_scenario(_scenario_draw_call_consolidation) ## T-332 — Landcover clumps, Intersections static furniture/paint, and StreetBlades plates/posts are consolidated into bucketed MultiMeshes within strict draw-call ceilings.
+	await _run_scenario(_scenario_unranged_world_geometry) ## T-333 — every GeometryInstance3D under AmesWorld has a visibility_range_end except the ground plate and city-wide monolithic LotFlats/SignalLamps.
 	await _run_scenario(_scenario_r3_cutover_swap_set) ## T-196 — the R3 cutover: the ring's swap set complete (every hero ticket's slot swapped, zero orphan placeholders at hero positions), the supersede identity against the ring table, the honest LOD0 remainder intact.
 	await _run_scenario(_scenario_sign_text_legibility) ## T-197 — the sign capability: typology scenes at their pinned dims and letter heights, faces on the bundled OFL font at cap-true pixel sizes, the legibility budget locked per typology.
 	await _run_scenario(_scenario_credits_screen_content) ## T-197 — the credits screen: the three attribution classes (OSM, photos, font) live on the title screen.
@@ -30872,6 +30873,35 @@ func _scenario_draw_call_consolidation() -> void:
 		bad.append("StreetBlades non-Label3D drawables=%d want <= 30 (was 269)" % sb_non_label)
 	print("SIM DATA %s: landcover_mm=%d (was 671) intersections_mm=%d (was 387) street_blades_hw=%d (was 269)" % [
 			S, lc_mm, inter_mm, sb_non_label])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-333) Invariant guard: every GeometryInstance3D under AmesWorld has a
+## finite visibility_range_end except the ground plate (Static) and the two
+## single-draw city-wide monoliths (ParkingLots/LotFlats, Intersections/SignalLamps).
+func _scenario_unranged_world_geometry() -> void:
+	const S := "unranged_world_geometry"
+	var bad := PackedStringArray()
+	var world := _city as AmesWorld
+	var unranged: PackedStringArray = PackedStringArray()
+	var total_gi := 0
+	for n: Node in world.find_children("*", "GeometryInstance3D", true, false):
+		var gi := n as GeometryInstance3D
+		if gi == null:
+			continue
+		total_gi += 1
+		if gi.visibility_range_end <= 0.0:
+			var rel := str(world.get_path_to(gi))
+			unranged.append(rel)
+			var allowed := rel.begins_with("Static/") \
+					or rel == "ParkingLots/LotFlats" \
+					or rel == "Intersections/SignalLamps"
+			if not allowed:
+				bad.append("unexpected unranged GeometryInstance3D: %s" % rel)
+	if unranged.size() > 3:
+		bad.append("unranged count=%d > 3 (was 184): %s" % [unranged.size(), ", ".join(unranged)])
+	print("SIM DATA %s: total_gi=%d unranged=%d (was 184) allowlist=[%s]" % [
+			S, total_gi, unranged.size(), ", ".join(unranged)])
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 

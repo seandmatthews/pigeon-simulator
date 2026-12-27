@@ -1534,6 +1534,7 @@ static func _build_cart(root: Node3D, entry: Dictionary) -> Dictionary:
 		wheel.mesh = mesh
 		wheel.position = CART_WHEELS[i]
 		wheel.rotation = Vector3(0.0, 0.0, PI * 0.5) ## Axis along x.
+		_apply_prop_range(wheel)
 		cart.add_child(wheel)
 		parts += 1
 	var mast := MeshInstance3D.new()
@@ -1547,6 +1548,7 @@ static func _build_cart(root: Node3D, entry: Dictionary) -> Dictionary:
 	mast.name = "Mast"
 	mast.mesh = mast_mesh
 	mast.position = Vector3(0.0, CART_MAST_Y, 0.0)
+	_apply_prop_range(mast)
 	cart.add_child(mast)
 	parts += 1
 	var canopy := MeshInstance3D.new()
@@ -1561,6 +1563,7 @@ static func _build_cart(root: Node3D, entry: Dictionary) -> Dictionary:
 	canopy.name = "Canopy"
 	canopy.mesh = canopy_mesh
 	canopy.position = Vector3(0.0, CART_CANOPY_Y, 0.0)
+	_apply_prop_range(canopy)
 	cart.add_child(canopy)
 	parts += 1
 	var sign: SignText = SignText.new()
@@ -1593,8 +1596,18 @@ static func _cart_box(parent: Node3D, part_name: String, size: Vector3,
 	part.name = part_name
 	part.mesh = mesh
 	part.position = pos
+	_apply_prop_range(part)
 	parent.add_child(part)
 	return 1
+
+
+## (T-333) Street-level food-cart/truck prop parts cull at dress range and drop
+## shadows on mobile.
+static func _apply_prop_range(node: GeometryInstance3D) -> void:
+	var mobile := Game.is_mobile()
+	node.visibility_range_end = AmesWorld.MOBILE_DRESS_RANGE_END if mobile else AmesWorld.DRESS_RANGE_END
+	if mobile:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## The Carlos Quesadilla truck prop (VENUES 3.12): a box-van food truck —
@@ -1633,6 +1646,7 @@ static func _build_truck(root: Node3D, entry: Dictionary) -> Dictionary:
 		wheel.mesh = mesh
 		wheel.position = TRUCK_WHEELS[i]
 		wheel.rotation = Vector3(0.0, 0.0, PI * 0.5) ## Axis along x.
+		_apply_prop_range(wheel)
 		truck.add_child(wheel)
 		parts += 1
 	var sign: SignText = SignText.new()

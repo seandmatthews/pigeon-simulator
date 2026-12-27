@@ -302,6 +302,11 @@ func _build_ground(ground: Dictionary, root: Node3D) -> void:
 		node.mesh = mesh
 		node.position = centre
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		## (T-333) Cull super-tiles past the T-330 haze; pad by 0.75 * bucket_m
+		## (> half-diagonal 0.707) so the near corner stays visible until fully
+		## behind the haze wall.
+		var flat_end := AmesWorld.MOBILE_FLAT_RANGE_END if Game.is_mobile() else AmesWorld.FLAT_RANGE_END
+		node.visibility_range_end = flat_end + bucket_m * 0.75
 		holder.add_child(node)
 		ground_tiles += 1
 		ground_quads += quads

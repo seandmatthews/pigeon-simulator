@@ -326,4 +326,8 @@ static func _post_mesh(root: Node3D, plaque_id: String, slab_pos: Vector3) -> vo
 	post.name = "MarkerPost_%s" % plaque_id
 	post.mesh = mesh
 	post.position = Vector3(slab_pos.x, MARKER_POST_H * 0.5, slab_pos.z)
+	var mobile := Game.is_mobile()
+	post.visibility_range_end = AmesWorld.MOBILE_DRESS_RANGE_END if mobile else AmesWorld.DRESS_RANGE_END
+	if mobile:
+		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(post)

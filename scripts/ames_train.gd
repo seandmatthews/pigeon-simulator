@@ -353,7 +353,9 @@ func _build_rig() -> void:
 	_node.name = "Consist"
 	_node.multimesh = _mm
 	_node.visible = false ## (T-298) Shown from the first anchored tick.
-	if Game.is_mobile():
+	var mobile := Game.is_mobile()
+	_node.visibility_range_end = UPLOAD_RANGE_MOBILE if mobile else UPLOAD_RANGE_DESKTOP
+	if mobile:
 		_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_node)
 	## The scope guard is structural: NO physics body anywhere in this rig —

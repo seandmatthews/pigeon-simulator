@@ -2853,6 +2853,7 @@ func _build_lake_dress() -> void:
 	node.name = "PaleEdge"
 	node.multimesh = mm
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = MOBILE_FLAT_RANGE_END if Game.is_mobile() else FLAT_RANGE_END
 	root.add_child(node)
 	if reeds.is_empty():
 		return
@@ -4732,6 +4733,7 @@ func _campus_flat_tris(root: Node3D, node_name: String, poly: PackedVector2Array
 	node.name = node_name
 	node.mesh = mesh
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = (MOBILE_FLAT_RANGE_END if Game.is_mobile() else FLAT_RANGE_END) + 250.0
 	root.add_child(node)
 	return tris.size()
 
@@ -4759,6 +4761,7 @@ func _build_campus_ribbons(root: Node3D, lawn: Dictionary) -> void:
 	node.name = "PathRibbons"
 	node.multimesh = mm
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = (MOBILE_FLAT_RANGE_END if Game.is_mobile() else FLAT_RANGE_END) + 250.0
 	root.add_child(node)
 
 
@@ -4970,9 +4973,11 @@ func _build_marston_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
 		lo = (ab[0] as Vector3).min(lo)
 		hi = (ab[1] as Vector3).max(hi)
 	mm.custom_aabb = AABB(lo - center - Vector3.ONE * 2.0, (hi - lo) + Vector3.ONE * 4.0)
+	var flat_end := MOBILE_FLAT_RANGE_END if Game.is_mobile() else FLAT_RANGE_END
 	var mm_node := MultiMeshInstance3D.new()
 	mm_node.name = "Boxes"
 	mm_node.multimesh = mm
+	mm_node.visibility_range_end = flat_end
 	root.add_child(mm_node)
 	## Collision: the hero's own shapes ride the chunk's placeholder body —
 	## same slot, same layer-1 `world` class (the T-175 boxes were removed
@@ -5004,6 +5009,7 @@ func _build_marston_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
 		mesh_node.mesh = e["mesh"]
 		var rot: Basis = e["rot"]
 		mesh_node.transform = Transform3D(rot, (e["pos"] as Vector3) - center)
+		mesh_node.visibility_range_end = flat_end
 		root.add_child(mesh_node)
 		var pts: PackedVector3Array = e["convex"]
 		if not pts.is_empty():
@@ -6107,14 +6113,17 @@ func _build_downtown_fabric() -> void:
 		shape.shape = box
 		shape.position = fp
 		body.add_child(shape)
-	_spawn_corner_family(root, "Cornices", cornices, CIVIC_CORNICESTONE)
-	_spawn_corner_family(root, "LampPoles", poles, FURNITURE_MAROON)
-	_spawn_corner_family(root, "LampArms", arms, FURNITURE_MAROON)
-	_spawn_corner_family(root, "LampShades", shades, FURNITURE_MAROON)
-	_spawn_corner_family(root, "BannerBrackets", brackets, FURNITURE_MAROON)
-	_spawn_corner_family(root, "Banners", banners, BANNER_BLUE)
-	_spawn_corner_family(root, "BladeBoards", blades, BLADE_BOARD)
-	_spawn_corner_family(root, "BladeNeons", neons, BLADE_NEON)
+	var mobile := Game.is_mobile()
+	var cornice_end := (MOBILE_FLAT_RANGE_END if mobile else FLAT_RANGE_END) + 300.0
+	var fabric_end := (MOBILE_DRESS_RANGE_END if mobile else DRESS_RANGE_END) + 300.0
+	_spawn_corner_family(root, "Cornices", cornices, CIVIC_CORNICESTONE, cornice_end, 0.0, not mobile)
+	_spawn_corner_family(root, "LampPoles", poles, FURNITURE_MAROON, fabric_end, 0.0, not mobile)
+	_spawn_corner_family(root, "LampArms", arms, FURNITURE_MAROON, fabric_end, 0.0, not mobile)
+	_spawn_corner_family(root, "LampShades", shades, FURNITURE_MAROON, fabric_end, 0.0, not mobile)
+	_spawn_corner_family(root, "BannerBrackets", brackets, FURNITURE_MAROON, fabric_end, 0.0, not mobile)
+	_spawn_corner_family(root, "Banners", banners, BANNER_BLUE, fabric_end, 0.0, not mobile)
+	_spawn_corner_family(root, "BladeBoards", blades, BLADE_BOARD, fabric_end, 0.0, not mobile)
+	_spawn_corner_family(root, "BladeNeons", neons, BLADE_NEON, fabric_end, 0.0, not mobile)
 
 
 ## The Main Street downtown polyline (pack-derived): every Main Street point
@@ -6337,9 +6346,11 @@ func _build_one_civic_tank(chunk_root: Node3D, center: Vector3,
 		lo = (ab[0] as Vector3).min(lo)
 		hi = (ab[1] as Vector3).max(hi)
 	mm.custom_aabb = AABB(lo - center - Vector3.ONE * 2.0, (hi - lo) + Vector3.ONE * 4.0)
+	var flat_end := MOBILE_FLAT_RANGE_END if Game.is_mobile() else FLAT_RANGE_END
 	var mm_node := MultiMeshInstance3D.new()
 	mm_node.name = "Boxes"
 	mm_node.multimesh = mm
+	mm_node.visibility_range_end = flat_end
 	root.add_child(mm_node)
 	## Collision: the chunk's placeholder body (created when the chunk had no
 	## other entries — kept for the tank chunks' case).
@@ -6365,6 +6376,7 @@ func _build_one_civic_tank(chunk_root: Node3D, center: Vector3,
 		mesh_node.name = str(e["name"])
 		mesh_node.mesh = e["mesh"]
 		mesh_node.position = (e["pos"] as Vector3) - center
+		mesh_node.visibility_range_end = flat_end
 		root.add_child(mesh_node)
 		var pts: PackedVector3Array = e["convex"]
 		if not pts.is_empty():
@@ -6674,9 +6686,11 @@ func _build_elevator_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3
 		lo = (ab[0] as Vector3).min(lo)
 		hi = (ab[1] as Vector3).max(hi)
 	mm.custom_aabb = AABB(lo - center - Vector3.ONE * 2.0, (hi - lo) + Vector3.ONE * 4.0)
+	var flat_end := MOBILE_FLAT_RANGE_END if Game.is_mobile() else FLAT_RANGE_END
 	var mm_node := MultiMeshInstance3D.new()
 	mm_node.name = "Boxes"
 	mm_node.multimesh = mm
+	mm_node.visibility_range_end = flat_end
 	root.add_child(mm_node)
 	## Collision: the chunk's placeholder body (the chunk carries authored
 	## entries, so the body exists — the null fallback kept for the swap's
@@ -6703,6 +6717,7 @@ func _build_elevator_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3
 		mesh_node.name = str(e["name"])
 		mesh_node.mesh = e["mesh"]
 		mesh_node.position = (e["pos"] as Vector3) - center
+		mesh_node.visibility_range_end = flat_end
 		root.add_child(mesh_node)
 		var pts: PackedVector3Array = e["convex"]
 		if not pts.is_empty():
@@ -7162,8 +7177,11 @@ func _build_crossbucks(root: Node3D) -> void:
 		})
 	_crossbuck_post_xfs = posts
 	_crossbuck_arm_xfs = arms
-	_spawn_corner_family(root, "CrossbuckPosts", posts, COLOR_SIGN_POST, 0.0, 0.0, false)
-	_spawn_corner_family(root, "CrossbuckArms", arms, COLOR_SIGN_WHITE, 0.0, 0.0, false)
+	var cb_range := (MOBILE_DRESS_RANGE_END if Game.is_mobile() else DRESS_RANGE_END) + 512.0
+	_spawn_bucketed_merged_families(root, "Crossbucks", [
+		{"xfs": posts, "color": COLOR_SIGN_POST},
+		{"xfs": arms, "color": COLOR_SIGN_WHITE},
+	], 1024.0, cb_range)
 	_build_wigwag(root)
 
 
@@ -7210,12 +7228,17 @@ func _build_wigwag(root: Node3D) -> void:
 				wg_white.append(xf2)
 			else:
 				wg_dark.append(xf2)
-		_spawn_corner_family(root, "WigwagDark", wg_dark, WIGWAG_DARK)
-		_spawn_corner_family(root, "WigwagWhite", wg_white, WIGWAG_WHITE)
+		var mobile := Game.is_mobile()
+		var wg_range := MOBILE_DRESS_RANGE_END if mobile else DRESS_RANGE_END
+		_spawn_corner_family(root, "WigwagDark", wg_dark, WIGWAG_DARK, wg_range, 0.0, not mobile)
+		_spawn_corner_family(root, "WigwagWhite", wg_white, WIGWAG_WHITE, wg_range, 0.0, not mobile)
 		var disc := MeshInstance3D.new()
 		disc.name = "WigwagDisc"
 		disc.mesh = _row_taper_mesh(0.275, 0.275, 0.1, WIGWAG_RED)
 		disc.transform = Transform3D(disc_basis, disc_pos)
+		disc.visibility_range_end = wg_range
+		if mobile:
+			disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(disc)
 		wigwag_parts.append({
 			"band": "wigwag_red", "p": disc_pos,
@@ -7305,8 +7328,11 @@ func _build_fence(root: Node3D) -> void:
 			prev_ok[side_i] = ok
 	_fence_post_xfs = posts
 	_fence_wire_xfs = wires
-	_spawn_corner_family(root, "FencePosts", posts, FENCE_POST_COLOR, 0.0, 0.0, false)
-	_spawn_corner_family(root, "FenceWires", wires, FENCE_WIRE_COLOR, 0.0, 0.0, false)
+	var fence_range := (MOBILE_DRESS_RANGE_END if Game.is_mobile() else DRESS_RANGE_END) + 512.0
+	_spawn_bucketed_merged_families(root, "RailFence", [
+		{"xfs": posts, "color": FENCE_POST_COLOR},
+		{"xfs": wires, "color": FENCE_WIRE_COLOR},
+	], 1024.0, fence_range)
 
 
 ## One tapered/straight cylinder mesh with its own albedo material — the
@@ -7456,6 +7482,7 @@ func _build_cyride_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
 	node.name = "Depot"
 	node.mesh = mesh
 	node.position = Vector3(-center.x, 0.0, -center.z) ## Pack-local vertices under a chunk node that sits at the tile center.
+	node.visibility_range_end = MOBILE_FLAT_RANGE_END if Game.is_mobile() else FLAT_RANGE_END
 	root.add_child(node)
 	var body := chunk_body
 	if body == null:
@@ -7591,9 +7618,10 @@ func _spawn_depot_buses(root: Node3D) -> void:
 	var node := MultiMeshInstance3D.new()
 	node.name = "DepotBuses"
 	node.multimesh = mm
-	if Game.is_mobile():
+	var mobile := Game.is_mobile()
+	node.visibility_range_end = MOBILE_PARKING_RANGE if mobile else PARKING_RANGE
+	if mobile:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_end = MOBILE_PARKING_RANGE
 	mm.custom_aabb = AABB(lo, hi - lo)
 	root.add_child(node)
 

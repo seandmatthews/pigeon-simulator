@@ -870,6 +870,7 @@ func _make_tiles(root: Node3D) -> void:
 		node.mesh = mesh
 		node.position = centre
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_end = AmesWorld.MOBILE_FLAT_RANGE_END if Game.is_mobile() else AmesWorld.FLAT_RANGE_END
 		tiles.add_child(node)
 		tile_count += 1
 
@@ -888,6 +889,16 @@ func _emit_spans(root: Node3D, body: StaticBody3D) -> void:
 	for span: Span in spans:
 		_emit_span(kit, span)
 	kit.commit("Highway", root, Vector3.ZERO, body, null)
+	var mobile := Game.is_mobile()
+	var flat_end := AmesWorld.MOBILE_FLAT_RANGE_END if mobile else AmesWorld.FLAT_RANGE_END
+	var hero_hw := root.get_node_or_null("HeroHighway")
+	if hero_hw != null:
+		for ch: Node in hero_hw.get_children():
+			if ch is GeometryInstance3D:
+				var gi := ch as GeometryInstance3D
+				gi.visibility_range_end = flat_end + gi.get_aabb().size.length() * 0.5
+				if mobile:
+					gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for surface: Dictionary in kit.tops:
 		var ring: PackedVector2Array = surface["ring"]
 		var lo := Vector2.INF
