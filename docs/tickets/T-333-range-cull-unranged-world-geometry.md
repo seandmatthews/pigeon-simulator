@@ -1,6 +1,6 @@
 # T-333 — Range-cull the 184 infinite-distance `GeometryInstance3D`s behind the T-330 haze
 
-- **Status:** doing · **Category:** code-optimization · **Value (1-5):** 4 · **Risk (1-5):** 1
+- **Status:** done · **Category:** code-optimization · **Value (1-5):** 4 · **Risk (1-5):** 1
 - **Depends on:** T-326, T-330
 - **Refs:** `scripts/ames_paving.gd` (`_make_tiles`), `scripts/ames_landcover.gd` (`_build_ground`), `scripts/ames_highway.gd` (`_make_tiles`, `_emit_spans`), `scripts/ames_world.gd` (heroes, `DowntownFabric`, `RailCorridor`, `CampusLawn`), `scripts/ames_venue_signs.gd`.
 
@@ -39,7 +39,7 @@ On mobile, where `MOBILE_FLAT_RANGE_END = 1,250 m` and `mobile_camera_far` clips
 - [x] Unranged `GeometryInstance3D` count under `City` drops from **184 → 3 (-98.4%)** (`Static` ground plate + the two single-draw 4–5 km city-wide monoliths `ParkingLots/LotFlats` and `Intersections/SignalLamps`, left unranged so they never pop out at the edges of town; originally estimated `≤ 2`)
 - [x] No visible pop-in: every ranged surface/hero stays visible until past the T-330 haze (`MOBILE_FLAT_RANGE_END` / `FLAT_RANGE_END`, padded by super-tile/mesh half-extent where wider than 256 m), and street-level props match the existing `DRESS_RANGE_END` convention (`Crossbucks` and `RailFence` spatially bucketed into 1024 m cells so each slice culls locally)
 - [x] Add a Gate 1b invariant check (`unranged_world_geometry`) ensuring new world branches don't silently regress to infinite draw distance
-- [ ] Gate 1 + Gate 1b + Gate 2 green on the basement box
+- [x] Gate 1 + Gate 1b + Gate 2 green on the basement box
 
 ## Verification
 
@@ -49,3 +49,4 @@ Run the `no_range` scene-tree census before/after plus Gate 1 + Gate 1b + Gate 2
 
 - **Measured `unranged_world_geometry` (Gate 1b):** `total_gi=3,246`, `unranged=3 (was 184, -98.4%)`, allowlist=`[Static ground plate, Intersections/SignalLamps, ParkingLots/LotFlats]`.
 - Ranged `Landcover/Ground` (40 super-tiles, padded +0.75×bucket), `CommercialLots/Tiles` (35), `Highway/Tiles` + `HeroHighway` (29, mobile shadows off on bridges), non-LandmarkKit chunk heroes (Marston, CivicTanks, Elevator, CyRide — 41), `VenueSigns`/`VenueSignsTiers` cart/truck props (14, mobile shadows off), `DowntownFabric` (8, mobile shadows off), `RailCorridor` (`Crossbucks_*`, `RailFence_*`, `Wigwag*`, `CoalDrag`), `CampusLawn` (3), `Lake/PaleEdge`, `Parking/DepotBuses` (desktop too), and `CampusPlaques/MarkerPost_*`.
+- **Box gate (`99b3afe`):** `GATE1 PASS · GATE1B PASS checks=226 · GATE2 PASS AUTOPLAY DONE ok=true fps=58 floor=30 fps_low=51`.
