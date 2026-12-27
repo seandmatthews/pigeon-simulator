@@ -1,6 +1,6 @@
 # T-335 — Updraft spiral mobile geometry/overdraw trims & `AmesMaterials` in `ShaderPrewarm`
 
-- **Status:** doing · **Category:** platform · **Value (1-5):** 4 · **Risk (1-5):** 1
+- **Status:** done · **Category:** platform · **Value (1-5):** 4 · **Risk (1-5):** 1
 - **Depends on:** T-299, T-329
 - **Refs:** `scripts/ames_updrafts.gd` (`STRIP_SEGMENTS`, `STREAM_SHADER`, `_build_pools`), `scripts/shader_prewarm.gd`, `scripts/ames_materials.gd`, `T-324`.
 
@@ -26,7 +26,7 @@ Two regressions landed after T-299 (`ShaderPrewarm`) and T-263 (mobile updraft t
 - [x] Mobile updraft ribbons use `MOBILE_STRIP_SEGMENTS := 12` (50% fewer vertices/tris: 24 tris/ribbon vs 48 desktop) and collapse zero-alpha/faded strips (`strip_fade < 0.004` on per-strip constant fade terms) so invisible columns and close-in shafts rasterize zero fragments
 - [x] `STREAM_SHADER` drops `cull_disabled` (strip triangles re-wound clockwise toward the camera in `_make_strip()`; verified mathematically in `updraft_perf_budget` and visually on the box via `pigeon-pilot` session `t335` with intact 360° helix loops and central shaft)
 - [x] `ShaderPrewarm` prewarms every `AmesMaterials` shader variant (`facade`, `ground`, `plate`, `water`, `foliage`, `landmark`, `matte`, `matte_two_sided`) with zero leaked nodes (`probes=18`, `leaked_juice=0`, `leaked_poops=0`)
-- [ ] Gate 1 + Gate 1b + Gate 2 green on the basement box
+- [x] Gate 1 + Gate 1b + Gate 2 green on the basement box
 
 ## Verification
 
@@ -37,3 +37,4 @@ Run Gate 1 + Gate 1b (`shader_prewarm` + `updraft_lifecycle`) + Gate 2 on the ba
 - **`AmesUpdrafts`:** `MOBILE_STRIP_SEGMENTS := 12` (halves mobile ribbon geometry from 48 → 24 tris/strip, 384 → 192 tris/column); `_make_strip()` flipped to CW front-face winding (`[k-2, k, k-1, k-1, k, k+1]`); `STREAM_SHADER` dropped `cull_disabled` and collapses strips with `strip_fade < 0.004` to origin in `vertex()` (zero fragment overdraw for faded columns and close-in shafts).
 - **`ShaderPrewarm`:** expanded from 10 → 18 probes adding all 8 `AmesMaterials` variants (`AmesFacade` via custom-data `MultiMesh`, `AmesGround`, `AmesPlate`, `AmesWater`, `AmesFoliage`, `AmesLandmark`, `AmesMatte`, `AmesMatteTwoSided`), sharing cached `ShaderMaterial`s with zero leaks (`shader_prewarm` PASS).
 - **Visual check (`pigeon-pilot` session `t335`):** staged updraft at `(380, -450)` viewed from `(380, 60, -250)` rendered clean, unbroken golden spiral streamers and soft central shaft with `cull_disabled` removed.
+- **Box gate (`a75bf44`):** `GATE1 PASS · GATE1B PASS checks=227 · GATE2 PASS AUTOPLAY DONE ok=true fps=58 floor=30 fps_low=51`.
