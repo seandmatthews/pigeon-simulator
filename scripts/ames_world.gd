@@ -2328,6 +2328,7 @@ func _build_lunch_bench_visuals() -> void:
 	## (the café batch's harvest), one instance per sitter per part.
 	var sit_meshes := CafeSpawner.harvest_sit_meshes()
 	var queues: Dictionary = {}
+	var bucket_queues: Dictionary = {} ## Vector2i cell -> {key: {xfs, colors}} (T-322)
 	var head_mesh: Mesh = sit_meshes.get("sit_head")
 	var hair_off := Vector3(0.0, LUNCH_SIT_ROOT_Y + 1.4, 0.0)
 	if head_mesh != null:
@@ -2336,6 +2337,11 @@ func _build_lunch_bench_visuals() -> void:
 				ab.end.y - PeopleRig.HAIR_CAP_SINK, ab.get_center().z)
 	for bench_i in grounds.size():
 		var count := lunch_sitter_count(bench_i)
+		var b_org := grounds[bench_i].origin
+		var b_cell := Vector2i(floori(b_org.x / 256.0), floori(b_org.z / 256.0))
+		if not bucket_queues.has(b_cell):
+			bucket_queues[b_cell] = {}
+		var bq: Dictionary = bucket_queues[b_cell]
 		for seat: int in count:
 			var sitter_xf := grounds[bench_i] * Transform3D(Basis.IDENTITY,
 					Vector3(LUNCH_SEAT_OFFSETS[seat] if count > 1 else 0.0,
@@ -2346,41 +2352,64 @@ func _build_lunch_bench_visuals() -> void:
 			## by bench + seat, the café batch's own index rule — no RNG.
 			var shirt := Tourist.SHIRT_PALETTE[
 					(bench_i + seat) % Tourist.SHIRT_PALETTE.size()]
+			var hair_xf := sit_root.translated_local(hair_off)
 			_lunch_queue(queues, "sit_body", sit_root, shirt)
 			_lunch_queue(queues, "sit_legs", sit_root, Color.WHITE)
 			_lunch_queue(queues, "sit_head", sit_root, Color.WHITE)
-			_lunch_queue(queues, "sit_hair_cap", sit_root.translated_local(hair_off),
-					Color.WHITE)
+			_lunch_queue(queues, "sit_hair_cap", hair_xf, Color.WHITE)
+			_lunch_queue(bq, "sit_body", sit_root, shirt)
+			_lunch_queue(bq, "sit_legs", sit_root, Color.WHITE)
+			_lunch_queue(bq, "sit_head", sit_root, Color.WHITE)
+			_lunch_queue(bq, "sit_hair_cap", hair_xf, Color.WHITE)
 	_lunch_queues = queues
-	for key: String in queues:
-		var data: Dictionary = queues[key]
-		var xfs: Array = data.xfs
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = key == "sit_body"
-		mm.mesh = sit_meshes.get(key)
-		mm.instance_count = xfs.size()
-		for i: int in xfs.size():
-			mm.set_instance_transform(i, xfs[i])
-			if mm.use_colors:
-				mm.set_instance_color(i, (data.colors as Array)[i] as Color)
-		var node := MultiMeshInstance3D.new()
-		node.name = key.to_pascal_case()
-		node.multimesh = mm
-		## (T-222 gate-box follow-up) The batch rides its own draw band — see
-		## LUNCH_RANGE_END for why 1000 m and not the massing's 1800 m: past
-		## the band the set leaves the main pass AND the directional shadow
-		## pass, and the autoplay pilot's far roams pay none of it.
-		node.visibility_range_end = 220.0 if mobile else LUNCH_SITTER_RANGE_END
-		node.visibility_range_end_margin = 40.0 if mobile else LUNCH_SITTER_RANGE_FADE
-		node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		## The SITTERS cast no shadow: the figures sit under/behind the bench
-		## slab, their own cast shadow lands inside the bench's and reads as
-		## dirt at any gameplay distance — four families × the shadow splits
-		## for nothing. The BENCH (slab + legs, `_spawn_corner_family` above)
-		## keeps its shadow; the furniture is what the eye reads.
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(node)
+	## (T-322) Emit one local-origin MultiMesh per 256 m area bucket so mobile's
+	## 220 m range culls distant bench clusters instead of drawing all 15 sitters
+	## across town. First bucket keeps the canonical name (`SitBody`, etc.) so
+	## `LunchBenches/SitBody` and `LunchBenches/BenchSeats` stay intact.
+	var b_cells: Array = bucket_queues.keys()
+	b_cells.sort_custom(func(u: Vector2i, v: Vector2i) -> bool:
+		return u.x < v.x or (u.x == v.x and u.y < v.y))
+	for bi: int in b_cells.size():
+		var cell: Vector2i = b_cells[bi]
+		var bq: Dictionary = bucket_queues[cell]
+		var body_xfs: Array = (bq["sit_body"] as Dictionary)["xfs"]
+		var centroid := Vector3.ZERO
+		for xf: Transform3D in body_xfs:
+			centroid += xf.origin
+		centroid /= float(body_xfs.size())
+		centroid = Vector3(roundf(centroid.x), 0.0, roundf(centroid.z))
+		for key: String in bq:
+			var data: Dictionary = bq[key]
+			var xfs: Array = data.xfs
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = key == "sit_body"
+			mm.mesh = sit_meshes.get(key)
+			mm.instance_count = xfs.size()
+			for i: int in xfs.size():
+				var xf: Transform3D = xfs[i]
+				mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin - centroid))
+				if mm.use_colors:
+					mm.set_instance_color(i, (data.colors as Array)[i] as Color)
+			var node := MultiMeshInstance3D.new()
+			var base_name := key.to_pascal_case()
+			node.name = base_name if bi == 0 else "%s_%d_%d" % [base_name, cell.x, cell.y]
+			node.position = centroid
+			node.multimesh = mm
+			## (T-222 gate-box follow-up) The batch rides its own draw band — see
+			## LUNCH_RANGE_END for why 1000 m and not the massing's 1800 m: past
+			## the band the set leaves the main pass AND the directional shadow
+			## pass, and the autoplay pilot's far roams pay none of it.
+			node.visibility_range_end = 220.0 if mobile else LUNCH_SITTER_RANGE_END
+			node.visibility_range_end_margin = 40.0 if mobile else LUNCH_SITTER_RANGE_FADE
+			node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			## The SITTERS cast no shadow: the figures sit under/behind the bench
+			## slab, their own cast shadow lands inside the bench's and reads as
+			## dirt at any gameplay distance — four families × the shadow splits
+			## for nothing. The BENCH (slab + legs, `_spawn_corner_family` above)
+			## keeps its shadow; the furniture is what the eye reads.
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(node)
 
 
 ## (T-222) One queued sit instance (the city-props queue shape, local to this

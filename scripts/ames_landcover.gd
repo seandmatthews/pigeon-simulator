@@ -155,6 +155,9 @@ const VARIANTS: Array[Dictionary] = [
 	},
 ]
 
+## Number of 256 m pack ground tiles merged along each axis per ground mesh (T-322).
+const GROUND_BUCKET_TILES := 4
+
 var ground_tiles := 0
 var ground_quads := 0
 var clump_count := 0
@@ -172,6 +175,7 @@ var _crown_key := PackedInt32Array() ## Its shared cylinder: variant, radius and
 var _crown_mid := PackedFloat32Array() ## The cylinder's centre height.
 var _meshes: Array[ArrayMesh] = []
 var _dome: ArrayMesh = null
+var _tile_clumps: Dictionary = {} ## Cached `_by_tile()` table (T-322).
 var _tile_aabb := AABB(Vector3(-TILE_M * 0.5, 0.0, -TILE_M * 0.5), Vector3(TILE_M, CLUMP_HEIGHT, TILE_M))
 
 ## Shared across builds: the quad index pattern (grown to the largest tile
@@ -221,10 +225,12 @@ static func _swatch_colors() -> Dictionary:
 ## --- the ground -------------------------------------------------------------
 
 
-## One ArrayMesh per tile, at the tile's centre, on the shared ground material;
-## flat ground casts no shadow. Each part is the distiller's quad list as one
-## int32 blob (x, z per corner in decimetres from the tile's corner, set at
-## GROUND_Y), its four corners per quad shared through the index array.
+## One ArrayMesh per GROUND_BUCKET_TILES x GROUND_BUCKET_TILES super-tile
+## (T-322), at the bucket's centre, on the shared ground material; flat ground
+## casts no shadow and carries no visibility range (horizon look unchanged).
+## Each part is the distiller's quad list as one int32 blob (x, z per corner
+## in decimetres from the tile's corner, set at GROUND_Y), its four corners
+## per quad shared through the index array.
 func _build_ground(ground: Dictionary, root: Node3D) -> void:
 	var tiles: Array = ground.get("tiles", [])
 	if tiles.is_empty():
@@ -233,30 +239,46 @@ func _build_ground(ground: Dictionary, root: Node3D) -> void:
 	holder.name = "Ground"
 	root.add_child(holder)
 	var swatches := _swatch_colors()
+	var buckets: Dictionary = {} ## Vector2i bucket -> Array[Dictionary] of tile records
 	for record: Dictionary in tiles:
 		var tile: Array = record.get("tile", [0, 0])
-		var centre := Vector3((float(tile[0]) + 0.5) * TILE_M, 0.0, (float(tile[1]) + 0.5) * TILE_M)
+		var bkey := Vector2i(floori(float(int(tile[0])) / float(GROUND_BUCKET_TILES)),
+				floori(float(int(tile[1])) / float(GROUND_BUCKET_TILES)))
+		if not buckets.has(bkey):
+			buckets[bkey] = []
+		(buckets[bkey] as Array).append(record)
+	var bkeys: Array = buckets.keys()
+	bkeys.sort_custom(func(u: Vector2i, v: Vector2i) -> bool:
+		return u.x < v.x or (u.x == v.x and u.y < v.y))
+	var bucket_m := TILE_M * float(GROUND_BUCKET_TILES)
+	for bkey: Vector2i in bkeys:
+		var centre := Vector3((float(bkey.x) + 0.5) * bucket_m, 0.0,
+				(float(bkey.y) + 0.5) * bucket_m)
 		var verts := PackedVector3Array()
 		var cols := PackedColorArray()
 		var quads := 0
-		for part: Dictionary in record.get("parts", []):
-			var u := AmesDataPack.i32_blob(str(part.get("v", "")))
-			if u.size() < 8 or u.size() % 8 != 0:
-				continue
-			var n := u.size() / 2
-			var piece := PackedVector3Array()
-			piece.resize(n)
-			for j: int in n:
-				piece[j] = Vector3(u[2 * j] * 0.1 - TILE_M * 0.5, GROUND_Y, u[2 * j + 1] * 0.1 - TILE_M * 0.5)
-			verts.append_array(piece)
-			var k := int(part.get("k", -1))
-			var list: Array = swatches.get(KINDS[k] if k >= 0 and k < KINDS.size() else "", [])
-			var c := int(part.get("c", 0))
-			var part_cols := PackedColorArray()
-			part_cols.resize(n)
-			part_cols.fill(list[c] if not list.is_empty() and c < list.size() else Color.MAGENTA)
-			cols.append_array(part_cols)
-			quads += n / 4
+		for record: Dictionary in buckets[bkey] as Array:
+			var tile: Array = record.get("tile", [0, 0])
+			var ox := float(int(tile[0])) * TILE_M - centre.x
+			var oz := float(int(tile[1])) * TILE_M - centre.z
+			for part: Dictionary in record.get("parts", []):
+				var u := AmesDataPack.i32_blob(str(part.get("v", "")))
+				if u.size() < 8 or u.size() % 8 != 0:
+					continue
+				var n := u.size() / 2
+				var piece := PackedVector3Array()
+				piece.resize(n)
+				for j: int in n:
+					piece[j] = Vector3(ox + u[2 * j] * 0.1, GROUND_Y, oz + u[2 * j + 1] * 0.1)
+				verts.append_array(piece)
+				var k := int(part.get("k", -1))
+				var list: Array = swatches.get(KINDS[k] if k >= 0 and k < KINDS.size() else "", [])
+				var c := int(part.get("c", 0))
+				var part_cols := PackedColorArray()
+				part_cols.resize(n)
+				part_cols.fill(list[c] if not list.is_empty() and c < list.size() else Color.MAGENTA)
+				cols.append_array(part_cols)
+				quads += n / 4
 		if verts.is_empty():
 			continue
 		var norms := PackedVector3Array()
@@ -272,7 +294,7 @@ func _build_ground(ground: Dictionary, root: Node3D) -> void:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		mesh.surface_set_material(0, AmesMaterials.ground())
 		var node := MeshInstance3D.new()
-		node.name = "Tile_%d_%d" % [int(tile[0]), int(tile[1])]
+		node.name = "Tile_%d_%d" % [bkey.x, bkey.y]
 		node.mesh = mesh
 		node.position = centre
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -417,9 +439,12 @@ func _build_clumps(root: Node3D) -> void:
 					buf.slice(INSTANCE_FLOATS * first, INSTANCE_FLOATS * last), mobile, false)
 			clump_mm += 1
 			first = last
-		_mm_node(root, "Tile_%d_%d_Canopy" % [tile.x, tile.y], _dome, centre, buf, mobile, true)
+		## (T-322) On mobile the near clumps already cover the entire band up to
+		## MOBILE_RANGE_END, so far canopy domes are completely redundant.
+		if not mobile:
+			_mm_node(root, "Tile_%d_%d_Canopy" % [tile.x, tile.y], _dome, centre, buf, mobile, true)
+			dome_count += n
 		clump_count += n
-		dome_count += n
 
 
 ## One MultiMesh node over a slice of a tile's buffer, at the tile's centre,
@@ -477,13 +502,14 @@ func _build_all_colliders(root: Node3D) -> void:
 
 
 func _by_tile() -> Dictionary:
-	var table: Dictionary = {} ## Vector2i tile -> Array of clump indices.
+	if not _tile_clumps.is_empty():
+		return _tile_clumps
 	for i: int in _points.size() / 4:
 		var tile := Vector2i(floori(_points[4 * i] / TILE_M), floori(_points[4 * i + 1] / TILE_M))
-		if not table.has(tile):
-			table[tile] = []
-		(table[tile] as Array).append(i)
-	return table
+		if not _tile_clumps.has(tile):
+			_tile_clumps[tile] = []
+		(_tile_clumps[tile] as Array).append(i)
+	return _tile_clumps
 
 
 ## The clump's centre in pack metres.
