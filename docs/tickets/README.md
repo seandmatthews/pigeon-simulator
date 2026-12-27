@@ -5,7 +5,7 @@ One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gate
 
 **Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below, then
 T-216, T-218, T-226, T-253, T-259, T-120 and the pre-Ames sweep tickets T-149…T-161 (check
-those against the current game first: T-290). T-213 is blocked. Next free ID: **T-323**.
+those against the current game first: T-290). T-213 is blocked. Next free ID: **T-324**.
 
 ## Adversarial review (2026-12-23)
 
@@ -689,3 +689,4 @@ churn, WebGL2 first-use shader compile hitches, and the stock 39.5 MB `index.was
 | T-320 | [Boot freezes (`city_visuals_2/3/6/7`, `AmesLandmarks.within`, finish slice balance)](T-320-boot-freezes.md) | code-optimization | 5 | 1 | done |
 | T-321 | [Streaming hitches on the web (ground-poly grid, double SHA-256, flight mount budget)](T-321-web-streaming-hitches.md) | code-optimization | 4 | 1 | done |
 | T-322 | [Fewer draws (`AmesLandcover` ground buckets + mobile canopy domes + `LunchBenches` bucketing)](T-322-fewer-draws.md) | code-optimization | 4 | 1 | done |
+| T-323 | [Tree and landmark colliders without a `CollisionShape3D` node each](T-323-shape-owner-colliders.md) | code-optimization | 4 | 1 | done |

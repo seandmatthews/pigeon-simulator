@@ -431,9 +431,10 @@ func commit(hero_name: String, chunk_root: Node3D, center: Vector3, body: Static
 		node.name = "Walls"
 		node.multimesh = mm
 		root.add_child(node)
+	## (T-323) Attach landmark shapes directly via shape owners (no
+	## CollisionShape3D node each; `body` keeps every Shape3D ref alive).
 	for s: Dictionary in solids:
-		var shape := CollisionShape3D.new()
-		shape.shape = s["shape"]
 		var xf: Transform3D = s["xf"]
-		shape.transform = Transform3D(xf.basis, xf.origin - center)
-		body.add_child(shape)
+		var oid := body.create_shape_owner(body)
+		body.shape_owner_set_transform(oid, Transform3D(xf.basis, xf.origin - center))
+		body.shape_owner_add_shape(oid, s["shape"])

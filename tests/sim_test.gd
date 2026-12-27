@@ -3107,11 +3107,10 @@ func _scenario_ames_tree_collision() -> void:
 			if body.collision_mask != 0:
 				bad.append("flora body mask %d (want 0) at %d_%d"
 						% [body.collision_mask, tile.x, tile.y])
-			var shapes := 0
-			for c: Node in body.get_children():
-				if c is CollisionShape3D \
-						and (c as CollisionShape3D).shape != null:
-					shapes += 1
+			## (T-323) Tree shapes ride shape owners directly (the T-294/T-312
+			## pattern — no CollisionShape3D node per tree); read the exact
+			## trunk+crown shape count off the physics server.
+			var shapes := PhysicsServer3D.body_get_shape_count(body.get_rid())
 			if shapes != want * 2:
 				bad.append("chunk %d_%d shapes %d (want %d — trunk+crown per tree)"
 						% [tile.x, tile.y, shapes, want * 2])
@@ -15902,13 +15901,16 @@ func _scenario_venue_signs_tier1() -> void:
 	control.collision_mask = AmesWorld.FLORA_LAYER
 	var tree_bodies := world.find_children("Trees", "StaticBody3D", true, false)
 	for body: StaticBody3D in tree_bodies.slice(0, 6):
-		for shape: CollisionShape3D in body.get_children():
-			if not (shape.shape is CylinderShape3D):
-				continue
-			tree_checks += 1
-			control.transform = Transform3D(Basis(), shape.global_position)
-			if not flora_space.intersect_shape(control, 8).is_empty():
-				tree_seen += 1
+		## (T-323) Tree cylinders ride shape owners directly (no child nodes).
+		for oid: int in body.get_shape_owners():
+			var xf := body.global_transform * body.shape_owner_get_transform(oid)
+			for k: int in body.shape_owner_get_shape_count(oid):
+				if not (body.shape_owner_get_shape(oid, k) is CylinderShape3D):
+					continue
+				tree_checks += 1
+				control.transform = Transform3D(Basis(), xf.origin)
+				if not flora_space.intersect_shape(control, 8).is_empty():
+					tree_seen += 1
 	if tree_checks == 0 or tree_seen != tree_checks:
 		bad.append("the tree-clearance control saw %d of %d canopy cylinders — the leg would pass vacuously" % [tree_seen, tree_checks])
 	print("SIM DATA %s: tree_clearance_hits=%d over %d signs probed; control %d of %d cylinders seen" % [S, tree_hits_total, tree_probed, tree_seen, tree_checks])

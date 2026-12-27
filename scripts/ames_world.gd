@@ -4175,17 +4175,20 @@ func _build_tree_colliders(chunk: Dictionary, chunk_root: Node3D,
 				float(spec["crown_rxz"]) * radial,
 				float(spec["trunk_r"]) * radial]))
 		_tree_crowns[tile] = crowns
-		var trunk := CollisionShape3D.new()
+		## (T-323) Attach shared trunk + crown cylinders directly via shape owners
+		## (the T-312 pattern) — zero CollisionShape3D nodes, shapes owned by `body`.
 		var trunk_h := float(spec["trunk_h"]) * float(s[1])
-		trunk.shape = _shared_tree_cyl(float(spec["trunk_r"]) * radial, trunk_h)
-		trunk.position = base + Vector3(0.0, trunk_h * 0.5, 0.0)
-		body.add_child(trunk)
-		var crown := CollisionShape3D.new()
+		var trunk_oid := body.create_shape_owner(body)
+		body.shape_owner_set_transform(trunk_oid,
+				Transform3D(Basis.IDENTITY, base + Vector3(0.0, trunk_h * 0.5, 0.0)))
+		body.shape_owner_add_shape(trunk_oid,
+				_shared_tree_cyl(float(spec["trunk_r"]) * radial, trunk_h))
 		var crown_h := float(spec["crown_ry"]) * 2.0 * float(s[1])
-		crown.shape = _shared_tree_cyl(float(spec["crown_rxz"]) * radial, crown_h)
-		crown.position = base \
-				+ Vector3(0.0, float(spec["crown_cy"]) * float(s[1]), 0.0)
-		body.add_child(crown)
+		var crown_oid := body.create_shape_owner(body)
+		body.shape_owner_set_transform(crown_oid,
+				Transform3D(Basis.IDENTITY, base + Vector3(0.0, float(spec["crown_cy"]) * float(s[1]), 0.0)))
+		body.shape_owner_add_shape(crown_oid,
+				_shared_tree_cyl(float(spec["crown_rxz"]) * radial, crown_h))
 
 
 ## (T-225) Returns a shared CylinderShape3D quantized to 5 cm (≤2.5 cm error,
@@ -4403,17 +4406,16 @@ func _build_chunk_colliders(chunk_root: Node3D, chunk: Dictionary, center: Vecto
 		var s: Array = e["s"]
 		var yaw := float(e.get("r", 0.0))
 		for part: Array in _massing_parts(e):
-			## (T-303) A building drawn from parts collides as ONE BOX PER
-			## PART, yawed by `r` — the bird lands on the real walls, and
-			## a courtyard or the wedge off a diagonal house is open air.
-			var shape := CollisionShape3D.new()
+			## (T-303, T-323) A building drawn from parts collides as ONE BOX PER
+			## PART, yawed by `r` — attached directly via shape owners (no
+			## CollisionShape3D node per part; `body` holds the BoxShape3D ref).
 			var box := BoxShape3D.new()
 			box.size = Vector3(float(part[2]), float(s[1]), float(part[3]))
-			shape.shape = box
-			shape.position = Vector3(float(part[0]), float(p[1]), float(part[1])) - center
-			if yaw != 0.0:
-				shape.rotation = Vector3(0.0, yaw, 0.0)
-			body.add_child(shape)
+			var basis := Basis(Vector3.UP, yaw) if yaw != 0.0 else Basis.IDENTITY
+			var origin := Vector3(float(part[0]), float(p[1]), float(part[1])) - center
+			var oid := body.create_shape_owner(body)
+			body.shape_owner_set_transform(oid, Transform3D(basis, origin))
+			body.shape_owner_add_shape(oid, box)
 	return body
 
 
