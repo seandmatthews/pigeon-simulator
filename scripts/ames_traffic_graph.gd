@@ -529,17 +529,28 @@ func _classify_intersections() -> void:
 	_node_intersection.resize(_node_kind.size())
 	_node_intersection.fill(-1)
 	_intersections.clear()
+	## (T-320) Spatial grid (cell = INTERSECTION_MERGE_RADIUS) replaces the
+	## O(N^2) anchor scan. Scanning all 3x3 cells and taking the lowest matching
+	## anchor index `a` reproduces the exact ascending-anchor merge order.
+	var merge_grid: Dictionary = {} ## Vector2i -> Array[int] of member node ids
 	for n in _node_kind.size():
 		if _node_kind[n] != KIND_JUNCTION:
 			continue
+		var pos := _nodes[n]
+		var cx := floori(pos.x / INTERSECTION_MERGE_RADIUS)
+		var cz := floori(pos.z / INTERSECTION_MERGE_RADIUS)
 		var home := -1
-		for a in _intersections.size():
-			for member in _intersections[a].members:
-				if _nodes[member].distance_to(_nodes[n]) <= INTERSECTION_MERGE_RADIUS:
-					home = a
-					break
-			if home >= 0:
-				break
+		for dx: int in range(-1, 2):
+			for dz: int in range(-1, 2):
+				var bucket: Variant = merge_grid.get(Vector2i(cx + dx, cz + dz))
+				if bucket == null:
+					continue
+				for member: int in bucket as Array:
+					var a := _node_intersection[member]
+					if home >= 0 and a >= home:
+						continue
+					if _nodes[member].distance_to(pos) <= INTERSECTION_MERGE_RADIUS:
+						home = a
 		if home < 0:
 			var anchor := Intersection.new()
 			anchor.head = n
@@ -549,11 +560,24 @@ func _classify_intersections() -> void:
 		else:
 			_intersections[home].members.append(n)
 			_node_intersection[n] = home
+		var cell := Vector2i(cx, cz)
+		if not merge_grid.has(cell):
+			merge_grid[cell] = []
+		(merge_grid[cell] as Array).append(n)
 	## Per-anchor street stock: names, best class per name, widest arm.
 	var class_rank := {
 		"primary": 0, "secondary": 1, "tertiary": 2, "residential": 3,
 		"unclassified": 4, "living_street": 5, "service": 6,
 	}
+	## (T-320) Precompute census & core windows once instead of per anchor.
+	var window_defs: Array = [
+		[_window_local(DOWNTOWN_WINDOW), DOWNTOWN_BANDS, DOWNTOWN_CROSS_KEYS, "downtown"],
+		[_window_local(CAMPUSTOWN_WINDOW), CAMPUS_BANDS, CAMPUS_CROSS_KEYS, "campustown"],
+	]
+	var core_win: Array = []
+	var bbox: Array = AmesDataPack.meta().get("core_bbox_wsen", [])
+	if bbox.size() >= 4:
+		core_win = _window_local(bbox)
 	for a in _intersections.size():
 		var anchor := _intersections[a]
 		for member in anchor.members:
@@ -569,7 +593,7 @@ func _classify_intersections() -> void:
 				if not anchor.classes.has(nm) \
 						or rank < int(class_rank.get(str(anchor.classes[nm]), 9)):
 					anchor.classes[nm] = cls
-		_pin_anchor(a)
+		_pin_anchor(a, window_defs, core_win)
 		_signal_anchor(a)
 		_group_anchor(a)
 
@@ -593,14 +617,16 @@ static func _name_hits(name: String, keys: Array[String]) -> bool:
 ## The district pins: an anchor inside a census window touching ≥ 1 band
 ## street AND ≥ 1 cross street pins as a district corner (the recorded start
 ## set: downtown exactly 20, Campustown 11 of the census's 13).
-func _pin_anchor(anchor: int) -> void:
+func _pin_anchor(anchor: int, window_defs: Array = [], core_win: Array = []) -> void:
 	var a := _intersections[anchor]
 	var pos := _nodes[a.head]
-	for window_def: Array in [
-		[DOWNTOWN_WINDOW, DOWNTOWN_BANDS, DOWNTOWN_CROSS_KEYS],
-		[CAMPUSTOWN_WINDOW, CAMPUS_BANDS, CAMPUS_CROSS_KEYS],
-	]:
-		var win := _window_local(window_def[0])
+	if window_defs.is_empty():
+		window_defs = [
+			[_window_local(DOWNTOWN_WINDOW), DOWNTOWN_BANDS, DOWNTOWN_CROSS_KEYS, "downtown"],
+			[_window_local(CAMPUSTOWN_WINDOW), CAMPUS_BANDS, CAMPUS_CROSS_KEYS, "campustown"],
+		]
+	for window_def: Array in window_defs:
+		var win: Array = window_def[0]
 		if pos.x < float(win[0]) or pos.x > float(win[1]) \
 				or pos.z < float(win[2]) or pos.z > float(win[3]):
 			continue
@@ -613,15 +639,16 @@ func _pin_anchor(anchor: int) -> void:
 				cross_hit = true
 		if band_hit and cross_hit:
 			a.pin = PIN_DISTRICT
-			a.district = "downtown" if window_def[0] == DOWNTOWN_WINDOW else "campustown"
+			a.district = str(window_def[3])
 			return
 	## The arterial stops: a named-corridor crossing in the pack's core.
-	var meta := AmesDataPack.meta()
-	var bbox: Array = meta.get("core_bbox_wsen", [])
-	if bbox.size() >= 4:
-		var core := _window_local(bbox)
-		var in_core := pos.x >= float(core[0]) and pos.x <= float(core[1]) \
-				and pos.z >= float(core[2]) and pos.z <= float(core[3])
+	if core_win.is_empty():
+		var bbox: Array = AmesDataPack.meta().get("core_bbox_wsen", [])
+		if bbox.size() >= 4:
+			core_win = _window_local(bbox)
+	if core_win.size() >= 4:
+		var in_core := pos.x >= float(core_win[0]) and pos.x <= float(core_win[1]) \
+				and pos.z >= float(core_win[2]) and pos.z <= float(core_win[3])
 		if in_core and a.streets.size() >= 2:
 			for nm in a.streets:
 				if _name_hits(nm, ART_NAME_KEYS):

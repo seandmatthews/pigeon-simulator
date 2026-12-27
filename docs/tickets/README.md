@@ -5,7 +5,7 @@ One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gate
 
 **Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below, then
 T-216, T-218, T-226, T-253, T-259, T-120 and the pre-Ames sweep tickets T-149…T-161 (check
-those against the current game first: T-290). T-213 is blocked. Next free ID: **T-320**.
+those against the current game first: T-290). T-213 is blocked. Next free ID: **T-321**.
 
 ## Adversarial review (2026-12-23)
 
@@ -686,3 +686,4 @@ churn, WebGL2 first-use shader compile hitches, and the stock 39.5 MB `index.was
 | T-317 | [Six probes are broken, and two gate scripts start Godot on the owner's desktop](T-317-old-probes-and-desktop-gates.md) | dev-tooling | 2 | 1 | done |
 | T-318 | [Updrafts carry the pigeon up in a gentle spiral](T-318-updraft-autopilot.md) | flight-control | 5 | 2 | done (the owner's feel check is open) |
 | T-319 | [Fly the pigeon turn by turn from an agent: an MCP server](T-319-pilot-mcp.md) | dev-tooling | 4 | 1 | done |
+| T-320 | [Boot freezes (`city_visuals_2/3/6/7`, `AmesLandmarks.within`, finish slice balance)](T-320-boot-freezes.md) | code-optimization | 5 | 1 | done |

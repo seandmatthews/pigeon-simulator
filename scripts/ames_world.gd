@@ -334,6 +334,7 @@ var _hero_ids: Dictionary = {}
 var _ground_polys: Array[Dictionary] = []
 var _ground_poly_grid: Dictionary = {} ## Cell -> the records that touch it.
 var _ground_poly_count := -1 ## How many records the grid was filed from.
+var _sign_bodies: Dictionary = {} ## (T-320) Signed building bodies collected while chunks mount.
 ## (T-262) The thermal columns (T-262) — the living updraft system built by
 ## the finish slice after water, survival and parking (it reads all three).
 ## Null on the base class and on every bare rig; the pigeon's poll branches
@@ -831,6 +832,7 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	_hero_ids = {}
 	_ground_poly_count = -1
 	_ground_polys = [] ## (T-241) The footprint heroes' polygon ground records rebuild with the world.
+	_sign_bodies = {} ## (T-320) Re-collected as chunks mount.
 	_water_bodies = [] ## (T-234) The water trigger state rebuilds with the world.
 	_water_areas = []
 	_water_ring_cells = {}
@@ -961,7 +963,7 @@ func chunk_records() -> Dictionary:
 		"roof_spots": _roof_spots,
 		"hero_roof_tops": _hero_roof_tops,
 		"fabric_row_slots": _fabric_row_slots,
-		"sign_bodies": AmesVenueSigns.read_bodies(),
+		"sign_bodies": _sign_bodies if not is_streamed() and not _sign_bodies.is_empty() else AmesVenueSigns.read_bodies(),
 	}
 
 
@@ -1119,13 +1121,13 @@ func mount_chunk_from_text_checked(entry: Dictionary, text: String) -> bool:
 	return _build_chunk_from_text(entry, text)
 
 
-## (T-225) Number of mechanical sub-slices inside `generate_step_finish()`.
+## (T-225, T-320) Number of mechanical sub-slices inside `generate_step_finish()`.
 func finish_slice_count() -> int:
-	return 8
+	return 11
 
 
-## (T-225) Runs one mechanical sub-slice (0..7) of `generate_step_finish()`.
-## Sync boot runs 0..7 sequentially in `generate_step_finish()` — identical order.
+## (T-225, T-320) Runs one mechanical sub-slice (0..10) of `generate_step_finish()`.
+## Sync boot runs 0..10 sequentially in `generate_step_finish()` — identical order.
 func generate_step_finish_slice(slice_idx: int) -> void:
 	match slice_idx:
 		0:
@@ -1153,11 +1155,14 @@ func generate_step_finish_slice(slice_idx: int) -> void:
 			_build_tailgate_lots() ## (T-191) The Iowa State Center stall-marking hint + the T-208 dress.
 			_build_downtown_fabric() ## (T-192) The Main Street cornices + the maroon furniture + the blade seeds.
 			_build_rail_corridor() ## (T-194) The depot rides its chunk; this is the corridor dress: crossbucks, fence, the coal drag.
-			_build_highway() ## (T-309) US 30 and the Duff interchange — scenery over the pack's own layer.
 		7:
+			_build_highway() ## (T-309) US 30 and the Duff interchange — scenery over the pack's own layer.
+		8:
 			_build_landcover() ## (T-312) The woods' clumps, the fields' ground, the infields.
+		9:
 			_build_venue_signs() ## (T-198) The Tier-1 venue names on their street walls.
 			_build_venue_signs_tiers() ## (T-199) Tiers 2–3 + the mourned ghost plaques.
+		10:
 			_build_street_blades() ## (T-200) The spine street-name blades at the pinned corners.
 			_build_campus_plaques() ## (T-201) The campus + civic name plaques on the heroes.
 			_finalize_finish_report()
@@ -3762,6 +3767,8 @@ func _mount_chunk(entry: Dictionary, tile: Vector2i, chunk: Dictionary) -> void:
 	_build_cyride_hero(chunk_root, chunk, center, chunk_body) ## (T-241) the CyRide depot rides its carrier chunk.
 	_build_landmarks(chunk_root, tile, center, chunk_body)
 	_collect_fabric_row_slots(chunk) ## (T-192) the frontage-row walk, while the doc is in hand.
+	if not _records_baked:
+		AmesVenueSigns.collect_bodies_from_chunk(chunk, _sign_bodies) ## (T-320) avoid re-reading 555 chunk JSONs.
 
 
 ## Mounts the kit-built landmarks (`scripts/landmarks/`) this tile carries:
@@ -7474,6 +7481,10 @@ func _flat_quad_box_xf(q: Array, center: Vector3) -> Transform3D:
 ## T-205 extends the bake — recorded in the module table and the ticket, not
 ## worked around.
 func _build_venue_signs() -> void:
+	## Only a resident world has mounted every chunk. A streamed one without its
+	## records holds the spawn area's bodies alone, so it must read the files.
+	if not is_streamed() and not _sign_bodies.is_empty():
+		AmesVenueSigns.bodies = _sign_bodies
 	var root := Node3D.new()
 	root.name = "VenueSigns"
 	add_child(root)

@@ -1399,8 +1399,28 @@ static func _face_plane(entry: Dictionary) -> float:
 
 ## The building each sign hangs on: selector -> {p, s}. A streamed world sets this
 ## from its baked records before it builds signs, because the web build ships no
-## chunk files to look in; anywhere else the first sign reads them.
+## chunk files to look in; a resident world collects them while chunks mount;
+## anywhere else the first sign reads them from disk.
 static var bodies: Dictionary = {}
+static var _wanted_bodies: Dictionary = {}
+
+
+static func _wanted_body_set() -> Dictionary:
+	if _wanted_bodies.is_empty():
+		for entry: Dictionary in SIGNS + SIGNS_T2 + SIGNS_T3 + PLAQUES:
+			_wanted_bodies[str(entry.get("body", ""))] = true
+	return _wanted_bodies
+
+
+## (T-320) Collects any signed building bodies present in an already-parsed
+## chunk document so resident worlds do not re-read all 555 chunk JSONs.
+static func collect_bodies_from_chunk(doc: Dictionary, into: Dictionary) -> void:
+	var wanted := _wanted_body_set()
+	for family: Array in [["placeholder", "placeholders"], ["massing", "massing"]]:
+		for box: Dictionary in doc.get(family[1], []):
+			var selector := "%s:%s" % [family[0], str(box.get("id", ""))]
+			if wanted.has(selector):
+				into[selector] = {"p": box["p"], "s": box["s"]}
 
 
 static func _bake_body(kind: String, id: String) -> Dictionary:
@@ -1415,18 +1435,11 @@ static func _bake_body(kind: String, id: String) -> Dictionary:
 
 ## Finds every signed building in the committed chunk files.
 static func read_bodies() -> Dictionary:
-	var wanted := {}
-	for entry: Dictionary in SIGNS + SIGNS_T2 + SIGNS_T3 + PLAQUES:
-		wanted[str(entry.get("body", ""))] = true
 	var found := {}
 	var manifest: Dictionary = AmesBaker.read_manifest(CHUNKS_DIR)
 	for chunk_entry: Dictionary in manifest.get("chunks", []):
 		var doc: Dictionary = AmesBaker.read_chunk(CHUNKS_DIR, str(chunk_entry["file"]))
-		for family: Array in [["placeholder", "placeholders"], ["massing", "massing"]]:
-			for box: Dictionary in doc.get(family[1], []):
-				var selector := "%s:%s" % [family[0], str(box.get("id", ""))]
-				if wanted.has(selector):
-					found[selector] = {"p": box["p"], "s": box["s"]}
+		collect_bodies_from_chunk(doc, found)
 	return found
 
 

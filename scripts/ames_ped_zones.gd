@@ -132,10 +132,14 @@ class Zone:
 		cap = zone_cap
 
 
+const BAND_GRID_CELL := 32.0
+
 var zones: Array[Zone] = []
 
 var _world: AmesWorld
 var _graph: AmesTrafficGraph
+var _pinned_bands: Array[Dictionary] = []
+var _band_grid: Dictionary = {} ## Vector2i cell -> Array[Dictionary]
 
 
 func _init(world: AmesWorld, graph: AmesTrafficGraph) -> void:
@@ -144,11 +148,53 @@ func _init(world: AmesWorld, graph: AmesTrafficGraph) -> void:
 	if graph == null or graph.run_count() == 0:
 		push_error("AmesPedZones: no traffic graph — zones build empty")
 		return
+	_index_pinned_bands()
 	_build_welch_strip()
 	_build_downtown_main()
 	_build_mu_corner()
 	_build_central_campus()
 	_build_laverne_shore()
+
+
+## (T-320) Precomputes every fitted crosswalk band across all pinned anchors
+## once per build (in anchor -> member -> edge order) and files them into a
+## spatial grid for `_in_any_band()`.
+func _index_pinned_bands() -> void:
+	_pinned_bands.clear()
+	_band_grid.clear()
+	for a in _graph.intersection_count():
+		if _graph.intersection_pin(a) == AmesTrafficGraph.PIN_NONE:
+			continue
+		for member in _graph.intersection_members(a):
+			var node_pos := _graph.node_pos(member)
+			var flat_node := Vector2(node_pos.x, node_pos.z)
+			for edge in _graph.node_in_edges(member):
+				var geo := _graph.approach_geometry(member, edge)
+				if not bool(geo["fits"]):
+					continue
+				var band: Dictionary = geo["band"]
+				var center: Vector2 = band["center"]
+				var axis: Vector2 = band["axis"]
+				var half_along := float(band["half_along"])
+				var half_across := float(band["half_across"])
+				var entry := {
+					"center": center,
+					"axis": axis,
+					"half_along": half_along,
+					"half_across": half_across,
+					"node": flat_node,
+				}
+				_pinned_bands.append(entry)
+				var ex := absf(axis.x) * half_along + absf(axis.y) * half_across + 0.01
+				var ez := absf(axis.y) * half_along + absf(axis.x) * half_across + 0.01
+				for cx: int in range(floori((center.x - ex) / BAND_GRID_CELL),
+						floori((center.x + ex) / BAND_GRID_CELL) + 1):
+					for cz: int in range(floori((center.y - ez) / BAND_GRID_CELL),
+							floori((center.y + ez) / BAND_GRID_CELL) + 1):
+						var key := Vector2i(cx, cz)
+						if not _band_grid.has(key):
+							_band_grid[key] = []
+						(_band_grid[key] as Array).append(entry)
 
 
 ## The zone with the given id (null when none) — tests and the spawners read.
@@ -678,21 +724,17 @@ func _contact_kind(p: Vector2) -> int:
 ## True when the point sits inside ANY pinned anchor's crosswalk band (the
 ## same derivation the gate recomputes — the bands are the graph's law).
 func _in_any_band(p: Vector2) -> bool:
-	for a in _graph.intersection_count():
-		if _graph.intersection_pin(a) == AmesTrafficGraph.PIN_NONE:
-			continue
-		for member in _graph.intersection_members(a):
-			for edge in _graph.node_in_edges(member):
-				var geo := _graph.approach_geometry(member, edge)
-				if not bool(geo["fits"]):
-					continue
-				var band: Dictionary = geo["band"]
-				var rel := p - (band["center"] as Vector2)
-				var axis: Vector2 = band["axis"]
-				if absf(rel.dot(axis)) <= float(band["half_along"]) \
-						and absf(rel.dot(Vector2(-axis.y, axis.x))) \
-								<= float(band["half_across"]):
-					return true
+	var cell := Vector2i(floori(p.x / BAND_GRID_CELL), floori(p.y / BAND_GRID_CELL))
+	var bucket: Variant = _band_grid.get(cell)
+	if bucket == null:
+		return false
+	for band: Dictionary in bucket as Array:
+		var rel := p - (band["center"] as Vector2)
+		var axis: Vector2 = band["axis"]
+		if absf(rel.dot(axis)) <= float(band["half_along"]) \
+				and absf(rel.dot(Vector2(-axis.y, axis.x))) \
+						<= float(band["half_across"]):
+			return true
 	return false
 
 
@@ -895,41 +937,32 @@ static func _centroid(poly: PackedVector2Array) -> Vector2:
 func _crossing_band(from: Vector2, prefer: Vector2) -> Dictionary:
 	var best := {}
 	var best_score := Vector2(40.0, -INF) ## (anchor distance, prefer dot)
-	for a in _graph.intersection_count():
-		if _graph.intersection_pin(a) == AmesTrafficGraph.PIN_NONE:
+	for band: Dictionary in _pinned_bands:
+		var flat_node: Vector2 = band["node"]
+		var anchor_d := flat_node.distance_to(from)
+		var center: Vector2 = band["center"]
+		var axis: Vector2 = band["axis"]
+		## The walk starts on the band's perpendicular through ~center:
+		## its offset ALONG the band axis must stay near the band.
+		var along := absf((from - center).dot(axis))
+		if along > float(band["half_along"]) + 8.0:
 			continue
-		for member in _graph.intersection_members(a):
-			var node_pos := _graph.node_pos(member)
-			var flat_node := Vector2(node_pos.x, node_pos.z)
-			var anchor_d := flat_node.distance_to(from)
-			for edge in _graph.node_in_edges(member):
-				var geo := _graph.approach_geometry(member, edge)
-				if not bool(geo["fits"]):
-					continue
-				var band: Dictionary = geo["band"]
-				var center := (band["center"] as Vector2)
-				var axis := (band["axis"] as Vector2)
-				## The walk starts on the band's perpendicular through ~center:
-				## its offset ALONG the band axis must stay near the band.
-				var along := absf((from - center).dot(axis))
-				if along > float(band["half_along"]) + 8.0:
-					continue
-				## Nearest anchor wins outright; inside one anchor the farthest
-				## band along `prefer` serves the whole-road crossing.
-				if anchor_d > best_score.x + 20.0:
-					continue
-				var score := Vector2(anchor_d + along, center.dot(prefer))
-				if score.x < best_score.x - 20.0 \
-						or (score.x <= best_score.x + 20.0
-								and score.y > best_score.y):
-					best_score = score
-					best = {
-						"center": center,
-						"axis": axis,
-						"half_along": band["half_along"],
-						"half_across": band["half_across"],
-						"node": flat_node,
-					}
+		## Nearest anchor wins outright; inside one anchor the farthest
+		## band along `prefer` serves the whole-road crossing.
+		if anchor_d > best_score.x + 20.0:
+			continue
+		var score := Vector2(anchor_d + along, center.dot(prefer))
+		if score.x < best_score.x - 20.0 \
+				or (score.x <= best_score.x + 20.0
+						and score.y > best_score.y):
+			best_score = score
+			best = {
+				"center": center,
+				"axis": axis,
+				"half_along": band["half_along"],
+				"half_across": band["half_across"],
+				"node": flat_node,
+			}
 	return best
 
 

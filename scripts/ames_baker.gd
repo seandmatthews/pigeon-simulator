@@ -1501,24 +1501,70 @@ static func _level_height(levels: int) -> float:
 	return LEVEL_LADDER[LEVEL_LADDER.size() - 1] + 3.0 * float(levels - LEVEL_LADDER.size())
 
 
+## Cell size (m) for the district point-cloud spatial grids (T-320).
+const DISTRICT_GRID_CELL := 160.0
+
+
 ## The v0 district rule (priority order: campustown, downtown, campus,
 ## lincolnway, residential — see the constant block). Distances are to
 ## nearest stored polyline point of the named street families.
 static func _district_of(x: float, z: float, ctx: Dictionary) -> String:
 	if x >= CAMPUSTOWN_X_BAND.x and x <= CAMPUSTOWN_X_BAND.y \
 			and z >= CAMPUSTOWN_Z_BAND.x and z <= CAMPUSTOWN_Z_BAND.y \
-			and _min_dist(x, z, ctx["lw_pts"]) < DISTRICT_DIST_LW_BAND:
+			and _within_dist(x, z, ctx["lw_pts"], ctx.get("lw_grid"), DISTRICT_DIST_LW_BAND):
 		return "campustown"
 	if x >= DOWNTOWN_X_BAND.x and x <= DOWNTOWN_X_BAND.y \
-			and _min_dist(x, z, ctx["main_pts"]) < DISTRICT_DIST_SPINE:
+			and _within_dist(x, z, ctx["main_pts"], ctx.get("main_grid"), DISTRICT_DIST_SPINE):
 		return "downtown"
 	if _min_dist(x, z, ctx["campus_anchors"]) < DISTRICT_DIST_CAMPUS \
-			or _min_dist(x, z, ctx["campus_street_pts"]) < DISTRICT_DIST_CAMPUS_STREET:
+			or _within_dist(x, z, ctx["campus_street_pts"],
+					ctx.get("campus_street_grid"), DISTRICT_DIST_CAMPUS_STREET):
 		return "campus"
-	if _min_dist(x, z, ctx["lw_pts"]) < DISTRICT_DIST_LW \
-			or _min_dist(x, z, ctx["duff_pts"]) < DISTRICT_DIST_SPINE:
+	if _within_dist(x, z, ctx["lw_pts"], ctx.get("lw_grid"), DISTRICT_DIST_LW) \
+			or _within_dist(x, z, ctx["duff_pts"], ctx.get("duff_grid"), DISTRICT_DIST_SPINE):
 		return "lincolnway"
 	return "residential"
+
+
+## Exact `_min_dist(x, z, pts) < thresh` accelerated by a cell grid: visits
+## every cell whose bounds lie within `thresh` of `(x, z)` and evaluates the
+## same squared-distance minimum + `sqrt(best) < thresh` comparison so ties and
+## strict boundary inequalities match the linear scan bit-for-bit.
+static func _within_dist(x: float, z: float, pts: PackedVector2Array,
+		grid: Variant, thresh: float) -> bool:
+	if not (grid is Dictionary):
+		return _min_dist(x, z, pts) < thresh
+	var g := grid as Dictionary
+	var pad := thresh + 0.01
+	var cx0 := floori((x - pad) / DISTRICT_GRID_CELL)
+	var cx1 := floori((x + pad) / DISTRICT_GRID_CELL)
+	var cz0 := floori((z - pad) / DISTRICT_GRID_CELL)
+	var cz1 := floori((z + pad) / DISTRICT_GRID_CELL)
+	var best := 1e18
+	for cx: int in range(cx0, cx1 + 1):
+		for cz: int in range(cz0, cz1 + 1):
+			var bucket: Variant = g.get(Vector2i(cx, cz))
+			if bucket == null:
+				continue
+			for p: Vector2 in bucket as PackedVector2Array:
+				var d := (p.x - x) * (p.x - x) + (p.y - z) * (p.y - z)
+				if d < best:
+					best = d
+	return sqrt(best) < thresh
+
+
+static func _build_point_grid(pts: PackedVector2Array) -> Dictionary:
+	var tmp: Dictionary = {}
+	for p: Vector2 in pts:
+		var cell := Vector2i(floori(p.x / DISTRICT_GRID_CELL),
+				floori(p.y / DISTRICT_GRID_CELL))
+		if not tmp.has(cell):
+			tmp[cell] = []
+		(tmp[cell] as Array).append(p)
+	var grid: Dictionary = {}
+	for cell: Vector2i in tmp:
+		grid[cell] = PackedVector2Array(tmp[cell] as Array)
+	return grid
 
 
 ## Stable per-building palette pick: the id's hash chooses within the
@@ -2475,6 +2521,10 @@ static func _build_context() -> Dictionary:
 	return {
 		"campus_anchors": anchors, "campus_street_pts": campus_pts,
 		"main_pts": main_pts, "lw_pts": lw_pts, "duff_pts": duff_pts,
+		"campus_street_grid": _build_point_grid(campus_pts),
+		"main_grid": _build_point_grid(main_pts),
+		"lw_grid": _build_point_grid(lw_pts),
+		"duff_grid": _build_point_grid(duff_pts),
 	}
 
 

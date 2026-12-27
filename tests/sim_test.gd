@@ -22043,9 +22043,11 @@ func _scenario_stepped_boot_pins() -> void:
 	var tail_want: Array[String] = [
 		"spawn_cars", "spawn_tourists", "spawn_bread", "spawn_elders", "spawn_cafes",
 	]
-	names_ok = names_ok and phase_names.size() >= 1 + 1 + 8 + tail_want.size() \
+	## (T-320) Finish slices 6 and 7 split into 5 balanced slices (6=corridors,
+	## 7=highway, 8=landcover, 9=venue_signs, 10=blades+plaques+finalize), 8 -> 11.
+	names_ok = names_ok and phase_names.size() >= 1 + 1 + 11 + tail_want.size() \
 			and phase_names[0] == "city_ground" \
-			and block_slices >= 1 and vis_slices == 8 \
+			and block_slices >= 1 and vis_slices == 11 \
 			and phase_names.slice(phase_names.size() - tail_want.size()) == tail_want
 	## (T-292) The slice timings go into every gate log: the boot-freeze
 	## tickets (T-292…T-295) record their before/after off this line.

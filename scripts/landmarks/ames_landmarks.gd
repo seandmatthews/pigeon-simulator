@@ -102,6 +102,8 @@ const ALL: Array[Script] = [
 ]
 
 static var _replaced: Dictionary = {}
+static var _tile_buckets: Dictionary = {} ## Vector2i -> Array[{idx, script, at}]
+const _BUCKET_SIZE := 256.0
 
 
 ## True when a kit-built landmark stands in for this building id.
@@ -115,8 +117,38 @@ static func replaces(id: String) -> bool:
 
 ## The landmarks whose `AT` falls inside the given world rectangle.
 static func within(tile: Rect2) -> Array[Script]:
+	if _tile_buckets.is_empty():
+		for idx: int in ALL.size():
+			var landmark: Script = ALL[idx]
+			var at: Vector2 = landmark.get_script_constant_map()["AT"]
+			var cell := Vector2i(floori(at.x / _BUCKET_SIZE), floori(at.y / _BUCKET_SIZE))
+			if not _tile_buckets.has(cell):
+				_tile_buckets[cell] = []
+			(_tile_buckets[cell] as Array).append({"idx": idx, "script": landmark, "at": at})
+	var cx0 := floori(tile.position.x / _BUCKET_SIZE)
+	var cx1 := floori((tile.end.x - 1e-5) / _BUCKET_SIZE)
+	var cz0 := floori(tile.position.y / _BUCKET_SIZE)
+	var cz1 := floori((tile.end.y - 1e-5) / _BUCKET_SIZE)
+	if cx0 == cx1 and cz0 == cz1:
+		var out: Array[Script] = []
+		var bucket: Variant = _tile_buckets.get(Vector2i(cx0, cz0))
+		if bucket != null:
+			for item: Dictionary in bucket as Array:
+				if tile.has_point(item["at"]):
+					out.append(item["script"])
+		return out
+	var hits: Array[Dictionary] = []
+	for cx: int in range(cx0, cx1 + 1):
+		for cz: int in range(cz0, cz1 + 1):
+			var bucket: Variant = _tile_buckets.get(Vector2i(cx, cz))
+			if bucket == null:
+				continue
+			for item: Dictionary in bucket as Array:
+				if tile.has_point(item["at"]):
+					hits.append(item)
+	hits.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["idx"]) < int(b["idx"]))
 	var out: Array[Script] = []
-	for landmark: Script in ALL:
-		if tile.has_point(landmark.get_script_constant_map()["AT"]):
-			out.append(landmark)
+	for item: Dictionary in hits:
+		out.append(item["script"])
 	return out

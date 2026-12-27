@@ -346,12 +346,40 @@ func _index_segments() -> void:
 
 
 func _index_streets(streets: Array) -> void:
+	## (T-320) Cull pack streets to the highway corridor bbox + 2*CELL_M
+	## margin: `_street_crosses` queries chain spans and `_in_street` reads a
+	## 3x3 CELL_M neighbourhood around chain points/corners, so no query can
+	## reach a segment outside this padded corridor.
+	var lo_x := INF
+	var hi_x := -INF
+	var lo_z := INF
+	var hi_z := -INF
+	for chain: Chain in _chains:
+		for p: Vector2 in chain.pts:
+			lo_x = minf(lo_x, p.x)
+			hi_x = maxf(hi_x, p.x)
+			lo_z = minf(lo_z, p.y)
+			hi_z = maxf(hi_z, p.y)
+	if lo_x > hi_x:
+		return
+	var pad := CELL_M * 2.0
+	lo_x -= pad
+	hi_x += pad
+	lo_z -= pad
+	hi_z += pad
 	for street: Dictionary in streets:
 		var pts: Array = street.get("points", [])
 		var half := float(street.get("width_m", 11.0)) * 0.5
 		for i: int in range(pts.size() - 1):
-			var a := Vector2(float(pts[i][0]), float(pts[i][1]))
-			var b := Vector2(float(pts[i + 1][0]), float(pts[i + 1][1]))
+			var ax := float(pts[i][0])
+			var az := float(pts[i][1])
+			var bx := float(pts[i + 1][0])
+			var bz := float(pts[i + 1][1])
+			if maxf(ax, bx) < lo_x or minf(ax, bx) > hi_x \
+					or maxf(az, bz) < lo_z or minf(az, bz) > hi_z:
+				continue
+			var a := Vector2(ax, az)
+			var b := Vector2(bx, bz)
 			if a.distance_squared_to(b) < 1e-6:
 				continue
 			for key: Vector2i in _cells_between(a, b):
