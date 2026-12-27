@@ -101,83 +101,89 @@ const RANGE_END := 1500.0
 ## so the fade is done before either cull reading pops the node.
 const RANGE_FADE_SPAN := 200.0
 const RANGE_FADE_EARLY := 20.0
-## Puffs per column (instances per stream MultiMesh; halved on mobile for fill rate, T-263).
+## Strips per column (one shaft, the rest streamers; instances per stream MultiMesh; halved on mobile for fill rate, T-263).
 const STREAM_INSTANCES := 16
 const MOBILE_STREAM_INSTANCES := 8
 ## Pool of stream nodes / areas: one per slot plus the handover twin.
 const STREAM_POOL := 24
 
-## The stream shader (§4): GPU-only motion, the two fades (a world-space
-## range fade measured to the NODE ORIGIN — `MODEL_MATRIX[3]` is the column
-## base under a translation-only node, `INV_VIEW_MATRIX[3]` the camera — and
-## a per-puff near fade so the camera never enters a puff), alpha-blended and
-## unshaded. The nodes cast no shadows, so the shadow pass never draws them;
-## if one ever does, `MAIN_CAM_INV_VIEW_MATRIX` is the matrix to read.
+## The column's look (T-329): warm streamers winding up around the axis, along
+## the path the bird itself rides, inside one soft shaft of light. One draw per
+## column: every instance is the same strip, and the shader bends it. Instance 0
+## is the shaft, the rest are streamers.
+##
+## Everything moves on the GPU. A streamer never gets thinner on screen than a
+## set angle, so a column still reads as a spiral from across town, and nothing
+## here takes fog: a column stands out of the haze as a beacon. `MODEL_MATRIX[3]`
+## is the column's base (the node only ever moves), `INV_VIEW_MATRIX[3]` the
+## camera. Whatever comes close to the camera fades, so a ride is never blinded.
+const STRIP_SEGMENTS := 24
 const STREAM_SHADER := "
 shader_type spatial;
-render_mode blend_mix, depth_draw_never, unshaded, specular_disabled;
+render_mode blend_mix, depth_draw_never, unshaded, specular_disabled, cull_disabled, fog_disabled;
 
 uniform float range_end = 1500.0;
 uniform float seed_phase = 0.0;
 uniform float column_top = 200.0;
 uniform float rise_speed = 8.0;
-// The column's life strength, fed per node (measured on the box 2026-12-22:
-// both this and INSTANCE_CUSTOM.x reach the fragment under GL Compatibility
-// and Forward+ alike — the streams' invisibility was never the channel).
 uniform float life_strength = 1.0;
-uniform vec3 core_tint : source_color = vec3(0.88, 0.86, 0.81);
-uniform vec3 rim_tint : source_color = vec3(0.56, 0.55, 0.52);
+uniform vec3 core_tint : source_color = vec3(1.0, 0.97, 0.74);
+uniform vec3 rim_tint : source_color = vec3(1.0, 0.70, 0.16);
+
+const float STREAMER_LENGTH = 80.0; // Metres of height one streamer spans.
+const float TURN = 0.114; // Radians per metre climbed: one lap in 55 m, as the ride flies it.
+const float MIN_ANGLE = 0.014; // Width over distance a streamer never drops below.
 
 varying float v_alpha;
+varying float v_shaft;
 
 void vertex() {
-	// The per-puff phase rides INSTANCE_CUSTOM.x (the GLES3 scene shader
-	// unpacks the custom halves per the engine source; the transforms stay
-	// identity so both renderers place the instances identically).
 	float phase = fract(INSTANCE_CUSTOM.x + seed_phase);
-	float strength = clamp(life_strength, 0.0, 1.0);
-	// One rise loop base -> top.
-	float p = fract(phase + TIME * rise_speed / column_top);
-	// The column base in WORLD space: the node's own origin, read off the
-	// matrix the renderer builds (the instance transforms are WRITTEN
-	// identity at the pool build, so this is the node and nothing else). It
-	// is right for the boot columns too — they are born before the node is
-	// in the tree, where a script-side global_position read errors and
-	// hands back the origin (a per-node uniform fed there faded every boot
-	// column past 1.4 km from the world origin to nothing).
+	v_shaft = INSTANCE_CUSTOM.y;
 	vec3 origin = MODEL_MATRIX[3].xyz;
-	float wob = phase * 6.2831853;
-	vec2 drift = vec2(sin(wob + p * 5.1), cos(wob * 1.31 + p * 4.3)) * (0.6 + 4.4 * p);
-	vec3 puff_world = origin + vec3(drift.x, p * column_top, drift.y);
-	float size = mix(4.0, 12.0, p);
-	// Cylinder billboard about world up: the stream reads vertical, never rolls.
-	vec3 to_cam = INV_VIEW_MATRIX[3].xyz - puff_world;
-	vec2 right2 = vec2(to_cam.z, -to_cam.x);
-	if (dot(right2, right2) < 0.0001) {
-		right2 = vec2(1.0, 0.0);
+	vec3 cam = INV_VIEW_MATRIX[3].xyz;
+	float cam_dist = length(cam - origin);
+	float far_off = smoothstep(200.0, 1000.0, cam_dist);
+	vec3 at;
+	vec3 along;
+	float width;
+	float alpha;
+	if (v_shaft > 0.5) {
+		at = origin + vec3(0.0, UV.y * column_top, 0.0);
+		along = vec3(0.0, 1.0, 0.0);
+		width = 52.0;
+		alpha = mix(0.30, 0.50, far_off)
+				* smoothstep(20.0, 70.0, length(cam.xz - origin.xz));
+	} else {
+		// The streamer slides up its own helix and starts again below the ground,
+		// both ends faded, so a restart is never seen.
+		float travel = column_top + STREAMER_LENGTH;
+		float middle = fract(phase + TIME * rise_speed / travel) * travel - STREAMER_LENGTH * 0.5;
+		float h = middle + (UV.y - 0.5) * STREAMER_LENGTH;
+		float angle = phase * 47.1 + h * TURN;
+		float radius = mix(11.0, 19.0, fract(phase * 7.3)) * mix(1.0, 1.4, far_off);
+		at = origin + vec3(cos(angle) * radius, h, sin(angle) * radius);
+		along = normalize(vec3(-sin(angle) * radius * TURN, 1.0, cos(angle) * radius * TURN));
+		width = clamp(length(cam - at) * MIN_ANGLE, 3.0, 13.0);
+		alpha = 0.9 * sin(UV.y * 3.14159265) * smoothstep(0.0, 10.0, h);
 	}
-	right2 = normalize(right2);
-	vec3 world_pos = puff_world
-			+ vec3(right2.x * VERTEX.x, VERTEX.y, right2.y * VERTEX.x) * size;
-	// Translation-only node: model space == world space minus the origin.
-	VERTEX = world_pos - origin;
-	// The fade BEFORE the cull, on a world-space distance to the node ORIGIN.
-	float cam_origin_dist = length(INV_VIEW_MATRIX[3].xyz - origin);
-	float range_fade = 1.0 - smoothstep(range_end - %f, range_end - %f, cam_origin_dist);
-	// Never blinds the camera: the PUFF's own distance, not the node's —
-	// inside a column the camera rides far above the origin.
-	float puff_cam_dist = length(INV_VIEW_MATRIX[3].xyz - puff_world);
-	float near_fade = smoothstep(6.0, 12.0, puff_cam_dist);
-	v_alpha = mix(0.55, 0.15, p) * strength * range_fade * near_fade;
+	vec3 to_cam = cam - at;
+	vec3 across = cross(along, to_cam);
+	across = dot(across, across) < 0.0001 ? vec3(1.0, 0.0, 0.0) : normalize(across);
+	vec3 world_pos = at + across * (UV.x - 0.5) * width;
+	VERTEX = world_pos - origin; // The node only ever moves: model space is world space from its origin.
+	float h_share = (at.y - origin.y) / column_top;
+	v_alpha = alpha * (1.0 - smoothstep(0.75, 1.0, h_share))
+			* clamp(life_strength, 0.0, 1.0)
+			* (1.0 - smoothstep(range_end - %f, range_end - %f, cam_dist))
+			* smoothstep(5.0, 14.0, length(to_cam));
 }
 
 void fragment() {
-	float r = length(UV - vec2(0.5)) * 2.0;
-	if (r > 0.98) {
-		discard;
-	}
-	ALBEDO = mix(core_tint.rgb, rim_tint.rgb, clamp(r, 0.0, 1.0));
-	ALPHA = v_alpha * (1.0 - smoothstep(0.45, 0.98, r));
+	float off_middle = abs(UV.x - 0.5) * 2.0;
+	float soft = 1.0 - smoothstep(mix(0.35, 0.0, v_shaft), 1.0, off_middle);
+	ALBEDO = mix(core_tint, rim_tint, mix(off_middle, 0.55, v_shaft));
+	ALPHA = v_alpha * soft;
 }
 " % [RANGE_FADE_SPAN, RANGE_FADE_EARLY]
 
@@ -223,7 +229,7 @@ var _streams: Array[MultiMeshInstance3D] = []
 var _areas: Array[Area3D] = []
 var _areas_root: Node3D
 var _shader: Shader
-var _quad: QuadMesh
+var _strip: ArrayMesh
 var _area_shape: CylinderShape3D
 var _stream_instances: int = STREAM_INSTANCES
 var _sites: Array[Dictionary] = [] ## {x, z, base, family}
@@ -639,8 +645,7 @@ static func stream_shader() -> Shader:
 
 func _build_pools() -> void:
 	_shader = stream_shader()
-	_quad = QuadMesh.new()
-	_quad.size = Vector2(1.0, 1.0)
+	_strip = _make_strip()
 	_area_shape = CylinderShape3D.new()
 	_area_shape.radius = EDGE_RADIUS
 	_area_shape.height = TOP_HEIGHT
@@ -654,6 +659,29 @@ func _build_pools() -> void:
 		_slots.append({"col": null, "out": null})
 
 
+## A flat strip whose UVs run 0..1 across and up; the shader does the rest.
+static func _make_strip() -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for i: int in STRIP_SEGMENTS + 1:
+		var up := float(i) / STRIP_SEGMENTS
+		for side: int in 2:
+			verts.append(Vector3(side - 0.5, up, 0.0))
+			uvs.append(Vector2(side, up))
+		if i > 0:
+			var k := i * 2
+			indices.append_array(PackedInt32Array([k - 2, k - 1, k, k - 1, k + 1, k]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
 ## One stream node: a translation-only MultiMeshInstance3D whose origin rides
 ## AT its column's base, so the engine's range measure and the shader's own
 ## fade both read the column itself (§4's culling law — the chunk-node
@@ -664,7 +692,7 @@ func _make_stream(i: int) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
-	mm.mesh = _quad
+	mm.mesh = _strip
 	mm.instance_count = _stream_instances
 	mm.visible_instance_count = _stream_instances
 	## (T-262, the invisible streams' root defect, measured on the box
@@ -900,7 +928,7 @@ func _birth(col: Column) -> void:
 	var phases := PackedFloat32Array()
 	phases.resize(_stream_instances)
 	for k: int in _stream_instances:
-		phases[k] = _rng.randf()
+		phases[k] = (k + _rng.randf()) / _stream_instances ## Spread out, so no column comes up bare.
 	col.stream.set_meta("phases", phases)
 	_birth_serial += 1
 	col.birth_serial = _birth_serial
@@ -908,7 +936,7 @@ func _birth(col: Column) -> void:
 	## The phase rides the instance custom data (see the shader).
 	for k: int in _stream_instances:
 		col.stream.multimesh.set_instance_custom_data(k, Color(
-				phases[k], 0.0, 0.0, 1.0))
+				phases[k], 1.0 if k == 0 else 0.0, 0.0, 1.0))
 
 
 ## Writes a column's fade state — the strength uniform per node (the

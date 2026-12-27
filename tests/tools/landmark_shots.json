@@ -202,5 +202,10 @@
 	{"id": "haze_level_200", "at": [900, 120, -400], "from": 200, "dist": 600, "eye": 200, "fov": 72},
 	{"id": "haze_level_300", "at": [900, 220, -400], "from": 200, "dist": 600, "eye": 300, "fov": 72},
 	{"id": "haze_laverne", "at": [290, 0, -60], "from": 200, "dist": 700, "eye": 110, "fov": 72},
-	{"id": "haze_town_edge", "at": [6500, 0, -1500], "from": 270, "dist": 2000, "eye": 90, "fov": 72}
+	{"id": "haze_town_edge", "at": [6500, 0, -1500], "from": 270, "dist": 2000, "eye": 90, "fov": 72},
+	{"id": "updraft_near", "at": [700, 60, -200], "from": 250, "dist": 130, "eye": 30, "fov": 72, "updraft": [700, -200]},
+	{"id": "updraft_mid", "at": [700, 70, -200], "from": 250, "dist": 400, "eye": 50, "fov": 72, "updraft": [700, -200]},
+	{"id": "updraft_far", "at": [700, 60, -200], "from": 250, "dist": 850, "eye": 60, "fov": 72, "updraft": [700, -200]},
+	{"id": "updraft_above", "at": [700, 0, -200], "from": 250, "dist": 260, "eye": 240, "fov": 72, "updraft": [700, -200]},
+	{"id": "updraft_inside", "at": [760, 75, -200], "from": 270, "dist": 76, "eye": 70, "fov": 72, "updraft": [700, -200]}
 ]
