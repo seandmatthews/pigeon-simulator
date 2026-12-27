@@ -5,8 +5,10 @@ extends Node
 ##
 ## Views come from landmark_shots.json: `at` [x, y, z] is the point looked at,
 ## `from` the compass bearing the camera stands on (0 north, 90 east), `dist`
-## and `eye` its flat distance and height in metres, `fov` optional.
-## PNGs land in .godot/landmark_shots/. Needs a rendered run on the box:
+## and `eye` its flat distance and height in metres, `fov` optional. `updraft`
+## [x, z] stands an updraft there first.
+## PNGs land in .godot/landmark_shots/. `--phone` shoots with the phone settings.
+## Needs a rendered run on the box:
 ##   python tests/tools/box.py godot -- --path . --rendering-method gl_compatibility \
 ##       --rendering-driver opengl3 --audio-driver Dummy \
 ##       res://tests/tools/landmark_shots.tscn -- --only=campanile,hilton
@@ -27,7 +29,10 @@ func _run() -> void:
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
 			only = arg.trim_prefix("--only=").split(",", false)
-	var main: Node3D = MAIN_SCENE.instantiate() as Node3D
+		if arg == "--phone": ## The phone settings, through the play camera's own depth range.
+			Game.mobile_override = 1
+			Game.dpr_override = 2.0
+	var main: MainGame = MAIN_SCENE.instantiate() as MainGame
 	add_child(main)
 	await get_tree().process_frame
 	Game.hunger.locked = true ## The run must not starve and open the score screen mid-shoot.
@@ -39,8 +44,9 @@ func _run() -> void:
 	(main.get_node("PoopReticle") as Node).process_mode = Node.PROCESS_MODE_DISABLED
 	(main.get_node("PoopReticle") as Node3D).visible = false
 	var cam := Camera3D.new()
-	cam.near = 0.3
-	cam.far = 6000.0
+	var play_cam := player.get_node("ChaseCamera/SpringArm3D/Camera3D") as Camera3D
+	cam.near = play_cam.near if Game.is_mobile() else 0.3
+	cam.far = play_cam.far if Game.is_mobile() else 6000.0
 	add_child(cam)
 	cam.current = true
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
@@ -54,6 +60,8 @@ func _run() -> void:
 		var bearing := deg_to_rad(float(shot["from"]))
 		var eye := at + Vector3(sin(bearing), 0.0, -cos(bearing)) * float(shot["dist"])
 		eye.y = float(shot["eye"])
+		if shot.has("updraft"):
+			(main.city as AmesWorld).updrafts.stage(0, shot["updraft"][0], shot["updraft"][1])
 		cam.fov = float(shot.get("fov", DEFAULT_FOV))
 		cam.look_at_from_position(eye, at)
 		for _i in SETTLE_FRAMES:

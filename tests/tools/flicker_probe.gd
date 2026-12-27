@@ -6,6 +6,7 @@ extends Node
 ## Needs the display:
 ##   python tests/tools/box.py godot -- --path . --rendering-method gl_compatibility \
 ##       --rendering-driver opengl3 --audio-driver Dummy res://tests/tools/flicker_probe.tscn
+## Add `-- --phone` for the phone settings.
 
 const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
 const STEPS := 8
@@ -24,6 +25,9 @@ const VIEWS: Array[Array] = [
 
 
 func _ready() -> void:
+	if OS.get_cmdline_user_args().has("--phone"):
+		Game.mobile_override = 1
+		Game.dpr_override = 2.0
 	var main: Node3D = MAIN_SCENE.instantiate() as Node3D
 	add_child(main)
 	await get_tree().process_frame
@@ -34,8 +38,9 @@ func _ready() -> void:
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	player.visible = false
 	var cam := Camera3D.new()
-	cam.near = 0.05 ## The play camera's own near and far: depth precision depends on them.
-	cam.far = 2500.0
+	var play_cam := player.get_node("ChaseCamera/SpringArm3D/Camera3D") as Camera3D
+	cam.near = play_cam.near ## Depth precision depends on these two.
+	cam.far = play_cam.far
 	cam.fov = 70.0
 	add_child(cam)
 	cam.current = true

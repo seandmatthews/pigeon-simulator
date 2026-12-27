@@ -42,6 +42,7 @@ def main() -> int:
     parser.add_argument("prefix", nargs="*")
     parser.add_argument("--cols", type=int, default=2)
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--phone", action="store_true", help="shoot with the phone settings")
     parser.add_argument("--no-sync", action="store_true")
     args = parser.parse_args()
     known = [v["id"] for v in json.loads(VIEWS.read_text(encoding="utf-8"))]
@@ -58,7 +59,7 @@ def main() -> int:
         box.sync()
     run = box.remote([box.BOX_GODOT, "--path", ".", "--rendering-method", "gl_compatibility",
                       "--rendering-driver", "opengl3", "--audio-driver", "Dummy",
-                      "res://tests/tools/landmark_shots.tscn", "--", "--only=" + ",".join(ids)],
+                      "res://tests/tools/landmark_shots.tscn", "--", "--only=" + ",".join(ids)] + ["--phone"] * args.phone,
                      rendered=True, lock=True, quiet=True)
     log = run.stdout.decode("utf-8", "replace")
     problems = [l for l in log.splitlines() if "ERROR" in l and "still in use at exit" not in l]

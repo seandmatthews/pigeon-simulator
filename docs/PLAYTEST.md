@@ -62,6 +62,7 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-302 — Mary Greeley's entrance from the drop-off at `3128,4,-1038,0` (trellis, sign band, round tower, curved glass); Ames High's stadium from `1300,9,-1712,315`; Ada Hayden's pier `1968,3,-5482,180` and bridge `2063,4,-5056,0`; Brookside's footbridge `1762,4,-714,0`. Do you name them?
 - [ ] T-308 — 26 cars drive and 12 stay parked: do the streets feel busy enough, and do you ever see a car pop in? Fly Lincoln Way, then downtown and Old Town.
 - [ ] T-312 — the woods: over Brookside from `1500,70,-500,0` and up the Skunk from `2900,70,-3600,0`; land on the canopy, then fly under it. Does it feel good, and does the frame rate hold?
+- [ ] T-330 — on a phone: fly high and look far off. Does the town fade into haze instead of ending in bare green, is it too much haze, and do the lakes stay put?
 - [ ] T-310 — North Grand Mall: the T roof and apron from `2380,60,-2870,45`; the pylons and brick towers from `2206,2,-3060,-90`.
 - [ ] T-310 — South Duff's two big stores: the larger one's front from `3381,14,778,-82`, the smaller one's from `3426,12,381,-82`, then both stores and their lots from `2994,330,751,-70`. Does each read as its store from its shape, colours and plain lettering?
 

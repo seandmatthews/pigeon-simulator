@@ -107,9 +107,9 @@ const HOME_NOTE_SECONDS := 2.5 ## (T-087, folded from T-100) Game-time seconds t
 @export var mobile_dpr_target: float = 1.15 ## Target effective 3D pixel density relative to CSS px (scales 3D down on 2x-3x Retina phones).
 @export var mobile_min_render_scale: float = 0.55
 @export var mobile_max_render_scale: float = 0.75
-@export var mobile_camera_far: float = 1150.0
-@export var mobile_fog_begin: float = 700.0
-@export var mobile_fog_end: float = 1100.0
+@export var mobile_camera_far: float = 2000.0 ## Well past the haze: the flat layers' depth bias cuts them off at about 1175 m.
+@export var mobile_fog_begin: float = 400.0
+@export var mobile_fog_end: float = AmesWorld.MOBILE_HAZE_END
 @export var mobile_reticle_hz: float = 15.0
 ## (T-265) Dynamic 3D resolution governor on mobile: steps `scaling_3d_scale`
 ## down (and sheds shadows as a last resort) if rolling FPS dips below 28,

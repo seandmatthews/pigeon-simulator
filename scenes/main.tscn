@@ -22,7 +22,7 @@
 sky_top_color = Color(0.29, 0.56, 0.87, 1)
 sky_horizon_color = Color(0.8, 0.89, 0.94, 1)
 ground_horizon_color = Color(0.8, 0.89, 0.94, 1)
-ground_bottom_color = Color(0.486, 0.612, 0.345, 1)
+ground_bottom_color = Color(0.8, 0.89, 0.94, 1)
 ground_curve = 0.01
 
 [sub_resource type="Sky" id="Sky_main"]
@@ -38,11 +38,11 @@ ambient_light_sky_contribution = 0.0
 tonemap_mode = 0
 fog_enabled = true
 fog_mode = 1
-fog_light_color = Color(0.486, 0.612, 0.345, 1)
+fog_light_color = Color(0.8, 0.89, 0.94, 1)
 fog_aerial_perspective = 0.0
 fog_sky_affect = 0.0
-fog_depth_begin = 2000.0
-fog_depth_end = 2400.0
+fog_depth_begin = 500.0
+fog_depth_end = 1500.0
 fog_depth_curve = 1.0
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_poop_key"]

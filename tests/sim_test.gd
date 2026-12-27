@@ -420,7 +420,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_off_world_fall_returns_home) ## T-036 — last: bends _player.respawn_point for its own window.
 	await _run_scenario(_scenario_off_world_return_beat) ## T-087 — after its bare-harness sibling: owns one instanced Main in its own space.
 	await _run_scenario(_scenario_edge_cue_engages_before_seam) ## T-244 — instanced-Main like its sibling: the cue rectangle law + the fly-out-before-the-seam behavior on all four axes.
-	await _run_scenario(_scenario_world_edge_fog_pins) ## T-244 — the seam-swallow fog law over the real main scene's Environment (bare instantiation, nothing builds).
+	await _run_scenario(_scenario_world_edge_fog_pins) ## T-330 — the haze is complete before the town stops being drawn or loaded.
 	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
 	await _run_scenario(_scenario_ames_window_budget) ## T-228 — progressive chunk streaming: spawn-ring boot, flight-approach mounts, SHA-256 refusal, desktop resident unchanged.
 	await _run_scenario(_scenario_streamed_world_matches) ## T-272 — a streamed (web) town places the same bread, tables, cornices and updrafts as a resident one, and streaming the rest in adds nothing twice.
@@ -28917,72 +28917,54 @@ func _scenario_edge_cue_engages_before_seam() -> void:
 	Game.reset_run()
 
 
-## (T-244, the r3 close) THE SEAM-SWALLOW FOG LAW — the settings pin over the
-## REAL main scene's Environment + its sky + the PLATE's material law (bare
-## instantiation, not added to the tree: _ready never runs, nothing builds,
-## the check reads the SCENE'S OWN resources plus a bare AmesWorld's plate
-## material helper). The ticket's fog half, as it landed after three review
-## rounds: depth-mode fog (exponential haze grows from the camera out and
-## cannot hold "clear to 2 km, swallowed at the seam"), the begin edge at the
-## massing fade band's END or beyond (≤ 2 km stays clear — the legibility law
-## the ticket pins), fully fogged BEFORE the nearest plate seam (the centre
-## 650 m pose can only match a fully fogged plate side to the void), NO
-## height falloff (the fade holds from any altitude), and the fog's terminal
-## colour EQUALS the void past the seam — a fog whose far colour never lands
-## on the sky's leaves the plate's outline as a hard line (round 0: cream
-## plate (241,235,220) vs sky (216,208,189); round 1: the dark-green fog
-## matched the void at the WRONG line — the r1 scan mistook the seam for a
-## horizon ring; round 2: the gradient still held cream at the true seams'
-## angles, (155,168,122) vs (134,155,76)). The r2 close restored the ticket's
-## named cream horizon on BOTH sides of the true horizon (round 1 had
-## recoloured the whole sky green without an owner decision — reverted) and
-## compressed the ground gradient (curve 0.01) so the void is FLAT through
-## every seam angle. THE R3 FINDING: the low-altitude cue poses still showed
-## the seam, because the LIT plate fresnels to white at grazing angles
-## REGARDLESS of metallic_specular (the red-diagnostic plate brightened
-## (255,49,31) near -> (255,81,42) far with metallic_specular 0) while the
-## flat void matches one colour at one angle — so the plate's material is
-## UNSHADED (renders its district albedo flat, angle-independent), and the
-## void and fog carry the same colour. A column down the far view reads one
-## value, within a level, from the foreground to the haze. The fade constants
-## are re-pinned beside it; the VISUAL read stays the Gate 3 line.
+## (T-330, replacing T-244's numbers) The haze hides the end of the town. On both
+## tiers it must be complete before anything stops being drawn or loaded: the
+## buildings' and the ground's draw distances, the streamed window, and the cut
+## that the flat layers' depth bias makes in the far plane. And it has one colour
+## with the horizon and with the void below it, from any height, so nothing out
+## there shows an edge. Reads the main scene's own resources; nothing builds.
 func _scenario_world_edge_fog_pins() -> void:
+	var bad := PackedStringArray()
 	var main_res: MainGame = MAIN_SCENE.instantiate()
 	var env: Environment = (main_res.get_node("WorldEnvironment") as WorldEnvironment).environment
 	var sky_mat := env.sky.sky_material as ProceduralSkyMaterial
-	var fog_on: bool = env.fog_enabled
-	var depth_mode: bool = env.fog_mode == Environment.FOG_MODE_DEPTH
-	var tint_ok: bool = env.fog_light_color.is_equal_approx(Color(0.486, 0.612, 0.345, 1.0)) \
-			and absf(env.fog_aerial_perspective) < 0.01 ## The tint stands alone — no sky-colour blend into the fog light. The fog's far end, the void and the plate are one colour on screen, the residential ground's: (124,156,88) from foreground to haze (T-302).
-	var begin_ok: bool = absf(env.fog_depth_begin - 2000.0) < 0.01 \
-			and env.fog_depth_begin >= AmesWorld.MASSING_RANGE_END ## ≤ 2 km stays clear — and the massing band never competes with fog.
-	var end_ok: bool = absf(env.fog_depth_end - 2400.0) < 0.01 \
-			and env.fog_depth_end > env.fog_depth_begin \
-			and env.fog_depth_end < 4000.0 ## Fully fogged BEFORE the nearest plate seam (2692.6 m east/west from the bake bounds centre on the v4 box) and inside the engine-default far plane — the centre-pose seam can only be matched by a fully fogged plate side.
-	var no_height_falloff: bool = absf(env.fog_height_density) < 0.01 ## 4.7's height fog is off at density 0 — the fade must hold from any altitude (the ticket's law).
-	var sky_off_ok: bool = env.fog_sky_affect < 0.01 ## (T-244 r1) The fog never paints the sky: the void past the seam is tuned on the SKY'S OWN colours instead (the ticket's fallback 3, married to the fog), so the near-edge 650 m pose — where nothing is fogged within 2 km — reads the same green family as the apron and the cut dies there too.
-	var sky_marriage_ok: bool = sky_mat != null \
-			and sky_mat.ground_horizon_color.is_equal_approx(sky_mat.sky_horizon_color) \
-			and sky_mat.ground_horizon_color.is_equal_approx(Color(0.8, 0.89, 0.94, 1.0)) \
-			and sky_mat.ground_bottom_color.is_equal_approx(Color(0.486, 0.612, 0.345, 1.0)) \
-			and absf(sky_mat.ground_curve - 0.01) < 0.005 ## The void law (T-244 r2, the r3 red-match): the horizon is one pale blue on both sides of the true horizon, and the ground gradient is compressed (curve 0.01) so the void reaches the plate's screen colour within ~7 degrees of the horizon and stays flat through every seam angle (-6.1 north to -42 near-edge): pixel scans across the seams — the centre 650 m frames read flat (119,147,89) through the seam region on all four axes, the near-edge 650 m pose (seam 713/749 m out) steps (1,0,0) levels onto the plate.
-	var band_ok: bool = absf(AmesWorld.MASSING_RANGE_END - 1800.0) < 0.01 \
-			and absf(AmesWorld.MASSING_RANGE_FADE - 250.0) < 0.01 ## The fade band the ticket leans on.
+	if not env.fog_enabled or env.fog_mode != Environment.FOG_MODE_DEPTH:
+		bad.append("the fog is off or not depth fog")
+	if absf(env.fog_height_density) > 0.01 or env.fog_sky_affect > 0.01 or env.fog_aerial_perspective > 0.01:
+		bad.append("the fog has a height, sky or aerial term: its far colour would vary")
+	for tone: Color in [sky_mat.sky_horizon_color, sky_mat.ground_horizon_color, sky_mat.ground_bottom_color]:
+		if not tone.is_equal_approx(env.fog_light_color):
+			bad.append("sky or void tone %s is not the haze's %s" % [tone, env.fog_light_color])
+	var cam := main_res.get_node("Player/ChaseCamera/SpringArm3D/Camera3D") as Camera3D
+	var bias := AmesMaterials.GROUND_BIAS.get_slice("BIAS_PER_METRE = ", 1).to_float() \
+			* AmesMaterials.GROUND_BIAS.get_slice("STACK_TOP = ", 1).to_float()
+	for tier: Dictionary in [
+		{"name": "desktop", "mobile": 0, "begin": env.fog_depth_begin, "end": env.fog_depth_end,
+			"haze": AmesWorld.HAZE_END, "far": cam.far,
+			"ranges": [AmesWorld.MASSING_RANGE_END, AmesWorld.FLAT_RANGE_END]},
+		{"name": "phone", "mobile": 1, "begin": main_res.mobile_fog_begin, "end": main_res.mobile_fog_end,
+			"haze": AmesWorld.MOBILE_HAZE_END, "far": main_res.mobile_camera_far,
+			"ranges": [AmesWorld.MOBILE_MASSING_RANGE_END, AmesWorld.MOBILE_FLAT_RANGE_END]},
+	]:
+		var haze: float = tier["haze"]
+		if not is_equal_approx(tier["end"], haze) or tier["begin"] >= haze:
+			bad.append("%s: fog %.0f..%.0f, want it complete at %.0f" % [tier["name"], tier["begin"], tier["end"], haze])
+		for reach: float in tier["ranges"]:
+			if reach < haze + AmesWorld.HAZE_CLEARANCE:
+				bad.append("%s: something stops being drawn at %.0f, inside the haze's %.0f" % [tier["name"], reach, haze])
+		Game.mobile_override = tier["mobile"]
+		if AmesWorld.stream_reach() < haze:
+			bad.append("%s: the town is loaded to %.0f, short of the haze" % [tier["name"], AmesWorld.stream_reach()])
+		var ground_cut := 1.0 / (1.0 / float(tier["far"]) + bias / (2.0 * cam.near))
+		if ground_cut < haze:
+			bad.append("%s: the lowest ground is cut off at %.0f m, short of the haze" % [tier["name"], ground_cut])
+	Game.mobile_override = -1
 	var plate_mat := AmesMaterials.plate(AmesBaker.DISTRICT_GROUND["residential"])
-	var plate_unshaded_ok: bool = plate_mat != null \
-			and plate_mat.shader.code.contains("render_mode unshaded") \
-			and (plate_mat.get_shader_parameter("color") as Color).is_equal_approx(AmesBaker.DISTRICT_GROUND["residential"]) ## (T-244 r3) THE PLATE IS UNSHADED: a lit slab fresnels to white at grazing REGARDLESS of metallic_specular (measured: the red-diagnostic plate brightened (255,49,31) near -> (255,81,42) far with metallic_specular 0), and that grazing boost was the low-altitude seam's cause — the unshaded slab renders its district albedo flat, angle-independent, so the matched void fuses at every angle. The seed stays the palette's one source of truth.
-	print("SIM DATA world_edge_fog_pins: on=%s depth=%s tint=%s begin=%.0f end=%.0f sky_affect=%.2f no_height=%s sky_marriage=%s plate_unshaded=%s band=%s" % [
-			fog_on, depth_mode, tint_ok, env.fog_depth_begin, env.fog_depth_end,
-			env.fog_sky_affect, no_height_falloff, sky_marriage_ok, plate_unshaded_ok, band_ok])
-	_check("world_edge_fog_pins",
-			fog_on and depth_mode and tint_ok and begin_ok and end_ok
-					and no_height_falloff and sky_off_ok and sky_marriage_ok
-					and plate_unshaded_ok and band_ok,
-			"on=%s depth=%s tint=%s begin=%s end=%s no_height=%s sky_off=%s sky_marriage=%s plate_unshaded=%s band=%s" % [
-					fog_on, depth_mode, tint_ok, begin_ok, end_ok,
-					no_height_falloff, sky_off_ok, sky_marriage_ok, plate_unshaded_ok, band_ok])
+	if not plate_mat.shader.code.contains("render_mode unshaded") \
+			or not (plate_mat.get_shader_parameter("color") as Color).is_equal_approx(AmesBaker.DISTRICT_GROUND["residential"]):
+		bad.append("the plate is lit, or not the residential ground's colour")
 	main_res.free()
+	_check("world_edge_fog_pins", bad.is_empty(), "; ".join(bad))
 
 
 ## Universal render/CPU optimizations + mobile performance tier: verifies
@@ -29041,8 +29023,8 @@ func _scenario_mobile_perf_tier() -> void:
 		if gi == null or gi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 			bad.append("desktop %s should have cast_shadow=OFF" % path_name)
 	var desk_cam := desk.player.get_node("ChaseCamera/SpringArm3D/Camera3D") as Camera3D
-	if not is_equal_approx(desk_cam.far, 2500.0):
-		bad.append("desktop cam.far %.0f != 2500" % desk_cam.far)
+	if desk_cam.far <= desk.mobile_camera_far:
+		bad.append("desktop cam.far %.0f is the phone tier's" % desk_cam.far)
 	var ribbon_ok := false
 	for ch in desk_world.get_node("Chunks").get_children():
 		var rib := ch.get_node_or_null("Ribbons") as MultiMeshInstance3D
@@ -29136,8 +29118,8 @@ func _scenario_mobile_perf_tier() -> void:
 	## Confirm the shared scene template Environment was NOT mutated by mobile.
 	var check_tmpl: MainGame = MAIN_SCENE.instantiate()
 	var tmpl_env := (check_tmpl.get_node("WorldEnvironment") as WorldEnvironment).environment
-	if not is_equal_approx(tmpl_env.fog_depth_begin, 2000.0):
-		bad.append("mobile tier mutated shared scene Environment (fog_begin=%.0f)" % tmpl_env.fog_depth_begin)
+	if not is_equal_approx(tmpl_env.fog_depth_end, AmesWorld.HAZE_END):
+		bad.append("mobile tier mutated shared scene Environment (fog_end=%.0f)" % tmpl_env.fog_depth_end)
 	check_tmpl.free()
 
 	## --- Restore engine state ---

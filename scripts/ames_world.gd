@@ -203,11 +203,20 @@ const GROUND_GRID_CELL := 32.0
 ## skeleton's recognition layer (T-174 dressed it). Retune at Gate 3.
 const MASSING_RANGE_END := 1800.0
 const MASSING_RANGE_FADE := 250.0
+## (T-330) Where the haze has swallowed everything (m): the scene's fog ends
+## here, a streamed world keeps the town loaded out to here, and the horizons
+## below lie past it. So the town dissolves before it stops being drawn, and the
+## bird never sees bare ground where buildings should be.
+const HAZE_END := 1500.0
+const MOBILE_HAZE_END := 1100.0
+## Half a chunk's diagonal, rounded up. Ranges are measured to a chunk's middle,
+## so a horizon this far past the haze never cuts into what is still visible.
+const HAZE_CLEARANCE := 200.0
 ## Universal per-family draw horizons for desktop PC: ground flats cull just
-## past the 2400 m opaque fog wall (zero visual change, ~150-200 fewer draws);
+## past the haze (zero visual change, fewer draws);
 ## fine detail boxes (porches/chimneys) and distant tree blobs fade once they
 ## shrink to a few pixels.
-const FLAT_RANGE_END := 2450.0
+const FLAT_RANGE_END := HAZE_END + HAZE_CLEARANCE
 const DRESS_RANGE_END := 700.0
 const DRESS_RANGE_FADE := 100.0
 const TREE_RANGE_END := 950.0
@@ -222,13 +231,13 @@ const PARKING_CELL := 512.0
 const PARKING_RANGE := 950.0
 ## Mobile performance tier distances & spatial cell sizes (active only when
 ## `Game.is_mobile()` is true).
-const MOBILE_MASSING_RANGE_END := 750.0
+const MOBILE_MASSING_RANGE_END := MOBILE_HAZE_END + HAZE_CLEARANCE
 const MOBILE_MASSING_RANGE_FADE := 100.0
 const MOBILE_DRESS_RANGE_END := 420.0
 const MOBILE_DRESS_RANGE_FADE := 60.0
 const MOBILE_TREE_RANGE_END := 450.0
 const MOBILE_TREE_RANGE_FADE := 60.0
-const MOBILE_FLAT_RANGE_END := 1100.0
+const MOBILE_FLAT_RANGE_END := MOBILE_HAZE_END + HAZE_CLEARANCE
 const MOBILE_INTERSECTION_CELL := 512.0
 const MOBILE_INTERSECTION_RANGE := 420.0
 const MOBILE_PARKING_CELL := 512.0
@@ -553,8 +562,11 @@ var _boot_chunks_queue: Array = []
 ## Set `stream_override = 1` in tests to exercise the streamed window headlessly.
 static var stream_override: int = -1
 const STREAM_BOOT_RADIUS_TILES := 2 ## 5x5 spawn campus ring (~25 chunks).
-const STREAM_PREFETCH_RADIUS_TILES := 3 ## 768 m prefetch ring around focus + lead.
+## A chunk is wanted while its nearest edge is within the haze plus this (m)...
+const STREAM_LEAD := 150.0
 const STREAM_MOUNTS_PER_FRAME := 2
+const STREAM_SCAN_SECONDS := 0.25
+const STREAM_READY_SECONDS := 0.05 ## Between mounts while downloads wait, so a burst of them never fills every frame.
 ## (T-321) Flight-tick mount budget (ms): always mount at least one ready chunk,
 ## only mount a second up to STREAM_MOUNTS_PER_FRAME if elapsed stays under this.
 const STREAM_MOUNT_BUDGET_MS := 6.0
@@ -1083,32 +1095,43 @@ func _mount_fetched(limit: int, budget_ms: float = -1.0) -> int:
 	return mounted
 
 
+## Flat distance (m) from a pack-local point to a tile's nearest edge; 0 inside.
+static func _tile_gap(p: Vector3, tile: Vector2i) -> float:
+	var lo := Vector2(tile) * AmesBaker.CHUNK_SIZE
+	var at := Vector2(p.x, p.z)
+	return at.distance_to(at.clamp(lo, lo + Vector2.ONE * AmesBaker.CHUNK_SIZE))
+
+
+## How far out (m) a streamed world keeps the town loaded: past the haze.
+static func stream_reach() -> float:
+	return (MOBILE_HAZE_END if Game.is_mobile() else HAZE_END) + STREAM_LEAD
+
+
+static func _stream_lead_pos(local_pos: Vector3, local_vel: Vector3) -> Vector3:
+	return local_pos + (Vector3(local_vel.x, 0.0, local_vel.z) * 12.0).limit_length(512.0)
+
+
 ## (T-228) Flight-approach streaming tick: enqueues unmounted chunks within
-## STREAM_PREFETCH_RADIUS_TILES of the bird plus its velocity lead and mounts
+## `stream_reach()` of the bird or of its velocity lead and mounts
 ## up to `max_mounts` chunks per call (hitch-free). Also callable directly from
 ## Gate 1b `ames_window_budget` with arbitrary coordinates.
 func stream_update_for_pos(local_pos: Vector3, local_vel: Vector3 = Vector3.ZERO,
 		max_mounts: int = STREAM_MOUNTS_PER_FRAME, budget_ms: float = -1.0) -> int:
 	if not is_streamed() or _manifest_by_tile.is_empty():
 		return 0
-	var lead := Vector3(local_vel.x, 0.0, local_vel.z) * 12.0
-	if lead.length() > 512.0:
-		lead = lead.normalized() * 512.0
-	var focus_tiles: Array[Vector2i] = [_tile_of_local(local_pos)]
-	var lead_tile := _tile_of_local(local_pos + lead)
-	if lead_tile != focus_tiles[0]:
-		focus_tiles.append(lead_tile)
+	var ahead := _stream_lead_pos(local_pos, local_vel)
+	var reach := stream_reach()
 	var needed: Array[Vector2i] = []
-	var seen := {}
-	for ft: Vector2i in focus_tiles:
-		for dz in range(-STREAM_PREFETCH_RADIUS_TILES, STREAM_PREFETCH_RADIUS_TILES + 1):
-			for dx in range(-STREAM_PREFETCH_RADIUS_TILES, STREAM_PREFETCH_RADIUS_TILES + 1):
-				var t := Vector2i(ft.x + dx, ft.y + dz)
-				if seen.has(t) or _stream_mounted.has(t) or not _manifest_by_tile.has(t):
-					continue
-				seen[t] = true
+	var margin := Vector3(reach, 0.0, reach)
+	var lo := _tile_of_local(local_pos.min(ahead) - margin)
+	var hi := _tile_of_local(local_pos.max(ahead) + margin)
+	for z in range(lo.y, hi.y + 1):
+		for x in range(lo.x, hi.x + 1):
+			var t := Vector2i(x, z)
+			if not _stream_mounted.has(t) and _manifest_by_tile.has(t) \
+					and (_tile_gap(local_pos, t) <= reach or _tile_gap(ahead, t) <= reach):
 				needed.append(t)
-	var origin_t := focus_tiles[0]
+	var origin_t := _tile_of_local(local_pos)
 	needed.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return (a - origin_t).length_squared() < (b - origin_t).length_squared())
 	var mounted := 0
@@ -1391,7 +1414,8 @@ var _lot_cabin_xfs: Array[Transform3D] = []
 func _process(delta: float) -> void:
 	if is_streamed() and _stream_player != null and is_instance_valid(_stream_player):
 		_stream_scan_clock += delta
-		if _stream_scan_clock >= 0.25 or (_fetcher != null and _fetcher.has_ready()):
+		if _stream_scan_clock >= STREAM_SCAN_SECONDS or (_stream_scan_clock >= STREAM_READY_SECONDS
+				and _fetcher != null and _fetcher.has_ready()):
 			_stream_scan_clock = 0.0
 			var vel := Vector3.ZERO
 			if _stream_player is CharacterBody3D:
@@ -3679,9 +3703,11 @@ func _build_ground_plate() -> void:
 			var cz := start.z + minf((iz + 0.5) * GROUND_TILE, size.z - GROUND_TILE * 0.5)
 			_add_collider("Ground", box_size,
 					Vector3(cx, GROUND_SEAT - PLATE_THICKNESS * 0.5, cz))
+	## (T-330) The drawn slab runs on past the seam until the haze has it, so its
+	## edge is never seen, whatever the height or heading.
 	var slab := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(size.x, PLATE_THICKNESS, size.z)
+	mesh.size = Vector3(size.x + HAZE_END * 2.0, PLATE_THICKNESS, size.z + HAZE_END * 2.0)
 	var seed_ground: Color = AmesBaker.DISTRICT_GROUND["residential"]
 	mesh.material = AmesMaterials.plate(seed_ground)
 	slab.mesh = mesh
@@ -3781,8 +3807,8 @@ func _mount_chunk(entry: Dictionary, tile: Vector2i, chunk: Dictionary) -> void:
 
 	var placeholders := _placeholders_multimesh(chunk, center)
 	if placeholders != null:
-		## Never fades: the silhouettes ARE the from-the-air read (T-175).
-		_add_chunk_mm(chunk_root, "Placeholders", placeholders, aabb, 0.0, 0.0, true)
+		## The silhouettes ARE the from-the-air read (T-175): only the haze takes them.
+		_add_chunk_mm(chunk_root, "Placeholders", placeholders, aabb, flat_end, 0.0, true)
 
 	var roofs := _roofs_multimesh(chunk, center) ## (T-206) the gable prisms.
 	if roofs != null:
@@ -3843,6 +3869,8 @@ func _build_landmarks(chunk_root: Node3D, tile: Vector2i, center: Vector3,
 		var kit := LandmarkKit.new()
 		landmark.call("build", kit)
 		kit.commit(str(facts["NAME"]), chunk_root, center, body, _facade_mesh)
+		for node: GeometryInstance3D in chunk_root.get_node("Hero%s" % facts["NAME"]).get_children():
+			node.visibility_range_end = MOBILE_FLAT_RANGE_END if Game.is_mobile() else FLAT_RANGE_END ## Past the haze (T-326).
 		for surface: Dictionary in kit.tops:
 			var ring: PackedVector2Array = surface["ring"]
 			var lo := Vector2.INF

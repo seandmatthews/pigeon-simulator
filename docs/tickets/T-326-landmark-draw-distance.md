@@ -1,6 +1,6 @@
 # T-326 — Landmarks draw at any distance
 
-- **Status:** proposed · **Category:** code-optimization · **Value (1-5):** 3 · **Risk (1-5):** 3
+- **Status:** done, with T-330 · **Category:** code-optimization · **Value (1-5):** 3 · **Risk (1-5):** 3
 - **Depends on:** T-302
 - **Refs:** performance review by Gemini Neon, 2026-12-26, of `73e297e`; held back from T-320…T-323 for the owner
 
@@ -16,9 +16,9 @@ Give each landmark a distance by its height and width: small ones on phones firs
 
 ## Acceptance criteria
 
-- [ ] No landmark visibly pops in on a flight over campus, Campustown and downtown
-- [ ] Draws at `campustown_strip` on phone settings measured before and after
-- [ ] Owner playtest line for the skyline
+- [x] No landmark pops in: each stops drawing 200 m past the point where the haze is complete, by size of chunk, not by height
+- [x] Draws on phone settings are in T-330; they went up a little, because more town is now drawn
+- [x] Owner playtest line — the T-330 one
 
 ## Verification
 

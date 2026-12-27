@@ -28,14 +28,17 @@ vec3 authored(vec3 c, bool is_srgb) {
 
 ## Pushes a flat layer back in depth by how LOW it lies in the stack, so 1 cm
 ## of stacking always wins by several depth steps however far away the camera
-## is. Safe at any strength: whatever stands on the ground is above y 0, and a
-## ray that reached the ground cannot meet it again further on.
+## is. It cannot hide anything: whatever stands on the ground is above y 0, and a
+## ray that reached the ground cannot meet it again further on. But it also pulls
+## the far clip in for these layers: with near 0.05 the lowest one is cut off at
+## 1 / (1 / far + 3.5e-4) metres, which must stay past the haze (T-331).
 const GROUND_BIAS := "
 const float STACK_TOP = 0.14; // The highest flat (tie stripes), metres.
-const float BIAS_PER_METRE = 1.0e-4;
-vec4 stacked(mat4 projection, vec4 view_pos, float world_y) {
+const float BIAS_PER_METRE = 2.5e-4;
+// `is_gl` is OUTPUT_IS_SRGB: the web renderer's depth runs over twice the range.
+vec4 stacked(mat4 projection, vec4 view_pos, float world_y, bool is_gl) {
 	vec4 clip = projection * view_pos;
-	clip.z -= clamp(STACK_TOP - world_y, 0.0, STACK_TOP) * BIAS_PER_METRE * clip.w;
+	clip.z -= clamp(STACK_TOP - world_y, 0.0, STACK_TOP) * BIAS_PER_METRE * (is_gl ? 1.0 : 0.5) * clip.w;
 	return clip;
 }
 "
@@ -62,7 +65,7 @@ uniform float specular = 0.0;
 void vertex() {
 	COLOR.rgb = authored(COLOR.rgb, OUTPUT_IS_SRGB);
 	vec4 world = MODEL_MATRIX * vec4(VERTEX, 1.0);
-	POSITION = stacked(PROJECTION_MATRIX, VIEW_MATRIX * world, world.y);
+	POSITION = stacked(PROJECTION_MATRIX, VIEW_MATRIX * world, world.y, OUTPUT_IS_SRGB);
 }
 void fragment() {
 	ALBEDO = COLOR.rgb;
@@ -71,8 +74,8 @@ void fragment() {
 }
 "
 
-## The plate meets the fog-coloured void at every angle, so it stays unshaded:
-## one flat colour from any view (a lit plate shows a seam at the horizon).
+## The plate runs under the whole town and out into the haze. It stays unshaded:
+## one flat colour from any view (a lit plate whitens towards the horizon).
 const PLATE_CODE := "
 shader_type spatial;
 render_mode unshaded;
@@ -80,7 +83,7 @@ uniform vec3 color : source_color;
 " + GROUND_BIAS + "
 void vertex() {
 	vec4 world = MODEL_MATRIX * vec4(VERTEX, 1.0);
-	POSITION = stacked(PROJECTION_MATRIX, VIEW_MATRIX * world, world.y);
+	POSITION = stacked(PROJECTION_MATRIX, VIEW_MATRIX * world, world.y, OUTPUT_IS_SRGB);
 }
 void fragment() {
 	ALBEDO = color;
