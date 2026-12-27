@@ -20841,8 +20841,8 @@
 		{
 			"aabb": {
 				"max": [
-					3575.284,
-					6.0,
+					3636.12,
+					14.0,
 					514.89
 				],
 				"min": [
@@ -20851,17 +20851,17 @@
 					256.0
 				]
 			},
-			"bytes": 8664,
+			"bytes": 9212,
 			"counts": {
 				"ballast_quads": 0,
 				"creek_quads": 0,
 				"crossings": 0,
-				"dress": 5,
+				"dress": 6,
 				"ground_quads": 16,
 				"lane_quads": 0,
 				"lawn_tris": 0,
-				"massing": 4,
-				"occluders": 4,
+				"massing": 5,
+				"occluders": 5,
 				"placeholders": 0,
 				"ribbons": 5,
 				"roofs": 0,
@@ -20875,14 +20875,14 @@
 			"cx": 13,
 			"cz": 1,
 			"file": "chunk_13_1.json",
-			"sha256": "ad561487ce5af1d8be681f91a1e8339950e93a66b77864dd96ec970c9e089b51"
+			"sha256": "3679d7d36fccc5b6b4a4438dd3109da986683aee4d475bc79853028eebb65366"
 		},
 		{
 			"aabb": {
 				"max": [
-					3569.83,
-					8.0,
-					768.0
+					3640.095,
+					14.0,
+					834.795
 				],
 				"min": [
 					3319.38,
@@ -20890,17 +20890,17 @@
 					512.0
 				]
 			},
-			"bytes": 10646,
+			"bytes": 13407,
 			"counts": {
 				"ballast_quads": 0,
 				"creek_quads": 0,
 				"crossings": 0,
-				"dress": 4,
+				"dress": 13,
 				"ground_quads": 16,
 				"lane_quads": 0,
 				"lawn_tris": 0,
-				"massing": 7,
-				"occluders": 7,
+				"massing": 8,
+				"occluders": 8,
 				"placeholders": 0,
 				"ribbons": 10,
 				"roofs": 1,
@@ -20914,7 +20914,7 @@
 			"cx": 13,
 			"cz": 2,
 			"file": "chunk_13_2.json",
-			"sha256": "b008fc9e6abac958fda04b1bfee670bea20c9104a3256ebb4931353c052a8922"
+			"sha256": "c856f29c5cfb6a401b41ff41431e921bc0c8f55681fff8b942cbf7dd21268803"
 		},
 		{
 			"aabb": {
@@ -21791,10 +21791,10 @@
 	"pack_schema": "ames_core/v5",
 	"pack_version": 5,
 	"schema": "ames_chunks/v7",
-	"total_sha256": "c52f17c8aefecf529891ba4c58fe3591ec56d29ea056aedba6b9dfad94c1f2a0",
+	"total_sha256": "6a364533557df52de3c3c21efe7f7396dd39663e4fc06aeaa6a6768b9b4d20ca",
 	"totals": {
 		"ballast_quads": 2062,
-		"bytes": 16711643,
+		"bytes": 16714952,
 		"chunks": 555,
 		"creek_quads": 511,
 		"crossings": 14,
@@ -21803,14 +21803,14 @@
 			"campustown": 117,
 			"downtown": 272,
 			"lincolnway": 622,
-			"residential": 9480
+			"residential": 9482
 		},
-		"dress": 8201,
+		"dress": 8211,
 		"ground_quads": 3955,
 		"lane_quads": 3018,
 		"lawn_tris": 4647,
-		"massing": 10783,
-		"occluders": 10783,
+		"massing": 10785,
+		"occluders": 10785,
 		"placeholders": 106,
 		"ribbons": 10348,
 		"roofs": 12870,

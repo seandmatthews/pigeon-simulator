@@ -432,6 +432,10 @@ var lot_flat_tris: int = 0
 var lot_flat_lots: int = 0
 var lot_flat_clipped: int = 0
 var lot_marking_xfs: Array[Transform3D] = []
+## (T-310) The commercial lots' pavement — the undressed mapped lots the
+## `AmesPaving` builder paves (its pieces, tile and line counts, the record
+## the gate reads). Null until the finish slice builds it.
+var paving: AmesPaving = null
 ## (T-208) The tailgate-dress records, the same headless law: one transform
 ## queue per prop part (canopy slab / leg / RV body / window band / table
 ## top / cooler / flag pole / flag slab — world-local), the two palettes
@@ -706,9 +710,15 @@ func chunk_of(pos: Vector3) -> Vector2i:
 ## street/anchor clouds), so a lookup never disagrees with the baked dressing.
 func district_at(pos: Vector3) -> String:
 	var local := to_local(pos)
+	return AmesBaker._district_of(local.x, local.z, district_context())
+
+
+## The baker's district-rule context, built once on the first lookup. The
+## commercial lots' painter (`AmesPaving`) reads the same rule through it.
+func district_context() -> Dictionary:
 	if _district_ctx.is_empty():
 		_district_ctx = AmesBaker._build_context()
-	return AmesBaker._district_of(local.x, local.z, _district_ctx)
+	return _district_ctx
 
 
 ## The chunk's world-space content AABB (from the manifest), or an empty AABB
@@ -857,6 +867,7 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	lot_flat_lots = 0 ## (T-249) The lot-asphalt records rebuild with it.
 	lot_flat_clipped = 0
 	lot_marking_xfs = []
+	paving = null ## (T-310) The commercial lots' pavement rebuilds with it.
 	tailgate_tent_xfs = [] ## (T-208) The tailgate-dress records rebuild with it.
 	tailgate_tent_leg_xfs = []
 	tailgate_rv_xfs = []
@@ -1138,6 +1149,7 @@ func generate_step_finish_slice(slice_idx: int) -> void:
 			_build_reiman_butterflies() ## (T-204) The gardens' butterfly accents over the entrance beds.
 			_build_campus_lawn() ## (T-187) The lawn slab, the crossing axes' ribbons, the fountain.
 			_build_lot_asphalt() ## (T-249) Every dressed lot's asphalt — one flat family.
+			_build_commercial_lots() ## (T-310) The other commercial lots: paint only, merged per tile.
 			_build_tailgate_lots() ## (T-191) The Iowa State Center stall-marking hint + the T-208 dress.
 			_build_downtown_fabric() ## (T-192) The Main Street cornices + the maroon furniture + the blade seeds.
 			_build_rail_corridor() ## (T-194) The depot rides its chunk; this is the corridor dress: crossbucks, fence, the coal drag.
@@ -1209,6 +1221,13 @@ func _finalize_finish_report() -> void:
 		"lot_flat_lots": lot_flat_lots, ## (T-249) The dressed lots the one family paints.
 		"lot_flat_clipped": lot_flat_clipped, ## (T-249) The lots cut at the core box.
 		"lot_markings": lot_marking_xfs.size(), ## (T-191) The stall-marking hint is live.
+		## (T-310) The commercial lots' pavement: the lots that paved, its tiles,
+		## triangles and stall lines.
+		"paved_lots": paving.lot_ids.size() if paving != null else 0,
+		"paved_tiles": paving.tile_count if paving != null else 0,
+		"paved_tris": paving.triangle_count if paving != null else 0,
+		"paved_lines": paving.line_count if paving != null else 0,
+		"paved_m2": paving.paved_m2 if paving != null else 0,
 		"tailgate_tents": int(tg_counts["tents"]), ## (T-208) The gameday dress is live.
 		"tailgate_rvs": int(tg_counts["rvs"]),
 		"tailgate_tables": int(tg_counts["tables"]),
@@ -3779,6 +3798,7 @@ func _build_landmarks(chunk_root: Node3D, tile: Vector2i, center: Vector3,
 		landmark_parts[str(facts["NAME"])] = {
 			"bounds": kit.bounds(), "parts": kit.parts, "perch": kit.perch,
 			"walls": kit.walls.size(), "triangles": kit.verts.size() / 3,
+			"words": kit.words,
 		}
 
 
@@ -5131,6 +5151,62 @@ func _build_lot_flats(root: Node3D, lots: Array[PackedVector2Array]) -> void:
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)
 	lot_flat_tris = tris
+
+
+## (T-310) Everything that stands on the ground where `box` lies (pack-local
+## metres): the massing boxes of the ground records and the polygon records
+## (`_ground_polys`), as `{"parts": [[cx, cz, w, d, yaw], …], "rings":
+## [PackedVector2Array, …]}`. The commercial lots' painter clips against what
+## the town really draws there — landmark footprints and venue fixup boxes
+## included — off the same records `ground_height()` answers from. A box or
+## ring filed under two neighbouring tiles comes back twice; a clip that
+## takes the same thing out twice costs a call and changes nothing.
+func ground_blockers(box: Rect2) -> Dictionary:
+	var parts: Array = []
+	var rings: Array[PackedVector2Array] = []
+	var size := AmesBaker.CHUNK_SIZE
+	for cx: int in range(floori(box.position.x / size), floori(box.end.x / size) + 1):
+		for cz: int in range(floori(box.position.y / size), floori(box.end.y / size) + 1):
+			var boxes: PackedFloat32Array = (_chunks.get(Vector2i(cx, cz), {}) as Dictionary).get(
+					"ground", PackedFloat32Array())
+			var i := 0
+			while i < boxes.size():
+				var reach := _yawed_reach(boxes[i + 2], boxes[i + 3], boxes[i + 5])
+				if boxes[i] - reach.x <= box.end.x and boxes[i] + reach.x >= box.position.x \
+						and boxes[i + 1] - reach.y <= box.end.y \
+						and boxes[i + 1] + reach.y >= box.position.y:
+					parts.append([boxes[i], boxes[i + 1], boxes[i + 2] * 2.0,
+							boxes[i + 3] * 2.0, boxes[i + 5]])
+				i += GROUND_STRIDE
+	if _ground_poly_count != _ground_polys.size():
+		_index_ground_polys()
+	var cell := GROUND_GRID_CELL
+	for cx: int in range(floori(box.position.x / cell), floori(box.end.x / cell) + 1):
+		for cz: int in range(floori(box.position.y / cell), floori(box.end.y / cell) + 1):
+			for g: Dictionary in _ground_poly_grid.get(Vector2i(cx, cz), []):
+				var lo: Vector2 = g["lo"]
+				var hi: Vector2 = g["hi"]
+				if lo.x > box.end.x or hi.x < box.position.x \
+						or lo.y > box.end.y or hi.y < box.position.y:
+					continue
+				var ring: PackedVector2Array = g["ring"]
+				if ring.size() >= 3:
+					rings.append(ring)
+	return {"parts": parts, "rings": rings}
+
+
+## (T-310) The rest of commercial Ames: every mapped lot of 0.15 ha or more
+## that stands in a commercial district and is NOT one of the dressed lots —
+## asphalt with stall lines and nothing else (no car, stall, gap or crumb
+## joins the dressed set; the traffic graph never reads it). `AmesPaving`
+## decides and clips; this only wires it, beside the dressed lots' own painter
+## so the two never disagree about which lot is whose. One `CommercialLots`
+## root; no root at all when the pack holds nothing to pave.
+func _build_commercial_lots() -> void:
+	if parking == null:
+		return ## The parking system never built — nothing dresses, nothing paints.
+	paving = AmesPaving.new()
+	paving.build(parking, self)
 
 
 ## The stall-marking hint: rows every `LOT_ROW_PITCH` across the lot's

@@ -262,6 +262,8 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_ames_parking_census) ## T-182 — the parking census: the lot stock matches the data, the curb re-target, the dressing at its caps, the fleet's lot staging, the blinker reach, the T-147 probe.
 	await _run_scenario(_scenario_cyride_depot_yard) ## T-241 — the CyRide depot stands on its true outline and its yard parks the buses.
 	await _run_scenario(_scenario_parking_lot_asphalt) ## T-249 — every dressed lot is painted; no car stands on grass, none past the core box.
+	await _run_scenario(_scenario_commercial_lots_paved) ## T-310 — every other commercial lot of 0.15 ha or more is paved with stall lines: the rule re-derived whole-list, nothing painted over a street, a building, water or a dressed lot, one mesh per tile, paint only, inside its boot budget.
+	await _run_scenario(_scenario_duff_stores) ## T-310 — South Duff's two big stores stand as one landmark on their real outlines: the east-edge rule kept exactly them, solid on the outline and bare a metre off the front, the doors open onto pavement, only plain words drawn, every mast, pole and cart sign in a lot or on an apron on bare ground clear of streets and buildings, and no parked car under any of them.
 	await _run_scenario(_scenario_parking_boot_speedup) ## T-294 — the parking guards decide what the whole-list walks decided (curb marking, street, rail, the chain) and the derivation fits its boot budget; lot-car shapes ride the server.
 	await _run_scenario(_scenario_ames_economy_pins) ## T-183 — the economy scale: the M2 favor pins diff-proven across the build, the favor benches live at their pack-derived positions with the share loop closing, the reach gate at the spend targets.
 	await _run_scenario(_scenario_laverne_swans) ## T-185 — the LaVerne shore read + the two ambient swans: exactly 2, always in the water, the yield law, the shore polish, the dims re-pin.
@@ -672,10 +674,11 @@ func _scenario_ames_data_integrity() -> void:
 	# strip, T-204's south strip and T-205's north strip — every count's v1
 	# census pin and the strips' deltas recorded in the tickets; ames_bbox_east
 	# diff-proves the east+south stories, ames_extension_north the north
-	# story) ---
+	# story. (T-310) +2 buildings, +2 named, +2 authored: the east-edge rule
+	# keeps South Duff's two big stores, both named in the survey) ---
 	var counts: Dictionary = meta.get("counts", {})
-	if int(counts.get("buildings", 0)) != 10783:
-		bad.append("buildings=%s (v4 pin 10783; v3 4960)" % counts.get("buildings"))
+	if int(counts.get("buildings", 0)) != 10785:
+		bad.append("buildings=%s (v4 pin 10783 + T-310's 2 stores; v3 4960)" % counts.get("buildings"))
 	var named_n := 0
 	var authored_n := 0
 	for b: Dictionary in AmesDataPack.buildings():
@@ -683,10 +686,10 @@ func _scenario_ames_data_integrity() -> void:
 			named_n += 1
 		if str(b.get("class", "")) == "authored":
 			authored_n += 1
-	if named_n != 682:
-		bad.append("named_buildings=%d (v4 pin 682; v3 616)" % named_n)
-	if authored_n != 682:
-		bad.append("authored=%d (v4 pin 682 authored-named; v3 616)" % authored_n)
+	if named_n != 684:
+		bad.append("named_buildings=%d (v4 pin 682 + T-310's 2 stores; v3 616)" % named_n)
+	if authored_n != 684:
+		bad.append("authored=%d (v4 pin 682 authored-named + T-310's 2 stores; v3 616)" % authored_n)
 	if AmesDataPack.trees().size() != 6753:
 		bad.append("trees=%d (v4 pin 6753; v3 6106)" % AmesDataPack.trees().size())
 	var t1 := AmesDataPack.pois_of(1).size()
@@ -1930,14 +1933,17 @@ func _scenario_ames_filler_variants() -> void:
 	const S := "ames_filler_variants"
 	## The v4 district totals the dressing inherited (the committed manifest's
 	## own pre-T-206 totals; the bbox scenario pins their pack derivation).
+	## (T-310) +2 residential: South Duff's two big stores, kept by the
+	## east-edge rule, have their centres off every named commercial street,
+	## so the district rule files them as residential.
 	const DISTRICT_TOTALS := {
-		"residential": 9480, "lincolnway": 622, "campus": 292,
+		"residential": 9482, "lincolnway": 622, "campus": 292,
 		"downtown": 272, "campustown": 117,
 	}
 	## Today's landing, pinned exactly (re-pinned per re-bake like bbox_east).
 	const VARIANT_TOTALS := {
 		"residential/gable_hi": 4647, "residential/gable_lo": 4612,
-		"residential/parapet": 220,
+		"residential/parapet": 222, ## (T-310) +2: both stores wear the parapet.
 		"downtown/cornice": 271,
 		"campustown/parapet": 47, "campustown/flat": 47,
 		"campustown/penthouse": 23,
@@ -1946,7 +1952,7 @@ func _scenario_ames_filler_variants() -> void:
 	}
 	const DRESS_TOTALS := {
 		"porch_deck": 2100, "porch_canopy": 2100, "chimney": 1688,
-		"cornice": 377, "parapet": 1609, "screen": 304, "penthouse": 23,
+		"cornice": 377, "parapet": 1619, "screen": 304, "penthouse": 23, ## (T-310) +10 parapets: one on each of the two stores' 10 parts (the larger store's outline is nine).
 	}
 	## The baker's gable law, transcribed (no-self-test): house scale by wall
 	## height AND footprint (T-231), with the ridge-rise backstop.
@@ -3827,8 +3833,11 @@ func _scenario_ames_bbox_east() -> void:
 	const V1_PARKING_HA := 73.6
 	const V1_STREET_KM := 91.93
 	const V1_EXTRA3_KM := 99.6
-	const EAST_BUILDINGS := 711 ## v2 397 (44/3/350); the v3 south widening
-	const EAST_NAMED := 58 ##    grew the box past the strip's southern tail
+	## (T-310) +2 buildings, +2 named: the east-edge rule keeps South Duff's
+	## two big stores, whose centres lie east of the v1 edge, so the census
+	## §6 rule files them in the east strip, both named → authored.
+	const EAST_BUILDINGS := 713 ## v2 397 (44/3/350); the v3 south widening
+	const EAST_NAMED := 60 ##    grew the box past the strip's southern tail
 	const EAST_SEMI := 3 ##      (+113 SE-corner buildings) and the v4 north
 	const EAST_PROCEDURAL := 650 ## widening past its northern tail (+201
 	const EAST_TREES := 78 ##    NE-corner buildings; the east guard fires
@@ -4042,8 +4051,10 @@ func _scenario_ames_bbox_east() -> void:
 					strip_proc += 1
 	if strip != EAST_BUILDINGS or strip_named != EAST_NAMED \
 			or strip_semi != EAST_SEMI or strip_proc != EAST_PROCEDURAL:
-		bad.append("east strip split %d (%d/%d/%d) want %d (%d/%d/%d) — east of "
-				+ "the v1 edge" % [strip, strip_named, strip_semi, strip_proc,
+		## The brackets round the joined halves: `+` binds looser than `%`, so
+		## without them the format reads the second half alone and fails.
+		bad.append(("east strip split %d (%d/%d/%d) want %d (%d/%d/%d) — east of "
+				+ "the v1 edge") % [strip, strip_named, strip_semi, strip_proc,
 				EAST_BUILDINGS, EAST_NAMED, EAST_SEMI, EAST_PROCEDURAL])
 	## The south strip split, the same proof mirrored: south of the v2 south
 	## edge AND west of the v1 east edge — disjoint from the east bucket by
@@ -4067,8 +4078,8 @@ func _scenario_ames_bbox_east() -> void:
 					south_proc += 1
 	if south != SOUTH_BUILDINGS or south_named != SOUTH_NAMED \
 			or south_semi != SOUTH_SEMI or south_proc != SOUTH_PROCEDURAL:
-		bad.append("south strip split %d (%d/%d/%d) want %d (%d/%d/%d) — south "
-				+ "of the v2 edge, west of the v1 east edge" % [south,
+		bad.append(("south strip split %d (%d/%d/%d) want %d (%d/%d/%d) — south "
+				+ "of the v2 edge, west of the v1 east edge") % [south,
 				south_named, south_semi, south_proc, SOUTH_BUILDINGS,
 				SOUTH_NAMED, SOUTH_SEMI, SOUTH_PROCEDURAL])
 	## The north strip split, the same proof mirrored again (T-205): north of
@@ -4093,8 +4104,8 @@ func _scenario_ames_bbox_east() -> void:
 					north_proc += 1
 	if north != NORTH_BUILDINGS or north_named != NORTH_NAMED \
 			or north_semi != NORTH_SEMI or north_proc != NORTH_PROCEDURAL:
-		bad.append("north strip split %d (%d/%d/%d) want %d (%d/%d/%d) — north "
-				+ "of the v3 edge, west of the v1 east edge" % [north,
+		bad.append(("north strip split %d (%d/%d/%d) want %d (%d/%d/%d) — north "
+				+ "of the v3 edge, west of the v1 east edge") % [north,
 				north_named, north_semi, north_proc, NORTH_BUILDINGS,
 				NORTH_NAMED, NORTH_SEMI, NORTH_PROCEDURAL])
 	for key: String in ["buildings_east_strip", "buildings_east_strip_named",
@@ -11637,7 +11648,670 @@ static func _point_in_tri_xz(p: Vector2, a: Vector3, b: Vector3, c: Vector3) -> 
 			or (ab <= 0.0000001 and bc <= 0.0000001 and ca <= 0.0000001)
 
 
-## --- scenario (T-191 the tailgate lots) ---------------------------------------
+## --- scenario (T-310 the commercial lots) -------------------------------------
+
+
+## (T-310) The boot budget (ms) for the commercial lots' pavement
+## (`AmesPaving.build`), wall time on the gate box over a standing world — the
+## `traffic_placement_budget` law (rerun once on an idle box before believing it).
+const PAVING_BUDGET_MS := 60.0
+
+
+## (T-310) Commercial Ames is paved, and the pavement is paint only. Proves, on
+## a fresh resident world:
+## A. THE RULE, RE-DERIVED — the lots the builder takes are the ones a
+##    brute-force walk of the rule finds: every undressed mapped lot of 0.15 ha
+##    or more with a Lincoln Way, Duff or Main Street centreline point within
+##    the baker's reach of its outline where the outline's nearest point is
+##    commercial, or an edge within 40 m of the mall's walls. The walk reads
+##    the clouds whole (no cells) and asks `world.district_at`, so the
+##    builder's index and its nearest-first order answer what the rule answers.
+## B. NOTHING PAINTED OVER — every piece lies inside the core box and inside
+##    its lot, and none of its corners or edge midpoints (a hair inside the
+##    piece along its own inward normal, so the clip's boundary is no coin
+##    flip) stands on a street or rail ribbon (the world's corridor query,
+##    settled by the rectangles the bake draws), under a building
+##    (`ground_height`), on water (`is_water_at`) or on a dressed lot. The
+##    stall lines take the same tests at both ends, both quarter points and
+##    the centre.
+## C. THE SURFACE — one ArrayMesh per tile on the shared ground material, two
+##    levels only (the T-249 flat, the T-191 mark), two colours only; its
+##    triangles, lines and tiles equal the record and the report, and the
+##    asphalt covers the pieces' area.
+## D. THE STALL LINES — one stall long and a hair wide, each whole on ONE piece.
+## E. PAINT ONLY — no lot the rule takes is dressed, and the T-249 painter
+##    still paints exactly the dressed set.
+## F. THE BUDGET — a second build over the standing world reproduces the first
+##    piece for piece, inside PAVING_BUDGET_MS.
+## Red-before (no builder): `world.paving` is null and no root mounts.
+func _scenario_commercial_lots_paved() -> void:
+	const S := "commercial_lots_paved"
+	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	world.position = AMES_WORLD_OFFSET
+	add_child(world)
+	await get_tree().physics_frame
+	var paving := world.paving
+	if paving == null or world.get_node_or_null("CommercialLots") == null:
+		_check(S, false, "no commercial pavement (paving=%s) — the lots stand on lawn and dirt" % str(
+				paving != null))
+		world.queue_free()
+		return
+	var bad: PackedStringArray = PackedStringArray()
+	var dressed := world.parking
+	var core: Rect2 = AmesDataPack.core_rect()
+	var dressed_ids := {}
+	for lot: AmesParking.Lot in dressed.lots:
+		dressed_ids[lot.id] = true
+
+	## --- A. the rule, re-derived ---------------------------------------------
+	var clouds: Dictionary = AmesBaker._build_context()
+	var mall_building := AmesDataPack.building_by_id(AmesPaving.MALL_BUILDING_ID)
+	var mall: Array[PackedVector2Array] = []
+	for part: Array in AmesDataPack.building_parts(mall_building):
+		mall.append(AmesPaving._part_ring(part, AmesDataPack.building_yaw(mall_building), 0.0))
+	var expected: Array[String] = []
+	var lot_rings := {} ## Pack id → its outline, for the piece walk below.
+	for lot: Dictionary in AmesDataPack.parking():
+		var id := str(lot.get("id", ""))
+		var poly: Array = lot.get("polygon", [])
+		if poly.size() < 3 or dressed_ids.has(id) \
+				or float(lot.get("area_m2", 0.0)) < AmesPaving.MIN_LOT_AREA_M2:
+			continue
+		if _paving_rule_whole_list(poly, mall, clouds, world):
+			expected.append(id)
+			lot_rings[id] = AmesBaker._dedup_consecutive(AmesBaker._pack_points(poly))
+	for id: String in expected:
+		if not paving.candidate_ids.has(id):
+			bad.append("the rule takes lot %s, the builder does not" % id)
+	for id: String in paving.candidate_ids:
+		if not expected.has(id):
+			bad.append("the builder takes lot %s, the rule does not" % id)
+
+	## --- B. nothing painted over ---------------------------------------------
+	var outside := 0
+	var off_lot := 0
+	var on_road := 0
+	var in_wall := 0
+	var on_water := 0
+	var on_dressed := 0
+	var small := 0
+	var first := ""
+	var piece_area := 0.0
+	for piece: AmesPaving.Piece in paving.pieces:
+		var ring := piece.ring
+		piece_area += absf(_shoelace(ring))
+		if absf(_shoelace(ring)) < AmesPaving.MIN_PIECE_M2:
+			small += 1
+		## Every corner and every edge midpoint, each a hair INSIDE the piece
+		## along its own inward normal: a corner ON a blocker's edge is the
+		## clip's own boundary, not a violation, and a concave piece's mean of
+		## vertices is no guide (it can lie outside).
+		var winding := signf(_shoelace(ring))
+		var points: Array[Vector2] = []
+		var n := ring.size()
+		for i: int in n:
+			var a := ring[i]
+			var b := ring[(i + 1) % n]
+			var inward := _inward(a, b, winding)
+			points.append(a + (inward + _inward(ring[(i - 1 + n) % n], a, winding)).normalized() * 0.02)
+			points.append((a + b) * 0.5 + inward * 0.02)
+		for p: Vector2 in points:
+			var where := _paving_clear_of(p, lot_rings.get(piece.lot_id, PackedVector2Array()),
+					core, dressed, world)
+			if where == "":
+				continue
+			match where:
+				"core": outside += 1
+				"lot": off_lot += 1
+				"road": on_road += 1
+				"wall": in_wall += 1
+				"water": on_water += 1
+				"dressed": on_dressed += 1
+			if first == "":
+				first = "%s %s at %s" % [piece.lot_id, where, str(p)]
+	if small > 0:
+		bad.append("%d pieces under the %d m2 remnant cut" % [small, int(AmesPaving.MIN_PIECE_M2)])
+	if outside + off_lot + on_road + in_wall + on_water + on_dressed > 0:
+		bad.append("pavement where it must not be: %d past the core box, %d off its lot, %d on a street or rail, %d under a building, %d on water, %d on a dressed lot (first: %s)" % [
+				outside, off_lot, on_road, in_wall, on_water, on_dressed, first])
+
+	## --- C. the surface ------------------------------------------------------
+	var tris := 0
+	var line_quads := 0
+	var area_mesh := 0.0
+	var mesh_bad := 0
+	var tiles_root := world.get_node("CommercialLots/Tiles") as Node
+	var line_points: Array[Vector2] = []
+	for node: Node in tiles_root.get_children():
+		var mesh := (node as MeshInstance3D).mesh as ArrayMesh
+		if mesh == null or mesh.get_surface_count() != 1 \
+				or mesh.surface_get_primitive_type(0) != Mesh.PRIMITIVE_TRIANGLES \
+				or mesh.surface_get_material(0) != AmesMaterials.ground() \
+				or (node as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			mesh_bad += 1
+			continue
+		var arrays: Array = mesh.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var cols: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if norms.size() != verts.size() or cols.size() != verts.size() \
+				or index.size() % 3 != 0:
+			mesh_bad += 1
+			continue
+		for i: int in verts.size():
+			var flat := absf(verts[i].y - AmesWorld.LOT_FLAT_Y) < 0.0005
+			var mark := absf(verts[i].y - AmesWorld.LOT_MARK_Y) < 0.0005
+			if norms[i].dot(Vector3.UP) < 0.999 or not (flat or mark) \
+					or (not flat and (_color_gap(cols[i], AmesWorld.LOT_MARKING) > 0.02
+							or _color_gap(cols[i], AmesPaving.ASPHALT) < 0.02)) \
+					or (flat and _color_gap(cols[i], AmesPaving.ASPHALT) > 0.02):
+				mesh_bad += 1
+				break
+		var flat_count := 0
+		while flat_count + 2 < verts.size() \
+				and absf(verts[flat_count].y - AmesWorld.LOT_FLAT_Y) < 0.0005:
+			area_mesh += _tri_area_xz(verts[flat_count], verts[flat_count + 1], verts[flat_count + 2])
+			flat_count += 3
+			tris += 1
+		if flat_count % 3 != 0:
+			mesh_bad += 1
+		## The stall lines follow, four corners each: (x0, z0), (x1, z0),
+		## (x1, z1), (x0, z1). A line runs the long way: its centre, both ends
+		## and both quarter points are what the clear-of tests read.
+		var q := flat_count
+		while q + 3 < verts.size():
+			var x0 := verts[q].x
+			var x1 := verts[q + 1].x
+			var z0 := verts[q].z
+			var z1 := verts[q + 2].z
+			var upright := absf((x1 - x0) - AmesPaving.LINE_WIDTH_M) <= 0.001 \
+					and absf((z1 - z0) - AmesParking.LOT_STALL_DEPTH) <= 0.001
+			var flat_line := absf((z1 - z0) - AmesPaving.LINE_WIDTH_M) <= 0.001 \
+					and absf((x1 - x0) - AmesParking.LOT_STALL_DEPTH) <= 0.001
+			if not (upright or flat_line):
+				mesh_bad += 1
+			var mid := Vector2((x0 + x1) * 0.5, (z0 + z1) * 0.5)
+			var end_a := Vector2(mid.x, z0) if upright else Vector2(x0, mid.y)
+			var end_b := Vector2(mid.x, z1) if upright else Vector2(x1, mid.y)
+			line_points.append(mid)
+			line_points.append(end_a)
+			line_points.append(end_b)
+			line_points.append(mid.lerp(end_a, 0.5))
+			line_points.append(mid.lerp(end_b, 0.5))
+			line_quads += 1
+			q += 4
+	if mesh_bad > 0:
+		bad.append("%d mesh faults (surface, material, level, colour, normal or line size)" % mesh_bad)
+	if tris != paving.triangle_count or line_quads != paving.line_count \
+			or tiles_root.get_child_count() != paving.tile_count:
+		bad.append("mesh %d tris / %d lines / %d tiles vs record %d / %d / %d" % [
+				tris, line_quads, tiles_root.get_child_count(), paving.triangle_count,
+				paving.line_count, paving.tile_count])
+	if absf(area_mesh - piece_area) > 1.0:
+		bad.append("the asphalt covers %.1f m2, the pieces are %.1f m2" % [area_mesh, piece_area])
+	var report: Dictionary = world.last_report
+	for key: String in ["paved_lots", "paved_tiles", "paved_tris", "paved_lines"]:
+		if int(report.get(key, -1)) < 0:
+			bad.append("the report carries no %s" % key)
+	if int(report.get("paved_lots", -1)) != paving.lot_ids.size() \
+			or int(report.get("paved_tiles", -1)) != paving.tile_count \
+			or int(report.get("paved_tris", -1)) != paving.triangle_count \
+			or int(report.get("paved_lines", -1)) != paving.line_count:
+		bad.append("the report's paved_* keys disagree with the record")
+	if int(report.get("paved_m2", -1)) != paving.paved_m2:
+		bad.append("the report's paved_m2 disagrees with the record")
+
+	## --- B/D. the stall lines ------------------------------------------------
+	var off_piece := 0
+	var line_hits := [0, 0, 0, 0, 0]
+	var boxes: Array = []
+	for piece: AmesPaving.Piece in paving.pieces:
+		boxes.append(_ring_box(piece.ring))
+	var p := 0
+	while p < line_points.size():
+		var five: Array[Vector2] = []
+		for k: int in 5:
+			five.append(line_points[p + k])
+		var held := false
+		for i: int in paving.pieces.size():
+			var box: Rect2 = boxes[i]
+			if not box.has_point(five[0]):
+				continue
+			var all_in := true
+			for q: Vector2 in five:
+				if not Geometry2D.is_point_in_polygon(q, (paving.pieces[i] as AmesPaving.Piece).ring):
+					all_in = false
+					break
+			if all_in:
+				held = true
+				break
+		if not held:
+			off_piece += 1
+		for q: Vector2 in five:
+			var where := _paving_clear_of(q, PackedVector2Array(), core, dressed, world)
+			if where == "road":
+				line_hits[0] += 1
+			elif where == "wall":
+				line_hits[1] += 1
+			elif where == "water":
+				line_hits[2] += 1
+			elif where == "dressed":
+				line_hits[3] += 1
+			elif where == "core":
+				line_hits[4] += 1
+		p += 5
+	if off_piece > 0:
+		bad.append("%d stall lines do not lie whole on one piece" % off_piece)
+	if line_hits[0] + line_hits[1] + line_hits[2] + line_hits[3] + line_hits[4] > 0:
+		bad.append("stall lines on a street/rail %d, under a building %d, on water %d, on a dressed lot %d, past the core %d" % line_hits)
+
+	## --- E. paint only -------------------------------------------------------
+	for id: String in paving.candidate_ids:
+		if dressed_ids.has(id):
+			bad.append("paved lot %s is a dressed lot" % id)
+	if world.lot_flat_lots != dressed.lot_count():
+		bad.append("the T-249 painter paints %d lots, %d are dressed" % [
+				world.lot_flat_lots, dressed.lot_count()])
+
+	## --- F. the budget, and a second build that lands the same ---------------
+	var t0 := Time.get_ticks_usec()
+	var again := AmesPaving.new()
+	var second := again.build(dressed, world)
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0
+	if second == null:
+		bad.append("the second build paved nothing")
+	else:
+		second.queue_free()
+	if again.candidate_ids != paving.candidate_ids or again.lot_ids != paving.lot_ids \
+			or again.pieces.size() != paving.pieces.size() or again.triangle_count != paving.triangle_count \
+			or again.line_count != paving.line_count or again.tile_count != paving.tile_count \
+			or again.paved_m2 != paving.paved_m2:
+		bad.append("the second build differs from the first")
+	else:
+		for i: int in paving.pieces.size():
+			if again.pieces[i].lot_id != paving.pieces[i].lot_id \
+					or again.pieces[i].ring != paving.pieces[i].ring:
+				bad.append("piece %d of the second build differs" % i)
+				break
+	if ms > PAVING_BUDGET_MS:
+		bad.append("the pavement took %.1f ms > budget %.1f" % [ms, PAVING_BUDGET_MS])
+	print("SIM DATA %s: lots=%d of %d candidates, %d clipped %d dropped, pieces=%d tris=%d lines=%d tiles=%d area=%d m2; samples clear (road %d wall %d water %d dressed %d core %d off-lot %d), lines off-piece %d; second build %.1f ms (budget %.1f)" % [
+			S, paving.lot_ids.size(), paving.candidate_ids.size(), paving.clipped_lots, paving.dropped_lots,
+			paving.pieces.size(), tris, line_quads, paving.tile_count, paving.paved_m2,
+			on_road, in_wall, on_water, on_dressed, outside, off_lot, off_piece, ms, PAVING_BUDGET_MS])
+	_check(S, bad.is_empty(), "; ".join(bad) if not bad.is_empty() else "-")
+	world.queue_free()
+
+
+## (T-310) South Duff's two biggest stores stand as ONE kit landmark on their
+## real outlines, and the avenue's pole signs stand where they claim to. Proves,
+## on a fresh resident world:
+## A. THE EAST-EDGE RULE LANDED EXACTLY THEM — the pack names as kept past the
+##    centre rule (`meta.east_edge_kept`) the two ids the landmark replaces,
+##    each an authored building of the pack, and no other.
+## B. REAL SHAPES, SOLID ON THE OUTLINE — the landmark stands once; at the
+##    midpoint of every ring edge the standing surface is the store's eave one
+##    metre IN, and on every edge that faces west it is bare ground one metre
+##    OUT (the apron and the lot are paint), so what the bird lands on follows
+##    the mapped outline edge for edge.
+## C. THE DOORS OPEN ONTO PAVEMENT — a metre inside every apron edge the
+##    ground is bare (nothing solid) and outside both stores.
+## D. NO BUSINESS NAME — every word the landmark's block letters draw is a
+##    plain word (STORE, GARDEN), and it draws at least one.
+## E. THE SIGNS AND POLES — every mast, lot light and cart sign stands in a
+##    mapped lot or on an apron, on bare ground (visual only: nothing is
+##    solid, so no stall moved for it), half a metre clear of every street's
+##    asphalt and of every building box; every pole sign is blank or carries a
+##    plain word, and at least one carries one.
+## F. NO CAR SHARES THEIR GROUND — no dressing stall or gap slot of any lot
+##    puts its car's footprint over a mast, pole or cart sign; the two store
+##    lots must hold cars, or the check read nothing.
+## Red-before (no landmark): no landmark is named DuffStores.
+func _scenario_duff_stores() -> void:
+	const S := "duff_stores"
+	const PLAIN_WORDS: Array[String] = ["STORE", "GARDEN"]
+	const STORE_LOT_IDS: Array[String] = ["way/196545547", "way/196544343"]
+	const CLEAR_M := 0.5
+	var car_half := Vector2(AmesParking.DRESS_BODY_SIZE.x, AmesParking.DRESS_BODY_SIZE.z) * 0.5
+	var script: Script = null
+	for landmark: Script in AmesLandmarks.ALL:
+		if str(landmark.get_script_constant_map().get("NAME", "")) == "DuffStores":
+			script = landmark
+	if script == null:
+		_check(S, false, "no landmark is named DuffStores — the stores are plain blocks, or absent")
+		return
+	var facts: Dictionary = script.get_script_constant_map()
+	var bad: PackedStringArray = PackedStringArray()
+	var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	world.position = AMES_WORLD_OFFSET
+	add_child(world)
+	await get_tree().physics_frame
+	var rings: Array[PackedVector2Array] = [
+		_vec2_ring(facts["NORTH_RING"]), _vec2_ring(facts["SOUTH_RING"])]
+	var eaves: Array[float] = [float(facts["NORTH_EAVE"]), float(facts["SOUTH_EAVE"])]
+	var aprons: Array[PackedVector2Array] = [
+		_vec2_ring(facts["NORTH_APRON"]), _vec2_ring(facts["SOUTH_APRON"])]
+
+	## --- A. the rule kept exactly the two stores -----------------------------
+	var replaces: Array = facts["REPLACES"]
+	var kept: Array = AmesDataPack.meta().get("east_edge_kept", [])
+	if kept.size() != replaces.size():
+		bad.append("the pack says the east-edge rule kept %d buildings; the landmark replaces %d" % [
+				kept.size(), replaces.size()])
+	for id: String in replaces:
+		if not kept.has(id):
+			bad.append("%s is not among the buildings the east-edge rule kept" % id)
+		var building: Dictionary = AmesDataPack.building_by_id(id)
+		if building.is_empty() or str(building.get("class", "")) != "authored":
+			bad.append("%s is not an authored building of the pack" % id)
+	for id: Variant in kept:
+		if not replaces.has(id):
+			bad.append("the east-edge rule kept %s, which no landmark builds" % str(id))
+
+	## --- B. solid on the outline ----------------------------------------------
+	if world.find_children("HeroDuffStores", "Node3D", true, false).size() != 1:
+		bad.append("the stores do not stand exactly once")
+	var record: Dictionary = world.landmark_parts.get("DuffStores", {})
+	var eave_off := 0
+	var west_solid := 0
+	var edges := 0
+	var west_edges := 0
+	for s: int in rings.size():
+		var ring: PackedVector2Array = rings[s]
+		for i: int in ring.size():
+			var mid := (ring[i] + ring[(i + 1) % ring.size()]) * 0.5
+			var along := ring[(i + 1) % ring.size()] - ring[i]
+			var out := Vector2(along.y, -along.x).normalized()
+			if Geometry2D.is_point_in_polygon(mid + out * 0.05, ring):
+				out = -out
+			edges += 1
+			var inside := world.ground_height(world.to_global(
+					Vector3(mid.x - out.x, 0.0, mid.y - out.y)))
+			if absf(inside - eaves[s]) > 0.01:
+				eave_off += 1
+			## East of the stores lies the scenery strip; the front is what the
+			## apron and the lot must leave clear.
+			if out.x < -0.5:
+				west_edges += 1
+				if world.ground_height(world.to_global(
+						Vector3(mid.x + out.x, 0.0, mid.y + out.y))) > 0.0:
+					west_solid += 1
+	if eave_off > 0:
+		bad.append("%d of %d edge midpoints do not stand at their store's eave" % [eave_off, edges])
+	if west_solid > 0 or west_edges == 0:
+		bad.append("%d of %d west-front edge midpoints have solid ground a metre outside" % [
+				west_solid, west_edges])
+
+	## --- C. the aprons ---------------------------------------------------------
+	var apron_probes := 0
+	for apron: PackedVector2Array in aprons:
+		for i: int in apron.size():
+			var mid := (apron[i] + apron[(i + 1) % apron.size()]) * 0.5
+			var along := apron[(i + 1) % apron.size()] - apron[i]
+			var out := Vector2(along.y, -along.x).normalized()
+			if Geometry2D.is_point_in_polygon(mid + out * 0.05, apron):
+				out = -out
+			var probe := mid - out
+			if not Geometry2D.is_point_in_polygon(probe, apron):
+				continue ## The strip is narrower than a metre here.
+			apron_probes += 1
+			if world.ground_height(world.to_global(Vector3(probe.x, 0.0, probe.y))) > 0.0:
+				bad.append("something solid stands on an apron at %s" % str(probe))
+				break
+			for ring: PackedVector2Array in rings:
+				if Geometry2D.is_point_in_polygon(probe, ring):
+					bad.append("an apron probe lies inside a store at %s" % str(probe))
+					break
+	if apron_probes < 10:
+		bad.append("only %d apron probes read" % apron_probes)
+
+	## --- D. plain words only ---------------------------------------------------
+	var words: Array = record.get("words", [])
+	if words.is_empty():
+		bad.append("the landmark draws no word: its bands and signs are blank")
+	for word: Variant in words:
+		if not PLAIN_WORDS.has(str(word)):
+			bad.append("the landmark draws a word that is not a plain one")
+
+	## --- E. the signs and the poles -------------------------------------------
+	var posts: Array = [] ## [x, z, the thing's half width]
+	var lettered := 0
+	for pylon: Array in facts["PYLONS"]:
+		var word := str(pylon[6])
+		if word != "":
+			lettered += 1
+			if not PLAIN_WORDS.has(word):
+				bad.append("a pole sign carries a word that is not a plain one")
+		posts.append([float(pylon[0]), float(pylon[1]), 0.4])
+	if lettered == 0:
+		bad.append("no pole sign carries a word")
+	for at: Vector2 in facts["LIGHTS"]:
+		posts.append([at.x, at.y, 0.15])
+	for at: Vector2 in facts["CARTS"]:
+		posts.append([at.x, at.y, 0.5])
+	var lot_rings: Array[PackedVector2Array] = []
+	for lot: Dictionary in AmesDataPack.parking():
+		var poly: Array = lot.get("polygon", [])
+		if poly.size() >= 3:
+			lot_rings.append(AmesBaker._pack_points(poly))
+	var off_lot := 0
+	var solid := 0
+	var on_road := 0
+	var in_wall := 0
+	for post: Array in posts:
+		var p := Vector2(float(post[0]), float(post[1]))
+		var half := float(post[2])
+		var held := false
+		for ring: PackedVector2Array in lot_rings:
+			if Geometry2D.is_point_in_polygon(p, ring):
+				held = true
+				break
+		for ring: PackedVector2Array in aprons:
+			if Geometry2D.is_point_in_polygon(p, ring):
+				held = true
+		if not held:
+			off_lot += 1
+		if world.ground_height(world.to_global(Vector3(p.x, 0.0, p.y))) > 0.0:
+			solid += 1
+		for street: Dictionary in AmesDataPack.streets():
+			var run: Array = street.get("points", [])
+			var asphalt := float(street.get("width_m", 0.0)) * 0.5 + half + CLEAR_M
+			for k: int in run.size() - 1:
+				if _point_seg_dist(p, Vector2(float(run[k][0]), float(run[k][1])),
+						Vector2(float(run[k + 1][0]), float(run[k + 1][1]))) < asphalt:
+					on_road += 1
+					break
+		for building: Dictionary in AmesDataPack.buildings():
+			var c: Array = building["centroid"]
+			var size: Array = building["bbox_m"]
+			if absf(p.x - float(c[0])) < float(size[0]) * 0.5 + half \
+					and absf(p.y - float(c[1])) < float(size[1]) * 0.5 + half:
+				in_wall += 1
+				break
+	if off_lot + solid + on_road + in_wall > 0:
+		bad.append("posts off every lot and apron %d, on solid ground %d, on a street %d, in a building box %d" % [
+				off_lot, solid, on_road, in_wall])
+
+	## --- F. no car shares their ground ----------------------------------------
+	var checked := 0
+	var near := 0
+	var shared := 0
+	for lot: AmesParking.Lot in world.parking.lots:
+		if STORE_LOT_IDS.has(lot.id):
+			checked += lot.stalls.size() + lot.gaps.size()
+		for xf: Transform3D in lot.stalls + lot.gaps:
+			var origin := Vector2(xf.origin.x, xf.origin.z)
+			for post: Array in posts:
+				if origin.distance_to(Vector2(float(post[0]), float(post[1]))) > 8.0:
+					continue
+				near += 1
+				var local := xf.affine_inverse() * Vector3(float(post[0]), 0.0, float(post[1]))
+				if absf(local.x) < car_half.x + float(post[2]) + 0.05 \
+						and absf(local.z) < car_half.y + float(post[2]) + 0.05:
+					shared += 1
+	if checked == 0:
+		bad.append("the two store lots hold no dressing car — the ground-sharing check read nothing")
+	if shared > 0:
+		bad.append("%d cars share the ground of a mast, pole or cart sign" % shared)
+
+	print("SIM DATA %s: kept %d; %d ring edges (eave off %d), %d west-front edges (solid outside %d); apron probes %d; words %d; posts %d (off lot %d, solid %d, on street %d, in building %d), lettered signs %d; store-lot cars %d, near checks %d, shared %d" % [
+			S, kept.size(), edges, eave_off, west_edges, west_solid, apron_probes, words.size(),
+			posts.size(), off_lot, solid, on_road, in_wall, lettered, checked, near, shared])
+	_check(S, bad.is_empty(), "; ".join(bad) if not bad.is_empty() else "-")
+	world.queue_free()
+
+
+## A landmark constant's `Array[Vector2]` as the packed ring the ring tests take.
+func _vec2_ring(points: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p: Vector2 in points:
+		out.append(p)
+	return out
+
+
+## (T-310) The paving rule by brute force: the street clouds whole (no cells),
+## `world.district_at` for the district, every mall wall against every lot
+## edge. TRUE when the lot qualifies.
+func _paving_rule_whole_list(poly: Array, mall: Array[PackedVector2Array], clouds: Dictionary,
+		world: AmesWorld) -> bool:
+	var n := poly.size()
+	var lo := Vector2(INF, INF)
+	var hi := -Vector2.INF
+	var pts := PackedVector2Array()
+	for p: Array in poly:
+		var v := Vector2(float(p[0]), float(p[1]))
+		pts.append(v)
+		lo = lo.min(v)
+		hi = hi.max(v)
+	var box := Rect2(lo, hi - lo)
+	var reach := AmesPaving.MALL_LOT_REACH_M
+	for part: PackedVector2Array in mall:
+		if not _ring_box(part).grow(reach).intersects(box):
+			continue
+		for i: int in n:
+			for k: int in 4:
+				if _seg_seg_dist(pts[i], pts[(i + 1) % n], part[k], part[(k + 1) % 4]) < reach:
+					return true
+	var town := Rect2(AmesBaker.CAMPUSTOWN_X_BAND.x, AmesBaker.CAMPUSTOWN_Z_BAND.x,
+			AmesBaker.CAMPUSTOWN_X_BAND.y - AmesBaker.CAMPUSTOWN_X_BAND.x,
+			AmesBaker.CAMPUSTOWN_Z_BAND.y - AmesBaker.CAMPUSTOWN_Z_BAND.x)
+	for cloud: Array in [["lw_pts", AmesBaker.DISTRICT_DIST_LW, true],
+			["duff_pts", AmesBaker.DISTRICT_DIST_SPINE, false],
+			["main_pts", AmesBaker.DISTRICT_DIST_SPINE, false]]:
+		reach = float(cloud[1])
+		if cloud[2] and AmesBaker.DISTRICT_DIST_LW_BAND > reach \
+				and box.grow(AmesBaker.DISTRICT_DIST_LW_BAND).intersects(town):
+			reach = AmesBaker.DISTRICT_DIST_LW_BAND
+		var grown := box.grow(reach)
+		for q: Vector2 in (clouds[cloud[0]] as PackedVector2Array):
+			if not grown.has_point(q):
+				continue
+			var best := INF
+			var at := Vector2.ZERO
+			for i: int in n:
+				var near := Geometry2D.get_closest_point_to_segment(q, pts[i], pts[(i + 1) % n])
+				if near.distance_squared_to(q) < best:
+					best = near.distance_squared_to(q)
+					at = near
+			if best < reach * reach and world.district_at(world.to_global(Vector3(at.x, 0.0, at.y))) \
+					in AmesPaving.COMMERCIAL:
+				return true
+	return false
+
+
+## (T-310) Where a pack-local point stands against what the pavement must keep
+## clear of: "" when clear, else "core", "lot", "road", "wall", "water" or
+## "dressed" — the world's own queries. `lot` is the piece's own lot outline
+## (empty to skip that test, as the stall lines do).
+func _paving_clear_of(p: Vector2, lot_ring: PackedVector2Array, core: Rect2,
+		dressed: AmesParking, world: AmesWorld) -> String:
+	if core.has_area() and not core.grow(0.01).has_point(p):
+		return "core"
+	if lot_ring.size() >= 3 and not Geometry2D.is_point_in_polygon(p, lot_ring):
+		return "lot"
+	if _paving_on_road(p, world):
+		return "road"
+	if world.ground_height(world.to_global(Vector3(p.x, 0.0, p.y))) > AmesWorld.GROUND_COVER_MAX:
+		return "wall"
+	if world.is_water_at(p):
+		return "water"
+	for lot: AmesParking.Lot in dressed.lots:
+		if lot.aabb.grow(0.01).has_point(p) and Geometry2D.is_point_in_polygon(p, lot.polygon):
+			return "dressed"
+	return ""
+
+
+## (T-310) TRUE when `p` stands on drawn road: inside the ribbon rectangle of
+## a street segment (half the street's width plus the world's corridor pad)
+## or of a rail segment (the rail half width plus that pad). The world's own
+## `is_dry_corridor` is round about every joint and every end — stricter than
+## the ribbons the bake draws, which stop square at a way's last node, where
+## the pavement may meet them — so it is the prefilter here and the
+## rectangles decide.
+func _paving_on_road(p: Vector2, world: AmesWorld) -> bool:
+	if not world.is_dry_corridor(p):
+		return false
+	for street: Dictionary in AmesDataPack.streets():
+		var half := float(street.get("width_m", 11.0)) * 0.5 + AmesWorld.DRY_CORRIDOR_PAD
+		if _in_ribbon(p, street.get("points", []), half):
+			return true
+	var rail: Dictionary = AmesDataPack.rail()
+	var half := AmesWorld.RAIL_HALF_WIDTH + AmesWorld.DRY_CORRIDOR_PAD
+	for runs: Array in [rail.get("centerlines", []), rail.get("branch_centerlines", [])]:
+		for run: Variant in runs:
+			if _in_ribbon(p, run, half):
+				return true
+	return false
+
+
+## TRUE when `p` lies inside a rectangle a segment of this centreline run
+## extrudes to `half` either side — square at both ends.
+static func _in_ribbon(p: Vector2, pts: Array, half: float) -> bool:
+	for i: int in pts.size() - 1:
+		var a := Vector2(float(pts[i][0]), float(pts[i][1]))
+		var b := Vector2(float(pts[i + 1][0]), float(pts[i + 1][1]))
+		if p.x < minf(a.x, b.x) - half or p.x > maxf(a.x, b.x) + half \
+				or p.y < minf(a.y, b.y) - half or p.y > maxf(a.y, b.y) + half:
+			continue
+		var d := b - a
+		var length := d.length()
+		if length < 1e-9:
+			continue
+		if (p - a).dot(d) >= 0.0 and (p - a).dot(d) <= length * length \
+				and absf((p - a).cross(d)) <= half * length:
+			return true
+	return false
+
+
+static func _ring_box(ring: PackedVector2Array) -> Rect2:
+	var lo := Vector2(INF, INF)
+	var hi := -Vector2.INF
+	for q: Vector2 in ring:
+		lo = lo.min(q)
+		hi = hi.max(q)
+	return Rect2(lo, hi - lo)
+
+
+## (T-310) The unit normal of the edge `a → b` that points INTO a ring whose
+## shoelace area carries the sign `winding`: a counter-clockwise ring keeps
+## its interior to the left of every edge. Zero for a degenerate edge.
+static func _inward(a: Vector2, b: Vector2, winding: float) -> Vector2:
+	var d := b - a
+	if d.length_squared() < 1e-12:
+		return Vector2.ZERO
+	return d.orthogonal().normalized() * -winding
+
+
+## The shortest distance between the segments `ab` and `cd`.
+static func _seg_seg_dist(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> float:
+	if Geometry2D.segment_intersects_segment(a, b, c, d) != null:
+		return 0.0
+	return minf(minf(Geometry2D.get_closest_point_to_segment(c, a, b).distance_to(c),
+			Geometry2D.get_closest_point_to_segment(d, a, b).distance_to(d)),
+			minf(Geometry2D.get_closest_point_to_segment(a, c, d).distance_to(a),
+			Geometry2D.get_closest_point_to_segment(b, c, d).distance_to(b)))
+
 
 
 ## The stadium's painted lots: every stall line stands where a recount over the
@@ -16965,8 +17639,8 @@ func _scenario_r5_cutover_ledger() -> void:
 	## derivation authority).
 	const RING_REPORT := {
 		## R1 — the base bake + the survival re-base (T-171/T-172/T-173/T-176).
-		"buildings": 10783,
-		"crumb_spots": 31400, ## (T-302, south-town grounds) −2: the plain box at the hospital's skywalk landing and one lattice point under the re-drawn atrium are replaced; the fishing pier, moved into open water, gives the 4 lattice points back that its first placing covered. University Village: one per landmark, not per row; Welch Avenue replaces one roof more; (T-310) the mall two.  (T-234 r2) −167: the water placement guard drops
+		"buildings": 10785, ## (T-310) +2: the two big stores on South Duff, kept by the east-edge rule.
+		"crumb_spots": 31399, ## (T-310) −1: the two big stores on South Duff were two named roofs with a crumb each, and are one landmark with one. (T-302, south-town grounds) −2: the plain box at the hospital's skywalk landing and one lattice point under the re-drawn atrium are replaced; the fishing pier, moved into open water, gives the 4 lattice points back that its first placing covered. University Village: one per landmark, not per row; Welch Avenue replaces one roof more; (T-310) the mall two.  (T-234 r2) −167: the water placement guard drops
 		## the spots that used to sit ON water (the field lattice on Ada
 		## Hayden's open water, the creek ribbons' wet-side ring points, the
 		## river bank's interior lattice) and the generalized shore rings
@@ -17001,6 +17675,15 @@ func _scenario_r5_cutover_ledger() -> void:
 		"lot_flat_lots": 119, ## (T-249) every dressed lot paints
 		"lot_flat_clipped": 2, ## (T-249) the two lots past the east edge
 		"lot_markings": 14131,
+		## (T-310) The commercial lots' pavement, by the report's own keys: 53
+		## lots paved (54 pieces, 19.6 ha) in 923 triangles and 4,606 stall
+		## lines, one mesh per 256 m tile. The commercial_lots_paved row is
+		## the derivation authority.
+		"paved_lots": 53,
+		"paved_tiles": 35,
+		"paved_tris": 923,
+		"paved_lines": 4606,
+		"paved_m2": 196105,
 		"butterflies": 8,
 		"lake_pale_quads": 117,
 		"lake_reeds": 63,
@@ -17020,20 +17703,21 @@ func _scenario_r5_cutover_ledger() -> void:
 	const RING_ROOTS := ["Chunks", "Intersections", "PedZones", "Parking",
 			"Lake", "Swans", "RailCorridor", "CampusLawn", "StadiumLots",
 			"ParkingLots", ## (T-249) every dressed lot's asphalt.
+			"CommercialLots", ## (T-310) every other commercial lot's.
 			"DowntownFabric", "ReimanButterflies", "VenueSigns",
 			"VenueSignsTiers", "GhostPlaques", "StreetBlades", "CampusPlaques"]
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT
 	## committed tree — the T-207 v6 bake).
 	const BAKE_SCHEMA := "ames_chunks/v7"
-	const BAKE_SHA256 := "c52f17c8aefecf529891ba4c58fe3591ec56d29ea056aedba6b9dfad94c1f2a0" ## (T-302 re-pin: brighter ground, streets and shingles, every count unchanged; T-305 re-pin: the two city tanks moved, 4 tiles changed; T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
+	const BAKE_SHA256 := "6a364533557df52de3c3c21efe7f7396dd39663e4fc06aeaa6a6768b9b4d20ca" ## (T-310 re-pin: the two big stores on South Duff — the 2 chunks they stand in and the manifest changed, massing +2 / dress +10; T-302 re-pin: brighter ground, streets and shingles, every count unchanged; T-305 re-pin: the two city tanks moved, 4 tiles changed; T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
 	const BAKE_TILES := 555
 	const MANIFEST_TOTALS := {
-		"massing": 10783, "roofs": 12870, "dress": 8201, "trees": 8891,
+		"massing": 10785, "roofs": 12870, "dress": 8211, "trees": 8891, ## (T-310) +2 massing, one per store; +10 dress, a parapet on each of their 10 parts (the larger store's outline is nine).
 		"trail_quads": 924, "lawn_tris": 4647, "water_tris": 913, ## (T-236) 375 lakes + 538 river.
 		"placeholders": 106,
 	}
 	const DISTRICT_TOTALS := {
-		"residential": 9480, "lincolnway": 622, "campus": 292,
+		"residential": 9482, "lincolnway": 622, "campus": 292, ## (T-310) +2: the two stores' centres lie off every named commercial street, so the district rule files them as residential.
 		"downtown": 272, "campustown": 117,
 	}
 	## The bbox consts (the pack meta carries them; `ames_bbox_east` /
@@ -17095,6 +17779,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	## MeshInstances outside this metric, like the landmarks'; the poses sit
 	## north of it, so their draws did not move.
 	## (T-302) Eight chapter houses: 62 stand-in boxes and trims left, 8 draws came.
+	## (T-302) Eight chapter houses: 62 stand-in boxes and trims left, 8 draws came.
 	## (T-302) University Village: 73 stand-in
 	## buildings, 74 rows (one outline is an L), are five kit landmarks. 110
 	## massing parts and 97 roof prisms left (207 fewer instances, −15,008 B),
@@ -17115,9 +17800,16 @@ func _scenario_r5_cutover_ledger() -> void:
 	## loses); one draw leaves the cruise pose with them. The landmarks file
 	## fewer standing surfaces than the boxes and the old lobby they replace:
 	## 376 B fewer. The pier moved off the bread lattice: see crumb_spots.
+	## (T-310) The commercial lots' pavement: 35 tile meshes that are
+	## MeshInstances outside this metric, like the highway's and the
+	## landmarks'; nothing moved. The two big stores on South Duff are two
+	## massing entries the east-edge rule keeps (hidden under the landmark,
+	## so no instance or node moved) and one kit landmark: its two outlines
+	## (43 ring points) and its 51 plant boxes (4 points each) file 247
+	## polygon ground-record points, +1,976 B.
 	const AUDIT_MM_NODES := 2040
 	const AUDIT_INSTANCES := 76649
-	const AUDIT_BUFFER_BYTES := 11811096
+	const AUDIT_BUFFER_BYTES := 11813072
 	const AUDIT_MAX_MM_PER_CHUNK := 12 ## (T-302) Lincoln Way at Stanton: three landmarks share a tile.
 	const AUDIT_CRUISE_DRAWS := 881
 	const AUDIT_HOVER_DRAWS := 87

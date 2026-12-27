@@ -73,6 +73,12 @@ Pack version history:
       `highway` layer — US 30 and its ramps as scenery, which `build_streets`
       always skipped (OSM gives the road only a `ref`; the ramps are
       `motorway_link`). See "highway (T-309)" below.
+  (T-310, no version bump — the census grows by two): the east-edge rule
+      (`reaches_in_from_east`). A footprint the centre rule leaves out is
+      kept when it straddles the core's EAST edge and no other, is 2,000 m²
+      or more, and part of its outline lies inside the core. It lands Target
+      and Walmart on South Duff; each census count moves by those two
+      (CENSUS_PINNED carries the arithmetic).
 
    (T-312, no version bump — the same law once more): the `landcover` layer:
        the mapped woods, scrub, grassland, wetland and farmland polygons with
@@ -151,6 +157,19 @@ CENSUS_V2_SOUTH = 42.0120
 # more; the const is stamped into meta the same way (T-205).
 CENSUS_V3_NORTH = 42.0355
 
+# (T-310) THE EAST-EDGE RULE. The census keeps a building when the bbox centre
+# of its footprint lies in the core. South Duff's two biggest stores stand a
+# few metres outside it: their centres fall east of the edge while their
+# outlines reach 40 m and more into the map, so the town ended at their
+# doorsteps. A building the centre rule leaves out is kept as well when its
+# footprint straddles the EAST edge and no other, is EAST_EDGE_MIN_AREA_M2 or
+# more, and part of its outline lies inside the core (a node in the core, or
+# an edge crossing the east boundary). Only the east edge, and only big boxes:
+# the sheds and garages mapped past it stay out, and so does every building
+# off the south, north and west edges. It lands Target and Walmart; the census
+# counts move by those two (CENSUS_PINNED carries the arithmetic).
+EAST_EDGE_MIN_AREA_M2 = 2000.0
+
 # --- coordinate convention (master plan §2) — THE transform -----------------
 
 SCALE_LAT = 42.02  # equirectangular scale latitude
@@ -175,6 +194,27 @@ def local_to_lonlat(x, z):
 def in_core(p, margin=0.0):
     return (CORE[0] - margin <= p[0] <= CORE[2] + margin
             and CORE[1] - margin <= p[1] <= CORE[3] + margin)
+
+
+def reaches_in_from_east(pts):
+    """(T-310) TRUE when a building the centre rule leaves out reaches into
+    the core across its EAST edge: the footprint straddles that edge and no
+    other, it is EAST_EDGE_MIN_AREA_M2 or more, and a node of its outline
+    lies in the core or one of its edges crosses the east boundary."""
+    if in_core(bbox_center(pts)):
+        return False
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    if not (min(xs) < CORE[2] <= max(xs) and min(ys) >= CORE[1] and max(ys) <= CORE[3]):
+        return False ## Not astride the east edge alone.
+    ring = ring_of(pts) if is_closed(pts) else pts
+    if shoelace_m2(ring) < EAST_EDGE_MIN_AREA_M2:
+        return False ## A shed or a garage past the edge.
+    for i in range(len(ring)):
+        if in_core(ring[i]) or seg_intersection(ring[i], ring[(i + 1) % len(ring)],
+                                                (CORE[2], CORE[1]), (CORE[2], CORE[3])):
+            return True
+    return False
 
 
 # --- census geometry helpers (verbatim rules from ames_census.py) -----------
@@ -406,7 +446,9 @@ def build_streets(nodes, ways):
 
 
 def collect_building_set(nodes, ways, rels):
-    """The census buildings mode: footprint bbox centroid inside the core.
+    """The census buildings mode: footprint bbox centroid inside the core —
+    and, since T-310, a footprint that reaches into the core across the east
+    edge (`reaches_in_from_east`).
 
     `pts` stays what it always was — the way's nodes, or every member way's
     nodes concatenated in member order — because `centroid` and `bbox_m`
@@ -424,7 +466,7 @@ def collect_building_set(nodes, ways, rels):
         if len(pts) < 2:
             continue
         c = bbox_center(pts)
-        if in_core(c):
+        if in_core(c) or reaches_in_from_east(pts):
             blds.append({"id": f"way/{wid}", "tags": t, "pts": pts, "c": c,
                          "rings": {"outer": [list(w.get("nodes", []))], "inner": []}})
     for rid in sorted(rels):
@@ -443,7 +485,7 @@ def collect_building_set(nodes, ways, rels):
         if not pts:
             continue
         c = bbox_center(pts)
-        if in_core(c):
+        if in_core(c) or reaches_in_from_east(pts):
             blds.append({"id": f"relation/{rid}", "tags": t, "pts": pts, "c": c,
                          "rings": rings})
     return blds
@@ -3838,16 +3880,18 @@ CENSUS_PINNED = {
     # (build_buildings — the east guard fires first, so the box's NE-corner
     # growth rides the EAST strip bucket, and the north strip is the
     # CSV-less set west of the v1 east edge).
-    "buildings": 10783,         # v3 4960 + north strip 5622 + the east
-                                # strip's NE-corner growth 201
-    "named_buildings": 682,     # v3 616 + 65 north named + 1 east NE-growth
-    "east_strip_buildings": 711,    # v3 510 + 201 NE-corner buildings (the
-                                    # north widening grew the box past the
-                                    # east strip's own northern tail; the
-                                    # east guard still fires first)
-    "east_strip_named": 58,     # v3 57 + 1
+    "buildings": 10785,         # v4 10783 (v3 4960 + north strip 5622 + the
+                                # east strip's NE-corner growth 201) + Target
+                                # and Walmart, kept by T-310's east-edge rule
+    "named_buildings": 684,     # v4 682 (v3 616 + 65 north named + 1 east
+                                # NE-growth) + the two stores' OSM names
+    "east_strip_buildings": 713,    # v4 711 (v3 510 + 201 NE-corner
+                                    # buildings) + the two stores: their
+                                    # centres lie east of the v1 edge, so
+                                    # they ride the east strip's §6 rule
+    "east_strip_named": 60,     # v4 58 (v3 57 + 1) + the two stores
     "east_strip_semi_tagged": 3,    # unchanged
-    "east_strip_procedural": 650,   # v3 450 + 200
+    "east_strip_procedural": 650,   # unchanged (v3 450 + 200)
     "south_strip_buildings": 713,   # v3 0 — unchanged: the north widening
                                     # cannot touch the south strip (the
                                     # guards are disjoint per building)
@@ -4168,6 +4212,14 @@ def main():
                                "joins named water bodies (>= 1 ha) and the "
                                "north parks' trails (build_water / "
                                "build_trails).",
+            "east_edge_note": "T-310 (no version bump — the census grew by "
+                              "two): a footprint the centre rule leaves out "
+                              "is kept when it straddles the core's EAST edge "
+                              "and no other, is 2,000 m² or more, and part of "
+                              "its outline lies inside the core. It lands the "
+                              "two biggest stores on South Duff; "
+                              "east_edge_kept names them.",
+            "east_edge_kept": sorted(b["id"] for b in blds if not in_core(b["c"])),
             "water_river_note": "T-236 (no version bump — an array grows, "
                                 "the schema does not): the South Skunk "
                                 "River joins water[] as kind=river, LAST, "
