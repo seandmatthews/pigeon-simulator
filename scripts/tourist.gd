@@ -117,6 +117,12 @@ const SIM_LOD_DIST_MOBILE := 90.0
 var _phase: float = 0.0
 var _lod_primed_ticks: int = 0
 
+static var _shared_shirt_mats: Dictionary = {} ## (T-336) Shared StandardMaterial3D by [base_mat, Color].
+
+var _calm_mat: StandardMaterial3D = null
+var _panic_mat: StandardMaterial3D = null
+var _buzz_player: Player = null
+
 @onready var _visual: PeopleRig = $Visual
 @onready var _body_mesh: MeshInstance3D = _visual.body_mesh
 @onready var _arm_l: MeshInstance3D = _visual.arm_l_rigid
@@ -140,14 +146,12 @@ func _ready() -> void:
 	_cap.mesh = PeopleRig.hair_cap_mesh(_visual.head_aabb(),
 			PeopleRig.HAIR_CAP_BASE_DROP, _cap.mesh.surface_get_material(0))
 	_visual.mount_prop(_cap, PeopleRig.Mount.HEAD)
-	# Per-tourist shirt material: the palette tint and later the panic flush,
-	# without touching the shared scene material. (T-113) It stays the TORSO
-	# material for every class; the special classes split the ARMS onto their
-	# own material so the two-color pairing reads — the panic flush stays a
-	# torso-only binary write and the arms keep their class colors mid-panic.
-	var mat: StandardMaterial3D = _body_mesh.mesh.surface_get_material(0).duplicate()
-	mat.albedo_color = shirt_color
-	_body_mesh.material_override = mat
+	# (T-336) Shared shirt material by palette/class color + one shared panic
+	# flush material swapped on panic — zero per-tourist material duplication.
+	var base_mat := _body_mesh.mesh.surface_get_material(0)
+	_calm_mat = _shared_shirt_mat(base_mat, shirt_color)
+	_panic_mat = _shared_shirt_mat(base_mat, PANIC_TINT)
+	_body_mesh.material_override = _calm_mat
 	match citizen_class:
 		CitizenClass.Kind.VISITOR:
 			_dress_arms(CitizenClass.TEAM_GOLD \
@@ -157,19 +161,29 @@ func _ready() -> void:
 			_dress_arms(CitizenClass.TEAM_GOLD)
 			_cap.visible = true ## The gold cap tops the head-to-toe stack (research: steeler-superfan.jpg).
 		_:
-			_arm_l.material_override = mat
-			_arm_r.material_override = mat
+			_arm_l.material_override = _calm_mat
+			_arm_r.material_override = _calm_mat
 	if carries_finger:
 		_mitt.visible = true
 		_arm_r_raise = 1.0 ## The permanent baseline raise — the mitt rides above the head line while strolling (the rig aims the raised arm; T-113).
+	_buzz_zone.body_entered.connect(_on_buzz_body_entered)
+	_buzz_zone.body_exited.connect(_on_buzz_body_exited)
+
+
+static func _shared_shirt_mat(base: Material, color: Color) -> StandardMaterial3D:
+	var key := [base, color]
+	if _shared_shirt_mats.has(key):
+		return _shared_shirt_mats[key] as StandardMaterial3D
+	var mat := base.duplicate() as StandardMaterial3D
+	mat.albedo_color = color
+	_shared_shirt_mats[key] = mat
+	return mat
 
 
 ## Puts the class's arm color on both arms (T-113): a separate material from
 ## the torso so the pairing — not any single albedo — is the class read.
 func _dress_arms(arm_color: Color) -> void:
-	var arm_mat: StandardMaterial3D = _body_mesh.material_override.duplicate() \
-			as StandardMaterial3D
-	arm_mat.albedo_color = arm_color
+	var arm_mat := _shared_shirt_mat(_body_mesh.mesh.surface_get_material(0), arm_color)
 	_arm_l.material_override = arm_mat
 	_arm_r.material_override = arm_mat
 
@@ -349,16 +363,28 @@ func _panic(delta: float) -> void:
 		_retarget_nearest_waypoint()
 
 
+func _on_buzz_body_entered(body: Node3D) -> void:
+	if body is Player:
+		_buzz_player = body as Player
+
+
+func _on_buzz_body_exited(body: Node3D) -> void:
+	if body == _buzz_player:
+		_buzz_player = null
+
+
 ## The pigeon crossing the buzz zone faster than buzz_speed — a near miss, not
 ## a landing — earns a flinch duck. Panicking tourists are too busy to flinch.
+## (T-336) Signal-tracked player reference instead of 60 Hz overlap polling.
 func _check_buzz() -> void:
-	for body in _buzz_zone.get_overlapping_bodies():
-		if body is Player and body.velocity.length() >= buzz_speed:
-			buzz_count += 1
-			_buzz_cd = buzz_cooldown
-			mood = Mood.FLINCH
-			_flinch_left = flinch_seconds
-			return
+	if _buzz_player == null or not is_instance_valid(_buzz_player):
+		_buzz_player = null
+		return
+	if _buzz_player.velocity.length() >= buzz_speed:
+		buzz_count += 1
+		_buzz_cd = buzz_cooldown
+		mood = Mood.FLINCH
+		_flinch_left = flinch_seconds
 
 
 func _face(dir: Vector3, delta: float, rate: float) -> void:
@@ -389,11 +415,12 @@ func _animate(delta: float) -> void:
 	_visual.rotation.x = _arm_raise * 0.3 ## Lean into the sprint.
 	var duck := flinch_squash if mood == Mood.FLINCH else 1.0
 	_visual.scale.y = lerpf(_visual.scale.y, duck, 1.0 - exp(-18.0 * delta))
-	var mat := _body_mesh.material_override as StandardMaterial3D
-	## (T-055) The tint is a hard binary — calm is always shirt_color, panic
-	## always PANIC_TINT — so it is written only when the state flips, not on
-	## every physics tick. The bob/arm/lean/scale writes above stay per-frame:
-	## they change continuously by design.
-	if mat != null and panicking != _tint_panic:
-		mat.albedo_color = PANIC_TINT if panicking else shirt_color
+	## (T-055, T-336) Swap between the shared calm and panic materials only when
+	## the state flips (never mutating a shared material in place).
+	if panicking != _tint_panic:
+		var target_mat := _panic_mat if panicking else _calm_mat
+		_body_mesh.material_override = target_mat
+		if citizen_class == CitizenClass.Kind.CIVILIAN:
+			_arm_l.material_override = target_mat
+			_arm_r.material_override = target_mat
 		_tint_panic = panicking

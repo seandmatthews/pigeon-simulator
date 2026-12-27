@@ -283,6 +283,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_draw_call_consolidation) ## T-332 — Landcover clumps, Intersections static furniture/paint, and StreetBlades plates/posts are consolidated into bucketed MultiMeshes within strict draw-call ceilings.
 	await _run_scenario(_scenario_unranged_world_geometry) ## T-333 — every GeometryInstance3D under AmesWorld has a visibility_range_end except the ground plate and city-wide monolithic LotFlats/SignalLamps.
 	await _run_scenario(_scenario_streamed_mount_and_tree_buffer) ## T-334 — streamed mounts skip discarded baked record builders, and bulk `_build_trees()` buffer matches per-instance transforms/colors.
+	await _run_scenario(_scenario_citizen_rig_sharing_and_signals) ## T-336 — PeopleRig caches 12x6 hair caps, Tourist/Elder share palette materials with isolated panic swap, and buzz/presence zones are signal-driven.
 	await _run_scenario(_scenario_r3_cutover_swap_set) ## T-196 — the R3 cutover: the ring's swap set complete (every hero ticket's slot swapped, zero orphan placeholders at hero positions), the supersede identity against the ring table, the honest LOD0 remainder intact.
 	await _run_scenario(_scenario_sign_text_legibility) ## T-197 — the sign capability: typology scenes at their pinned dims and letter heights, faces on the bundled OFL font at cap-true pixel sizes, the legibility budget locked per typology.
 	await _run_scenario(_scenario_credits_screen_content) ## T-197 — the credits screen: the three attribution classes (OSM, photos, font) live on the title screen.
@@ -21371,8 +21372,8 @@ func _scenario_hair_caps_round_the_skull() -> void:
 	var locks_ok: bool = is_equal_approx(PeopleRig.HAIR_CAP_SINK, 0.08) \
 			and is_equal_approx(PeopleRig.HAIR_CAP_HEIGHT, 0.10) \
 			and is_equal_approx(PeopleRig.HAIR_CAP_BASE_DROP, -0.03) \
-			and PeopleRig.HAIR_CAP_RADIAL_SEGMENTS == 24 \
-			and PeopleRig.HAIR_CAP_RINGS == 12 \
+			and PeopleRig.HAIR_CAP_RADIAL_SEGMENTS == 12 \
+			and PeopleRig.HAIR_CAP_RINGS == 6 \
 			and is_equal_approx(PeopleRig.HAIR_CAP_SINK,
 					-PeopleRig.HEAD_PROP_LIFT - PeopleRig.HAIR_CAP_BASE_DROP)
 	## --- the elder's white cap --------------------------------------------
@@ -31042,6 +31043,70 @@ func _scenario_streamed_mount_and_tree_buffer() -> void:
 	AmesWorld.stream_override = prev_override
 	print("SIM DATA %s: checked_chunks=%d checked_trees=%d max_err=%.7f streamed_skips=%d" % [
 			S, checked_chunks, checked_trees, max_err, after_chunks])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-336) Verifies citizen rig mesh/material sharing and signal-driven Area3D
+## tracking on Tourist and Elder.
+func _scenario_citizen_rig_sharing_and_signals() -> void:
+	const S := "citizen_rig_sharing_and_signals"
+	var bad := PackedStringArray()
+	var tourist_scene := load("res://scenes/tourist.tscn") as PackedScene
+	var elder_scene := load("res://scenes/elder.tscn") as PackedScene
+	var t1 := tourist_scene.instantiate() as Tourist
+	var t2 := tourist_scene.instantiate() as Tourist
+	t1.shirt_color = Color(0.25, 0.45, 0.85)
+	t2.shirt_color = Color(0.25, 0.45, 0.85)
+	t1.position = Vector3(80.0, 0.0, 80.0)
+	t2.position = Vector3(84.0, 0.0, 80.0)
+	add_child(t1)
+	add_child(t2)
+	var e1 := elder_scene.instantiate() as Elder
+	var e2 := elder_scene.instantiate() as Elder
+	e1.cardigan_color = Color(0.55, 0.42, 0.34)
+	e2.cardigan_color = Color(0.55, 0.42, 0.34)
+	e1.position = Vector3(90.0, 0.0, 80.0)
+	e2.position = Vector3(94.0, 0.0, 80.0)
+	add_child(e1)
+	add_child(e2)
+	await get_tree().process_frame
+	if not is_same(t1._cap.mesh, t2._cap.mesh):
+		bad.append("tourists did not share cached hair_cap_mesh")
+	if not is_same(e1._hair.mesh, e2._hair.mesh):
+		bad.append("elders did not share cached hair_cap_mesh")
+	var cap_tris := t1._cap.mesh.get_faces().size() / 3
+	if cap_tris > 180 or cap_tris < 96:
+		bad.append("hair_cap_mesh tris=%d outside [96, 180] (was 624)" % cap_tris)
+	if not is_same(t1._body_mesh.material_override, t2._body_mesh.material_override):
+		bad.append("same-shirt tourists did not share StandardMaterial3D")
+	if not is_same(e1._torso.material_override, e2._torso.material_override):
+		bad.append("same-cardigan elders did not share StandardMaterial3D")
+	## Panic on t1 must swap t1 to PANIC_TINT without mutating t2's calm material.
+	t1.on_splatted(Vector3(1.0, -5.0, 0.0))
+	t1._animate(0.016)
+	var t1_mat := t1._body_mesh.material_override as StandardMaterial3D
+	var t2_mat := t2._body_mesh.material_override as StandardMaterial3D
+	if t1_mat == null or not t1_mat.albedo_color.is_equal_approx(Tourist.PANIC_TINT):
+		bad.append("panicking tourist did not swap to PANIC_TINT")
+	if t2_mat == null or not t2_mat.albedo_color.is_equal_approx(t2.shirt_color):
+		bad.append("panicking t1 mutated shared calm material on t2")
+	## Signal-driven Area3D wiring (zero get_overlapping_bodies polling).
+	if not t1._buzz_zone.body_entered.is_connected(t1._on_buzz_body_entered) \
+			or not t1._buzz_zone.body_exited.is_connected(t1._on_buzz_body_exited):
+		bad.append("Tourist BuzzZone missing signal connections")
+	if not e1._zone.body_entered.is_connected(e1._on_presence_body_entered) \
+			or not e1._zone.body_exited.is_connected(e1._on_presence_body_exited):
+		bad.append("Elder PresenceZone missing signal connections")
+	var t_src := FileAccess.get_file_as_string("res://scripts/tourist.gd")
+	var e_src := FileAccess.get_file_as_string("res://scripts/elder.gd")
+	if t_src.contains("get_overlapping_bodies") or e_src.contains("get_overlapping_bodies"):
+		bad.append("Tourist or Elder still calls get_overlapping_bodies()")
+	t1.free()
+	t2.free()
+	e1.free()
+	e2.free()
+	print("SIM DATA %s: cap_tris=%d (was 624, -%.1f%%) shared_cap=true shared_mat=true signals=true" % [
+			S, cap_tris, (1.0 - float(cap_tris) / 624.0) * 100.0])
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 

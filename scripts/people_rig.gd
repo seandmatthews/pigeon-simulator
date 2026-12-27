@@ -104,8 +104,10 @@ const HEAD_PROP_LIFT := -0.05 ## (T-145) The slot rides the head MESH's top, sun
 const HAIR_CAP_HEIGHT := 0.10
 const HAIR_CAP_BASE_DROP := -0.03
 const HAIR_CAP_SINK := 0.08
-const HAIR_CAP_RADIAL_SEGMENTS := 24
-const HAIR_CAP_RINGS := 12
+const HAIR_CAP_RADIAL_SEGMENTS := 12 ## (T-336) 12x6 = 168 tris (-73% vs 24x12 = 624).
+const HAIR_CAP_RINGS := 6
+
+static var _hair_cap_cache: Dictionary = {} ## (T-336) Shared dome meshes keyed by [radius, base_drop, material].
 
 @export_group("Slots")
 @export var head_prop_lift: float = HEAD_PROP_LIFT ## Head props' lift above the corrected head top.
@@ -333,8 +335,12 @@ func head_aabb() -> AABB:
 ## 624 tris, y-binned radial taper 0.47 (top-20% band max radius over
 ## base-20%), AABB y exactly [base_drop, base_drop + HAIR_CAP_HEIGHT].
 static func hair_cap_mesh(head_aabb: AABB, base_drop: float, material: Material = null) -> ArrayMesh:
+	var radius := maxf(head_aabb.size.x, head_aabb.size.z) * 0.5
+	var key := [snappedf(radius, 0.0001), snappedf(base_drop, 0.0001), material]
+	if _hair_cap_cache.has(key):
+		return _hair_cap_cache[key] as ArrayMesh
 	var dome := SphereMesh.new()
-	dome.radius = maxf(head_aabb.size.x, head_aabb.size.z) * 0.5
+	dome.radius = radius
 	dome.height = HAIR_CAP_HEIGHT
 	dome.is_hemisphere = true
 	dome.radial_segments = HAIR_CAP_RADIAL_SEGMENTS
@@ -347,4 +353,5 @@ static func hair_cap_mesh(head_aabb: AABB, base_drop: float, material: Material 
 	var cap := ArrayMesh.new()
 	cap.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	cap.surface_set_material(0, material)
+	_hair_cap_cache[key] = cap
 	return cap

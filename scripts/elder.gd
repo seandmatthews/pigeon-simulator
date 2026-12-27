@@ -167,9 +167,12 @@ var _slide: float = 0.0 ## (T-163) The eased seated fore-aft slide (SEAT_SLIDE w
 const SIM_LOD_DIST_DESKTOP := 140.0
 const SIM_LOD_DIST_MOBILE := 90.0
 
+static var _shared_cardigan_mats: Dictionary = {} ## (T-336) Shared StandardMaterial3D by [base_mat, Color].
+
 var _stall_left: float = 0.5
 var _stall_pos := Vector3.ZERO
 var _lod_settled_ticks: int = 0
+var _present_player: Player = null
 
 @onready var _zone: Area3D = $PresenceZone
 @onready var _zone_shape: CollisionShape3D = $PresenceZone/Shape
@@ -198,13 +201,33 @@ func _ready() -> void:
 	_visual.adopt(_cane)
 	_cane.rotation.z = -0.08
 	_visual.rotation.x = HUNCH_SEATED
-	## Per-elder cardigan material: the palette tint, without touching the
-	## shared scene material (the tourist's pattern).
-	var mat: StandardMaterial3D = _torso.mesh.surface_get_material(0).duplicate()
-	mat.albedo_color = cardigan_color
+	## (T-336) Shared cardigan material by palette color — zero per-elder copy.
+	var mat := _shared_cardigan_mat(_torso.mesh.surface_get_material(0), cardigan_color)
 	_torso.material_override = mat
 	_arm_near.material_override = mat
 	_arm_far.material_override = mat
+	_zone.body_entered.connect(_on_presence_body_entered)
+	_zone.body_exited.connect(_on_presence_body_exited)
+
+
+static func _shared_cardigan_mat(base: Material, color: Color) -> StandardMaterial3D:
+	var key := [base, color]
+	if _shared_cardigan_mats.has(key):
+		return _shared_cardigan_mats[key] as StandardMaterial3D
+	var mat := base.duplicate() as StandardMaterial3D
+	mat.albedo_color = color
+	_shared_cardigan_mats[key] = mat
+	return mat
+
+
+func _on_presence_body_entered(body: Node3D) -> void:
+	if body is Player:
+		_present_player = body as Player
+
+
+func _on_presence_body_exited(body: Node3D) -> void:
+	if body == _present_player:
+		_present_player = null
 
 
 func _physics_process(delta: float) -> void:
@@ -271,11 +294,12 @@ func _is_far() -> bool:
 
 ## A GROUNDED pigeon inside the PresenceZone — the same land-and-peck rule
 ## the bread crumbs use (T-005): a fly-through is not company.
+## (T-336) Signal-tracked player reference instead of 60 Hz overlap polling.
 func _pigeon_present() -> bool:
-	for body in _zone.get_overlapping_bodies():
-		if body is Player and body.is_grounded:
-			return true
-	return false
+	if _present_player == null or not is_instance_valid(_present_player):
+		_present_player = null
+		return false
+	return _present_player.is_grounded
 
 
 ## Trust paid off: toss `crumbs_per_share` ordinary crumbs to the pavement in
