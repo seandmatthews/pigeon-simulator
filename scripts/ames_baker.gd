@@ -10,37 +10,60 @@ class_name AmesBaker
 ## on the same machine produce byte-identical files, proven per chunk by the
 ## SHA-256 determinism manifest (`ames_bake_determinism`, Gate 1b).
 ##
-## What each chunk carries (ames_chunks/v6 — v5 plus the T-207 tree-canopy
-## family `trees`; v5 carried the T-206 filler-dressing families `roofs`
-## (gable prisms) and `dress` (porch/cornice/parapet/screen/penthouse boxes);
-## v3 carried the T-205 trail_quads family; v2 before that carried the T-175
-## placeholder family and the massing `a` flag; every family is optional at
-## read time):
-## - `massing`: ONE axis-aligned box per building footprint — position,
-##   size, district and vertex color (city.gd's MultiMesh + vertex-color
-##   house style, ported to data), plus `a` (T-175): TRUE when the building
-##   is one of the 512 AUTHORED buildings — the renderer gives those boxes
-##   collision (the placeholder slots heroes replace in R3, the roof-crumb
-##   hosts T-176 files under). Procedural filler gets the census §7.4
-##   level ladder (bbox+levels, footprint bands where OSM tags nothing);
-##   authored buildings get their bbox massing too — the 8 hero buildings'
-##   bbox boxes are SUPERSeded by their true-dim silhouettes (the renderer
-##   hides the ids the manifest's `heroes` list names), the rest stay the
-##   LOD0 fallback exactly as before. (T-206) every non-hero entry also
-##   carries `v` — its district-variant id (see VARIANT_* below); the
-##   footprint/height/color fields are UNCHANGED by dressing.
-## - `roofs`: (T-206) ONE gable prism per residential house — the §3.6
-##   gable/hip roof form over the box top. Unit-prism instances (the
-##   renderer's own mesh), `a` = ridge axis ("x"|"z"), `p` = eave center at
-##   the box top, `s` = [ridge_len, span, ridge_h] in ridge-axis order, `c`
-##   = the shingle color. Visual-only: no collider, no ground record, no
-##   occluder, no roof-crumb host (the crumbs keep their T-176 box-top law).
+## What each chunk carries (ames_chunks/v7 — v6 plus the T-303 building
+## outline fields `r`/`q`/`st`/`w`/`t`/`rc` on massing and `r` on roofs and
+## dress; v6 carried the T-207 tree-canopy family `trees`; v5 carried the
+## T-206 filler-dressing families `roofs` (gable prisms) and `dress`
+## (porch/cornice/parapet/screen/penthouse boxes); v3 carried the T-205
+## trail_quads family; v2 before that carried the T-175 placeholder family
+## and the massing `a` flag; every family is optional at read time):
+## - `massing`: ONE entry per building — the north-aligned bounding box
+##   (position, size, district and vertex color: city.gd's MultiMesh +
+##   vertex-color house style, ported to data), plus the outline fields the
+##   renderer draws the walls from (T-303). `p`/`s` STAY the bbox: the
+##   census recompute, the hero slots and every bbox consumer read them.
+##   - `a` (T-175): TRUE when the building is one of the 512 AUTHORED
+##     buildings — the renderer gives those boxes collision (the placeholder
+##     slots heroes replace in R3, the roof-crumb hosts T-176 files under).
+##     Procedural filler gets the census §7.4 level ladder (bbox+levels,
+##     footprint bands where OSM tags nothing); authored buildings get
+##     their bbox massing too — the 8 hero buildings' bbox boxes are
+##     SUPERSeded by their true-dim silhouettes (the renderer hides the ids
+##     the manifest's `heroes` list names), the rest stay the LOD0 fallback
+##     exactly as before.
+##   - `v` (T-206): every non-hero entry's district-variant id (see
+##     VARIANT_* below); the footprint/height/color fields are UNCHANGED by
+##     dressing.
+##   - `r` (T-303): the building's yaw in radians — Godot's rotation about
+##     +Y of its local frame — omitted when 0.
+##   - `q` (T-303): the walls as disjoint `[x, z, w, d]` rectangles in world
+##     metres (w along the yawed local x, d along its local z), largest
+##     first. OMITTED when the building IS its bbox — one axis-aligned box
+##     the size of `s` at `p` — which is most of the town; the renderer
+##     then draws `p`/`s` alone. A present `q` REPLACES the box as the
+##     drawn, collided, occluding, walkable shape: one instance per part.
+##   - `st` (T-303): storeys, an integer — the OSM/facts `levels`, else
+##     derived from the height (4 m a storey), else the footprint band.
+##   - `w`, `t`, `rc` (T-303): the facts file's window style and trim/roof
+##     colors (`[r, g, b]` like `c`), omitted when the facts carry none. A
+##     facts wall color replaces the palette pick in `c`, the same way the
+##     palette lands (sRGB components as floats — whatever converts the
+##     palette converts these).
+## - `roofs`: (T-206) the gable prisms — the §3.6 gable/hip roof form over
+##   the wall top. Unit-prism instances (the renderer's own mesh), `a` =
+##   ridge axis ("x"|"z") in the BUILDING'S LOCAL frame, `r` (T-303) its
+##   yaw when not 0, `p` = eave center at the wall top, `s` = [ridge_len,
+##   span, ridge_h] in ridge-axis order, `c` = the shingle color.
+##   Visual-only: no collider, no ground record, no occluder, no roof-crumb
+##   host (the crumbs keep their T-176 box-top law).
 ## - `dress`: (T-206) the per-district dressing boxes — porches (deck +
 ##   canopy, §3.6/the house portraits), cornice bands (§3.2), parapets
 ##   (§3.3), rooftop mechanical screens (§3.7), penthouses (§3.3) — ONE box
 ##   each (`role` names it), vertex-colored, visual-only like the roofs.
-##   Both families SKIP the hero buildings entirely: the silhouettes
-##   supersede 1:1 at every layer (the T-175 law).
+##   (T-303) cornice and parapet slabs go ONE PER PART; screens and
+##   penthouses sit on the largest part; `r` (when not 0) is the yaw the
+##   box's `s` is measured in. Both families SKIP the hero buildings
+##   entirely: the silhouettes supersede 1:1 at every layer (the T-175 law).
 ## - `ribbons`: street centerlines pre-extruded to asphalt quads at the
 ##   pack's per-class widths (primary 20 m four-lane … residential 11 m).
 ## - `lane_quads`: (T-174) center dashes on the four named arterials ONLY
@@ -69,8 +92,11 @@ class_name AmesBaker
 ##   rule says a district other than the residential seed stands (the
 ##   ground plate wears the residential color, so cells and plate never
 ##   disagree). Per-cell district color from `DISTRICT_GROUND`.
-## - `occluders`: one simplified building outline (the bbox rectangle) per
-##   massing box — the feed for baked `ArrayOccluder3D`s (T-173).
+## - `occluders`: one simplified building outline per massing entry — the
+##   bbox rectangle (T-303: a building drawn from parts uses its LARGEST
+##   part's oriented rectangle, which lies inside the building and so can
+##   never hide something visible) — the feed for baked `ArrayOccluder3D`s
+##   (T-173).
 ## - `placeholders`: (T-175) the landmark placeholders as ONE box each per
 ##   entry — hero silhouette PARTS (true-dim gray masses, `part` names the
 ##   role: plinth/shaft/head/cap …) and venue FIXUPS (a storefront box at
@@ -102,7 +128,7 @@ class_name AmesBaker
 ## keys; files are written in sorted (cx, cz) order; colors are picked by a
 ## stable hash of the building id (no RNG anywhere).
 
-const SCHEMA := "ames_chunks/v6"
+const SCHEMA := "ames_chunks/v7"
 const CHUNK_SIZE := 256.0
 
 ## Every per-chunk array family (the `_chunk_at` template, the finalize doc,
@@ -160,11 +186,11 @@ const TIE_Y := 0.12 ## Tie stripe (T-174): box tops at 0.13, over the ballast to
 ## strip asphalt (§3.4, worn/approach aprons); residential seed = the
 ## T-173 plate color, unchanged.
 const DISTRICT_GROUND: Dictionary = {
-	"campus": Color(0.4, 0.529, 0.298), ## #66874C campus lawn green.
-	"campustown": Color(0.518, 0.494, 0.447), ## #847E72 scruffy gray.
-	"downtown": Color(0.627, 0.439, 0.322), ## #A07052 brick-warm sidewalk.
-	"lincolnway": Color(0.333, 0.322, 0.298), ## #55524C strip asphalt.
-	"residential": Color(0.38, 0.46, 0.3), ## #61754D residential seed (= the plate).
+	"campus": Color(0.467, 0.627, 0.31), ## #77A04F campus lawn green.
+	"campustown": Color(0.612, 0.58, 0.518), ## #9C9484 worn concrete.
+	"downtown": Color(0.741, 0.706, 0.635), ## #BDB4A2 concrete sidewalk.
+	"lincolnway": Color(0.6, 0.584, 0.541), ## #99958A sunlit strip lots.
+	"residential": Color(0.486, 0.612, 0.345), ## #7C9C58 residential seed (= the plate).
 }
 
 ## Flat family colors (T-174 additions). The lake kept the §1.2 olive-brown
@@ -177,7 +203,7 @@ const DISTRICT_GROUND: Dictionary = {
 ## the quarry bank the IMAGE_INDEX nature-note's pale gravel shore ("flat
 ## quarry-banked shoreline") — a survey estimate, recorded here.
 const COLOR_CREEK := Color(0.275, 0.4, 0.388) ## #466663 green-blue (T-174).
-const COLOR_SHORE := Color(0.435, 0.561, 0.31) ## #6F8F4F mown shore lawn (§1.2).
+const COLOR_SHORE := Color(0.498, 0.671, 0.333) ## #7FAB55 mown shore lawn (§1.2).
 const COLOR_LANE_MARK := Color(0.78, 0.7, 0.353) ## #C7B35A centerline yellow.
 const COLOR_TIE := Color(0.29, 0.267, 0.227) ## #4A443A tie/track stripe.
 const COLOR_TRAIL := Color(0.725, 0.663, 0.518) ## #B9A984 prairie/gravel trail (§2).
@@ -226,6 +252,15 @@ const LEVEL_LADDER: Array[float] = [4.0, 8.0, 11.0, 14.0]
 ## Footprint bands (m²) for buildings with no OSM tags at all (census §7.5:
 ## residential p50 127 m², district rows p50 246–294 m²): 2 / 3 / 4 levels.
 const FOOTPRINT_LV_BANDS: Array[float] = [300.0, 1000.0]
+## (T-303) The storeys a real `height` implies when no `building:levels`
+## tag and no facts row says — the ladder's own near-4 m a floor.
+const STOREY_HEIGHT_M := 4.0
+## A house's floors are lower than a shop's or a lecture hall's: 3 m each over
+## a low foundation, so a two-storey house meets its eaves at 6.4 m. Taller
+## than three floors is an apartment block and keeps the ladder.
+const HOUSE_STOREY_M := 3.0
+const HOUSE_BASE_M := 0.4
+const HOUSE_MAX_STOREYS := 3
 
 ## Street widths by class (census §7.3 defaults — the pack carries these per
 ## entry; the baker reads each street's own `width_m`, this table is only the
@@ -342,6 +377,19 @@ const GABLE_OVERHANG := 0.4
 ## 4 m the ticket first sketched would have flattened 43 % of the town's
 ## roofs — the gate does the work; this only stops a future gate miss.
 const GABLE_MAX_RISE := 9.0
+## (T-303) A house with SEVERAL parts and its gables. The ticket's rule was
+## "never a house gable": its parts went flat under parapet slabs. Measured
+## on the v5 pack that flattens the L-shaped houses — the cross-gabled
+## ones Ames is full of — by the thousand, and a slab-roofed subdivision is
+## the less Ames-like of the two. So a house-scale multi-part building gets
+## ONE gable per part at least MULTI_PART_GABLE_MIN_SIDE wide, each on its
+## own part's oriented rectangle (never over a courtyard or a notch: the
+## roof leaves no wall its part does not have), the ridge along that part's
+## longer side, the lot hints on the largest. FALSE restores the ticket's
+## rule: multi-part houses wear flat roofs + parapets like the over-scale
+## boxes.
+const MULTI_PART_GABLES := true
+const MULTI_PART_GABLE_MIN_SIDE := 3.0
 
 ## House-scale cap for the porch hint (m): the §1.10 p50 footprint 127 m²
 ## sits around 12 × 10; porches ride houses at most this long dimension —
@@ -363,7 +411,7 @@ const CHIMNEY_RIDGE_FRAC := 0.3 ## From the ridge end, mirrored by hash.
 ## Cornice band (m): §3.2's crowning course — proud of the wall both ways.
 const CORNICE_OUTSET := 0.4
 const CORNICE_HEIGHT := 0.6
-const CORNICE_RISE := 0.15
+const TRIM_DROP := 0.02 ## Cornice and parapet slabs stop this far under the wall top, so the roof shows.
 ## Parapet band (m): §3.3's low front wall rising past the roof line.
 const PARAPET_OUTSET := 0.3
 const PARAPET_HEIGHT := 0.4
@@ -375,15 +423,13 @@ const SCREEN_H := 1.6
 const PENTHOUSE_MAX := 8.0
 const PENTHOUSE_H := 2.5
 
-## Variant-set colors (survey hexes, not the gray masses'). (T-239) The mid
-## and dark shingles are LIFTED off the survey's §1.10 tail — #43434A →
-## #4B4B52 and #3A3A3E → #45454B, the deviation recorded in the ticket: two
-## thirds of the stock hashed onto the two darkest entries and whole blocks
-## read burnt from the air. The head keeps its hex.
+## Variant-set colors. The aerial shows the town's house roofs as an even mix
+## of grey, brown, slate and tan; near-black ones read burnt from the air.
 const ROOF_SHINGLES: Array[Color] = [
-	Color(0.306, 0.306, 0.322), ## #4E4E52 weathered shingle (§1.10 head).
-	Color(0.294, 0.294, 0.322), ## #4B4B52 mid shingle (was #43434A).
-	Color(0.271, 0.271, 0.294), ## #45454B dark shingle (was #3A3A3E).
+	Color(0.549, 0.533, 0.51), ## #8C8882 weathered grey, the big roofs' own.
+	Color(0.478, 0.416, 0.369), ## #7A6A5E brown.
+	Color(0.4, 0.416, 0.447), ## #666A72 slate.
+	Color(0.604, 0.498, 0.408), ## #9A7F68 tan.
 ]
 ## (T-239) A footprint past this many m² always wears the weathered head:
 ## a dark shingle over a school- or church-scale plane read as a hole from
@@ -403,14 +449,14 @@ const DRESS_SCREEN := Color(0.612, 0.612, 0.58) ## #9C9C94 weathered screen conc
 ## - OAK (campus lawn + park polygons) — the open-grown broad crown over a
 ##   thick trunk (`images/campus/20`'s oaks on the lawn); PARK points tint
 ##   into the GROVE band, the §1.9 Brookside forest's darker summer read
-##   (#3E5A32 against the #55703F lawn family).
+##   (a shade under the open-lawn crowns).
 ## - BOULEVARD (everything else — the residential grids incl. campustown/
 ##   downtown/lincolnway) — the mature yard/street canopy: taller, narrower
 ##   crown on a longer trunk (`images/nature/20`'s giant over the two-story
-##   roof; §1.10 "mature canopy (summer) #55703F dominant").
+##   roof; §1.10 "mature canopy (summer)" green dominant).
 ## - SHORE (within TREE_SHORE_DIST of the Lake LaVerne ring) — the water's
 ##   low broad willow row on a short trunk (the ticket's LaVerne shore ring;
-##   crown hex is §1.9's park-mown yellow-green #7A9450 as the willow
+##   crown hex is §1.9's park-mown yellow-green, lifted, as the willow
 ##   estimate — no pinned willow hex exists, recorded here per the survey's
 ##   estimate discipline).
 ## The instance color is a per-tree VARIATION tint AROUND the archetype crown
@@ -439,17 +485,17 @@ const TREE_ARCHETYPES: Dictionary = {
 	TREE_OAK: {
 		"trunk_h": 6.0, "trunk_r": 0.45,
 		"crown_cy": 8.6, "crown_rxz": 5.0, "crown_ry": 3.2,
-		"crown_color": Color(0.333, 0.439, 0.247), ## #55703F §1.10 dominant canopy.
+		"crown_color": Color(0.42, 0.6, 0.29), ## #6B994A summer canopy.
 	},
 	TREE_BOULEVARD: {
 		"trunk_h": 8.0, "trunk_r": 0.36,
 		"crown_cy": 10.8, "crown_rxz": 4.0, "crown_ry": 3.2,
-		"crown_color": Color(0.333, 0.439, 0.247), ## #55703F dominant (narrower, taller crown).
+		"crown_color": Color(0.365, 0.561, 0.306), ## #5D8F4E narrower, taller crown, a cooler green.
 	},
 	TREE_SHORE: {
 		"trunk_h": 4.6, "trunk_r": 0.5,
 		"crown_cy": 6.8, "crown_rxz": 5.6, "crown_ry": 2.0,
-		"crown_color": Color(0.478, 0.58, 0.314), ## #7A9450 willow yellow-green (§1.9 estimate).
+		"crown_color": Color(0.627, 0.737, 0.349), ## #A0BC59 willow yellow-green.
 	},
 }
 const TREE_TRUNK_COLOR := Color(0.43, 0.38, 0.314) ## #6E6152 gray-brown bark (estimate).
@@ -461,11 +507,11 @@ const TREE_SCALE_HI := 1.18
 ## The variation tint band (multiplicative around white; the crown color is
 ## the archetype's, the tint varies it): green channel = luminance, red/blue
 ## jitter the hue. The PARK grove band darkens into the §1.9 Brookside
-## summer-forest read (#55703F × ≈0.8 ≈ #3E5A32).
+## summer-forest read (the crown × ≈0.85).
 const TREE_TINT_LO := 0.86
 const TREE_TINT_HI := 1.08
-const TREE_GROVE_LO := 0.74
-const TREE_GROVE_HI := 0.86
+const TREE_GROVE_LO := 0.8
+const TREE_GROVE_HI := 0.92
 const TREE_HUE_JITTER := 0.18 ## Red/blue spread around the luminance (±0.09).
 
 ## The shore-ring law: Lake LaVerne's pack lake entries only (the ticket's
@@ -485,7 +531,7 @@ const TREE_TRUNK_SEGMENTS := 6
 
 
 ## lawn; asphalt = city.gd's COLOR_ASPHALT; ballast gravel gray).
-const COLOR_ASPHALT := Color(0.29, 0.29, 0.31)
+const COLOR_ASPHALT := Color(0.471, 0.475, 0.486) ## #78797C: Ames paves in pale concrete.
 ## (T-235) The lake family color — a BLUE-GREEN, the default every lake
 ## takes. The survey §1.2 pick was the olive-brown #46543F; the 2026-12-04
 ## QA pass found it read as wet pavement at bird height and as bare ground
@@ -500,7 +546,7 @@ const COLOR_WATER := Color(0.122, 0.251, 0.361) ## #1F405C lake blue (T-235; cre
 const LAKE_WATER_COLORS := {
 	"Ada Hayden Lake": Color(0.153, 0.314, 0.431), ## #27506E quarry blue (creek gap 0.154).
 }
-const COLOR_LAWN := Color(0.435, 0.561, 0.31) ## #6F8F4F mown lawn.
+const COLOR_LAWN := Color(0.498, 0.671, 0.333) ## #7FAB55 mown lawn.
 const COLOR_BALLAST := Color(0.545, 0.522, 0.471) ## #8B8578 gravel.
 const CREEK_WIDTH := 6.0
 ## Trail stripe widths by pack `kind` (T-205): the mapped cycleway loops read
@@ -624,8 +670,8 @@ const VENUE_FIXUP_SIZE := Vector3(12.0, 8.0, 10.0)
 
 ## Survey-anchored approximations (V-30 UNVERIFIED — no OSM mapping exists;
 ## recorded here so a survey fix re-pins one constant):
-const CITY_TANK_NORTH_POS := Vector2(2600.0, -1280.0) ## BRET stand-in — north Ames (LANDMARKS T8).
-const CITY_TANK_EAST_POS := Vector2(3480.0, 620.0) ## One of T8's "two others", east side.
+const CITY_TANK_NORTH_POS := Vector2(566.0, -3801.0) ## The Bloomington Road tank, read off USGS aerials (T-305).
+const CITY_TANK_SOUTHWEST_POS := Vector2(-669.0, 1315.0) ## The tank by State Avenue, read off USGS aerials (T-305).
 const ELEVATOR_CLUSTER_POS := Vector2(3420.0, -20.0) ## SE along the UP line (LANDMARKS T7).
 
 ## Ring segmentation: the bowl reads round from 36 axis-aligned chord boxes,
@@ -688,57 +734,56 @@ static func bake_to_dir(out_dir: String) -> Dictionary:
 	# heights are UNCHANGED — the dressing is geometry beside the box, never
 	# a new footprint (collision untouched, the ground record reads the same
 	# tops).
+	# (T-303) The entry's `p`/`s` stay the bbox box. The WALLS ride `q`/`r`
+	# (omitted when the building IS that box), and every family that shapes
+	# a building — drawn massing, occluder, roofs, dress — is laid out on the
+	# parts in the building's local frame, so a rotated house carries a
+	# rotated roof and a courtyard gets no slab over it. `_building_shape`
+	# is the one place a pack building becomes that frame.
 	for b: Dictionary in AmesDataPack.buildings():
-		var centroid: Array = b.get("centroid", [0.0, 0.0])
-		var x := float(centroid[0])
-		var z := float(centroid[1])
-		var size: Array = b.get("bbox_m", [10.0, 10.0])
-		var w := maxf(float(size[0]), 2.0)
-		var d := maxf(float(size[1]), 2.0)
-		var h := _massing_height(b)
+		var shape := _building_shape(b)
+		var x: float = shape["x"]
+		var z: float = shape["z"]
+		var w: float = shape["w"]
+		var d: float = shape["d"]
+		var h := _massing_height(b, shape["area"] if not shape["boxed"] else -1.0)
 		var district := _district_of(x, z, ctx)
-		var color := _massing_color(district, str(b.get("id", "")))
+		if district == "residential" and b.get("height_m") == null \
+				and shape["area"] <= GABLE_MAX_AREA and shape["min_dim"] <= GABLE_MAX_MIN_DIM:
+			h = _house_height(_storeys_of(b, shape["area"] if not shape["boxed"] else -1.0), h)
+		var bid := str(b.get("id", ""))
+		var color := _massing_color(district, bid)
+		if b.has("wall"): ## (T-303) a facts wall color replaces the palette pick.
+			color = _hex_color(str(b["wall"]))
 		var tile := _chunk_of(x, z)
 		var chunk: Dictionary = _chunk_at(tiles, tile)
-		(chunk["massing"] as Array).append({
-			"id": str(b.get("id", "")),
+		var entry := {
+			"id": bid,
 			"d": district,
 			"a": str(b.get("class", "")) == "authored",
 			"p": [_r(x), _r(h * 0.5), _r(z)],
 			"s": [_r(w), _r(h), _r(d)],
 			"c": [_rc(color.r), _rc(color.g), _rc(color.b)],
-		})
-		var hw := w * 0.5
-		var hd := d * 0.5
-		(chunk["occluders"] as Array).append([
-			_r(x - hw), _r(z - hd), _r(x + hw), _r(z - hd),
-			_r(x + hw), _r(z + hd), _r(x - hw), _r(z + hd),
-		])
-		# (T-206) the variant pass — skipped for the superseded hero slots.
-		var bid := str(b.get("id", ""))
+		}
+		if shape["yaw"] != 0.0:
+			entry["r"] = _r(shape["yaw"])
+		if not shape["boxed"]:
+			entry["q"] = b.get("parts", [])
+		entry["st"] = _storeys_of(b, shape["area"] if not shape["boxed"] else -1.0)
+		if b.has("windows"):
+			entry["w"] = str(b["windows"])
+		for pair: Array in [["trim", "t"], ["roof", "rc"]]: ## facts colors, like `c`.
+			if b.has(pair[0]):
+				var fc := _hex_color(str(b[pair[0]]))
+				entry[pair[1]] = [_rc(fc.r), _rc(fc.g), _rc(fc.b)]
+		(chunk["massing"] as Array).append(entry)
+		(chunk["occluders"] as Array).append(_occluder_outline(shape))
 		if bid in HERO_BUILDING_IDS:
 			continue
-		var variant := _variant_of(district, h, w * d, minf(w, d), bid)
-		(chunk["massing"] as Array)[(chunk["massing"] as Array).size() - 1]["v"] = variant
-		if variant == VARIANT_GABLE_LO or variant == VARIANT_GABLE_HI:
-			_emit_roof_and_lot(chunk, bid, variant, x, z, w, d, h, color)
-		elif variant == VARIANT_CORNICE:
-			_emit_dress(chunk, bid, "cornice",
-					Vector3(x, h + CORNICE_RISE - CORNICE_HEIGHT * 0.5, z),
-					Vector3(w + CORNICE_OUTSET * 2.0, CORNICE_HEIGHT,
-							d + CORNICE_OUTSET * 2.0), DRESS_CORNICE)
-		elif variant == VARIANT_PARAPET:
-			_emit_dress(chunk, bid, "parapet",
-					Vector3(x, h + PARAPET_HEIGHT * 0.5, z),
-					Vector3(w + PARAPET_OUTSET * 2.0, PARAPET_HEIGHT,
-							d + PARAPET_OUTSET * 2.0), _dim(color, 0.9))
-		elif variant == VARIANT_SCREEN:
-			_emit_roof_screens(chunk, bid, x, z, w, d, h, bid.hash())
-		elif variant == VARIANT_PENTHOUSE:
-			_emit_dress(chunk, bid, "penthouse",
-					Vector3(x, h + PENTHOUSE_H * 0.5, z),
-					Vector3(minf(w * 0.4, PENTHOUSE_MAX), PENTHOUSE_H,
-							minf(d * 0.4, PENTHOUSE_MAX)), _dim(color, 0.85))
+		var multi: bool = (shape["parts"] as Array).size() > 1
+		var variant := _variant_of(district, h, shape["area"], shape["min_dim"], bid, multi)
+		entry["v"] = variant
+		_dress_building(chunk, bid, variant, shape, h, color)
 
 	# --- placeholders (T-175): hero silhouettes + venue fixups ------------
 	# Hero parts first (their `p`/`s` are true-dim masses in world
@@ -793,8 +838,8 @@ static func bake_to_dir(out_dir: String) -> Dictionary:
 	for part: Dictionary in _water_tank_parts(CITY_TANK_NORTH_POS, "city_water_tank_north"):
 		(_chunk_at(tiles, _chunk_of(CITY_TANK_NORTH_POS.x, CITY_TANK_NORTH_POS.y))
 				["placeholders"] as Array).append(part)
-	for part: Dictionary in _water_tank_parts(CITY_TANK_EAST_POS, "city_water_tank_east"):
-		(_chunk_at(tiles, _chunk_of(CITY_TANK_EAST_POS.x, CITY_TANK_EAST_POS.y))
+	for part: Dictionary in _water_tank_parts(CITY_TANK_SOUTHWEST_POS, "city_water_tank_southwest"):
+		(_chunk_at(tiles, _chunk_of(CITY_TANK_SOUTHWEST_POS.x, CITY_TANK_SOUTHWEST_POS.y))
 				["placeholders"] as Array).append(part)
 	for part: Dictionary in _elevator_parts(ELEVATOR_CLUSTER_POS):
 		(_chunk_at(tiles, _chunk_of(ELEVATOR_CLUSTER_POS.x, ELEVATOR_CLUSTER_POS.y))
@@ -1033,7 +1078,8 @@ static func bake_to_dir(out_dir: String) -> Dictionary:
 	# and the pack loader caches, so appending onto `trees()` itself would write
 	# the overlay into the mapped list — and a second bake in one process would
 	# plant it twice. The harness's re-bake legs caught exactly that.)
-	var tree_points: PackedVector2Array = AmesDataPack.trees() + AmesDataPack.trees_planted()
+	var tree_points: PackedVector2Array = AmesDataPack.trees() + AmesDataPack.trees_planted() \
+			+ AmesDataPack.trees_street()
 	for ti in tree_points.size():
 		var tp := tree_points[ti]
 		var tx := tp.x
@@ -1316,21 +1362,137 @@ static func _chunk_at(tiles: Dictionary, tile: Vector2i) -> Dictionary:
 	return tiles[tile]
 
 
-## Census §7.4 level ladder (see LEVEL_LADDER) + the §3.10 heights cap.
-static func _massing_height(b: Dictionary) -> float:
+## Census §7.4 level ladder (see LEVEL_LADDER) + the §3.10 heights cap. A
+## real `height_m` wins; then the OSM/facts levels up the ladder; then the
+## footprint bands. (T-303) `footprint_area` is the building's TRUE floor
+## area when its walls are known (parts present), else −1 for the bbox: a
+## diagonal house's bbox runs up to twice its size, and must not read as the
+## next band up for it.
+static func _massing_height(b: Dictionary, footprint_area: float = -1.0) -> float:
 	var h: Variant = b.get("height_m")
 	if h != null:
 		return clampf(float(h), 2.5, MASSING_MAX_HEIGHT)
-	var lv: Variant = b.get("levels")
-	if lv != null:
-		return _level_height(int(roundf(clampf(float(lv), 1.0, 11.0))))
-	var size: Array = b.get("bbox_m", [10.0, 10.0])
-	var area := float(size[0]) * float(size[1])
+	if b.get("levels") != null:
+		return _level_height(_storeys_of(b))
+	var area := footprint_area
+	if area < 0.0:
+		var size: Array = b.get("bbox_m", [10.0, 10.0])
+		area = float(size[0]) * float(size[1])
 	if area < FOOTPRINT_LV_BANDS[0]:
 		return _level_height(2)
 	if area < FOOTPRINT_LV_BANDS[1]:
 		return _level_height(3)
 	return _level_height(4)
+
+
+## (T-303) A building's storeys: the OSM/facts `levels` when tagged, else
+## the height over STOREY_HEIGHT_M, else the census footprint bands (the
+## same 2/3/4 the height ladder reads — a building and its `st` never
+## disagree). Clamped to the ladder's 1..11.
+static func _storeys_of(b: Dictionary, footprint_area: float = -1.0) -> int:
+	var lv: Variant = b.get("levels")
+	if lv != null:
+		return int(roundf(clampf(float(lv), 1.0, 11.0)))
+	var h: Variant = b.get("height_m")
+	if h != null:
+		return clampi(int(roundf(float(h) / STOREY_HEIGHT_M)), 1, 11)
+	var area := footprint_area
+	if area < 0.0:
+		var size: Array = b.get("bbox_m", [10.0, 10.0])
+		area = float(size[0]) * float(size[1])
+	if area < FOOTPRINT_LV_BANDS[0]:
+		return 2
+	if area < FOOTPRINT_LV_BANDS[1]:
+		return 3
+	return 4
+
+
+## (T-303) One pack building as the bake shapes it: the bbox box every
+## entry still files (`x`, `z`, `w`, `d` — the centroid and bbox_m, the
+## width clamped like the box always was) and the building's PARTS as
+## Rect2s of its LOCAL frame — x along the yawed local x, y along the local
+## z, the origin at the bbox centre, largest first. `boxed` is TRUE when
+## the building IS that box (the pack carries no `parts`): the one Rect2 is
+## then the box itself and every family lays out exactly as before T-303.
+## `area`/`min_dim` are the parts' own (the box's, when boxed): the whole
+## floor, and the MAIN body's narrow side.
+static func _building_shape(b: Dictionary) -> Dictionary:
+	var centroid: Array = b.get("centroid", [0.0, 0.0])
+	var size: Array = b.get("bbox_m", [10.0, 10.0])
+	var x := float(centroid[0])
+	var z := float(centroid[1])
+	var w := maxf(float(size[0]), 2.0)
+	var d := maxf(float(size[1]), 2.0)
+	var yaw := float(b.get("yaw", 0.0))
+	var boxed := not b.has("parts")
+	var parts: Array[Rect2] = []
+	if boxed:
+		parts.append(Rect2(-w * 0.5, -d * 0.5, w, d))
+	else:
+		var c := cos(yaw)
+		var s := sin(yaw)
+		for q: Array in b.get("parts", []):
+			## World centre -> local: the inverse of `_shape_point`.
+			var dx := float(q[0]) - x
+			var dz := float(q[1]) - z
+			var pw := float(q[2])
+			var pd := float(q[3])
+			parts.append(Rect2(dx * c - dz * s - pw * 0.5, dx * s + dz * c - pd * 0.5, pw, pd))
+	var area := 0.0
+	var min_dim := INF
+	for r: Rect2 in parts:
+		area += r.size.x * r.size.y
+	## The width that says "house": the MAIN body's (the largest part's
+	## narrow side) — a sliver wing must not make an estate house-scale.
+	min_dim = minf(parts[0].size.x, parts[0].size.y)
+	return {"x": x, "z": z, "w": w, "d": d, "yaw": yaw, "boxed": boxed,
+			"parts": parts, "area": area, "min_dim": min_dim}
+
+
+## (T-303) A point of a building's local frame -> world xz:
+## `x + lx*cos + lz*sin`, `z - lx*sin + lz*cos` — `Basis(Vector3.UP, yaw)`
+## applied to (lx, 0, lz), the one mapping the distiller proved the parts
+## with. A yaw of 0 is the plain sum, bit for bit the pre-T-303 layout.
+static func _shape_point(shape: Dictionary, lx: float, lz: float) -> Vector2:
+	var x: float = shape["x"]
+	var z: float = shape["z"]
+	var yaw: float = shape["yaw"]
+	if yaw == 0.0:
+		return Vector2(x + lx, z + lz)
+	var c := cos(yaw)
+	var s := sin(yaw)
+	return Vector2(x + lx * c + lz * s, z - lx * s + lz * c)
+
+
+## (T-303) The occluder outline: the LARGEST part's four corners in world
+## xz, in perimeter order. The box when boxed (the pre-T-303 rectangle);
+## otherwise the part lies inside the building, so the occluder can never
+## hide something that is there to see.
+static func _occluder_outline(shape: Dictionary) -> Array:
+	var r: Rect2 = (shape["parts"] as Array)[0]
+	var out: Array = []
+	for k: int in 4:
+		var lx := r.position.x + (r.size.x if k == 1 or k == 2 else 0.0)
+		var lz := r.position.y + (r.size.y if k >= 2 else 0.0)
+		var p := _shape_point(shape, lx, lz)
+		out.append(_r(p.x))
+		out.append(_r(p.y))
+	return out
+
+
+## (T-303) "#rrggbb" -> Color, the facts file's form. The components land
+## as the palette's do (sRGB values as floats): whatever converts the
+## palette to linear at render time converts a facts color with it.
+static func _hex_color(hex: String) -> Color:
+	var h := hex.trim_prefix("#")
+	return Color(float(h.substr(0, 2).hex_to_int()) / 255.0,
+			float(h.substr(2, 2).hex_to_int()) / 255.0,
+			float(h.substr(4, 2).hex_to_int()) / 255.0)
+
+
+static func _house_height(storeys: int, otherwise: float) -> float:
+	return HOUSE_BASE_M + HOUSE_STOREY_M * float(storeys) if storeys <= HOUSE_MAX_STOREYS \
+			else otherwise
 
 
 static func _level_height(levels: int) -> float:
@@ -1373,8 +1535,11 @@ static func _massing_color(district: String, id: String) -> Color:
 ## `roll` spreads the hash bits so pitch, porch and chimney picks decorrelate:
 ## pitch takes bit 0, the lot bucket the next band, the porch side another.
 ## Every pick is a pure function of the pack id — no RNG (determinism).
+## (T-303) `area`/`min_dim` are the building's OWN footprint (its parts',
+## when it has them), and `multi` says it has several: with
+## MULTI_PART_GABLES off such a house takes the flat + parapet read.
 static func _variant_of(district: String, h: float, area: float,
-		min_dim: float, id: String) -> String:
+		min_dim: float, id: String, multi: bool = false) -> String:
 	var roll := id.hash()
 	match district:
 		"residential":
@@ -1382,6 +1547,8 @@ static func _variant_of(district: String, h: float, area: float,
 			## house just because its walls sit under the height cap.
 			if h <= GABLE_MAX_HEIGHT and area <= GABLE_MAX_AREA \
 					and min_dim <= GABLE_MAX_MIN_DIM:
+				if multi and not MULTI_PART_GABLES:
+					return VARIANT_PARAPET
 				return VARIANT_GABLE_HI if roll % 2 == 0 else VARIANT_GABLE_LO
 			return VARIANT_PARAPET ## The slabs and the over-scale boxes: flat + parapet (§3.3 read).
 		"downtown":
@@ -1409,15 +1576,79 @@ static func _dim(c: Color, k: float) -> Color:
 
 ## One `dress` box (porch deck/canopy, cornice, parapet, screen, penthouse):
 ## the placeholders entry shape minus collision — visual-only dressing.
+## (T-303) `yaw` is the rotation `size` is measured in; it rides the entry
+## as `r` when not 0.
 static func _emit_dress(chunk: Dictionary, id: String, role: String,
-		center: Vector3, size: Vector3, color: Color) -> void:
-	(chunk["dress"] as Array).append({
+		center: Vector3, size: Vector3, color: Color, yaw: float = 0.0) -> void:
+	var entry := {
 		"id": id,
 		"role": role,
 		"p": [_r(center.x), _r(center.y), _r(center.z)],
 		"s": [_r(size.x), _r(size.y), _r(size.z)],
 		"c": [_rc(color.r), _rc(color.g), _rc(color.b)],
-	})
+	}
+	if yaw != 0.0:
+		entry["r"] = _r(yaw)
+	(chunk["dress"] as Array).append(entry)
+
+
+## (T-303) A building's whole variant payload, laid on its parts: the
+## gable house's roof and lot hints, or the flat-roof district's slabs and
+## rooftop boxes. The gate that chose the variant already used the parts'
+## own footprint; this only places geometry. A boxed building (the one
+## axis-aligned part that IS its bbox) emits byte for byte what it did
+## before T-303.
+static func _dress_building(chunk: Dictionary, id: String, variant: String,
+		shape: Dictionary, h: float, wall: Color) -> void:
+	var parts: Array[Rect2] = shape["parts"]
+	var big: Rect2 = parts[0]
+	var yaw: float = shape["yaw"]
+	match variant:
+		VARIANT_GABLE_LO, VARIANT_GABLE_HI:
+			if parts.size() == 1:
+				_emit_roof_and_lot(chunk, id, variant, shape, big, h, wall, true)
+			elif MULTI_PART_GABLES:
+				for r: Rect2 in parts:
+					if _gable_part(r):
+						_emit_roof_and_lot(chunk, id, variant, shape, r, h, wall, r == big)
+			else:
+				_emit_slabs(chunk, id, shape, h, PARAPET_OUTSET, PARAPET_HEIGHT,
+						h - TRIM_DROP - PARAPET_HEIGHT * 0.5, "parapet", _dim(wall, 0.9))
+		VARIANT_CORNICE:
+			_emit_slabs(chunk, id, shape, h, CORNICE_OUTSET, CORNICE_HEIGHT,
+					h - TRIM_DROP - CORNICE_HEIGHT * 0.5, "cornice", DRESS_CORNICE)
+		VARIANT_PARAPET:
+			_emit_slabs(chunk, id, shape, h, PARAPET_OUTSET, PARAPET_HEIGHT,
+					h - TRIM_DROP - PARAPET_HEIGHT * 0.5, "parapet", _dim(wall, 0.9))
+		VARIANT_SCREEN:
+			_emit_roof_screens(chunk, id, shape, big, h, id.hash())
+		VARIANT_PENTHOUSE:
+			var p := _shape_point(shape, big.get_center().x, big.get_center().y)
+			_emit_dress(chunk, id, "penthouse",
+					Vector3(p.x, h + PENTHOUSE_H * 0.5, p.y),
+					Vector3(minf(big.size.x * 0.4, PENTHOUSE_MAX), PENTHOUSE_H,
+							minf(big.size.y * 0.4, PENTHOUSE_MAX)), _dim(wall, 0.85), yaw)
+
+
+## (T-303) TRUE when a PART of a multi-part house carries its own gable:
+## wide enough to be a roof and no wider than the T-231 house gate — the
+## span gate the whole box passed before, applied where the prism sits.
+static func _gable_part(r: Rect2) -> bool:
+	var narrow := minf(r.size.x, r.size.y)
+	return narrow >= MULTI_PART_GABLE_MIN_SIDE and narrow <= GABLE_MAX_MIN_DIM \
+			and r.size.x * r.size.y <= GABLE_MAX_AREA
+
+
+## (T-303) The parapet / cornice band: ONE slab per part, proud of that
+## part's walls by `outset` on every side, its center at `cy` — so a
+## courtyard or a notch between two wings gets no slab over it.
+static func _emit_slabs(chunk: Dictionary, id: String, shape: Dictionary, h: float,
+		outset: float, height: float, cy: float, role: String, color: Color) -> void:
+	for r: Rect2 in shape["parts"]:
+		var p := _shape_point(shape, r.get_center().x, r.get_center().y)
+		_emit_dress(chunk, id, role, Vector3(p.x, cy, p.y),
+				Vector3(r.size.x + outset * 2.0, height, r.size.y + outset * 2.0),
+				color, shape["yaw"])
 
 
 ## The gabled house's full variant payload (§3.6): the roof prism (a closed
@@ -1428,9 +1659,16 @@ static func _emit_dress(chunk: Dictionary, id: String, role: String,
 ## (the overhang stays level — eaves at the box top). The shingle color is
 ## the id hash into ROOF_SHINGLES — the weathered head on every BIG roof
 ## (T-239); hint picks reuse decorrelated hash bands.
+## (T-303) The footprint is ONE part as a Rect2 of the building's local
+## frame; the prism and the hints are placed through `_shape_point`, and
+## the records carry the yaw as `r`. `lot` turns the hints on — a
+## multi-part house wears them on its largest part only.
 static func _emit_roof_and_lot(chunk: Dictionary, id: String, variant: String,
-		x: float, z: float, w: float, d: float, h: float, wall: Color) -> void:
+		shape: Dictionary, rect: Rect2, h: float, wall: Color, lot: bool) -> void:
 	var roll := id.hash()
+	var yaw: float = shape["yaw"]
+	var w := rect.size.x
+	var d := rect.size.y
 	var ridge_x := w >= d
 	var ridge_len := (w if ridge_x else d) + GABLE_OVERHANG * 2.0
 	var span := (d if ridge_x else w) + GABLE_OVERHANG * 2.0
@@ -1439,16 +1677,22 @@ static func _emit_roof_and_lot(chunk: Dictionary, id: String, variant: String,
 	ridge_h = minf(ridge_h, GABLE_MAX_RISE) ## (T-231) No hill, whatever slips the gate.
 	var shingle: Color = ROOF_SHINGLES[0] if w * d >= BIG_ROOF_AREA \
 			else ROOF_SHINGLES[(roll / 4) % ROOF_SHINGLES.size()]
-	(chunk["roofs"] as Array).append({
+	var c := _shape_point(shape, rect.get_center().x, rect.get_center().y)
+	var roof := {
 		"id": id,
 		"a": "x" if ridge_x else "z",
-		"p": [_r(x), _r(h), _r(z)],
+		"p": [_r(c.x), _r(h), _r(c.y)],
 		"s": [_r(ridge_len), _r(span), _r(ridge_h)],
 		"c": [_rc(shingle.r), _rc(shingle.g), _rc(shingle.b)],
-	})
-	# Lot hints (house-scale only — the PORCH_HOUSE_MAX_DIM gate).
-	var max_dim := maxf(w, d)
-	if max_dim > PORCH_HOUSE_MAX_DIM:
+	}
+	if yaw != 0.0:
+		roof["r"] = _r(yaw)
+	(chunk["roofs"] as Array).append(roof)
+	# Lot hints (house-scale only — the PORCH_HOUSE_MAX_DIM gate). (T-303)
+	# The gate reads the whole LOT's longer side (the bounding box), as it
+	# always did: the hint is a judgement about the lot, not about the wing
+	# it happens to stand on.
+	if not lot or maxf(float(shape["w"]), float(shape["d"])) > PORCH_HOUSE_MAX_DIM:
 		return
 	var bucket := (roll / 2) % 10 ## 0-3 porch, 4-6 chimney, 7-8 both, 9 plain.
 	var porch := bucket < 4 or (bucket >= 7 and bucket <= 8)
@@ -1457,39 +1701,46 @@ static func _emit_roof_and_lot(chunk: Dictionary, id: String, variant: String,
 		var along := (0.5 - CHIMNEY_RIDGE_FRAC) * (w if ridge_x else d)
 		if (roll / 32) % 2 == 1:
 			along = -along
-		var cx := x + (along if ridge_x else 0.0)
-		var cz := z + (0.0 if ridge_x else along)
+		var cp := _shape_point(shape, along if ridge_x else 0.0,
+				0.0 if ridge_x else along)
 		_emit_dress(chunk, id, "chimney",
-				Vector3(cx, h + (ridge_h + CHIMNEY_RISE) * 0.5, cz),
+				Vector3(cp.x, h + (ridge_h + CHIMNEY_RISE) * 0.5, cp.y),
 				Vector3(CHIMNEY_SIDE, ridge_h + CHIMNEY_RISE, CHIMNEY_SIDE),
-				DRESS_BRICK)
+				DRESS_BRICK, yaw)
 	if porch:
 		var along_facade := w if ridge_x else d ## The ridge runs the facade.
 		var across := d if ridge_x else w
 		var side := 1.0 if (roll / 64) % 2 == 0 else -1.0
-		var px := x + (0.0 if ridge_x else side * (across * 0.5 + PORCH_DEPTH * 0.5))
-		var pz := z + (side * (across * 0.5 + PORCH_DEPTH * 0.5) if ridge_x else 0.0)
+		var out := side * (across * 0.5 + PORCH_DEPTH * 0.5)
+		var pp := _shape_point(shape, 0.0 if ridge_x else out, out if ridge_x else 0.0)
 		var pw := (along_facade * PORCH_SPAN_FRAC) if ridge_x else PORCH_DEPTH
 		var pd := PORCH_DEPTH if ridge_x else (along_facade * PORCH_SPAN_FRAC)
-		_emit_dress(chunk, id, "porch_deck", Vector3(px, PORCH_DECK_T * 0.5, pz),
-				Vector3(pw, PORCH_DECK_T, pd), _dim(wall, 0.85))
+		_emit_dress(chunk, id, "porch_deck", Vector3(pp.x, PORCH_DECK_T * 0.5, pp.y),
+				Vector3(pw, PORCH_DECK_T, pd), _dim(wall, 0.85), yaw)
 		_emit_dress(chunk, id, "porch_canopy",
-				Vector3(px, PORCH_CANOPY_TOP - PORCH_CANOPY_T * 0.5, pz),
-				Vector3(pw, PORCH_CANOPY_T, pd), DRESS_TRIM)
+				Vector3(pp.x, PORCH_CANOPY_TOP - PORCH_CANOPY_T * 0.5, pp.y),
+				Vector3(pw, PORCH_CANOPY_T, pd), DRESS_TRIM, yaw)
 
 
 ## The §3.7 campus mechanical screens: two rooftop boxes on the big blocks,
 ## placed by footprint fraction and hash-mirrored (a stable skyline read).
-static func _emit_roof_screens(chunk: Dictionary, id: String, x: float, z: float,
-		w: float, d: float, h: float, roll: int) -> void:
+## (T-303) `rect` is the building's largest part in its local frame; both
+## boxes stand on it and carry the yaw.
+static func _emit_roof_screens(chunk: Dictionary, id: String, shape: Dictionary,
+		rect: Rect2, h: float, roll: int) -> void:
 	var sx := -1.0 if roll % 2 == 0 else 1.0
 	var sz := -1.0 if (roll / 2) % 2 == 0 else 1.0
+	var w := rect.size.x
+	var d := rect.size.y
+	var yaw: float = shape["yaw"]
+	var a := _shape_point(shape, sx * w * 0.22, sz * d * 0.18)
 	_emit_dress(chunk, id, "screen",
-			Vector3(x + sx * w * 0.22, h + SCREEN_H * 0.5, z + sz * d * 0.18),
-			Vector3(w * 0.3, SCREEN_H, d * 0.3), DRESS_SCREEN)
+			Vector3(a.x, h + SCREEN_H * 0.5, a.y),
+			Vector3(w * 0.3, SCREEN_H, d * 0.3), DRESS_SCREEN, yaw)
+	var b2 := _shape_point(shape, -sx * w * 0.18, -sz * d * 0.22)
 	_emit_dress(chunk, id, "screen",
-			Vector3(x - sx * w * 0.18, h + SCREEN_H * 0.5, z - sz * d * 0.22),
-			Vector3(w * 0.2, SCREEN_H, d * 0.25), DRESS_SCREEN)
+			Vector3(b2.x, h + SCREEN_H * 0.5, b2.y),
+			Vector3(w * 0.2, SCREEN_H, d * 0.25), DRESS_SCREEN, yaw)
 
 
 ## --- T-175 placeholder builders (pure pack/const arithmetic) ---------------
@@ -2234,7 +2485,11 @@ static func _append_points(into: PackedVector2Array, street: Dictionary) -> void
 
 ## Chunk AABB over everything written into it (xz of all geometry plus the
 ## massing boxes' full height). The accumulator is a `[min, max]` Array —
-## GDScript Vectors pass by value, Arrays by reference.
+## GDScript Vectors pass by value, Arrays by reference. (T-303) A building
+## drawn from parts grows the box by each PART's world extent: a rotated
+## wing can stand metres outside its own bounding box, and a box that
+## missed it culled the wing with the chunk. A yawed roof or dress box
+## grows by its rotated footprint the same way (`_yawed_half`).
 static func _chunk_aabb(chunk: Dictionary) -> Dictionary:
 	var acc: Array = [Vector3(INF, INF, INF), Vector3(-INF, -INF, -INF)]
 	for m: Dictionary in chunk["massing"]:
@@ -2245,6 +2500,12 @@ static func _chunk_aabb(chunk: Dictionary) -> Dictionary:
 		_aabb_grow(acc, Vector3(float(p[0]) + float(s[0]) * 0.5,
 				float(p[1]) + float(s[1]) * 0.5,
 				float(p[2]) + float(s[2]) * 0.5))
+		if m.has("q"):
+			var top := float(p[1]) + float(s[1]) * 0.5
+			for q: Array in m["q"]:
+				var ex: Vector2 = _yawed_half(float(m.get("r", 0.0)), float(q[2]), float(q[3]))
+				_aabb_grow(acc, Vector3(float(q[0]) - ex.x, 0.0, float(q[1]) - ex.y))
+				_aabb_grow(acc, Vector3(float(q[0]) + ex.x, top, float(q[1]) + ex.y))
 	for ph: Dictionary in chunk["placeholders"]: ## (T-175) hero masses join the AABB.
 		var pp: Array = ph["p"]
 		var ps: Array = ph["s"]
@@ -2256,11 +2517,11 @@ static func _chunk_aabb(chunk: Dictionary) -> Dictionary:
 	for dr: Dictionary in chunk["dress"]: ## (T-206) dressing boxes join the AABB.
 		var dp: Array = dr["p"]
 		var ds: Array = dr["s"]
-		_aabb_grow(acc, Vector3(float(dp[0]) - float(ds[0]) * 0.5, 0.0,
-				float(dp[2]) - float(ds[2]) * 0.5))
-		_aabb_grow(acc, Vector3(float(dp[0]) + float(ds[0]) * 0.5,
+		var dh: Vector2 = _yawed_half(float(dr.get("r", 0.0)), float(ds[0]), float(ds[2]))
+		_aabb_grow(acc, Vector3(float(dp[0]) - dh.x, 0.0, float(dp[2]) - dh.y))
+		_aabb_grow(acc, Vector3(float(dp[0]) + dh.x,
 				float(dp[1]) + float(ds[1]) * 0.5,
-				float(dp[2]) + float(ds[2]) * 0.5))
+				float(dp[2]) + dh.y))
 	## (T-220) T-205's trail stripes join the bounds: they ride the chunk's flats
 	## MultiMesh, which the renderer culls by THIS box — a bounds that skipped
 	## them culled 131 trail quads in 10 chunks whenever the chunk's houses left
@@ -2281,10 +2542,11 @@ static func _chunk_aabb(chunk: Dictionary) -> Dictionary:
 		var rs: Array = rf["s"]
 		var rlen_x := float(rs[0]) if str(rf["a"]) == "x" else float(rs[1])
 		var rlen_z := float(rs[1]) if str(rf["a"]) == "x" else float(rs[0])
-		_aabb_grow(acc, Vector3(float(rp[0]) - rlen_x * 0.5, float(rp[1]),
-				float(rp[2]) - rlen_z * 0.5))
-		_aabb_grow(acc, Vector3(float(rp[0]) + rlen_x * 0.5,
-				float(rp[1]) + float(rs[2]), float(rp[2]) + rlen_z * 0.5))
+		var rh: Vector2 = _yawed_half(float(rf.get("r", 0.0)), rlen_x, rlen_z)
+		_aabb_grow(acc, Vector3(float(rp[0]) - rh.x, float(rp[1]),
+				float(rp[2]) - rh.y))
+		_aabb_grow(acc, Vector3(float(rp[0]) + rh.x,
+				float(rp[1]) + float(rs[2]), float(rp[2]) + rh.y))
 	for tr: Dictionary in chunk["trees"]: ## (T-207) the canopy joins the AABB:
 		## grow by the tree's own archetype extent under its baked scale —
 		## the ellipsoid crown reads circular, so x and z use their own axes'
@@ -2306,6 +2568,16 @@ static func _chunk_aabb(chunk: Dictionary) -> Dictionary:
 static func _aabb_grow(acc: Array, v: Vector3) -> void:
 	acc[0] = (acc[0] as Vector3).min(v)
 	acc[1] = (acc[1] as Vector3).max(v)
+
+
+## (T-303) Half the world-xz extent of a box `sx` by `sz` yawed by `yaw`:
+## (|sx cos| + |sz sin|, |sx sin| + |sz cos|) / 2. At yaw 0 it is exactly
+## (sx / 2, sz / 2), the pre-T-303 growth.
+static func _yawed_half(yaw: float, sx: float, sz: float) -> Vector2:
+	var c := cos(yaw)
+	var s := sin(yaw)
+	return Vector2((absf(sx * c) + absf(sz * s)) * 0.5,
+			(absf(sx * s) + absf(sz * c)) * 0.5)
 
 
 static func _aabb_flat(acc: Array, flat: Array) -> void:

@@ -31,7 +31,7 @@ signal car_splatted(car: Car)
 
 @export_group("Population")
 @export var car_scene: PackedScene = preload("res://scenes/car.tscn")
-@export var target_moving: int = 14 ## Traffic cars kept driving routes (T-128: 20 → 14 — fewer visible spawn events).
+@export var target_moving: int = 26 ## Traffic cars kept driving routes (T-308: enough that downtown and Old Town streets are not empty).
 @export var target_parked: int = 12 ## Cars kept parked at curbs (T-128: 16 → 12 — the owner's "less frequently").
 
 @export_group("Classes")
@@ -117,6 +117,14 @@ const REBAND_COOLDOWN_SCANS := 8
 ## density order (the T-089 light-first preference's weighted analogue) —
 ## the corridor band is wide and the gate box priced the unbounded walk.
 const REBAND_PROBE_EDGES := 8
+
+## (T-308) How far ahead of a flying pigeon the re-park looks (seconds of
+## flight, and the most metres): cars left behind come back on the way, not
+## on the street the pigeon just left.
+const REPARK_LEAD_S := 4.0
+const REPARK_LEAD_MAX := 60.0
+## (T-308) Nearest runs whose curbs a re-park reads.
+const REPARK_RUNS := 16
 
 ## (T-128) The chase camera rig the sightline cone reads — resolved once off
 ## the player's typed children (the rig is a direct `top_level` child in
@@ -1614,8 +1622,56 @@ func _try_place_parked_graph(anchor: Vector2, index: int, gate: bool) -> bool:
 	return false
 
 
+## (T-308) Every parking place inside the spawn band, the dressed lots' gap
+## stalls first and then the census curbs, nearest first to a point a little
+## ahead of the pigeon: {pos (global), yaw, block (local)}. Taken, visible and
+## off-world places are still in the list: `_repark_far` judges each one once.
+func _repark_places(anchor: Vector2) -> Array[Dictionary]:
+	var lead := Vector2(player.velocity.x, player.velocity.z) * REPARK_LEAD_S
+	var aim := _anchor_local_xz(anchor + lead.limit_length(REPARK_LEAD_MAX))
+	var places: Array[Dictionary] = []
+	var add := func(at: Vector3, yaw: float, block: Vector3) -> void:
+		var pos := city.to_global(at)
+		var d := _flat_dist(pos, anchor)
+		if d >= spawn_min_dist and d <= spawn_max_dist:
+			places.append({"pos": pos, "yaw": yaw, "block": block})
+	if city.parking != null:
+		for spot: Dictionary in (city.parking as AmesParking).park_spots_near(
+				aim, spawn_max_dist):
+			add.call(spot["pos"], float(spot["yaw"]), spot["block"])
+	for near: Dictionary in _ordered_parked_runs(aim, REPARK_RUNS):
+		var run_id: int = int(near["run"])
+		for spot: Dictionary in city.traffic_graph.run_curb_spots(run_id):
+			add.call(Vector3(spot["pos"].x, 0.0, spot["pos"].y),
+					float(spot["yaw"]), _run_block_local(run_id))
+	return places
+
+
+## (T-308) Moves far parked cars to free places near the pigeon, out of its
+## sight. A car the band has no place for stays parked where it is and asks
+## again after the same cooldown a failed re-band takes. Never a driving route:
+## the parked count is the fleet's, and a visitor's bread moves with its car.
+func _repark_far(cars: Array[Car], anchor: Vector2) -> void:
+	var places := _repark_places(anchor)
+	var next := 0
+	for car in cars:
+		var parked := false
+		while next < places.size() and not parked:
+			var place := places[next]
+			next += 1
+			var pos: Vector3 = place["pos"]
+			if not _sightline_ok(pos) or _spot_taken(pos) or not _stage_ok(pos):
+				continue
+			car.park_at(pos, float(place["yaw"]), city.to_global(place["block"]))
+			parked = true
+		if parked:
+			_reband_cooldowns.erase(car.get_instance_id())
+		else:
+			_reband_cooldowns[car.get_instance_id()] = REBAND_COOLDOWN_SCANS
+
+
 ## The graph recycle scan's far-fleet action: spent cars churn through
-## `_replace_car`, live cars rejoin a fresh weighted band edge (the drawn
+## `_replace_car`, parked cars re-park (`_repark_far`), driving cars rejoin a fresh weighted band edge (the drawn
 ## rejoin first, then the density-ordered off-screen scan — the grid
 ## `_offscreen_route_rejoin`'s shape) — ON-WORLD, in view AND in radius
 ## (T-252: the reband a saturated band cannot hold leaves the car driving
@@ -1632,6 +1688,7 @@ func _recycle_far_graph(far: Array[Car]) -> void:
 		if car_by_id == null or not (car_by_id is Car) \
 				or not is_instance_valid(car_by_id):
 			_reband_cooldowns.erase(id)
+	var far_parked: Array[Car] = []
 	for car in far.duplicate():
 		if not is_instance_valid(car):
 			continue
@@ -1645,6 +1702,9 @@ func _recycle_far_graph(far: Array[Car]) -> void:
 		var cool: int = int(_reband_cooldowns.get(car_id, 0))
 		if cool > 0:
 			_reband_cooldowns[car_id] = cool - 1
+			continue
+		if car.mode == Car.Mode.PARKED:
+			far_parked.append(car)
 			continue
 		var edge := _draw_band_edge(anchor)
 		var placement := _route_rejoin_edge(edge, car, false, _rng.randf())
@@ -1676,6 +1736,8 @@ func _recycle_far_graph(far: Array[Car]) -> void:
 		_reband_cooldowns.erase(car_id)
 		car.start_route(placement["pos"], placement["points"], placement["entries"],
 				placement["block"], _block_centers_cache, placement["end"])
+	if not far_parked.is_empty():
+		_repark_far(far_parked, anchor)
 
 
 ## The graph branch of the spent-car swap (like-for-like identity, zero RNG —

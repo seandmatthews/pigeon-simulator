@@ -5,7 +5,7 @@ One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gate
 
 **Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below, then
 T-216, T-218, T-226, T-253, T-259, T-120 and the pre-Ames sweep tickets T-149…T-161 (check
-those against the current game first: T-290). T-213 is blocked. Next free ID: **T-308**.
+those against the current game first: T-290). T-213 is blocked. Next free ID: **T-320**.
 
 ## Adversarial review (2026-12-23)
 
@@ -25,7 +25,7 @@ first, then the game itself, then the code. Severity: **A** broken or badly hurt
 | T-277 | [Flapping as you starve skips the score screen](T-277-death-skips-score-screen.md) | gameplay | A | T-010 | done |
 | T-278 | [Restarting mid-run throws away a new high score](T-278-high-score-lost-on-restart.md) | gameplay | A | T-073 | done |
 | T-279 | [A new player who only presses Space sinks or gets stuck on a wall](T-279-space-only-flight-fails-new-players.md) | flight-control | A | T-015, T-133, T-262 | proposed (feel: owner playtest) |
-| T-280 | [Building and ground colours are washed out: sRGB values used as linear](T-280-building-colours-washed-out.md) | visual-design | A | T-237 (same bug, fixed for one landmark) | proposed |
+| T-280 | [Building and ground colours are washed out: sRGB values used as linear](T-280-building-colours-washed-out.md) | visual-design | A | T-237 (same bug, fixed for one landmark) | done |
 | T-281 | [Most of the town is empty: 24 people in 42 square kilometres](T-281-empty-town-people-near-the-bird.md) | gameplay | A | T-181, T-267 | proposed |
 | T-282 | [Thousands of parked cars ignore being pooped on](T-282-lot-cars-ignore-poop.md) | gameplay | A | T-182, T-208 | proposed |
 | T-283 | [One parked car can be farmed forever, and combos never stop growing](T-283-score-farming-and-endless-combo.md) | gameplay | A | T-147, T-160 | proposed |
@@ -644,6 +644,19 @@ passed **204 PASS / 0 FAIL / 0 SCRIPT ERROR**, and Web `index.pck` dropped from
 | -- | ------ | -------- | ----- | ---- | ------ |
 | T-301 | [Hunger drains at one steady rate; flapping costs slightly more](T-301-steady-hunger-drain.md) | gameplay | 4 | 2 | done (owner: feel) |
 
+## Does it look like Ames? (owner ask 2026-12-24)
+
+| ID | Ticket | Category | Value | Risk | Status |
+| -- | ------ | -------- | ----- | ---- | ------ |
+| T-302 | [Every Ames landmark is recognizable](T-302-landmarks-recognizable.md) | visual-design | 5 | 3 | done |
+| T-303 | [Buildings have their real outlines, turns and heights](T-303-real-building-outlines.md) | visual-design | 5 | 3 | done |
+| T-304 | [The old neighborhoods get their street trees](T-304-street-trees.md) | visual-design | 4 | 2 | done |
+| T-305 | [The city's water towers stand where they really are](T-305-water-towers-true-positions.md) | visual-design | 4 | 1 | done |
+| T-309 | [US 30 and the Duff interchange](T-309-us-30-and-duff-interchange.md) | visual-design | 5 | 3 | done |
+| T-310 | [Commercial Ames is paved, and its biggest stores stand](T-310-commercial-lots-and-big-stores.md) | visual-design | 4 | 3 | done |
+| T-311 | [No tree stands in a road](T-311-trees-standing-in-roads.md) | visual-design | 4 | 2 | done |
+| T-312 | [Woods, prairie and farm fields stand where they are mapped](T-312-woods-prairie-and-fields.md) | visual-design | 5 | 4 | done |
+
 ## Performance follow-up — boot freezes, runtime churn & WASM diet (2026-12-23)
 
 Second-pass audit after T-263…T-269 landed: targets the remaining **5.1 s** desktop
@@ -665,3 +678,11 @@ churn, WebGL2 first-use shader compile hitches, and the stock 39.5 MB `index.was
 | T-300 | [Custom trimmed Godot 4.7 Web WASM template & `.wav`→`.ogg` SFX diet](T-300-custom-web-wasm-template-and-sfx-ogg.md) | platform | 4 | 2 | done (owner: ears and iOS Safari) |
 | T-306 | [A production deploy deletes the testing site](T-306-production-deploy-deletes-testing.md) | platform | 4 | 1 | done |
 | T-307 | [`SKIP_BUILD=1` starts a build when there is none](T-307-skip-build-never-builds.md) | platform | 3 | 1 | done |
+| T-308 | [Every parked car drives off half a second into a run](T-308-parked-cars-drive-off.md) | gameplay | 4 | 3 | doing |
+| T-313 | [The gates pass over engine errors and stalls](T-313-gates-miss-errors-and-stalls.md) | dev-tooling | 4 | 2 | done |
+| T-314 | [After a long flight, landing can snap the bird round to face north](T-314-landing-snaps-north-after-long-flight.md) | flight-control | 3 | 1 | done |
+| T-315 | [The parallel sim runner and the landmark camera are one command each](T-315-suite-and-camera-tools.md) | dev-tooling | 4 | 1 | done |
+| T-316 | [Production can be deployed from any branch, tested or not](T-316-deploy-guard.md) | platform | 4 | 2 | done |
+| T-317 | [Six probes are broken, and two gate scripts start Godot on the owner's desktop](T-317-old-probes-and-desktop-gates.md) | dev-tooling | 2 | 1 | done |
+| T-318 | [Updrafts carry the pigeon up in a gentle spiral](T-318-updraft-autopilot.md) | flight-control | 5 | 2 | done (the owner's feel check is open) |
+| T-319 | [Fly the pigeon turn by turn from an agent: an MCP server](T-319-pilot-mcp.md) | dev-tooling | 4 | 1 | done |

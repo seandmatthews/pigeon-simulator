@@ -15,6 +15,8 @@ const HINT_GROUND := "Grounded! W/S waddle · A/D turn · Space flap off · walk
 ## the apron — the one place with no floor ahead — naming WHY the course keeps
 ## bending home, ahead of the T-042 guard's fall.
 const HINT_EDGE := "Nothing out there — turn back"
+## (T-318) Shown while the updraft autopilot flies: what is happening, and how to stop it.
+const HINT_UPDRAFT := "Riding the updraft — steer to take over"
 ## (T-060) The lead coach: shown on the same slot while the pigeon is airborne
 ## with a clean tourist-splat slate and a living tourist strolling ahead within
 ## coach_range. A ~15 m lead is the right order for a 4 m drop at cruise:
@@ -88,6 +90,10 @@ const HOME_NOTE_SECONDS := 2.5 ## (T-087, folded from T-100) Game-time seconds t
 ## between the slices). Exposed so a rig CAN force the sync-per-phase behavior
 ## without editing the boot code.
 @export var boot_paint_frames: int = 1
+
+@export_group("Compatibility light") ## Light levels for the web renderer while the sun casts shadows; every other case uses the pair in main.tscn. Check with tests/tools/colour_check.tscn.
+@export_range(0.0, 1.15) var compat_sun_energy: float = 0.18
+@export_range(0.0, 1.0) var compat_ambient_energy: float = 0.45
 
 @export_group("Web warm-up diet") ## (T-129, leg 3) Feature-tagged web-only overrides — experiments, each kept only if its trace delta proves it. No desktop setting moves: the diet applies only when the game runs on the web build (via the T-126 `Game.is_web()` seam) AND boots stepped.
 @export var web_diet_enabled: bool = true ## Master switch for the web-only overrides below.
@@ -249,6 +255,8 @@ var _gov_boot_scale: float = 0.75
 var _gov_low_streak: int = 0
 var _gov_high_streak: int = 0
 var _gov_shadows_shed: bool = false
+var _scene_sun_energy: float = -1.0 ## The scene file's light pair, kept by `_match_light_to_renderer`.
+var _scene_ambient_energy: float = 0.0
 ## (T-299) WebGL2 shader prewarm state — mounted on the active camera across
 ## the stepped boot's spawner paint frames, freed synchronously before flight.
 var shader_prewarm_done: bool = false
@@ -258,6 +266,7 @@ var _shader_prewarm: ShaderPrewarm = null
 
 func _ready() -> void:
 	$Sun.rotation_degrees = Vector3(-50.0, -30.0, 0.0)
+	_match_light_to_renderer()
 	if Game.world == AmesWorld.WORLD_ID: ## (T-173/T-177) the world flag: always true since the cutover — one world root.
 		_swap_to_ames_world()
 	_combo_strip_rest_color = combo_strip.get_theme_color("font_color") ## (T-151) The scene's own T-019 fill — the tint the strip restores to.
@@ -365,6 +374,7 @@ func _boot_stepped() -> void:
 	_apply_web_diet() ## (T-129, leg 3) Web-only overrides, before any phase runs.
 	_apply_mobile_diet() ## Mobile performance tier (no-op on desktop).
 	player.process_mode = Node.PROCESS_MODE_DISABLED ## The pigeon hangs frozen while the world builds under it.
+	_hold_recycle_scans(true)
 	_boot_run_phase("city_ground", func() -> void: city.generate_step_ground())
 	_signal_web_progress(0.05)
 	await _boot_paint()
@@ -464,11 +474,19 @@ func _boot_stepped() -> void:
 		return
 	_stop_shader_prewarm()
 	_finish_boot()
+	_hold_recycle_scans(false)
 	player.process_mode = Node.PROCESS_MODE_INHERIT ## The world stands under it — the pigeon flies.
 	print("BOOT phase=total ms=%d phases=%d" % [
 			Time.get_ticks_msec() - t0, boot_trace.size()])
 	boot_finished.emit()
 	_signal_web_ready() ## (T-129, leg 2) The web shell fades its loader from here.
+
+
+## Holds the band spawners' recycle scans while the world loads, so a slow load
+## hands over the population it staged, not one the scan has already moved.
+func _hold_recycle_scans(held: bool) -> void:
+	for spawner: BandSpawner in [car_spawner, tourist_spawner]:
+		spawner.set_physics_process(not held)
 
 
 ## (T-129) One boot phase: run it, record and print its ms — the trace line the
@@ -601,6 +619,27 @@ func _apply_web_diet() -> void:
 			web_shadow_atlas_size, web_max_physics_steps])
 
 
+## The scene's sun and ambient make a sunlit surface show its authored colour.
+## That holds everywhere except the web's Compatibility renderer while the sun
+## casts shadows: there the sun is a second pass added on top of the first, and
+## the same energies bleach pale walls. So that one case gets its own pair, and
+## the frame-rate governor calls this again whenever it turns shadows off or on.
+func _match_light_to_renderer() -> void:
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		return
+	var sun := get_node_or_null("Sun") as DirectionalLight3D
+	var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if sun == null or world_env == null or world_env.environment == null:
+		return
+	if _scene_sun_energy < 0.0: ## First call: keep the scene's pair to return to.
+		_scene_sun_energy = sun.light_energy
+		_scene_ambient_energy = world_env.environment.ambient_light_energy
+		world_env.environment = world_env.environment.duplicate() as Environment
+	sun.light_energy = compat_sun_energy if sun.shadow_enabled else _scene_sun_energy
+	world_env.environment.ambient_light_energy = \
+			compat_ambient_energy if sun.shadow_enabled else _scene_ambient_energy
+
+
 ## Adaptive mobile performance tier: runs only when `Game.is_mobile()` is true.
 ## Keeps 2D HUD and touch controls at native DPR while scaling 3D fill rate on
 ## high-DPI mobile screens, collapsing directional shadows to a single 65 m
@@ -680,6 +719,7 @@ func step_mobile_fps_governor(avg_fps: float) -> void:
 			var sun := get_node_or_null("Sun") as DirectionalLight3D
 			if sun != null:
 				sun.shadow_enabled = false
+				_match_light_to_renderer()
 			_gov_shadows_shed = true
 			_gov_low_streak = 0
 	elif avg_fps > mobile_governor_high_fps:
@@ -691,6 +731,7 @@ func step_mobile_fps_governor(avg_fps: float) -> void:
 				var sun := get_node_or_null("Sun") as DirectionalLight3D
 				if sun != null:
 					sun.shadow_enabled = true
+					_match_light_to_renderer()
 				_gov_shadows_shed = false
 			elif _gov_scale < _gov_boot_scale - 0.001:
 				_gov_scale = minf(_gov_boot_scale, _gov_scale + 0.05)
@@ -943,6 +984,8 @@ func _update_hint() -> void:
 			and _tourist_ahead_within(coach_range)
 	var want := COACH_POOP if eligible \
 			else (HINT_GROUND if player.is_grounded else HINT_AIR)
+	if player.is_riding_updraft:
+		want = HINT_UPDRAFT
 	if hint_label.text != want:
 		hint_label.text = want
 

@@ -1,40 +1,22 @@
-extends SceneTree
+extends Node
 ## (T-201 diagnostic) Derives the campus-plaque mount table from the resident
 ## world: each hero's built part-record union AABB + the individual part boxes
 ## (so a plaque wall_u/mount_y can be picked on REAL wall geometry), the
 ## committed bake bodies for the hero slots, and the Oswald string widths of
 ## the candidate plaque texts at the planned letter heights. Run:
-##   ~/bin/Godot_v4.7.2-stable_win64_console.exe --headless --path . \
-##     --script tools/probe_campus_plaques.gd
+##   python tests/tools/box.py godot -- --headless --path . \
+##       res://tools/probe_campus_plaques.tscn
 
 const WORLD_SCENE: PackedScene = preload("res://scenes/ames_world.tscn")
 
 ## hero key -> [record array property name, hero tag ("" = the whole array)]
 const HEROES: Dictionary = {
-	"campanile": ["campanile_hero_parts", ""],
-	"beardshear": ["campus_row_hero_parts", "beardshear"],
-	"morrill": ["campus_row_hero_parts", "morrill"],
-	"farm_house": ["campus_row_hero_parts", "farm_house"],
-	"mu": ["mu_parks_hero_parts", "memorial_union"],
-	"parks": ["mu_parks_hero_parts", "parks_library"],
 	"marston_tower": ["marston_hero_parts", ""],
-	"jack_trice": ["stadium_hero_parts", ""],
-	"hilton": ["hilton_hero_parts", ""],
-	"city_hall": ["civic_hero_parts", "cityhall"],
-	"depot": ["depot_hero_parts", ""],
 }
 
 ## The committed bake body ids (massing/placeholder) the heroes superseded.
 const BAKE_IDS: Dictionary = {
-	"campanile": "way/183041212",
-	"beardshear": "way/33725619",
-	"morrill": "way/158023244",
-	"farm_house": "way/158023219",
-	"mu": "way/183224150",
-	"parks": "way/33725897",
 	"marston_tower": "way/861201396",
-	"jack_trice": "way/613735866",
-	"hilton": "way/180651868",
 	"city_hall": "relation/2560369",
 	"depot": "way/260524827",
 }
@@ -56,7 +38,7 @@ const TEXTS: Array[String] = [
 ]
 
 
-func _init() -> void:
+func _ready() -> void:
 	## 1. The committed bake bodies for the hero slots (ALL parts per id —
 	## hero slots carry placeholder stacks: block/dome/canopy parts).
 	var manifest: Dictionary = AmesBaker.read_manifest(AmesWorld.CHUNKS_DIR)
@@ -70,9 +52,9 @@ func _init() -> void:
 			bake.get_or_add(str(ph.get("id", "")), []).append(ph)
 	## 2. The resident world with its heroes built.
 	var world := WORLD_SCENE.instantiate() as AmesWorld
-	get_root().add_child(world)
+	add_child(world)
 	for i: int in 30:
-		await process_frame
+		await get_tree().process_frame
 		if not world.last_report.is_empty():
 			break
 	print("world report ready: %s" % [not world.last_report.is_empty()])
@@ -115,4 +97,4 @@ func _init() -> void:
 		var k := wpx / (float(SignText.FONT_SIZE_PX) * SignText.CAP_HEIGHT_EM)
 		print("  '%s'  k=%.3f m per letter-m  (w@0.18=%.2f w@0.22=%.2f w@0.28=%.2f)"
 				% [t, k, k * 0.18, k * 0.22, k * 0.28])
-	quit(0)
+	get_tree().quit(0)

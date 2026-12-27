@@ -6,8 +6,7 @@
 // is passed through as the whole stdout. Exits nonzero when the import or
 // the probe fails — a crashed benchmark refuses the gate loudly (the
 // template turns any non-numeric face into a REFUSING, never a pass).
-// GODOT_BIN overrides the binary; the default is the operator's 4.7.2
-// console build. List-form spawns only (the orchestrator's AGENTS #4 — the
+// GODOT_BIN names the binary and is required. List-form spawns only (the orchestrator's AGENTS #4 — the
 // same rule this repo's gate-box.sh follows by passing refs, not strings).
 import { spawnSync } from 'node:child_process'
 
@@ -31,8 +30,13 @@ function ensureAddon() {
   cpSync(ADDON_SRC, 'addons/godot_mcp', { recursive: true })
 }
 
+// Godot runs on the gate box, never on the owner's desktop (AGENTS.md, hard
+// rule 1), so there is no default binary and Windows is refused outright.
 const GODOT = process.env.GODOT_BIN
-  || 'C:\\Users\\matth\\Desktop\\Godot_v4.7.2-stable_win64_console.exe'
+if (process.platform === 'win32' || !GODOT) {
+  console.log('storm_gate: REFUSING: run this on the gate box with GODOT_BIN set to its Godot 4.7.2 (python tests/tools/box.py run -- ...)')
+  process.exit(2)
+}
 const IMPORT_TIMEOUT_MS = 20 * 60_000
 const PROBE_TIMEOUT_MS = 20 * 60_000
 

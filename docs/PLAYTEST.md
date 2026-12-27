@@ -22,7 +22,8 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-254 — the real-size bird: spawn, Lincoln Way, a roof landing, a waddle beside a parked car. Does the town feel right around it?
 - [ ] T-255 — climb, glide, landing approach: is the flap a wingbeat, not a lurch?
 - [ ] T-270 — the new pigeon: does it look like a pigeon standing, waddling, gliding and diving? Do fast landings skid as before?
-- [ ] T-262 — updrafts: visible from a few hundred metres, soaring feels good, and the campus-to-downtown crossing is a fair reward rather than a free ride.
+- [ ] T-318 — fly into an updraft and let go: does the spiral feel gentle and worth it, and does steering out of it feel natural?
+- [ ] T-262 — updrafts: visible from a few hundred metres, and the campus-to-downtown crossing is a fair reward rather than a free ride.
 - [ ] T-301 — steady hunger: fly a few minutes with and without updrafts. Does a run still have tension, and do updrafts feel worth the detour?
 - [ ] T-244 — fly east from the stadium at 200 m, hands off: the turn-back hint comes before the edge looks bare, and the bird turns home.
 - [ ] T-234 — Lake LaVerne: skim it, try to land, waddle in from shore. Does it read as water?
@@ -54,6 +55,15 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-242 — street signs in the south: `1356,36,1190,180`, `890,7,1572,180`; McCarthy × Beach stays bare at `889,28,962,180`.
 - [ ] T-245 — STOP reads from the road: `-5.2,3.2,117.3,180`.
 - [ ] T-258 — creek and path bends close cleanly: `-360.8,24,232.1,135`, `-709.2,16,563.9,-135`.
+- [ ] T-280 — overall colour on desktop **and** web: bright summer greens, blue horizon (was cream), stone and brick that read as themselves: `0,120,-200,0`, `2900,90,-250,0`.
+- [ ] T-302 — name every landmark at a glance, and the town reads bright: `340,60,-150,0` (campus), `0,45,60,180` (Campustown), `2900,60,-150,0` (downtown), `1190,90,1350,0` (stadium).
+- [ ] T-302 — Welch Avenue's fronts from the street: Cy's awning and billboard `4,5,107,315`; Mickey's green arches `5,4,52,290`; Paddy's cream box `-3,5,128,50`; the Fieldhouse deck `4,5,176,90`; Welch Ave Station's canopy `9,5,189,270`.
+- [ ] T-302 — University Village: one row from its street at `683,2,-1822,0` (shingle wall, slots, grey fence), then the whole village from `640,170,-1615,0`. Does it read as the family housing?
+- [ ] T-302 — Mary Greeley's entrance from the drop-off at `3128,4,-1038,0` (trellis, sign band, round tower, curved glass); Ames High's stadium from `1300,9,-1712,315`; Ada Hayden's pier `1968,3,-5482,180` and bridge `2063,4,-5056,0`; Brookside's footbridge `1762,4,-714,0`. Do you name them?
+- [ ] T-308 — 26 cars drive and 12 stay parked: do the streets feel busy enough, and do you ever see a car pop in? Fly Lincoln Way, then downtown and Old Town.
+- [ ] T-312 — the woods: over Brookside from `1500,70,-500,0` and up the Skunk from `2900,70,-3600,0`; land on the canopy, then fly under it. Does it feel good, and does the frame rate hold?
+- [ ] T-310 — North Grand Mall: the T roof and apron from `2380,60,-2870,45`; the pylons and brick towers from `2206,2,-3060,-90`.
+- [ ] T-310 — South Duff's two big stores: the larger one's front from `3381,14,778,-82`, the smaller one's from `3426,12,381,-82`, then both stores and their lots from `2994,330,751,-70`. Does each read as its store from its shape, colours and plain lettering?
 
 ## Hosted build
 

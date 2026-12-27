@@ -257,12 +257,6 @@ const SPAWN_CAMPANILE_OFFSET_X := 40.0
 ## The campanile POI id in the pack (its `position` is the census literal the
 ## spawn derives from; the hero placeholder/cap collider sits on the same way).
 const CAMPANILE_POI_ID := "campanile"
-## (T-186) The campanile hero's bake id — the placeholder slot (the T-175
-## plinth/shaft/head/cap stack in its chunk) this hero supersedes 1:1: same
-## id, same slot, same collision class. Every placeholder family that renders,
-## collides or files ground tops skips exactly this id; the hero build files
-## its own.
-const CAMPANILE_HERO_ID := "way/183041212"
 ## The four pinned parks (census §5 named-park stock's top four) — ground-ring
 ## grids clipped to their own pack polygons.
 const PINNED_PARKS: Array[String] = [
@@ -338,11 +332,27 @@ var _hero_ids: Dictionary = {}
 ## masses every building as its bounding box). `ground_height` walks them
 ## after the boxes; the ground record's box law is untouched.
 var _ground_polys: Array[Dictionary] = []
+var _ground_poly_grid: Dictionary = {} ## Cell -> the records that touch it.
+var _ground_poly_count := -1 ## How many records the grid was filed from.
 ## (T-262) The thermal columns (T-262) — the living updraft system built by
 ## the finish slice after water, survival and parking (it reads all three).
 ## Null on the base class and on every bare rig; the pigeon's poll branches
 ## on it, so an unwired bird sees none of it by construction.
 var updrafts: AmesUpdrafts = null
+
+## (T-309) US 30 and the Duff interchange as SCENERY — the finish slice's
+## build off the pack's `highway` layer: its surface tiles, its bridge
+## structures, the colliders on the `Highway/Decks` body and the canopy it
+## plants. Null on a pack without the layer. The highway carries no traffic:
+## the graph, the street census, the fleet and the pedestrians never read it.
+var highway: AmesHighway = null
+
+## (T-312) Woods, prairie and farm fields where OSM maps them, built in the
+## finish slices off the pack's `landcover` layer: the ground tiles, the
+## woods' crown clumps and their flora bodies. Null on a pack without the
+## layer. Nothing gameplay reads it: the bird alone meets the canopy (the
+## flora layer), and the ground is paint.
+var landcover: AmesLandcover = null
 
 ## (T-234) The water trigger state, rebuilt with the world. `_water_bodies`
 ## holds one record per pack `water` entry — `{name, kind, poly, rings, segs,
@@ -358,10 +368,6 @@ var _water_areas: Array[Area3D] = []
 var _water_ring_cells: Dictionary = {}
 var _water_seg_cells: Dictionary = {}
 var _dry_cells: Dictionary = {}
-## (T-175) the campanile cap's world-local position — the landable pad; the
-## finish step hangs the cap crumb at `ANCHOR_CRUMB_LIFT` above it (the
-## anchor-cap rule, re-targeted).
-var _campanile_cap := Vector3.ZERO
 ## Cached baker district-rule context (`AmesBaker._build_context`), built once
 ## on first `district_at()`.
 var _district_ctx: Dictionary = {}
@@ -381,6 +387,7 @@ var _buffer_bytes: int = 0
 ## and `home_rect_half()` derive from it.
 var _bounds_min := Vector3.ZERO
 var _bounds_max := Vector3.ZERO
+var landmark_parts: Dictionary = {} ## Kit-built landmark name -> {bounds, parts, perch, walls, triangles}, for the gates.
 ## (T-176) Roof-crumb staging, filled while each chunk is built (the parsed
 ## chunk doc is only in hand there) and consumed by `generate_step_finish`:
 ## authored + large-filler massing tops, and the per-hero tallest placeholder
@@ -398,40 +405,14 @@ var _pale_edge_xfs: Array[Transform3D] = []
 var _reed_xfs: Array[Transform3D] = []
 var swan_circuit: PackedVector3Array = PackedVector3Array()
 var swans: Array[Swan] = []
-## (T-186) The campanile hero's part record, retained after the build in the
-## same headless-visibility law as the T-185 queues: every box the hero build
-## emitted — `{band, p, s, color, collide}` in world-local (pack) coordinates,
-## `band` one of the pinned palette bands. The cap frustum and the clock dials
-## are not boxes; they file their band and color with s ZERO so the palette
-## arm sees them while the dims arm ignores them.
-var campanile_hero_parts: Array[Dictionary] = []
 ## (T-187) The Central Campus lawn dress, retained for the gates under the
 ## same headless-visibility law: `campus_ribbon_xfs` — every path-ribbon box
 ## transform (world-local, one per data-chain segment); `campus_slab_tris` /
 ## `campus_plaza_tris` — the flat-tri counts (the gate recomputes the
-## ear-clip counts from the pack/lawn polygons); `fountain_parts` — every
-## fountain box `{kind, p, s, color, collide}` (the data-position prop's
-## schedule, with the rim-collider flags).
+## ear-clip counts from the pack/lawn polygons).
 var campus_ribbon_xfs: Array[Transform3D] = []
 var campus_slab_tris: int = 0
 var campus_plaza_tris: int = 0
-var fountain_parts: Array[Dictionary] = []
-## (T-188) The campus row west heroes' part record, retained on the same law:
-## every box and mesh-bounding extra the four builds emitted —
-## `{hero, band, p, s, color, collide}` in world-local (pack) coordinates,
-## `hero` one of `beardshear` / `morrill` / `farm_house` / `marston_hall`.
-## The dome cap, the two roofs and the turret drum/cone file their band and
-## bounding `s` at their mesh centers so the dims and palette arms walk one
-## record; the LIVE material arms re-prove the meshes themselves.
-var campus_row_hero_parts: Array[Dictionary] = []
-## (T-189) The MU + Parks hero part record, retained on the same law: every
-## box and mesh-bounding extra the two builds emitted —
-## `{hero, band, p, s, color, collide}` in world-local (pack) coordinates,
-## `hero` one of `memorial_union` / `parks_library`. The tower crown, the
-## zodiac disc and its ring file their band and bounding `s` at their mesh
-## centers so the dims and palette arms walk one record; the LIVE material
-## arms re-prove the meshes themselves.
-var mu_parks_hero_parts: Array[Dictionary] = []
 ## (T-190) The Marston Water Tower hero's part record, retained on the same
 ## law: every rotated trestle box and mesh-bounding extra the build emitted —
 ## `{hero, band, p, s, color, collide, mesh}` in world-local (pack)
@@ -442,18 +423,6 @@ var mu_parks_hero_parts: Array[Dictionary] = []
 ## dims and palette arms walk one record; the LIVE material arms re-prove the
 ## meshes themselves.
 var marston_hero_parts: Array[Dictionary] = []
-## (T-191) The Jack Trice Stadium hero's part record, retained on the same
-## headless-visibility law: every box the build emitted —
-## `{hero, band, p, s, color, collide, mesh}` in world-local (pack)
-## coordinates. The bowl ring bands carry their per-band palette (the
-## cardinal seat field, the gold section accents, the concrete north wall)
-## so the dims arm can union the ring by band prefix while the palette arm
-## walks the exact hexes.
-var stadium_hero_parts: Array[Dictionary] = []
-## (T-191) The Hilton Coliseum hero's part record, same shape — the drum
-## segments (concrete + streak panels), the arc roof slab, the portico
-## canopy/columns and the seal medallion (`mesh` marks the named extras).
-var hilton_hero_parts: Array[Dictionary] = []
 ## (T-191) The lot dress records: the paved flats' ear-clip tri count and
 ## the white stall-marking transforms (world-local), retained on the
 ## headless law. (T-249) The flats paint EVERY dressed lot now —
@@ -463,6 +432,10 @@ var lot_flat_tris: int = 0
 var lot_flat_lots: int = 0
 var lot_flat_clipped: int = 0
 var lot_marking_xfs: Array[Transform3D] = []
+## (T-310) The commercial lots' pavement — the undressed mapped lots the
+## `AmesPaving` builder paves (its pieces, tile and line counts, the record
+## the gate reads). Null until the finish slice builds it.
+var paving: AmesPaving = null
 ## (T-208) The tailgate-dress records, the same headless law: one transform
 ## queue per prop part (canopy slab / leg / RV body / window band / table
 ## top / cooler / flag pole / flag slab — world-local), the two palettes
@@ -486,20 +459,6 @@ var tailgate_dress_lots: Dictionary = {}
 ## retained so the per-lot collider bodies can be built after the dress
 ## walk and re-counted by the gate. Rebuilds with the world.
 var tailgate_prop_sites: Dictionary = {}
-## (T-208) The bake's Jack Trice pitch anchor (pack-local), recorded by the
-## stadium hero build and read by the tailgate dress's stadium-ward gradient
-## — one data source (the hero's own slot), never a second pinned center.
-var _stadium_pitch_center := Vector2.ZERO
-## (T-192) The Durham Bandshell hero's part record, the T-191 law carried
-## downtown: every box the build emitted —
-## `{hero, band, p, s, color, collide, mesh}` in world-local (pack)
-## coordinates, the arch rings' chords filing their boxes' world AABBs (the
-## rotated-chord law) so the dims arm unions the arch by band.
-var bandshell_hero_parts: Array[Dictionary] = []
-## (T-192) The civic pair's part record, same shape — the City Hall block
-## (`relation/2560369`) and the Municipal Building (`way/237834146`) hero
-## boxes with their stone cornice bands and cartouche-entry hints.
-var civic_hero_parts: Array[Dictionary] = []
 ## (T-192) The Main Street fabric's part record, same shape — the retail
 ## row's cornice hints, the maroon street furniture (lamp posts, arms,
 ## shades), the blue banner slabs and the neon blade sign seeds.
@@ -507,7 +466,7 @@ var fabric_parts: Array[Dictionary] = []
 ## (T-193) The civic water tanks' part record, the T-190 law carried to the
 ## city's pair: every box and named mesh the build emitted —
 ## `{hero, band, p, s, color, collide, mesh}` in world-local (pack)
-## coordinates, `hero` one of `civic_tank_north` / `civic_tank_east`. The
+## coordinates, `hero` one of `civic_tank_north` / `civic_tank_southwest`. The
 ## diamond rides the rotated-box path (its record entry files the box's
 ## world AABB, the T-192 arch-chord law); the round families file their
 ## bounding sizes.
@@ -520,12 +479,6 @@ var civic_tank_hero_parts: Array[Dictionary] = []
 ## the silo cap rings are mesh entries too; the leg tower rides the box path.
 var elevator_hero_parts: Array[Dictionary] = []
 
-## (T-204) The Reiman Gardens conservatory hero's retained part record — the
-## same law as every runtime hero above: render/collision/ground all read
-## from the box schedule, the gates walk the record (headless runs cannot
-## read MultiMesh instances back). Named extras (the Hughes glasshouse
-## volume) append their own records with `mesh: true`.
-var gardens_hero_parts: Array[Dictionary] = []
 ## (T-241) The CyRide depot hero's retained part record — ONE entry: the ring's
 ## own bounding box at the mapped height. The true outline is a mesh (no box
 ## expresses an L), so the record carries the extent the swap-set ledger's
@@ -578,8 +531,8 @@ var campus_plaques: Array[Dictionary] = []
 ## dims, so the walk happens where the JSON is in hand.
 var _fabric_row_slots: Array[Dictionary] = []
 
-@onready var _matte_vc_mat: StandardMaterial3D = _make_vertex_color_material()
-@onready var _box_mesh: BoxMesh = _make_box_mesh()
+@onready var _box_mesh: BoxMesh = _make_box_mesh(AmesMaterials.matte())
+@onready var _facade_mesh: BoxMesh = _make_box_mesh(AmesMaterials.facade()) ## Building massing: the box that draws its own windows.
 @onready var _flat_quad_mesh: ArrayMesh = _make_flat_quad_mesh() ## (T-263) 2-tri top quad for flat ribbons/paint.
 @onready var _tri_mesh: ArrayMesh = _make_tri_mesh()
 @onready var _water_mesh: ArrayMesh = _make_water_mesh() ## (T-235) the lakes' own material.
@@ -640,6 +593,11 @@ func world_id() -> String:
 ## the same boxes by the same test: one filed under every cell its extent
 ## touches is found from every point it holds. The index rebuilds itself
 ## whenever a record gains boxes (the heroes file theirs after the bake's).
+## (T-303) A box is SIX floats now — x, z, half_w, half_d, top, yaw — the
+## yaw 0 for every axis-aligned box (nearly all of them) and the building's
+## `r` for a rotated part. A yawed box is indexed under its axis-aligned
+## extent but answers only inside its ROTATED rectangle, so a house on a
+## diagonal street stands on its own walls, not on the box around them.
 func ground_height(pos: Vector3) -> float:
 	var local := to_local(pos)
 	var top := 0.0
@@ -651,13 +609,19 @@ func ground_height(pos: Vector3) -> float:
 			var boxes: PackedFloat32Array = near
 			var i := 0
 			while i < boxes.size():
-				if local.x >= boxes[i] - boxes[i + 2] and local.x <= boxes[i] + boxes[i + 2] \
-						and local.z >= boxes[i + 1] - boxes[i + 3] and local.z <= boxes[i + 1] + boxes[i + 3]:
+				if boxes[i + 5] == 0.0:
+					if local.x >= boxes[i] - boxes[i + 2] and local.x <= boxes[i] + boxes[i + 2] \
+							and local.z >= boxes[i + 1] - boxes[i + 3] and local.z <= boxes[i + 1] + boxes[i + 3]:
+						top = maxf(top, boxes[i + 4])
+				elif ground_box_holds(boxes, i, local.x, local.z):
 					top = maxf(top, boxes[i + 4])
-				i += 5
+				i += GROUND_STRIDE
 	## (T-241) The footprint heroes' polygon records (bbox prefilter, then
 	## the ring test) — a concave outline is no box.
-	for g: Dictionary in _ground_polys:
+	if _ground_poly_count != _ground_polys.size():
+		_index_ground_polys()
+	for g: Dictionary in _ground_poly_grid.get(Vector2i(
+			floori(local.x / GROUND_GRID_CELL), floori(local.z / GROUND_GRID_CELL)), []):
 		var lo: Vector2 = g["lo"]
 		var hi: Vector2 = g["hi"]
 		if local.x < lo.x or local.x > hi.x or local.z < lo.y or local.z > hi.y:
@@ -667,19 +631,40 @@ func ground_height(pos: Vector3) -> float:
 	return top
 
 
+## Files every polygon record under the cells its bounds touch. The landmarks
+## bring hundreds, and a whole-list walk per query costs seconds of boot. The
+## records only ever grow or are replaced, so their count tells when to refile.
+func _index_ground_polys() -> void:
+	_ground_poly_count = _ground_polys.size()
+	_ground_poly_grid = {}
+	for g: Dictionary in _ground_polys:
+		var lo: Vector2 = (g["lo"] as Vector2) / GROUND_GRID_CELL
+		var hi: Vector2 = (g["hi"] as Vector2) / GROUND_GRID_CELL
+		for cx: int in range(floori(lo.x), floori(hi.x) + 1):
+			for cz: int in range(floori(lo.y), floori(hi.y) + 1):
+				if not _ground_poly_grid.has(Vector2i(cx, cz)):
+					_ground_poly_grid[Vector2i(cx, cz)] = []
+				(_ground_poly_grid[Vector2i(cx, cz)] as Array).append(g)
+
+
 ## (T-293) The chunk record's ground-box index: cell → that cell's own boxes,
-## five floats each in the record's own layout. Built the first time a query
-## needs it after the record's box count last moved, kept on the record.
+## GROUND_STRIDE floats each in the record's own layout. Built the first time
+## a query needs it after the record's box count last moved, kept on the
+## record. A yawed box is filed under every cell its axis-aligned extent
+## touches (it is only ever wider than its own rectangle).
 func _ground_cell(record: Dictionary, cell: Vector2i) -> Variant:
 	var boxes: PackedFloat32Array = record.get("ground", PackedFloat32Array())
 	if int(record.get("ground_grid_size", -1)) != boxes.size():
 		var grid: Dictionary = {}
-		for i: int in range(0, boxes.size(), 5):
-			var entry := boxes.slice(i, i + 5)
-			for cx: int in range(floori((boxes[i] - boxes[i + 2]) / GROUND_GRID_CELL),
-					floori((boxes[i] + boxes[i + 2]) / GROUND_GRID_CELL) + 1):
-				for cz: int in range(floori((boxes[i + 1] - boxes[i + 3]) / GROUND_GRID_CELL),
-						floori((boxes[i + 1] + boxes[i + 3]) / GROUND_GRID_CELL) + 1):
+		for i: int in range(0, boxes.size(), GROUND_STRIDE):
+			var entry := boxes.slice(i, i + GROUND_STRIDE)
+			var hw := boxes[i + 2]
+			var hd := boxes[i + 3]
+			var reach := _yawed_reach(hw, hd, boxes[i + 5])
+			for cx: int in range(floori((boxes[i] - reach.x) / GROUND_GRID_CELL),
+					floori((boxes[i] + reach.x) / GROUND_GRID_CELL) + 1):
+				for cz: int in range(floori((boxes[i + 1] - reach.y) / GROUND_GRID_CELL),
+						floori((boxes[i + 1] + reach.y) / GROUND_GRID_CELL) + 1):
 					var key := Vector2i(cx, cz)
 					var filed: PackedFloat32Array = grid.get(key, PackedFloat32Array())
 					filed.append_array(entry)
@@ -687,6 +672,32 @@ func _ground_cell(record: Dictionary, cell: Vector2i) -> Variant:
 		record["ground_grid"] = grid
 		record["ground_grid_size"] = boxes.size()
 	return (record["ground_grid"] as Dictionary).get(cell)
+
+
+## (T-303) The ground record's layout: floats per box (x, z, half_w,
+## half_d, top, yaw). Every reader walks the arrays by this.
+const GROUND_STRIDE := 6
+
+
+## (T-303) TRUE when (x, z) lies in the yawed ground box at `i`. The query
+## point is turned into the box's own frame — the inverse of the baker's
+## `Basis(Vector3.UP, yaw)` — and tested against the plain rectangle.
+static func ground_box_holds(boxes: PackedFloat32Array, i: int, x: float, z: float) -> bool:
+	var dx := x - boxes[i]
+	var dz := z - boxes[i + 1]
+	var c := cos(boxes[i + 5])
+	var s := sin(boxes[i + 5])
+	return absf(dx * c - dz * s) <= boxes[i + 2] and absf(dx * s + dz * c) <= boxes[i + 3]
+
+
+## (T-303) Half the axis-aligned extent of a half-w by half-d box yawed by
+## `yaw`: its own halves when unrotated, the rotated corners' otherwise.
+static func _yawed_reach(hw: float, hd: float, yaw: float) -> Vector2:
+	if yaw == 0.0:
+		return Vector2(hw, hd)
+	var c := absf(cos(yaw))
+	var s := absf(sin(yaw))
+	return Vector2(hw * c + hd * s, hw * s + hd * c)
 
 
 ## Which chunk tile a world position falls in (the baker's floor division).
@@ -699,9 +710,15 @@ func chunk_of(pos: Vector3) -> Vector2i:
 ## street/anchor clouds), so a lookup never disagrees with the baked dressing.
 func district_at(pos: Vector3) -> String:
 	var local := to_local(pos)
+	return AmesBaker._district_of(local.x, local.z, district_context())
+
+
+## The baker's district-rule context, built once on the first lookup. The
+## commercial lots' painter (`AmesPaving`) reads the same rule through it.
+func district_context() -> Dictionary:
 	if _district_ctx.is_empty():
 		_district_ctx = AmesBaker._build_context()
-	return AmesBaker._district_of(local.x, local.z, _district_ctx)
+	return _district_ctx
 
 
 ## The chunk's world-space content AABB (from the manifest), or an empty AABB
@@ -812,13 +829,13 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	_bounds_min = Vector3.ZERO
 	_bounds_max = Vector3.ZERO
 	_hero_ids = {}
+	_ground_poly_count = -1
 	_ground_polys = [] ## (T-241) The footprint heroes' polygon ground records rebuild with the world.
 	_water_bodies = [] ## (T-234) The water trigger state rebuilds with the world.
 	_water_areas = []
 	_water_ring_cells = {}
 	_water_seg_cells = {}
 	_dry_cells = {}
-	_campanile_cap = Vector3.ZERO
 	_roof_spots = []
 	_hero_roof_tops = {}
 	_lamp_mm = null ## (T-180) The corner-dress lamp state rebuilds with the world.
@@ -842,20 +859,15 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	_reed_xfs = []
 	swan_circuit = PackedVector3Array()
 	swans = []
-	campanile_hero_parts = [] ## (T-186) The hero part record rebuilds with the world.
 	campus_ribbon_xfs = [] ## (T-187) The lawn-dress records rebuild with the world.
 	campus_slab_tris = 0
 	campus_plaza_tris = 0
-	fountain_parts = []
-	campus_row_hero_parts = [] ## (T-188) The row-hero record rebuilds with the world.
-	mu_parks_hero_parts = [] ## (T-189) The MU + Parks hero record rebuilds with it.
 	marston_hero_parts = [] ## (T-190) The Marston tower record rebuilds with it.
-	stadium_hero_parts = [] ## (T-191) The stadium-complex record rebuilds with the world.
-	hilton_hero_parts = [] ## (T-191) The Hilton drum record rebuilds with it.
 	lot_flat_tris = 0 ## (T-191) The tailgate-lot dress records rebuild with it.
 	lot_flat_lots = 0 ## (T-249) The lot-asphalt records rebuild with it.
 	lot_flat_clipped = 0
 	lot_marking_xfs = []
+	paving = null ## (T-310) The commercial lots' pavement rebuilds with it.
 	tailgate_tent_xfs = [] ## (T-208) The tailgate-dress records rebuild with it.
 	tailgate_tent_leg_xfs = []
 	tailgate_rv_xfs = []
@@ -868,13 +880,8 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	tailgate_flag_colors = []
 	tailgate_dress_lots = {}
 	tailgate_prop_sites = {} ## (T-243) The prop solids rebuild with the world.
-	_stadium_pitch_center = Vector2.ZERO
-	bandshell_hero_parts = [] ## (T-192) The downtown records rebuild with the world.
-	civic_hero_parts = []
 	civic_tank_hero_parts = [] ## (T-193) The civic tank record rebuilds with the world.
-	depot_hero_parts = [] ## (T-194) The rail-corridor records rebuild with the world.
 	elevator_hero_parts = [] ## (T-195) The elevator-cluster record rebuilds with the world.
-	gardens_hero_parts = [] ## (T-204) The gardens-conservatory record rebuilds with the world.
 	cyride_hero_parts = [] ## (T-241) The CyRide depot record rebuilds with the world.
 	butterflies = [] ## (T-204) The butterfly accent records rebuild with the world.
 	crossbuck_pins = []
@@ -899,29 +906,15 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 		return true
 	for hero_id: Variant in _manifest.get("heroes", []):
 		_hero_ids[str(hero_id)] = true
-	## (T-188) The campus row west heroes swap AUTHORED massing slots (Morrill,
-	## Farm House, Marston Hall), not placeholder parts — their ids join the
-	## same hero set at runtime so every massing-family skip (render, occluder,
-	## collision, ground record, roof spots) applies unchanged; Beardshear
-	## already rides the bake's own `heroes` list. Each hero files its own true
-	## tops in its build below.
-	for hero_id: String in CAMPUS_ROW_RUNTIME_HERO_IDS:
-		_hero_ids[hero_id] = true
-	## (T-192) The downtown civic pair swaps AUTHORED massing slots (the City
-	## Hall block + the Municipal Building) the same way — their ids join the
-	## hero set at runtime so every massing-family skip (render, occluder,
-	## collision, ground record, roof spots) applies unchanged. The bandshell
-	## is NOT here: its superseded PLACEHOLDER parts run through
-	## `_row_superseded_placeholder` (it carries no massing bbox — a park POI,
-	## not a building), and joining it would let `_collect_roof_spots` file
-	## the retired pier tops it must not.
-	for hero_id: String in DOWNTOWN_RUNTIME_HERO_IDS:
-		_hero_ids[hero_id] = true
-	## (T-241) The CyRide depot swaps its AUTHORED massing box the same way —
+	## (T-241) The CyRide depot swaps its AUTHORED massing box at runtime:
 	## the bake masses every building as its bounding box, and this building's
 	## box filled in its own bus yard. The true outline files its own render,
 	## collision, ground record and roof crumb in `_build_cyride_hero`.
 	_hero_ids[CYRIDE_HERO_ID] = true
+	for landmark: Script in AmesLandmarks.ALL: ## The kit-built landmarks hide what they replace.
+		for replaced: String in landmark.get_script_constant_map()["REPLACES"]:
+			_hero_ids[replaced] = true
+	landmark_parts = {}
 	_bounds_from_manifest()
 	_build_static_root()
 	_build_ground_plate()
@@ -967,9 +960,7 @@ func chunk_records() -> Dictionary:
 		"ground_polys": _ground_polys,
 		"roof_spots": _roof_spots,
 		"hero_roof_tops": _hero_roof_tops,
-		"campanile_cap": _campanile_cap,
 		"fabric_row_slots": _fabric_row_slots,
-		"stadium_pitch_center": _stadium_pitch_center,
 		"sign_bodies": AmesVenueSigns.read_bodies(),
 	}
 
@@ -979,11 +970,10 @@ func _set_chunk_records(records: Dictionary) -> void:
 	for tile: Vector2i in records["ground"]:
 		_chunks[tile] = {"ground": records["ground"][tile]}
 	_ground_polys.assign(records["ground_polys"])
+	_ground_poly_count = -1
 	_roof_spots.assign(records["roof_spots"])
 	_hero_roof_tops = records["hero_roof_tops"]
-	_campanile_cap = records["campanile_cap"]
 	_fabric_row_slots.assign(records["fabric_row_slots"])
-	_stadium_pitch_center = records["stadium_pitch_center"]
 	AmesVenueSigns.bodies = records["sign_bodies"]
 
 
@@ -1159,10 +1149,13 @@ func generate_step_finish_slice(slice_idx: int) -> void:
 			_build_reiman_butterflies() ## (T-204) The gardens' butterfly accents over the entrance beds.
 			_build_campus_lawn() ## (T-187) The lawn slab, the crossing axes' ribbons, the fountain.
 			_build_lot_asphalt() ## (T-249) Every dressed lot's asphalt — one flat family.
+			_build_commercial_lots() ## (T-310) The other commercial lots: paint only, merged per tile.
 			_build_tailgate_lots() ## (T-191) The Iowa State Center stall-marking hint + the T-208 dress.
 			_build_downtown_fabric() ## (T-192) The Main Street cornices + the maroon furniture + the blade seeds.
 			_build_rail_corridor() ## (T-194) The depot rides its chunk; this is the corridor dress: crossbucks, fence, the coal drag.
+			_build_highway() ## (T-309) US 30 and the Duff interchange — scenery over the pack's own layer.
 		7:
+			_build_landcover() ## (T-312) The woods' clumps, the fields' ground, the infields.
 			_build_venue_signs() ## (T-198) The Tier-1 venue names on their street walls.
 			_build_venue_signs_tiers() ## (T-199) Tiers 2–3 + the mourned ghost plaques.
 			_build_street_blades() ## (T-200) The spine street-name blades at the pinned corners.
@@ -1223,30 +1216,27 @@ func _finalize_finish_report() -> void:
 		"water_areas": _water_areas.size(), ## (T-234) The water triggers are live.
 		"water_bodies": _water_bodies.size(),
 		"swans": swans.size(),
-		"campanile_parts": campanile_hero_parts.size(), ## (T-186) The hero swap is live.
-		"campus_row_parts": campus_row_hero_parts.size(), ## (T-188) The row heroes are live.
-		"mu_parks_parts": mu_parks_hero_parts.size(), ## (T-189) The MU + Parks pair is live.
 		"marston_parts": marston_hero_parts.size(), ## (T-190) The water-tower hero is live.
-		"stadium_parts": stadium_hero_parts.size(), ## (T-191) The bowl hero is live.
-		"hilton_parts": hilton_hero_parts.size(), ## (T-191) The drum hero is live.
 		"lot_flat_tris": lot_flat_tris, ## (T-191, T-249) Every dressed lot's flat is live.
 		"lot_flat_lots": lot_flat_lots, ## (T-249) The dressed lots the one family paints.
 		"lot_flat_clipped": lot_flat_clipped, ## (T-249) The lots cut at the core box.
 		"lot_markings": lot_marking_xfs.size(), ## (T-191) The stall-marking hint is live.
+		## (T-310) The commercial lots' pavement: the lots that paved, its tiles,
+		## triangles and stall lines.
+		"paved_lots": paving.lot_ids.size() if paving != null else 0,
+		"paved_tiles": paving.tile_count if paving != null else 0,
+		"paved_tris": paving.triangle_count if paving != null else 0,
+		"paved_lines": paving.line_count if paving != null else 0,
+		"paved_m2": paving.paved_m2 if paving != null else 0,
 		"tailgate_tents": int(tg_counts["tents"]), ## (T-208) The gameday dress is live.
 		"tailgate_rvs": int(tg_counts["rvs"]),
 		"tailgate_tables": int(tg_counts["tables"]),
 		"tailgate_flags": int(tg_counts["flags"]),
-		"bandshell_parts": bandshell_hero_parts.size(), ## (T-192) The bandshell hero is live.
-		"civic_parts": civic_hero_parts.size(), ## (T-192) The civic pair is live.
 		"fabric_parts": fabric_parts.size(), ## (T-192) The Main Street fabric is live.
 		"campus_ribbons": campus_ribbon_xfs.size(), ## (T-187) The lawn dress is live.
 		"campus_slab_tris": campus_slab_tris,
 		"campus_plaza_tris": campus_plaza_tris,
-		"fountain_parts": fountain_parts.size(),
-		"depot_parts": depot_hero_parts.size(), ## (T-194) The depot hero is live.
 		"elevator_parts": elevator_hero_parts.size(), ## (T-195) The SE cluster hero is live.
-		"gardens_parts": gardens_hero_parts.size(), ## (T-204) The gardens hero is live.
 		"butterflies": butterflies.size(), ## (T-204) The accent props are live.
 		"venue_signs": venue_signs.size(), ## (T-198) The Tier-1 signs are live.
 		"superdog_cart_parts": _venue_cart_parts(),
@@ -1261,6 +1251,14 @@ func _finalize_finish_report() -> void:
 		"fence_wires": _fence_wire_xfs.size(),
 		"train_route_m": snappedf(_rail_route_length(rail_route), 0.01),
 		"train_boxes": train.consist_boxes() if train != null else 0,
+		"highway_quads": highway.surface_quads if highway != null else 0, ## (T-309) the highway surface.
+		"highway_spans": highway.spans.size() if highway != null else 0,
+		"highway_trees": highway.tree_records.size() if highway != null else 0,
+		"landcover_tiles": landcover.ground_tiles if landcover != null else 0, ## (T-312) the ground tiles.
+		"landcover_quads": landcover.ground_quads if landcover != null else 0,
+		"landcover_clumps": landcover.clump_count if landcover != null else 0,
+		"landcover_mm": landcover.clump_mm if landcover != null else 0, ## The clump MultiMeshes (outside the bake's render metric).
+		"landcover_shapes": landcover.shape_count if landcover != null else 0, ## The canopy's flora shapes.
 	}
 	## Deterministic identity: the bake manifest's total hash — a re-bake that
 	## moves a byte moves the fingerprint, exactly the layout-fingerprint
@@ -2439,16 +2437,20 @@ func _build_updrafts() -> void:
 ## baker's own flat-roof cut (GABLE_MAX_MIN_DIM / GABLE_MAX_AREA) — as flat
 ## 5-float records in the ground arrays' own layout (x, z, half_w, half_d,
 ## top), world-local. Deduped by centre: a box crossing tiles is filed in
-## both tiles' records.
+## both tiles' records. (T-303) A building drawn from parts files one box
+## per PART, so the feed reads the real wings — a slab's bounding box put
+## the site over a courtyard; the yaw (the arrays' sixth float) is dropped,
+## a site being the part's own centre.
 func updraft_roof_boxes() -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	var seen := {}
 	for record: Dictionary in _chunks.values():
 		var boxes: PackedFloat32Array = record.get("ground", PackedFloat32Array())
-		for i in range(0, boxes.size(), 5):
+		for i in range(0, boxes.size(), GROUND_STRIDE):
 			var hw := boxes[i + 2]
 			var hd := boxes[i + 3]
-			if minf(hw, hd) * 2.0 > AmesBaker.GABLE_MAX_MIN_DIM 					or (hw * 2.0) * (hd * 2.0) > AmesBaker.GABLE_MAX_AREA:
+			if minf(hw, hd) * 2.0 > AmesBaker.GABLE_MAX_MIN_DIM \
+					or (hw * 2.0) * (hd * 2.0) > AmesBaker.GABLE_MAX_AREA:
 				var key := Vector2(boxes[i], boxes[i + 1])
 				if seen.has(key):
 					continue
@@ -2801,13 +2803,6 @@ func _build_survival() -> void:
 	## nearest ground spot (20.6 m at the spawn), well inside the 60 m bar the
 	## `ames_bread_reach` row now measures against the LIVE spread.
 	boot_bread_spots = _nearest_ground_spots(spawn_local, BOOT_BREAD_COUNT)
-	## (T-175, kept) the landable campanile cap keeps the crumb rule: one ROOF
-	## spot at the cap top + ANCHOR_CRUMB_LIFT — the city.gd anchor-cap
-	## pattern. The hero-top pass below deliberately skips the campanile (its
-	## cap spot IS the hero-top crumb, pinned at this exact position).
-	if _campanile_cap != Vector3.ZERO:
-		bread_spots.append(_campanile_cap + Vector3.UP * ANCHOR_CRUMB_LIFT)
-		bread_spot_kinds.append(BreadKind.ROOF)
 
 
 ## (T-293) The `count` GROUND spots nearest `spawn_local`, nearest first,
@@ -3547,29 +3542,28 @@ func _closest_on_segment(px: float, pz: float, ax: float, az: float,
 ## (`a`) massing tops and filler boxes at least FILLER_ROOF_MIN_DIM wide
 ## (their id-paired silhouette rule: hero ids are skipped — their true-dim
 ## placeholder parts file their own tallest top below), plus per-hero tallest
-## placeholder part positions for `_append_roof_spots`.
+## placeholder part positions for `_append_roof_spots`. (T-303) A building
+## drawn from parts hosts its crumb on the LARGEST part — the bounding
+## box's centre can hang over a courtyard or a notch, where there is no
+## roof to land on.
 func _collect_roof_spots(chunk: Dictionary) -> void:
 	for m: Dictionary in chunk.get("massing", []):
 		var id := str(m.get("id", ""))
 		if m.get("a", false) and _hero_ids.has(id):
 			continue
 		if m.get("a", false) or maxf(float(m["s"][0]), float(m["s"][2])) >= FILLER_ROOF_MIN_DIM:
-			_roof_spots.append(Vector3(float(m["p"][0]),
-					float(m["p"][1]) + float(m["s"][1]) * 0.5, float(m["p"][2])))
+			var top := Vector3(float(m["p"][0]),
+					float(m["p"][1]) + float(m["s"][1]) * 0.5, float(m["p"][2]))
+			var q: Array = m.get("q", [])
+			if not q.is_empty():
+				top.x = float(q[0][0])
+				top.z = float(q[0][1])
+			_roof_spots.append(top)
 	for ph: Dictionary in chunk.get("placeholders", []):
 		var hero_id := str(ph.get("id", ""))
-		if not _hero_ids.has(hero_id) or hero_id == CAMPANILE_HERO_ID \
-				or hero_id == BEARDSHEAR_HERO_ID \
-				or hero_id == MU_HERO_ID or hero_id == PARKS_HERO_ID \
-				or hero_id == MARSTON_TOWER_HERO_ID \
-				or hero_id == JACK_TRICE_HERO_ID or hero_id == HILTON_HERO_ID \
-				or hero_id == DEPOT_HERO_ID:
-			continue ## (T-186/T-188/T-189/T-190/T-191/T-194) the campanile's cap
-			## crumb is pinned; the other heroes file their own true-top spots
-			## in their builds (Marston's byte-identical to the bake-derived
-			## cap pin; the stadium's re-pins the ring-top read at the
-			## press-tower roof, Hilton's byte-identical at the drum roof top;
-			## the depot's the ridge top).
+		if not _hero_ids.has(hero_id) or AmesLandmarks.replaces(hero_id) \
+				or hero_id == MARSTON_TOWER_HERO_ID:
+			continue ## These file their own true tops in their builds.
 		var top := float(ph["p"][1]) + float(ph["s"][1]) * 0.5
 		var pos := Vector3(float(ph["p"][0]), top, float(ph["p"][2]))
 		var current: Variant = _hero_roof_tops.get(hero_id)
@@ -3641,7 +3635,7 @@ func _build_ground_plate() -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(size.x, PLATE_THICKNESS, size.z)
 	var seed_ground: Color = AmesBaker.DISTRICT_GROUND["residential"]
-	mesh.material = _flat_material(seed_ground)
+	mesh.material = AmesMaterials.plate(seed_ground)
 	slab.mesh = mesh
 	slab.position = Vector3(center.x, -PLATE_THICKNESS * 0.5, center.z)
 	slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -3690,7 +3684,6 @@ func _build_chunk_from_text(entry: Dictionary, text: String) -> bool:
 	var ground_polys := _ground_polys
 	var roof_spots := _roof_spots
 	var hero_roof_tops := _hero_roof_tops
-	var campanile_cap := _campanile_cap
 	var fabric_row_slots := _fabric_row_slots
 	_chunks = {}
 	_ground_polys = []
@@ -3700,9 +3693,9 @@ func _build_chunk_from_text(entry: Dictionary, text: String) -> bool:
 	_mount_chunk(entry, tile, parsed)
 	_chunks = chunks
 	_ground_polys = ground_polys
+	_ground_poly_count = -1
 	_roof_spots = roof_spots
 	_hero_roof_tops = hero_roof_tops
-	_campanile_cap = campanile_cap
 	_fabric_row_slots = fabric_row_slots
 	return true
 
@@ -3763,19 +3756,50 @@ func _mount_chunk(entry: Dictionary, tile: Vector2i, chunk: Dictionary) -> void:
 	var chunk_body := _build_chunk_colliders(chunk_root, chunk, center)
 	_build_ground_record(chunk)
 	_collect_roof_spots(chunk) ## (T-176) the roof-crumb hosts, while the doc is in hand.
-	_build_campanile_hero(chunk_root, chunk, center, chunk_body) ## (T-186) the hero swap rides its own chunk.
-	_build_campus_row_heroes(chunk_root, chunk, center, chunk_body) ## (T-188) the row heroes ride theirs.
-	_build_mu_parks_heroes(chunk_root, chunk, center, chunk_body) ## (T-189) the MU + Parks pair rides theirs.
 	_build_marston_hero(chunk_root, chunk, center, chunk_body) ## (T-190) the water-tower hero rides its own chunk.
-	_build_stadium_hero(chunk_root, chunk, center, chunk_body) ## (T-191) the bowl hero rides its carrier chunk.
-	_build_hilton_hero(chunk_root, chunk, center, chunk_body) ## (T-191) the drum hero rides its carrier chunk.
-	_build_downtown_heroes(chunk_root, chunk, center, chunk_body) ## (T-192) the bandshell + civic pair ride their carrier chunks.
 	_build_civic_tank_heroes(chunk_root, chunk, center, chunk_body) ## (T-193) the city tanks ride theirs.
-	_build_depot_hero(chunk_root, chunk, center, chunk_body) ## (T-194) the depot rides its carrier chunk.
 	_build_elevator_hero(chunk_root, chunk, center, chunk_body) ## (T-195) the SE cluster rides its carrier chunk.
-	_build_reiman_hero(chunk_root, chunk, center, chunk_body) ## (T-204) the gardens conservatory rides its carrier chunk.
 	_build_cyride_hero(chunk_root, chunk, center, chunk_body) ## (T-241) the CyRide depot rides its carrier chunk.
+	_build_landmarks(chunk_root, tile, center, chunk_body)
 	_collect_fabric_row_slots(chunk) ## (T-192) the frontage-row walk, while the doc is in hand.
+
+
+## Mounts the kit-built landmarks (`scripts/landmarks/`) this tile carries:
+## their two draws, their colliders on the tile's own `world` body, their
+## standing surfaces, their roof crumb and the part record the gate reads.
+func _build_landmarks(chunk_root: Node3D, tile: Vector2i, center: Vector3,
+		chunk_body: StaticBody3D) -> void:
+	var body := chunk_body
+	var span := Vector2.ONE * AmesBaker.CHUNK_SIZE
+	for landmark: Script in AmesLandmarks.within(Rect2(Vector2(tile) * span, span)):
+		if body == null:
+			body = chunk_root.get_node_or_null("Placeholders") as StaticBody3D
+		if body == null:
+			body = StaticBody3D.new()
+			body.name = "Placeholders"
+			body.collision_layer = 1 ## world
+			body.collision_mask = 0
+			chunk_root.add_child(body)
+		var facts := landmark.get_script_constant_map()
+		var kit := LandmarkKit.new()
+		landmark.call("build", kit)
+		kit.commit(str(facts["NAME"]), chunk_root, center, body, _facade_mesh)
+		for surface: Dictionary in kit.tops:
+			var ring: PackedVector2Array = surface["ring"]
+			var lo := Vector2.INF
+			var hi := -Vector2.INF
+			for p: Vector2 in ring:
+				lo = lo.min(p)
+				hi = hi.max(p)
+			_ground_polys.append({"ring": ring, "lo": lo, "hi": hi, "top": surface["top"]})
+			_buffer_bytes += ring.size() * 2 * 4
+		if kit.perch.is_finite() and not (facts["REPLACES"] as Array).is_empty():
+			_hero_roof_tops[str(facts["REPLACES"][0])] = kit.perch
+		landmark_parts[str(facts["NAME"])] = {
+			"bounds": kit.bounds(), "parts": kit.parts, "perch": kit.perch,
+			"walls": kit.walls.size(), "triangles": kit.verts.size() / 3,
+			"words": kit.words,
+		}
 
 
 ## One vertex-color unit-box MultiMesh from the chunk's massing entries
@@ -3783,38 +3807,80 @@ func _mount_chunk(entry: Dictionary, tile: Vector2i, chunk: Dictionary) -> void:
 ## style, ported to data). (T-175) the hero buildings' bbox boxes are
 ## skipped: their true-dim silhouettes supersede them in the placeholders
 ## family, and a hero must not render twice (the bowl's solid bbox would
-## fill the ellipse the ring is there to draw).
+## fill the ellipse the ring is there to draw). (T-303) An entry that
+## carries parts (`q`) is drawn as ONE INSTANCE PER PART, each yawed by
+## `r` — the same MultiMesh, so a town of real outlines costs no draw
+## call; an entry without `q` is its own single box, as before.
 func _massing_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 	var massing: Array = chunk.get("massing", [])
 	var count := 0
 	for m: Dictionary in massing:
 		if not _is_hero_massing(m):
-			count += 1
+			count += maxi(1, (m.get("q", []) as Array).size())
 	if count == 0:
 		return null
-	var mm := _new_multimesh(count)
+	var mm := _new_multimesh(count, _facade_mesh, true)
 	var buf := PackedFloat32Array()
-	buf.resize(count * 16)
+	buf.resize(count * 20)
 	var off := 0
 	for m: Dictionary in massing:
 		if _is_hero_massing(m):
 			continue
-		var p: Array = m["p"]
 		var s: Array = m["s"]
 		var c: Array = m["c"]
-		buf[off] = float(s[0])
-		buf[off + 3] = float(p[0]) - center.x
-		buf[off + 5] = float(s[1])
-		buf[off + 7] = float(p[1]) - center.y
-		buf[off + 10] = float(s[2])
-		buf[off + 11] = float(p[2]) - center.z
-		buf[off + 12] = float(c[0])
-		buf[off + 13] = float(c[1])
-		buf[off + 14] = float(c[2])
-		buf[off + 15] = 1.0
-		off += 16
+		var yaw := float(m.get("r", 0.0))
+		var facade := AmesMaterials.facade_custom(m, float(s[1]))
+		for part: Array in _massing_parts(m):
+			_xf_row(buf, off, float(part[2]), float(s[1]), float(part[3]), yaw,
+					float(part[0]) - center.x, float(m["p"][1]) - center.y,
+					float(part[1]) - center.z)
+			buf[off + 12] = float(c[0])
+			buf[off + 13] = float(c[1])
+			buf[off + 14] = float(c[2])
+			buf[off + 15] = 1.0
+			buf[off + 16] = facade.r
+			buf[off + 17] = facade.g
+			buf[off + 18] = facade.b
+			buf[off + 19] = facade.a
+			off += 20
 	mm.buffer = buf
 	return mm
+
+
+## (T-303) A massing entry's drawn/collided/walkable pieces in WORLD xz:
+## `[x, z, w, d]` per part when the bake carries `q` (largest first), else
+## the entry's own box once. The height is the entry's `s`[1] for every
+## part; the yaw is the entry's `r` (0 when absent).
+func _massing_parts(m: Dictionary) -> Array:
+	var q: Array = m.get("q", [])
+	if q.is_empty():
+		var p: Array = m["p"]
+		var s: Array = m["s"]
+		return [[float(p[0]), float(p[2]), float(s[0]), float(s[2])]]
+	return q
+
+
+## (T-303) One unit-box instance into a MultiMesh transform+color buffer
+## row (16 floats, three rows of basis + origin): a box `w` × `h` × `d`
+## yawed by `yaw` — the columns of `Basis(Vector3.UP, yaw)` scaled — at
+## chunk-local (`ox`, `oy`, `oz`). A zero yaw writes the plain scale, the
+## same bytes the pre-T-303 massing wrote.
+static func _xf_row(buf: PackedFloat32Array, off: int, w: float, h: float, d: float,
+		yaw: float, ox: float, oy: float, oz: float) -> void:
+	if yaw == 0.0:
+		buf[off] = w
+		buf[off + 10] = d
+	else:
+		var c := cos(yaw)
+		var s := sin(yaw)
+		buf[off] = w * c ## basis.x = w · (cos, 0, −sin)
+		buf[off + 2] = d * s ## basis.z = d · (sin, 0, cos)
+		buf[off + 8] = -w * s
+		buf[off + 10] = d * c
+	buf[off + 3] = ox
+	buf[off + 5] = h
+	buf[off + 7] = oy
+	buf[off + 11] = oz
 
 
 ## (T-175) TRUE when a massing entry is one of the hero buildings whose
@@ -3854,33 +3920,43 @@ func _placeholders_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 	return mm
 
 
-## (T-206) One prism MultiMesh of the chunk's gable roofs — ONE instance per
-## residential house (the bake emits 1:1 with the gable-variant massing).
-## The prism's local axes: X = ridge length, Y = ridge rise, Z = span; the
-## bake's `a` picks the world axis the ridge runs along, `p` is the eave
+## (T-206) One prism MultiMesh of the chunk's gable roofs — one instance
+## per gabled wall top (the bake emits 1:1 with the gable-variant massing;
+## (T-303) a house of several parts emits one per part wide enough to
+## carry one). The prism's local axes: X = ridge length, Y = ridge rise,
+## Z = span; the bake's `a` picks the ridge axis, `p` is the eave
 ## center at the box top and `s` = [len, span, ridge_h] in that axis order.
 ## The "z" orientation is a proper 90° rotation (negative X span column —
 ## determinant stays +1, no mirrored winding); `_roof_basis` is the one
 ## place that is decided. Fades WITH the massing (a roof beyond its walls'
-## fade band would float).
+## fade band would float). (T-303) A record's `r` yaws the whole prism
+## about its eave centre: the ridge axis is then the BUILDING'S local axis,
+## so a rotated house carries a rotated roof.
 func _roofs_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 	var roofs: Array = chunk.get("roofs", [])
-	if roofs.is_empty():
-		return null
-	var mm := _new_multimesh(roofs.size(), _prism_mesh)
+	var kept: Array[int] = []
 	for i in roofs.size():
-		var r: Dictionary = roofs[i]
+		if not _dress_superseded(str((roofs[i] as Dictionary).get("id", ""))):
+			kept.append(i)
+	if kept.is_empty():
+		return null
+	var mm := _new_multimesh(kept.size(), _prism_mesh)
+	for k: int in kept.size():
+		var r: Dictionary = roofs[kept[k]]
 		var p: Array = r["p"]
 		var s: Array = r["s"]
 		var c: Array = r["c"]
 		var xf := Transform3D(
 				_roof_basis(str(r.get("a", "x")), float(s[0]), float(s[1]), float(s[2])),
 				Vector3.ZERO)
+		var yaw := float(r.get("r", 0.0))
+		if yaw != 0.0:
+			xf.basis = Basis(Vector3.UP, yaw) * xf.basis ## a rotation: still proper.
 		var pos := Vector3(float(p[0]), float(p[1]), float(p[2])) - center
 		## Center the unit prism's (0.5, ·, 0.5) midplane on the eave center.
 		xf.origin = pos - (xf.basis.x + xf.basis.z) * 0.5
-		mm.set_instance_transform(i, xf)
-		mm.set_instance_color(i, Color(float(c[0]), float(c[1]), float(c[2])))
+		mm.set_instance_transform(k, xf)
+		mm.set_instance_color(k, Color(float(c[0]), float(c[1]), float(c[2])))
 	return mm
 
 
@@ -3906,16 +3982,21 @@ static func _roof_basis(axis: String, length: float, span: float, rise: float) -
 ## penthouses. Visual-only (no collider, no ground record, no occluder, no
 ## roof-crumb host — the T-176 spots keep their box-top law), per-entry
 ## baked colors, fading with the massing like the roofs they dress.
+## (T-303) An entry's `r` yaws its box about its centre, `s` being measured
+## in that rotated frame. And the superseded-dress rule now covers EVERY
+## hero: the bake gives a runtime-built hero (the campus row, the downtown
+## civic pair, the Reiman conservatory, the CyRide depot...) the same
+## dressing as any building of its district, because the baker does not
+## know which ids the runtime swaps. Their massing is hidden, so their
+## screens and cornices floated over them — two slabs in the sky over
+## Morrill Hall. The hero set at runtime (`_hero_ids`) is the skip list.
 func _dress_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 	var dress: Array = chunk.get("dress", [])
 	if dress.is_empty():
 		return null
-	## (T-241) An entry whose building a true-footprint hero superseded is
-	## dropped: the depot's T-231 parapet is a slab over its whole bounding
-	## box, and that box is the bus yard now — the slab roofed the buses.
 	var kept: Array[int] = []
 	for i in dress.size():
-		if not DRESS_SUPERSEDED_IDS.has(str((dress[i] as Dictionary).get("id", ""))):
+		if not _dress_superseded(str((dress[i] as Dictionary).get("id", ""))):
 			kept.append(i)
 	if kept.is_empty():
 		return null
@@ -3928,12 +4009,8 @@ func _dress_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 		var p: Array = e["p"]
 		var s: Array = e["s"]
 		var c: Array = e["c"]
-		buf[off] = float(s[0])
-		buf[off + 3] = float(p[0]) - center.x
-		buf[off + 5] = float(s[1])
-		buf[off + 7] = float(p[1]) - center.y
-		buf[off + 10] = float(s[2])
-		buf[off + 11] = float(p[2]) - center.z
+		_xf_row(buf, off, float(s[0]), float(s[1]), float(s[2]), float(e.get("r", 0.0)),
+				float(p[0]) - center.x, float(p[1]) - center.y, float(p[2]) - center.z)
 		buf[off + 12] = float(c[0])
 		buf[off + 13] = float(c[1])
 		buf[off + 14] = float(c[2])
@@ -3941,6 +4018,14 @@ func _dress_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 		off += 16
 	mm.buffer = buf
 	return mm
+
+
+## (T-303) TRUE for a baked roof/dress entry whose building a hero
+## supersedes at runtime — its slot's dressing must not draw. Every hero
+## id rides `_hero_ids` (the bake manifest's list, the runtime hero swaps
+## and the CyRide depot), so one test retires them all.
+func _dress_superseded(id: String) -> bool:
+	return _hero_ids.has(id)
 
 
 ## (T-207) The chunk's mapped canopy: ONE MultiMesh per ARCHETYPE PRESENT
@@ -4235,59 +4320,19 @@ func _build_chunk_colliders(chunk_root: Node3D, chunk: Dictionary, center: Vecto
 	chunk_root.add_child(body)
 	for e: Dictionary in entries:
 		var pid := str(e.get("id", ""))
-		if pid == CAMPANILE_HERO_ID:
-			## (T-186) The hero's own collision supersedes the placeholder
-			## boxes 1:1 (same body, same layer-1 `world` class) — the build
-			## below files it. The cap capture stays: the crumb pin rides the
-			## bake's cap part, exactly the T-175 anchor convention.
-			if str(e.get("part", "")) == "cap":
-				var cp: Array = e["p"]
-				var cs: Array = e["s"]
-				_campanile_cap = Vector3(float(cp[0]), float(cp[1]) + float(cs[1]) * 0.5,
-						float(cp[2]))
-			continue
-		if pid == BEARDSHEAR_HERO_ID:
-			## (T-188) The Beardshear hero's own collision supersedes its slot's
-			## block/dome/dome_cap placeholder parts the same 1:1 way — its
-			## build files the shapes; the dome-top crumb comes from the hero's
-			## own schedule, so no capture is needed here.
-			continue
-		if pid == MU_HERO_ID or pid == PARKS_HERO_ID:
-			## (T-189) The MU + Parks heroes supersede their slots' placeholder
-			## parts the same 1:1 way (MU block/tower/tower_cap; Parks
-			## block/addition) — their builds file the shapes; no capture.
-			continue
+		if AmesLandmarks.replaces(pid):
+			continue ## The kit-built landmark files its own shapes.
 		if pid == MARSTON_TOWER_HERO_ID:
 			## (T-190) The Marston hero supersedes its slot's six placeholder
 			## parts the same 1:1 way (four legs + tank + cap) — its build
 			## files the shapes (the splayed legs as rotated boxes, the round
 			## families as convex cylinders); no capture.
 			continue
-		if pid == JACK_TRICE_HERO_ID or pid == HILTON_HERO_ID:
-			## (T-191) The stadium + Hilton heroes supersede their slots'
-			## placeholder parts the same 1:1 way (the bowl's ring/berm/pitch,
-			## the drum's ring/roof) — their builds file the shapes (the ring
-			## segments on the bake's own chord schedule, the hillside/press/
-			## Sukup/statue/portico boxes, the roofs as convex solids); no
-			## capture.
-			continue
-		if pid == BANDSHELL_SLOT_ID:
-			## (T-192) The bandshell hero supersedes its slot's seven shell
-			## piers + stage deck the same 1:1 way — its build files the
-			## shapes (the stage deck, the brick piers, the arch chords on
-			## their rotated radial bases); no capture.
-			continue
-		if pid == CITY_TANK_NORTH_HERO_ID or pid == CITY_TANK_EAST_HERO_ID:
+		if pid == CITY_TANK_NORTH_HERO_ID or pid == CITY_TANK_SOUTHWEST_HERO_ID:
 			## (T-193) The civic tank heroes supersede their slots'
 			## stem/bulb/cap placeholder parts the same 1:1 way — their builds
 			## file the shapes (the stem, the mushroom shoulder, the bulb drum
 			## and the roof dome as convex cylinders); no capture.
-			continue
-		if pid == DEPOT_HERO_ID:
-			## (T-194) The depot hero supersedes its slot's wall/roof/canopy
-			## placeholder parts the same 1:1 way — its build files the shapes
-			## (the wall + canopy slab boxes, the chimney, the hip frustum);
-			## no capture.
 			continue
 		if pid == ELEVATOR_CLUSTER_HERO_ID:
 			## (T-195) The elevator-cluster hero supersedes its slot's seven
@@ -4297,17 +4342,24 @@ func _build_chunk_colliders(chunk_root: Node3D, chunk: Dictionary, center: Vecto
 			continue
 		var p: Array = e["p"]
 		var s: Array = e["s"]
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = Vector3(float(s[0]), float(s[1]), float(s[2]))
-		shape.shape = box
-		shape.position = Vector3(float(p[0]), float(p[1]), float(p[2])) - center
-		body.add_child(shape)
+		var yaw := float(e.get("r", 0.0))
+		for part: Array in _massing_parts(e):
+			## (T-303) A building drawn from parts collides as ONE BOX PER
+			## PART, yawed by `r` — the bird lands on the real walls, and
+			## a courtyard or the wedge off a diagonal house is open air.
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(float(part[2]), float(s[1]), float(part[3]))
+			shape.shape = box
+			shape.position = Vector3(float(part[0]), float(p[1]), float(part[1])) - center
+			if yaw != 0.0:
+				shape.rotation = Vector3(0.0, yaw, 0.0)
+			body.add_child(shape)
 	return body
 
 
 ## The compact ground record the seam queries: per box (x, z, half_w, half_d,
-## top) in WORLD-LOCAL coordinates (the `ground_height()` query frame). Each
+## top, yaw — GROUND_STRIDE floats) in WORLD-LOCAL coordinates (the
 ## box is indexed into EVERY tile its footprint touches — 401 of 3,737 baked
 ## boxes cross a 256 m tile edge (round-1 review: worst overhang 77 m), and a
 ## centroid-tile-only filing answered the plate (0.0) for points standing
@@ -4317,14 +4369,18 @@ func _build_chunk_colliders(chunk_root: Node3D, chunk: Dictionary, center: Vecto
 ## silhouettes file their own true tops instead — the bowl interior must
 ## answer the plate, not its superseded 25 m bbox) and the placeholder
 ## entries file alongside — (T-186) except the campanile's: its hero files
-## those tops itself.
+## those tops itself. (T-303) A building drawn from parts files ONE BOX
+## PER PART, yawed by `r` — the sixth float of every record box.
 func _build_ground_record(chunk: Dictionary) -> void:
 	var tiles: Dictionary = {} ## tile Vector2i -> Array of floats, packed below.
 	var bytes := 0
 	for m: Dictionary in chunk.get("massing", []):
 		if _is_hero_massing(m):
 			continue
-		bytes += _file_ground_box(tiles, m["p"], m["s"])
+		var yaw := float(m.get("r", 0.0))
+		for part: Array in _massing_parts(m):
+			bytes += _file_ground_box(tiles,
+					[part[0], m["p"][1], part[1]], [part[2], m["s"][1], part[3]], yaw)
 	for ph: Dictionary in chunk.get("placeholders", []):
 		if _row_superseded_placeholder(str(ph.get("id", ""))):
 			continue ## (T-186/T-188) those heroes file their own true tops below.
@@ -4341,19 +4397,23 @@ func _build_ground_record(chunk: Dictionary) -> void:
 
 ## One box into the per-tile ground accumulator (shared by the massing and
 ## placeholder families); returns the bytes it appended (ints pass by
-## value — the caller adds the return to its own total).
-func _file_ground_box(tiles: Dictionary, p: Array, s: Array) -> int:
+## value — the caller adds the return to its own total). (T-303) `yaw` is
+## the box's rotation about +Y (0 for every axis-aligned box) and rides
+## the record as its sixth float; the box is filed under every tile its
+## axis-aligned extent touches.
+func _file_ground_box(tiles: Dictionary, p: Array, s: Array, yaw: float = 0.0) -> int:
 	var cx := float(p[0])
 	var cz := float(p[2])
 	var hw := float(s[0]) * 0.5
 	var hd := float(s[2]) * 0.5
 	var top := float(p[1]) + float(s[1]) * 0.5
-	var entry: Array = [cx, cz, hw, hd, top]
+	var entry: Array = [cx, cz, hw, hd, top, yaw]
+	var reach := _yawed_reach(hw, hd, yaw)
 	var s_size := AmesBaker.CHUNK_SIZE
-	var tx0 := floori((cx - hw) / s_size)
-	var tx1 := floori((cx + hw) / s_size)
-	var tz0 := floori((cz - hd) / s_size)
-	var tz1 := floori((cz + hd) / s_size)
+	var tx0 := floori((cx - reach.x) / s_size)
+	var tx1 := floori((cx + reach.x) / s_size)
+	var tz0 := floori((cz - reach.y) / s_size)
+	var tz1 := floori((cz + reach.y) / s_size)
 	var bytes := 0
 	for tx in range(tx0, tx1 + 1):
 		for tz in range(tz0, tz1 + 1):
@@ -4367,7 +4427,7 @@ func _file_ground_box(tiles: Dictionary, p: Array, s: Array) -> int:
 
 ## --- T-187 Central Campus: the lawn slab, the axes, the fountain -----------
 ## The lawn cluster's R3 ticket. The bake's park polygon already renders the
-## mown-lawn flat (`lawn_tris`, #6F8F4F) — this ticket owns the LAWN READ:
+## mown-lawn flat (`lawn_tris`, #7FAB55) — this ticket owns the LAWN READ:
 ## the quad-green slab tint, the pale concrete path ribbons over the committed
 ## lawn layer's walk chains (the two crossing sight axes among them), and the
 ## Four Seasons fountain as the data-position prop. All runtime dressing over
@@ -4378,9 +4438,9 @@ func _file_ground_box(tiles: Dictionary, p: Array, s: Array) -> int:
 ## the T-180/T-181/T-185 corner dresses.
 
 ## The quad lawn green — MODELING-SPECS §1.4's campus-buildings palette row
-## ("Quad lawn #5F7F42"), tinted over the bake's generic mown lawn so the
+## ("Quad lawn"), lifted for the summer palette, tinted over the bake's generic mown lawn so the
 ## biggest single open shape in town wears its own green.
-const COLOR_QUAD_LAWN := Color(0.373, 0.498, 0.259) ## #5F7F42.
+const COLOR_QUAD_LAWN := Color(0.443, 0.62, 0.29) ## #719E4A.
 ## The path ribbons' pale concrete — the same palette row ("paths #C9C3B4").
 const COLOR_CAMPUS_PATH := Color(0.788, 0.765, 0.706) ## #C9C3B4.
 ## The slab flat rides ABOVE the bake's lawn tris (box top 0.04) — at 30 mm,
@@ -4395,20 +4455,6 @@ const SLAB_TRI_Y := 0.07
 const PLAZA_TRI_Y := 0.08
 const RIBBON_CENTER_Y := 0.075
 
-## The Four Seasons fountain (geometry-hint level; figures = simplified, the
-## ticket's own scope line). Proportions off the data ring's bbox
-## (~11.7 x 5.9 m — a long low basin) and `images/campus/21`/`24`: a
-## knee-height stone rim, water inside, the tall thin center jet, four
-## kneeling-figure blocks standing on the rim coping.
-const FOUNTAIN_RIM_TOP := 0.55
-const FOUNTAIN_RIM_T := 0.5 ## Rim wall thickness (m).
-const FOUNTAIN_WATER_TOP := 0.35
-const FOUNTAIN_JET_SIZE := Vector3(0.35, 1.5, 0.35) ## The thin spray column.
-const FOUNTAIN_FIGURE_SIZE := Vector3(0.55, 0.95, 0.45) ## A kneeling figure block.
-const COLOR_FOUNTAIN_STONE := Color(0.776, 0.753, 0.698) ## #C6C0B2 limestone trim (§1.1).
-const COLOR_FOUNTAIN_WATER := Color(0.122, 0.251, 0.361) ## #1F405C the lake blue (T-235; the §1.2 olive-brown until then).
-const COLOR_FOUNTAIN_JET := Color(0.82, 0.86, 0.88) ## The spray's pale read (photo 24).
-
 
 ## The lawn dress (the finish slice). Everything derives from the committed
 ## lawn layer (`AmesDataPack.campus_lawn()`) and the pack's own Central
@@ -4422,7 +4468,6 @@ func _build_campus_lawn() -> void:
 	add_child(root)
 	_build_campus_slab(root, lawn)
 	_build_campus_ribbons(root, lawn)
-	_build_campus_fountain(root, lawn)
 
 
 ## The quad-green slab: the pack's Central Campus polygon ear-clipped into
@@ -4458,13 +4503,7 @@ func _campus_flat_tris(root: Node3D, node_name: String, poly: PackedVector2Array
 	for t: Vector3i in tris:
 		for idx: int in [t.x, t.y, t.z]:
 			verts.append(Vector3(poly[idx].x, tri_y, poly[idx].y))
-			## Mesh-carried vertex colors ride the shader as LINEAR values,
-			## while the MultiMesh instance-color families (the bake's flats,
-			## the ribbons, the benches) take their sRGB numbers as-is — the
-			## same hex renders washed-bright through this path otherwise
-			## (the round-1 screenshots: the tint read pale, the district
-			## cells next to it dark). Convert once, at the mesh build.
-			colors.append(_srgb_to_linear(color))
+			colors.append(color)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -4475,9 +4514,7 @@ func _campus_flat_tris(root: Node3D, node_name: String, poly: PackedVector2Array
 	arrays[Mesh.ARRAY_COLOR] = colors
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var mat := _make_vertex_color_material()
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mesh.surface_set_material(0, mat)
+	mesh.surface_set_material(0, AmesMaterials.ground())
 	var node := MeshInstance3D.new()
 	node.name = node_name
 	node.mesh = mesh
@@ -4529,127 +4566,6 @@ func _queue_ribbon(queue: Array[Transform3D], a: Vector2, b: Vector2,
 			Vector3(center.x, RIBBON_CENTER_Y, center.y)))
 
 
-## The Four Seasons fountain: the data ring's bbox block schedule at the
-## ring's own center (the data position — never a moved or hand-picked one),
-## with a real rim collider (the §1.1 rim-perch note) whose solid boxes file
-## their ground tops (the T-186 hero's walkability law, scoped to the prop).
-func _build_campus_fountain(root: Node3D, lawn: Dictionary) -> void:
-	var ring := _lawn_ring(lawn, "ring")
-	if ring.size() < 3:
-		return
-	var lo := Vector2(INF, INF)
-	var hi := Vector2(-INF, -INF)
-	var acc := Vector2.ZERO
-	for p: Vector2 in ring:
-		lo = lo.min(p)
-		hi = hi.max(p)
-		acc += p
-	var c := acc / float(ring.size()) ## The data position: the ring's vertex mean.
-	var bw := hi.x - lo.x
-	var bd := hi.y - lo.y
-	var parts: Array[Dictionary] = []
-	## The rim: four stone walls hugging the data ring's bbox (the oval's
-	## block-schedule read; the short walls run between the long ones).
-	var dw := bw * 0.5 - FOUNTAIN_RIM_T * 0.5
-	var dd := bd * 0.5 - FOUNTAIN_RIM_T * 0.5
-	var long_len := bw - FOUNTAIN_RIM_T * 2.0
-	var short_len := bd - FOUNTAIN_RIM_T * 2.0
-	_add_fountain_part(parts, "rim", Vector3(c.x, FOUNTAIN_RIM_TOP * 0.5, c.y + dd),
-			Vector3(long_len, FOUNTAIN_RIM_TOP, FOUNTAIN_RIM_T), COLOR_FOUNTAIN_STONE)
-	_add_fountain_part(parts, "rim", Vector3(c.x, FOUNTAIN_RIM_TOP * 0.5, c.y - dd),
-			Vector3(long_len, FOUNTAIN_RIM_TOP, FOUNTAIN_RIM_T), COLOR_FOUNTAIN_STONE)
-	_add_fountain_part(parts, "rim", Vector3(c.x + dw, FOUNTAIN_RIM_TOP * 0.5, c.y),
-			Vector3(FOUNTAIN_RIM_T, FOUNTAIN_RIM_TOP, short_len), COLOR_FOUNTAIN_STONE)
-	_add_fountain_part(parts, "rim", Vector3(c.x - dw, FOUNTAIN_RIM_TOP * 0.5, c.y),
-			Vector3(FOUNTAIN_RIM_T, FOUNTAIN_RIM_TOP, short_len), COLOR_FOUNTAIN_STONE)
-	## The water inside the rim, under the coping.
-	_add_fountain_part(parts, "water",
-			Vector3(c.x, FOUNTAIN_WATER_TOP * 0.5, c.y),
-			Vector3(long_len, FOUNTAIN_WATER_TOP, short_len), COLOR_FOUNTAIN_WATER,
-			false, false)
-	## The center jet: the tall thin spray column (photo 24).
-	_add_fountain_part(parts, "jet",
-			Vector3(c.x, FOUNTAIN_WATER_TOP + FOUNTAIN_JET_SIZE.y * 0.5, c.y),
-			FOUNTAIN_JET_SIZE, COLOR_FOUNTAIN_JET, false, false)
-	## The four kneeling figures (simplified blocks) standing on the rim
-	## coping, one per wall midpoint — the photo's four-station read.
-	_add_fountain_part(parts, "figure",
-			Vector3(c.x, FOUNTAIN_RIM_TOP + FOUNTAIN_FIGURE_SIZE.y * 0.5, c.y + dd),
-			FOUNTAIN_FIGURE_SIZE, COLOR_FOUNTAIN_STONE)
-	_add_fountain_part(parts, "figure",
-			Vector3(c.x, FOUNTAIN_RIM_TOP + FOUNTAIN_FIGURE_SIZE.y * 0.5, c.y - dd),
-			FOUNTAIN_FIGURE_SIZE, COLOR_FOUNTAIN_STONE)
-	_add_fountain_part(parts, "figure",
-			Vector3(c.x + dw, FOUNTAIN_RIM_TOP + FOUNTAIN_FIGURE_SIZE.y * 0.5, c.y),
-			FOUNTAIN_FIGURE_SIZE, COLOR_FOUNTAIN_STONE)
-	_add_fountain_part(parts, "figure",
-			Vector3(c.x - dw, FOUNTAIN_RIM_TOP + FOUNTAIN_FIGURE_SIZE.y * 0.5, c.y),
-			FOUNTAIN_FIGURE_SIZE, COLOR_FOUNTAIN_STONE)
-	fountain_parts = parts
-	## Render + collide: one vertex-color box MM, and the `collide` boxes as
-	## shapes on one layer-1 body (the rim IS the perch).
-	var mm := _new_multimesh(parts.size())
-	var collide_parts: Array[Dictionary] = []
-	for i in parts.size():
-		var b: Dictionary = parts[i]
-		mm.set_instance_transform(i, Transform3D(Basis.from_scale(b["s"]), b["p"]))
-		mm.set_instance_color(i, b["color"])
-		if bool(b["collide"]):
-			collide_parts.append(b)
-	mm.custom_aabb = _queue_aabb_from_dict_parts(parts)
-	var node := MultiMeshInstance3D.new()
-	node.name = "FountainBoxes"
-	node.multimesh = mm
-	root.add_child(node)
-	if collide_parts.is_empty():
-		return
-	var body := StaticBody3D.new()
-	body.name = "FountainRim"
-	body.collision_layer = 1 ## world
-	body.collision_mask = 0
-	root.add_child(body)
-	for b: Dictionary in collide_parts:
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = b["s"]
-		shape.shape = box
-		shape.position = b["p"]
-		body.add_child(shape)
-	## Ground tops: the rim and the figures answer the walkability query (the
-	## bread lattice drops points inside the basin; the staging guards read
-	## the solid prop the same way they read any massing).
-	var tiles: Dictionary = {}
-	var bytes := 0
-	for b: Dictionary in collide_parts:
-		var p: Vector3 = b["p"]
-		var s: Vector3 = b["s"]
-		bytes += _file_ground_box(tiles, [p.x, p.y, p.z], [s.x, s.y, s.z])
-	for key: Vector2i in tiles:
-		var record: Dictionary = _chunks.get(key, {})
-		var ground: PackedFloat32Array = record.get("ground", PackedFloat32Array())
-		ground.append_array(PackedFloat32Array(tiles[key]))
-		record["ground"] = ground
-		_chunks[key] = record
-	_buffer_bytes += bytes
-
-
-## One fountain part record: `{kind, p, s, color, collide}` in world-local
-## (pack) coordinates; `collide` boxes join the rim body; `ground` boxes file
-## their walkability tops.
-func _add_fountain_part(out: Array[Dictionary], kind: String, p: Vector3,
-		s: Vector3, color: Color, collide := true, ground := true) -> void:
-	out.append({"kind": kind, "p": p, "s": s, "color": color,
-			"collide": collide, "ground": ground})
-
-
-## The exact sRGB -> linear transfer (the IEC piecewise curve) — the mesh
-## path's color conversion (`Color` carries no `to_linear` in 4.7).
-func _srgb_to_linear(c: Color) -> Color:
-	var channel := func(v: float) -> float:
-		return v / 12.92 if v <= 0.04045 else pow((v + 0.055) / 1.055, 2.4)
-	return Color(channel.call(c.r), channel.call(c.g), channel.call(c.b), c.a)
-
-
 ## The pack's Central Campus polygon, ring-split (the bake's own helpers).
 func _campus_polygon() -> PackedVector2Array:
 	var biggest := PackedVector2Array()
@@ -4699,1279 +4615,19 @@ func _queue_aabb_from_dict_parts(parts: Array[Dictionary]) -> AABB:
 	return AABB(lo - Vector3.ONE, (hi - lo) + Vector3.ONE * 2.0)
 
 
-## --- T-186 the campanile hero ----------------------------------------------
-## The #1 emotional object in Ames at hero fidelity, swapping the T-175
-## placeholder slot 1:1: same id (`CAMPANILE_HERO_ID`), same chunk slot, same
-## collision class (layer-1 `world` static shapes on the chunk's own body).
-## The silhouette is MODELING-SPECS §1.1's photo read — buff/tan brick (F-01:
-## NOT red; the dossier's red was corrected by the photos), a slender 4.9 m
-## shaft, the three open-arcade head tiers (the 50-bell carillon read — real
-## through-openings: only the piers, mullions and crowns collide up there), a
-## white clock per face at ~2/3 height and the dark slate cap whose truncated
-## pyramid ends in the LANDABLE deck at exactly 33.5 m (the T-175 anchor-cap
-## rule carries: the crumb stays pinned at the cap top + ANCHOR_CRUMB_LIFT).
-## Like every corner dress: pure pack-derived geometry, zero RNG of any
-## stream — a rebuild reproduces every transform — and the part record is
-## retained for the gate (headless runs cannot read MultiMesh instances back).
-
-## (T-186) The pinned palette — MODELING-SPECS §1.1's photo-corrected hex
-## estimates, one band per hero family. The palette gate re-derives these
-## hexes from the survey doc itself (never from these constants) and holds
-## the live colors against them.
-const CAMPANILE_BRICK := Color(0.788, 0.647, 0.416) ## #C9A56A sunlit buff brick.
-const CAMPANILE_BRICK_SHADE := Color(0.541, 0.427, 0.247) ## #8A6D3F mid/shaded brick (the receding upper stages).
-const CAMPANILE_SLOT := Color(0.431, 0.333, 0.200) ## #6E5533 recessed slots / deep shadow.
-const CAMPANILE_SLATE := Color(0.247, 0.267, 0.302) ## #3F444D the pyramidal cap.
-const CAMPANILE_CLOCK := Color(0.945, 0.933, 0.906) ## #F1EEE7 the clock dials.
-const CAMPANILE_TRIM := Color(0.776, 0.753, 0.698) ## #C6C0B2 limestone trim.
-const CAMPANILE_HAND := Color(0.18, 0.18, 0.18) ## The dial hands — the black-numerals read.
-
-## The band -> color table (the record and the render share this one mapping).
-const CAMPANILE_BANDS: Dictionary = {
-	"brick": CAMPANILE_BRICK,
-	"brick_shade": CAMPANILE_BRICK_SHADE,
-	"slot": CAMPANILE_SLOT,
-	"slate": CAMPANILE_SLATE,
-	"clock": CAMPANILE_CLOCK,
-	"trim": CAMPANILE_TRIM,
-	"hand": CAMPANILE_HAND,
-}
-
-## The tier-stack heights (m) — the T-175 slot spans kept EXACTLY (plinth
-## 0..2.0, shaft ..26.4, head ..30.9, cap ..33.5 — the bake's 33.5-exact
-## anchor stack) with the head band subdivided into the three open-arcade
-## tiers and the cap mass re-read as the truncated pyramid + landable deck
-## the photos show. Each tier's floor is the tier below's crown (or the shaft
-## top), so a perch-through pigeon can stand INSIDE every stage; the deck top
-## is the pad.
-const CAMPANILE_TIER1_TOP := 28.4
-const CAMPANILE_TIER2_TOP := 29.5
-const CAMPANILE_TIER3_TOP := 30.9
-const CAMPANILE_CORONA_TOP := 31.12
-const CAMPANILE_DECK_BOTTOM := 33.3
-const CAMPANILE_DECK_TOP := 33.5 ## The survey's settled total — the pad.
-const CAMPANILE_DIAL_Y := 21.5 ## The clock stage, just under 2/3 of the 33.5 m height.
+## --- shared pieces of the box-built heroes ---------------------------------
 
 
-func _campanile_band_color(band: String) -> Color:
-	return CAMPANILE_BANDS.get(band, CAMPANILE_BRICK)
-
-
-## Builds the hero into its chunk: render (box MultiMesh + the cap frustum
-## mesh + the four clock dials), collision (the hero's own shapes on the
-## chunk's placeholder body — the SAME slot and class the T-175 boxes rode,
-## passed in from `_build_chunk_colliders`), ground-record tops (the
-## superseded placeholders file nothing anymore), and the retained part
-## record the gates walk. No-op for every chunk that does not carry the
-## campanile slot.
-func _build_campanile_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
-		chunk_body: StaticBody3D) -> void:
-	var c := Vector2.ZERO
-	var found := false
-	for ph: Dictionary in chunk.get("placeholders", []):
-		if str(ph.get("id", "")) != CAMPANILE_HERO_ID or str(ph.get("part", "")) != "shaft":
-			continue
-		c = Vector2(float(ph["p"][0]), float(ph["p"][2]))
-		found = true
-		break
-	if not found:
-		return ## Not this chunk's slot (or the bake lost the shaft — the dims gate fails loudly).
-	var boxes := _campanile_hero_boxes(c)
-	var root := Node3D.new()
-	root.name = "HeroCampanile"
-	chunk_root.add_child(root)
-	## Render: every box through the vertex-color unit box, chunk-local like
-	## every placeholder family member.
-	var mm := _new_multimesh(boxes.size())
-	for i in boxes.size():
-		var b: Dictionary = boxes[i]
-		var p: Vector3 = b["p"]
-		var s: Vector3 = b["s"]
-		mm.set_instance_transform(i, Transform3D(Basis.from_scale(s), p - center))
-		mm.set_instance_color(i, _campanile_band_color(str(b["band"])))
-	mm.custom_aabb = _campanile_hero_aabb(boxes, center)
-	var mm_node := MultiMeshInstance3D.new()
-	mm_node.name = "Boxes"
-	mm_node.multimesh = mm
-	root.add_child(mm_node)
-	## The cap's truncated pyramid: one double-sided vertex-color mesh.
-	var roof := MeshInstance3D.new()
-	roof.name = "CapRoof"
-	roof.mesh = _make_campanile_cap_mesh()
-	var roof_center := Vector3(c.x, (CAMPANILE_CORONA_TOP + CAMPANILE_DECK_BOTTOM) * 0.5, c.y)
-	roof.position = roof_center - center
-	root.add_child(roof)
-	## The four clock dials (round — the white dot every lawn photo carries).
-	var dial_mesh := _make_campanile_dial_mesh()
-	for dir: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
-		var dial := MeshInstance3D.new()
-		dial.name = "Clock%s" % dir
-		dial.mesh = dial_mesh
-		dial.transform = Transform3D(Basis(Quaternion(Vector3.UP, dir)),
-				Vector3(c.x, CAMPANILE_DIAL_Y, c.y) + dir * 2.5 - center)
-		root.add_child(dial)
-	## Collision: the hero's own shapes ride the chunk's placeholder body —
-	## same slot, same layer-1 `world` class (the T-175 boxes were removed
-	## from this body's feed in `_build_chunk_colliders`).
-	var body := chunk_body
-	if body == null:
-		body = StaticBody3D.new()
-		body.name = "Placeholders"
-		body.collision_layer = 1 ## world
-		body.collision_mask = 0
-		chunk_root.add_child(body)
-	for b: Dictionary in boxes:
-		if not b["collide"]:
-			continue
-		var p: Vector3 = b["p"]
-		var s: Vector3 = b["s"]
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = s
-		shape.shape = box
-		shape.position = p - center
-		body.add_child(shape)
-	## The cap mass: one convex solid from the corona up to the deck rim —
-	## the pyramidal roof is solid at flight speeds.
-	var cap_shape := CollisionShape3D.new()
-	var cap_convex := ConvexPolygonShape3D.new()
-	cap_convex.points = PackedVector3Array([
-		Vector3(-2.5, -1.09, -2.45), Vector3(2.5, -1.09, -2.45),
-		Vector3(2.5, -1.09, 2.45), Vector3(-2.5, -1.09, 2.45),
-		Vector3(-1.2, 1.09, -1.2), Vector3(1.2, 1.09, -1.2),
-		Vector3(1.2, 1.09, 1.2), Vector3(-1.2, 1.09, 1.2),
-	])
-	cap_shape.shape = cap_convex
-	cap_shape.position = roof_center - center
-	body.add_child(cap_shape)
-	## Ground record: the hero files its own true tops where the superseded
-	## placeholders used to (the shaft top, the three tier crowns, the corona
-	## and the landable deck answer the walkability query now).
-	var tiles: Dictionary = {}
-	var bytes := 0
-	for b: Dictionary in boxes:
-		if not b["ground"]:
-			continue
-		var p: Vector3 = b["p"]
-		var s: Vector3 = b["s"]
-		bytes += _file_ground_box(tiles, [p.x, p.y, p.z], [s.x, s.y, s.z])
-	for key: Vector2i in tiles:
-		var record: Dictionary = _chunks.get(key, {})
-		var ground: PackedFloat32Array = record.get("ground", PackedFloat32Array())
-		ground.append_array(PackedFloat32Array(tiles[key]))
-		record["ground"] = ground
-		_chunks[key] = record
-	_buffer_bytes += bytes
-	## Retain the part record (world-local bands, positions, sizes, colors)
-	## for the gates — headless runs cannot read the instances back.
-	for b: Dictionary in boxes:
-		campanile_hero_parts.append({
-			"band": str(b["band"]),
-			"p": b["p"],
-			"s": b["s"],
-			"color": _campanile_band_color(str(b["band"])),
-		})
-
-
-## The hero's box schedule in WORLD-LOCAL coordinates (pack-local — the world
-## node IS the pack frame), one entry per box: `{band, p, s, collide, ground}`.
-## `collide` boxes join the chunk's layer-1 body; `ground` boxes file their
-## top into the walkability record. Every height rides the pinned tier-stack
-## constants; every span rides the survey (plinth 6.8 × 6.7, shaft 4.9 — the
-## OSM 6.8 × 6.7 bbox is the plinth, the shaft stays ~5 m).
-func _campanile_hero_boxes(c: Vector2) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	## The four faces as [outward, horizontal] pairs (+z is south here).
-	var faces := [
-		[Vector3.RIGHT, Vector3.BACK], ## East.
-		[Vector3.LEFT, Vector3.BACK], ## West.
-		[Vector3.BACK, Vector3.RIGHT], ## South.
-		[Vector3.FORWARD, Vector3.RIGHT], ## North.
-	]
-	## --- plinth: the battered base, limestone-trimmed entrance arch ---------
-	_add_campanile_box(out, "brick", Vector3(c.x, 1.0, c.y), Vector3(6.8, 2.0, 6.7), true, true)
-	_add_campanile_box(out, "trim", Vector3(c.x, 0.125, c.y), Vector3(6.9, 0.25, 6.8), false, false)
-	## The entrance arch on the WEST face (−X, the lawn side): dark opening,
-	## limestone lintel + flanking buttresses.
-	_add_campanile_box(out, "slot", Vector3(c.x - 3.34, 0.95, c.y), Vector3(0.12, 1.9, 1.5), false, false)
-	_add_campanile_box(out, "trim", Vector3(c.x - 3.33, 1.98, c.y), Vector3(0.14, 0.25, 1.9), false, false)
-	_add_campanile_box(out, "trim", Vector3(c.x - 3.25, 1.0, c.y - 1.15), Vector3(0.3, 2.0, 0.45), false, false)
-	_add_campanile_box(out, "trim", Vector3(c.x - 3.25, 1.0, c.y + 1.15), Vector3(0.3, 2.0, 0.45), false, false)
-	## --- shaft: the slender buff needle, slim lancet slots stacked down it --
-	_add_campanile_box(out, "brick", Vector3(c.x, 14.2, c.y), Vector3(4.9, 24.4, 4.9), true, true)
-	for f: Array in faces:
-		var n: Vector3 = f[0]
-		var h: Vector3 = f[1]
-		var thin := Vector3(0.06, 1.9, 0.35) if absf(n.x) > 0.5 else Vector3(0.35, 1.9, 0.06)
-		for off: float in [-0.55, 0.55]: ## The upper lancet pair (under the belfry).
-			_add_campanile_box(out, "slot",
-					Vector3(c.x, 23.35, c.y) + n * 2.47 + h * off, thin, false, false)
-		_add_campanile_box(out, "slot", ## The mid-shaft single.
-				Vector3(c.x, 16.95, c.y) + n * 2.47, thin, false, false)
-	## The clock stringcourse under the belfry.
-	_add_campanile_box(out, "trim", Vector3(c.x, 26.2, c.y), Vector3(5.3, 0.3, 5.2), false, false)
-	## --- head: the three open-arcade tiers (the 50-bell carillon read) -----
-	## Tier 1 (26.4..28.4): two tall lancet openings per face — corner piers
-	## + a center mullion per face, dark core depth, walkable crown.
-	var t1_open_mid := (26.4 + CAMPANILE_TIER1_TOP - 0.35) * 0.5 ## 27.225
-	for k: int in 4:
-		var sx := -1.0 if k % 2 == 0 else 1.0
-		var sz := -1.0 if k < 2 else 1.0
-		_add_campanile_box(out, "brick",
-				Vector3(c.x + sx * 2.075, 27.4, c.y + sz * 2.075),
-				Vector3(0.75, 2.0, 0.75), true, false)
-	var t1_mull_thin := Vector3(0.45, 1.65, 0.4)
-	var t1_mull_flat := Vector3(0.4, 1.65, 0.45)
-	for f: Array in faces:
-		var n1: Vector3 = f[0]
-		_add_campanile_box(out, "brick", Vector3(c.x, t1_open_mid, c.y) + n1 * 2.225,
-				t1_mull_thin if absf(n1.x) > 0.5 else t1_mull_flat, true, false)
-	_add_campanile_box(out, "brick", Vector3(c.x, CAMPANILE_TIER1_TOP - 0.175, c.y),
-			Vector3(5.0, 0.35, 4.9), true, true)
-	_add_campanile_box(out, "slot", Vector3(c.x, t1_open_mid, c.y),
-			Vector3(3.1, 1.65, 3.05), false, false)
-	## Tier 2 (28.4..29.5): the receding middle stage, two smaller openings
-	## per face — its masonry wears the shaded band (the photos' receding read).
-	var t2_open_mid := (CAMPANILE_TIER1_TOP + CAMPANILE_TIER2_TOP - 0.3) * 0.5 ## 28.85
-	for k: int in 4:
-		var sx2 := -1.0 if k % 2 == 0 else 1.0
-		var sz2 := -1.0 if k < 2 else 1.0
-		_add_campanile_box(out, "brick_shade",
-				Vector3(c.x + sx2 * 2.05, 28.95, c.y + sz2 * 2.05),
-				Vector3(0.6, 1.1, 0.6), true, false)
-	var t2_mull_thin := Vector3(0.4, 0.8, 0.35)
-	var t2_mull_flat := Vector3(0.35, 0.8, 0.4)
-	for f: Array in faces:
-		var n2: Vector3 = f[0]
-		_add_campanile_box(out, "brick_shade", Vector3(c.x, t2_open_mid, c.y) + n2 * 2.125,
-				t2_mull_thin if absf(n2.x) > 0.5 else t2_mull_flat, true, false)
-	_add_campanile_box(out, "brick_shade", Vector3(c.x, CAMPANILE_TIER2_TOP - 0.15, c.y),
-			Vector3(4.7, 0.3, 4.65), true, true)
-	_add_campanile_box(out, "slot", Vector3(c.x, t2_open_mid, c.y),
-			Vector3(2.7, 0.8, 2.65), false, false)
-	## Tier 3 (29.5..30.9): the crown colonnade — one wide opening per face.
-	var t3_open_mid := (CAMPANILE_TIER2_TOP + CAMPANILE_TIER3_TOP - 0.35) * 0.5 ## 30.025
-	for k: int in 4:
-		var sx3 := -1.0 if k % 2 == 0 else 1.0
-		var sz3 := -1.0 if k < 2 else 1.0
-		_add_campanile_box(out, "brick_shade",
-				Vector3(c.x + sx3 * 1.975, 30.2, c.y + sz3 * 1.975),
-				Vector3(0.55, 1.4, 0.55), true, false)
-	_add_campanile_box(out, "brick_shade", Vector3(c.x, CAMPANILE_TIER3_TOP - 0.175, c.y),
-			Vector3(4.8, 0.35, 4.4), true, true)
-	_add_campanile_box(out, "slot", Vector3(c.x, t3_open_mid, c.y),
-			Vector3(2.3, 1.05, 2.25), false, false)
-	## --- cap: the corona table, the crocketed corner pinnacles, the
-	## truncated-pyramid roof, the LANDABLE deck ------------------------------
-	_add_campanile_box(out, "slate",
-			Vector3(c.x, (CAMPANILE_TIER3_TOP + CAMPANILE_CORONA_TOP) * 0.5, c.y),
-			Vector3(5.2, 0.22, 5.1), true, true)
-	for k: int in 4:
-		var px := -2.15 if k % 2 == 0 else 2.15
-		var pz := -2.15 if k < 2 else 2.15
-		_add_campanile_box(out, "brick",
-				Vector3(c.x + px, (CAMPANILE_CORONA_TOP + 32.9) * 0.5, c.y + pz),
-				Vector3(0.45, 32.9 - CAMPANILE_CORONA_TOP, 0.45), false, false)
-		_add_campanile_box(out, "slate",
-				Vector3(c.x + px, (32.9 + 33.25) * 0.5, c.y + pz),
-				Vector3(0.22, 0.35, 0.22), false, false)
-	_add_campanile_box(out, "slate",
-			Vector3(c.x, (CAMPANILE_DECK_BOTTOM + CAMPANILE_DECK_TOP) * 0.5, c.y),
-			Vector3(2.5, CAMPANILE_DECK_TOP - CAMPANILE_DECK_BOTTOM, 2.45), true, true)
-	## The clock hands (render-only, riding the dial faces).
-	for f: Array in faces:
-		var n3: Vector3 = f[0]
-		var h3: Vector3 = f[1]
-		var hand := Vector3(0.06, 0.08, 0.85) if absf(n3.x) > 0.5 else Vector3(0.85, 0.08, 0.06)
-		_add_campanile_box(out, "hand",
-				Vector3(c.x, CAMPANILE_DIAL_Y, c.y) + n3 * 2.58 + h3 * 0.28, hand, false, false)
-	return out
-
-
-## One box into the schedule (typed push keeps the Array[Dictionary] contract).
-func _add_campanile_box(out: Array[Dictionary], band: String, p: Vector3, s: Vector3,
-		collide: bool, ground: bool) -> void:
-	out.append({"band": band, "p": p, "s": s, "collide": collide, "ground": ground})
-
-
-## The schedule's render AABB (chunk-local), padded for the roof frustum.
-func _campanile_hero_aabb(boxes: Array[Dictionary], center: Vector3) -> AABB:
-	var lo := Vector3(INF, INF, INF)
-	var hi := Vector3(-INF, -INF, -INF)
-	for b: Dictionary in boxes:
-		var p: Vector3 = b["p"]
-		var s: Vector3 = b["s"]
-		lo = lo.min(p - s * 0.5)
-		hi = hi.max(p + s * 0.5)
-	return AABB(lo - center - Vector3.ONE * 2.0, (hi - lo) + Vector3.ONE * 4.0)
-
-
-## The cap's truncated pyramid as one double-sided vertex-color ArrayMesh
-## (slate), matching the cap collider's convex: base ±2.5/±2.45, deck rim
-## ±1.2, shape-local around the frustum center (the mesh instance rides
-## `roof_center - center` — heights span ±1.09 around it). (T-239) The
-## quads wind CLOCKWISE seen from the shaded side — Godot's front face; the
-## old outside-out order was a back face, its normal flipped by the renderer.
-func _make_campanile_cap_mesh() -> ArrayMesh:
-	var y_lo := -1.09 ## The corona-top plane, shape-local.
-	var y_hi := 1.09 ## The deck-rim plane, shape-local.
-	var b := [ ## The four base corners, clockwise seen from above.
-		Vector3(-2.5, y_lo, -2.45), Vector3(2.5, y_lo, -2.45),
-		Vector3(2.5, y_lo, 2.45), Vector3(-2.5, y_lo, 2.45),
-	]
-	var t := [ ## The four deck-rim corners, matching order.
-		Vector3(-1.2, y_hi, -1.2), Vector3(1.2, y_hi, -1.2),
-		Vector3(1.2, y_hi, 1.2), Vector3(-1.2, y_hi, 1.2),
-	]
-	var quads := [ ## Each: [a, b, c, d, normal], wound counter-clockwise outside.
-		[b[1], b[0], t[0], t[1], Vector3(0.0, 0.0, -1.0)], ## North.
-		[b[2], b[1], t[1], t[2], Vector3(1.0, 0.0, 0.0)], ## East.
-		[b[3], b[2], t[2], t[3], Vector3(0.0, 0.0, 1.0)], ## South.
-		[b[0], b[3], t[3], t[0], Vector3(-1.0, 0.0, 0.0)], ## West.
-		[t[0], t[3], t[2], t[1], Vector3.UP], ## The deck rim face.
-	]
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
-	var idx := PackedInt32Array()
-	for q: Array in quads:
-		var n: Vector3 = q[4]
-		for corner: int in [0, 2, 1, 0, 3, 2]:
-			idx.append(verts.size())
-			verts.append(q[corner])
-			normals.append(n)
-			colors.append(CAMPANILE_SLATE)
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_INDEX] = idx
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var mat := _make_vertex_color_material()
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mesh.surface_set_material(0, mat)
-	return mesh
-
-
-## One white clock dial (the round white dot per face) — a short cylinder
-## with its own material (the vertex-color box path cannot round a box).
-func _make_campanile_dial_mesh() -> CylinderMesh:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.85
-	mesh.bottom_radius = 0.85
-	mesh.height = 0.16
-	mesh.radial_segments = 20
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = CAMPANILE_CLOCK
-	mat.roughness = 0.9
-	mesh.material = mat
-	return mesh
-
-
-## --- T-188 the campus row west heroes ---------------------------------------
-## The west classical row at hero fidelity, swapping their T-175 slots 1:1 —
-## the T-186 campanile law generalized from one hero to four:
-##
-## - **Beardshear Hall** (`way/33725619`, a HERO placeholder slot): the pale
-##   limestone block keeps the bake slot's envelope EXACTLY (41.1 × 14 × 66,
-##   the dome stack at its slot offset +12 x and tops 18 / 20), dressed with
-##   the columned east portico (the lawn frontage — the E-W lawn axis starts
-##   at this face), the heavy cornice and THE GREEN DOME (F-03 — the only
-##   green dome in town, the oxidized-copper estimate trio from
-##   MODELING-SPECS §1.4). Its slot's block/dome/dome_cap placeholder parts
-##   render, collide and ground-file NOTHING anymore; the hero files its own
-##   tops, and the dome-top crumb lands byte-identically where the bake's
-##   dome_cap-derived spot always sat (20.0 m at the dome center).
-## - **Morrill Hall** (`way/158023244`, an authored massing slot): dark red
-##   brick under the patterned slate hip (red banding at the eave), the
-##   round-arched windows read as dark openings, and the round corner turret
-##   with its conical slate roof at the lawn-facing (SE) corner — the corner
-##   itself is unpinned by the survey (photos only), chosen for the read.
-## - **Farm House** (`way/158023219`, authored massing slot): the tiny
-##   1860s farmhouse on its knoll — 2-story brick massing (census 314 m²
-##   footprint, the 2-level ladder), white trim, front gable, ridge
-##   chimneys, the west-front porch. The ONLY ref is the archival B&W photo
-##   (`campus/15`): brick/trim colors carry from LANDMARKS C9's text, the
-##   roof wears §1.10's weathered-shingle row (the nearest pinned survey
-##   family — the B&W cannot pin a roof hue), flagged honestly.
-## - **Marston Hall** (`way/183216666`, authored massing slot — the ticket's
-##   "facade hint if cheap"): the quad's east row partner keeps its slot
-##   envelope (31.4 × 12 × 64.2) and gains the pale classical east facade —
-##   cornice, central pavilion, pilasters, arched entry, steps.
-##
-## The slot swap keys run in the SAME families the T-186 swap does: the
-## Beardshear placeholder parts are skipped by id in the placeholder render,
-## collision, ground-record and roof-spot passes; Morrill / Farm House /
-## Marston Hall join `_hero_ids` at build time (`CAMPUS_ROW_RUNTIME_HERO_IDS`),
-## so the existing hero-massing skips apply to their superseded bbox boxes
-## unchanged. Each hero hangs its own shapes on its chunk's layer-1
-## `Placeholders` body (the same slot and collision class), files its own
-## true ground tops, hosts its own roof crumb at its true top, and retains
-## its part record for the gates (headless runs cannot read the instances
-## back — the T-185 law). Like every corner dress: pure bake-derived
-## geometry, zero RNG of any stream — a rebuild reproduces every transform.
-
-const BEARDSHEAR_HERO_ID := "way/33725619"
-const MORRILL_HERO_ID := "way/158023244"
-const FARMHOUSE_HERO_ID := "way/158023219"
-const MARSTON_HALL_HERO_ID := "way/183216666"
-
-## (T-188) The massing-slot supersessions (see the section doc — Beardshear's
-## id already rides the bake manifest's `heroes` list, so only the three
-## authored-massing swaps need the runtime merge).
-const CAMPUS_ROW_RUNTIME_HERO_IDS: Array[String] = [
-	MORRILL_HERO_ID, FARMHOUSE_HERO_ID, MARSTON_HALL_HERO_ID,
-]
-
-## (T-188) The pinned palette — MODELING-SPECS §1.4's campus-buildings rows,
-## verbatim. The palette gate re-derives these hexes from the survey doc's
-## own table (never from these constants) and holds the record colors
-## against them; the window band carries no survey hex (the openings read as
-## dark in every ref photo) and is held by a darkness law instead, the
-## campanile `hand` band's precedent.
-const ROW_LIMESTONE := Color(0.784, 0.757, 0.682) ## #C8C1AE limestone, sunlit.
-const ROW_LIMESTONE_SHADE := Color(0.635, 0.608, 0.545) ## #A29B8B limestone, shade (base courses, cornices, trims).
-const ROW_DOME_MID := Color(0.369, 0.561, 0.408) ## #5E8F68 oxidized copper, mid (F-03 — the dome's own body).
-const ROW_DOME_LIGHT := Color(0.561, 0.725, 0.561) ## #8FB98F oxidized copper, light (the drum).
-const ROW_DOME_DARK := Color(0.290, 0.439, 0.333) ## #4A7055 oxidized copper, dark (the drum base ring).
-const ROW_MORRILL_BRICK := Color(0.659, 0.314, 0.227) ## #A8503A Morrill brick, sunlit.
-const ROW_MORRILL_SHADE := Color(0.486, 0.227, 0.169) ## #7C3A2B Morrill brick, shade (the attic frieze).
-const ROW_MORRILL_SLATE := Color(0.353, 0.376, 0.408) ## #5A6068 Morrill patterned slate — lifted with MU_SLATE (T-239; was #3F444C).
-const ROW_MORRILL_BANDING := Color(0.549, 0.290, 0.235) ## #8C4A3C the slate roof's red banding.
-const ROW_FARM_BRICK := Color(0.604, 0.290, 0.204) ## #9A4A34 Farm House brick (LANDMARKS C9 text — B&W-only ref).
-const ROW_FARM_TRIM := Color(0.929, 0.918, 0.886) ## #EDEAE2 Farm House white trim (C9 text).
-const ROW_FARM_ROOF := Color(0.306, 0.306, 0.322) ## #4E4E52 weathered shingle (§1.10 row — the B&W cannot pin a roof hue).
-const ROW_KNOLL := Color(0.373, 0.498, 0.259) ## #5F7F42 the quad lawn green — the knoll's dress.
-const ROW_WINDOW := Color(0.16, 0.14, 0.125) ## The dark openings — held by luminance ≤ 0.25, not a hex.
-
-## The band -> color table (the record and the render share this one mapping).
-const CAMPUS_ROW_BANDS: Dictionary = {
-	"limestone": ROW_LIMESTONE,
-	"limestone_shade": ROW_LIMESTONE_SHADE,
-	"dome_light": ROW_DOME_LIGHT,
-	"dome_mid": ROW_DOME_MID,
-	"dome_dark": ROW_DOME_DARK,
-	"morrill_brick": ROW_MORRILL_BRICK,
-	"morrill_shade": ROW_MORRILL_SHADE,
-	"morrill_slate": ROW_MORRILL_SLATE,
-	"morrill_banding": ROW_MORRILL_BANDING,
-	"farm_brick": ROW_FARM_BRICK,
-	"farm_trim": ROW_FARM_TRIM,
-	"farm_roof": ROW_FARM_ROOF,
-	"knoll": ROW_KNOLL,
-	"window": ROW_WINDOW,
-}
-
-## (T-188) The pinned heights (m) — the slot-exact law where the bake settled
-## one (Beardshear's stack: block 14, dome drum top 18, dome top 20), the
-## census ladder where it did not (Morrill 3 levels ≈ 11 walls + 4-hip read —
-## the bake's 30.0 `height_m` was an OSM default the census §3 records as the
-## bogus class and the baker's own hero law overrides; Farm House 2 levels
-## ≈ 8 walls on its knoll; Marston Hall keeps the pack's tagged 12.0).
-const BEARDSHEAR_DOME_OFFSET_X := 12.0 ## The slot's own dome offset (the bake's `dome` part).
-const BEARDSHEAR_DOME_TOP := 20.0 ## The slot's settled dome top (the crumb height, byte-continuous).
-const MORRILL_WALL_TOP := 9.6
-const MORRILL_ATTIC_TOP := 10.6
-const MORRILL_RIDGE := 15.0
-const MORRILL_TURRET_DRUM_TOP := 13.0
-const MORRILL_TURRET_CONE_TOP := 16.8
-const FARMHOUSE_KNOLL_TOP := 1.4
-const FARMHOUSE_RIDGE := 12.9
-const MARSTON_HALL_TOP := 12.0 ## The pack's own tagged height (the slot stays exact).
-
-
-## --- T-189 the MU + Parks heroes -------------------------------------------
-## The corner block at Lincoln Way & Morrill Rd/Lynn (F-06's corrected corner)
-## and the library block closing the lawn's east read. Both ids ALREADY ride
-## the bake manifest's `heroes` list (the T-175 hero set), so their bbox
-## massing is skipped by every massing family; the heroes supersede the
-## slots' PLACEHOLDER parts at runtime (MU block/tower/tower_cap in chunk
-## (1,−1); Parks block/addition in chunk (0,−3)) through
-## `_row_superseded_placeholder`, the T-186/T-188 law.
-
-const MU_HERO_ID := "way/183224150"
-const PARKS_HERO_ID := "way/33725897"
-
-## (T-189) The pinned palette — MODELING-SPECS §1.4's rows, verbatim, shared
-## with the T-188 consts where the row is the same (the limestone pair); the
-## additions' curtain-wall glass is the table's own "MU/parks 1950s–80s
-## addition glass" row, the white spandrel panels the survey's pinned white
-## (the §1.4 Marston-tank row — the table's only white estimate); the MU's
-## dark slate hip borrows the table's slate row (shared with Morrill — the
-## survey pins one town slate). The zodiac bronze carries NO survey hex —
-## TRADITIONS §9.5 pins the WORD ("raised bronze"), so the band is held by
-## the bronze-ordering law (r > g > b, dark against the limestone), the
-## campanile `hand` / row `window` precedent.
-const MU_SLATE := Color(0.353, 0.376, 0.408) ## #5A6068 — the §1.4 slate row LIFTED from #3F444C (T-239: at the survey hex the 110 m hip read as a hole; the deviation is recorded in the ticket). Shared with Morrill.
-const ADDITION_GLASS := Color(0.243, 0.29, 0.314) ## #3E4A50 the 1950s–80s addition glass row.
-const ADDITION_PANEL := Color(0.929, 0.929, 0.918) ## #EDEDEA the survey's pinned white (the spandrel panels).
-const ZODIAC_BRONZE := Color(0.43, 0.35, 0.2) ## #6E5933 — no survey hex; bronze-ordering law (r>g>b), luminance ≤ 0.45.
-
-## The band -> color table (the record and the render share this one mapping;
-## the limestone pair reuses the T-188 consts — one §1.4 table).
-const MU_PARKS_BANDS: Dictionary = {
-	"limestone": ROW_LIMESTONE,
-	"limestone_shade": ROW_LIMESTONE_SHADE,
-	"mu_slate": MU_SLATE,
-	"addition_glass": ADDITION_GLASS,
-	"addition_panel": ADDITION_PANEL,
-	"zodiac_bronze": ZODIAC_BRONZE,
-	"window": ROW_WINDOW,
-}
-
-## (T-189) The pinned heights (m). MU: the slot's OWN block top stays 20.0
-## (the bake block part's settled stack — byte continuity); the photo-18
-## dress adds the arcade apron (13.0), the dark slate hip (eave 20.0 → ridge
-## 24.0) and the squat square corner tower. THE TOWER IS THE TICKET'S
-## ESTIMATE: survey VERIFICATION "Memorial Union tower height — UNKNOWABLE…
-## if a number is needed for tooling, use ≈35–45 m, UNVERIFIED"; this build
-## pins 36.0 (just inside that band, the photo-19 squat read) — the estimate
-## and its source uncertainty are recorded in the ticket; the ~148 ft
-## circulating figure stays UNBAKED (LANDMARKS C5's caveat). Parks: the 1925
-## core tops the composition at 24.0 (the slot's own block read — 5 census
-## floors), the 1961/1983 additions band at 20.0 (the photo-22 blocky read).
-const MU_BLOCK_TOP := 20.0
-const MU_APRON_TOP := 13.0
-const MU_HIP_RIDGE := 24.0
-const MU_TOWER_SHAFT_TOP := 34.2
-const MU_TOWER_TOP := 36.0
-const PARKS_CORE_TOP := 24.0
-const PARKS_ADDITION_TOP := 20.0
-## The 1925 core's footprint (LANDMARKS C4's original block, 53.6 × 39.6 m —
-## [x, z] here: the long axis runs N–S along the lawn's east edge).
-const PARKS_CORE_SIZE := Vector2(39.6, 53.6)
-## The MU corner tower's slot position — the bake's own tower part, i.e. the
-## block's southwest corner: 5.0 in from the west edge (the Morrill Rd/Lynn
-## corridor), 5.0 in from the south edge (Lincoln Way). F-06's corrected
-## corner, kept from the bake (the ledger item).
-const MU_TOWER_SLOT_INSET := 5.0
-## The zodiac decal: the Gold Star Hall threshold read — one bay east of the
-## tower bay on the SOUTH (Lincoln Way) face, just outside the wall line (a
-## survey-anchored approximation: the tradition pins the HALL, the sources
-## pin no door survey; recorded in the ticket). Visual-only — no collision,
-## no ground record (students walk AROUND it; the walkability query answers
-## the plate through the decal).
-const ZODIAC_X_FROM_TOWER := 8.0
-const ZODIAC_SOUTH_OUTSET := 2.2
-
-
-func _row_band_color(band: String) -> Color:
-	return CAMPUS_ROW_BANDS.get(band, ROW_LIMESTONE)
-
-
-## (T-188) TRUE when a baked placeholder entry belongs to a hero that
-## supersedes its slot at runtime — the campanile (T-186), Beardshear (T-188),
-## the MU + Parks pair (T-189; both ids already ride the bake manifest's
-## `heroes` list, so only their PLACEHOLDER parts need the runtime skip) and
-## the Marston Water Tower (T-190; its id rides the same bake list, and the
-## four legs + tank + cap parts are the slot the hero re-shapes). The stadium
-## complex (T-191: the bowl's ring/berm/pitch parts across chunks (4,3)/(4,4)
-## and the drum's ring/roof parts across (4,0)/(5,0) are the slots the two
-## heroes re-shape). The Durham Bandshell (T-192: the park POI's seven shell
-## piers + stage deck in chunk (13,−2) are the slot the hero re-shapes at its
-## true structure position ~35 m north). The civic water tanks (T-193: the
-## two municipal bulbs' stem/bulb/cap placeholder stacks — chunk (10,−5)
-## north and (13,2) east — are the slots the bulb-on-stem heroes re-shape).
-## The depot (T-194: the 1906 C&NW depot's wall/roof/canopy stack — chunk
-## (10,−1) — is the slot the depot hero re-shapes; its id already rides the
-## bake's `heroes` list, so the massing term handles its bbox). The SE
-## grain-elevator cluster (T-195: the silo bank + headhouse + bins placeholder
-## stack — chunk (13,−1) — is the slot the styled cluster hero re-shapes).
-## The placeholder-family passes (render, collision, ground record, roof
-## spots) skip these ids so a hero never renders twice.
+## (T-188) True when a baked placeholder entry stands where something better is
+## built at runtime: a kit-built landmark, the Marston Water Tower (T-190), the
+## two city water tanks (T-193) or the grain elevators (T-195). The placeholder
+## passes (render, collision, ground record, roof spots) skip these ids, so
+## nothing renders twice.
 func _row_superseded_placeholder(id: String) -> bool:
-	return id == CAMPANILE_HERO_ID or id == BEARDSHEAR_HERO_ID \
-			or id == MU_HERO_ID or id == PARKS_HERO_ID \
+	return AmesLandmarks.replaces(id) \
 			or id == MARSTON_TOWER_HERO_ID \
-			or id == JACK_TRICE_HERO_ID or id == HILTON_HERO_ID \
-			or id == BANDSHELL_SLOT_ID \
-			or id == CITY_TANK_NORTH_HERO_ID or id == CITY_TANK_EAST_HERO_ID \
-			or id == DEPOT_HERO_ID \
+			or id == CITY_TANK_NORTH_HERO_ID or id == CITY_TANK_SOUTHWEST_HERO_ID \
 			or id == ELEVATOR_CLUSTER_HERO_ID
-
-
-## Builds the row heroes found in this chunk (Beardshear + Morrill + Marston
-## Hall live in chunk (0, -2); Farm House in chunk (1, -2)). No-op elsewhere.
-func _build_campus_row_heroes(chunk_root: Node3D, chunk: Dictionary,
-		center: Vector3, chunk_body: StaticBody3D) -> void:
-	var beardshear := Vector2.ZERO
-	var morrill := Vector2.ZERO
-	var farm := Vector2.ZERO
-	var marston := Vector2.ZERO
-	for ph: Dictionary in chunk.get("placeholders", []):
-		if str(ph.get("id", "")) == BEARDSHEAR_HERO_ID \
-				and str(ph.get("part", "")) == "block":
-			beardshear = Vector2(float(ph["p"][0]), float(ph["p"][2]))
-	for m: Dictionary in chunk.get("massing", []):
-		var mid := str(m.get("id", ""))
-		if mid == MORRILL_HERO_ID:
-			morrill = Vector2(float(m["p"][0]), float(m["p"][2]))
-		elif mid == FARMHOUSE_HERO_ID:
-			farm = Vector2(float(m["p"][0]), float(m["p"][2]))
-		elif mid == MARSTON_HALL_HERO_ID:
-			marston = Vector2(float(m["p"][0]), float(m["p"][2]))
-	if beardshear != Vector2.ZERO:
-		var bx := beardshear.x + BEARDSHEAR_DOME_OFFSET_X
-		_row_commit(chunk_root, center, "Beardshear", BEARDSHEAR_HERO_ID,
-				_beardshear_hero_boxes(beardshear),
-				Vector3(bx, BEARDSHEAR_DOME_TOP, beardshear.y), chunk_body,
-				_beardshear_hero_extras(beardshear),
-				campus_row_hero_parts, CAMPUS_ROW_BANDS)
-	if morrill != Vector2.ZERO:
-		_row_commit(chunk_root, center, "Morrill", MORRILL_HERO_ID,
-				_morrill_hero_boxes(morrill),
-				Vector3(morrill.x, MORRILL_RIDGE, morrill.y), chunk_body,
-				_morrill_hero_extras(morrill),
-				campus_row_hero_parts, CAMPUS_ROW_BANDS,
-				[{"p": Vector3(morrill.x, 13.05, morrill.y),
-					"s": Vector3(2.0, 3.9, 28.0)}] as Array[Dictionary])
-	if farm != Vector2.ZERO:
-		_row_commit(chunk_root, center, "FarmHouse", FARMHOUSE_HERO_ID,
-				_farmhouse_hero_boxes(farm),
-				Vector3(farm.x, FARMHOUSE_RIDGE, farm.y - 3.75), chunk_body,
-				_farmhouse_hero_extras(farm),
-				campus_row_hero_parts, CAMPUS_ROW_BANDS,
-				[{"p": Vector3(farm.x, 11.15, farm.y - 3.75),
-					"s": Vector3(19.6, 3.5, 0.9)}] as Array[Dictionary])
-	if marston != Vector2.ZERO:
-		_row_commit(chunk_root, center, "MarstonHall", MARSTON_HALL_HERO_ID,
-				_marston_hero_boxes(marston),
-				Vector3(marston.x, MARSTON_HALL_TOP, marston.y), chunk_body,
-				[] as Array[Dictionary],
-				campus_row_hero_parts, CAMPUS_ROW_BANDS)
-
-
-## One hero's commit — the T-186 pipeline shared by the six (the T-188 four
-## + the T-189 MU/Parks pair): render (the box MultiMesh + every named mesh
-## extra), collision (the hero's own shapes ride the chunk's placeholder
-## body — same slot, same layer-1 `world` class), ground-record tops, the
-## roof-crumb host (`_hero_roof_tops`, consumed by `_append_roof_spots`), and
-## the retained part record. Each extra is `{name, mesh, pos, convex, band,
-## size}`: the mesh mounts at `pos` (chunk-local); a non-empty `convex`
-## becomes one CollisionShape3D at the same spot; `band`/`size` file the
-## record. `record` + `bands` name the retained array and the band->color
-## table the hero wears (the T-188 record/`CAMPUS_ROW_BANDS` for the row, the
-## T-189 record/`MU_PARKS_BANDS` for the pair).
-func _row_commit(chunk_root: Node3D, center: Vector3, hero_name: String,
-		hero_id: String, boxes: Array[Dictionary], crumb: Vector3,
-		chunk_body: StaticBody3D, extras: Array[Dictionary],
-		record: Array[Dictionary], bands: Dictionary,
-		record_only: Array[Dictionary] = []) -> void:
-	var hero_key: String = hero_name.to_lower().replace("farmhouse", "farm_house") \
-			.replace("marstonhall", "marston_hall") \
-			.replace("memorialunion", "memorial_union") \
-			.replace("parkslibrary", "parks_library") ## The record's lowercase key.
-	var band_color := func(band: String) -> Color:
-		return bands.get(band, ROW_LIMESTONE)
-	var root := Node3D.new()
-	root.name = "HeroRow%s" % hero_name
-	chunk_root.add_child(root)
-	var mm := _new_multimesh(boxes.size())
-	for i in boxes.size():
-		var b: Dictionary = boxes[i]
-		var p: Vector3 = b["p"]
-		var s: Vector3 = b["s"]
-		mm.set_instance_transform(i, Transform3D(Basis.from_scale(s), p - center))
-		mm.set_instance_color(i, band_color.call(str(b["band"])))
-	mm.custom_aabb = _campanile_hero_aabb(boxes, center)
-	var mm_node := MultiMeshInstance3D.new()
-	mm_node.name = "Boxes"
-	mm_node.multimesh = mm
-	root.add_child(mm_node)
-	for e: Dictionary in extras:
-		var mesh_node := MeshInstance3D.new()
-		mesh_node.name = str(e["name"])
-		mesh_node.mesh = e["mesh"]
-		mesh_node.position = (e["pos"] as Vector3) - center
-		root.add_child(mesh_node)
-	## Collision: the chunk's placeholder body (created when the chunk had no
-	## other entries — the campanile chunk's case, kept for the row).
-	var body := chunk_body
-	if body == null:
-		body = StaticBody3D.new()
-		body.name = "Placeholders"
-		body.collision_layer = 1 ## world
-		body.collision_mask = 0
-		chunk_root.add_child(body)
-	for b2: Dictionary in boxes:
-		if not b2["collide"]:
-			continue
-		var bp: Vector3 = b2["p"]
-		var bs: Vector3 = b2["s"]
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = bs
-		shape.shape = box
-		shape.position = bp - center
-		body.add_child(shape)
-	for e2: Dictionary in extras:
-		var pts: PackedVector3Array = e2["convex"]
-		if pts.is_empty():
-			continue
-		var extra_shape := CollisionShape3D.new()
-		var convex := ConvexPolygonShape3D.new()
-		convex.points = pts
-		extra_shape.shape = convex
-		extra_shape.position = (e2["pos"] as Vector3) - center
-		body.add_child(extra_shape)
-	## Ground record: the hero files its own true tops where the superseded
-	## slot used to (the walkability query answers the hero now). The
-	## `record_only` entries file WITHOUT rendering or colliding — the two
-	## roofs' ridge masses (a big ground box under a sloped loft mesh would
-	## poke through the slope; a hidden ridge strip files the ridge-top
-	## answer cleanly).
-	var tiles: Dictionary = {}
-	var bytes := 0
-	for b3: Dictionary in boxes:
-		if not b3["ground"]:
-			continue
-		var gp: Vector3 = b3["p"]
-		var gs: Vector3 = b3["s"]
-		bytes += _file_ground_box(tiles, [gp.x, gp.y, gp.z], [gs.x, gs.y, gs.z])
-	for r: Dictionary in record_only:
-		var rp: Vector3 = r["p"]
-		var rs: Vector3 = r["s"]
-		bytes += _file_ground_box(tiles, [rp.x, rp.y, rp.z], [rs.x, rs.y, rs.z])
-	for key: Vector2i in tiles:
-		var tile_record: Dictionary = _chunks.get(key, {})
-		var ground: PackedFloat32Array = tile_record.get("ground", PackedFloat32Array())
-		ground.append_array(PackedFloat32Array(tiles[key]))
-		tile_record["ground"] = ground
-		_chunks[key] = tile_record
-	_buffer_bytes += bytes
-	## The roof-crumb host: one ROOF spot at the hero's true top (the T-176
-	## convention — the superseded bake entries stopped filing in
-	## `_collect_roof_spots`).
-	_hero_roof_tops[hero_id] = crumb
-	## Retain the part record (world-local bands, positions, sizes, colors);
-	## `mesh` marks the named mesh extras so the gate can count the box
-	## schedule against the render MM separately.
-	for b4: Dictionary in boxes:
-		record.append({
-			"hero": hero_key, "band": str(b4["band"]), "p": b4["p"],
-			"s": b4["s"], "color": band_color.call(str(b4["band"])),
-			"collide": b4["collide"], "mesh": false,
-		})
-	for e3: Dictionary in extras:
-		record.append({
-			"hero": hero_key, "band": str(e3["band"]), "p": e3["pos"],
-			"s": e3["size"], "color": band_color.call(str(e3["band"])),
-			"collide": false, "mesh": true,
-		})
-
-
-## One box into a row-hero schedule (typed push keeps the Array[Dictionary]
-## contract — the campanile's own helper, row-suffixed).
-func _add_row_box(out: Array[Dictionary], band: String, p: Vector3, s: Vector3,
-		collide: bool, ground: bool) -> void:
-	out.append({"band": band, "p": p, "s": s, "collide": collide, "ground": ground})
-
-
-## --- Beardshear Hall ---------------------------------------------------------
-## The slot envelope EXACT (block 41.1 × 14 × 66 at the bake part's center,
-## dome drum 9 × 4 × 9 at +12 x topping 18, dome topping 20), dressed: the
-## east portico (columns + architrave + steps on the lawn frontage), the
-## heavy cornice, the drum's copper banding. The portico pavilion protrudes
-## 2.2 m past the east face; its face plane is `ex + 2.2`.
-func _beardshear_hero_boxes(c: Vector2) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var ex := c.x + 20.55 ## The east face — the lawn frontage.
-	var dx := c.x + BEARDSHEAR_DOME_OFFSET_X
-	_add_row_box(out, "limestone", Vector3(c.x, 7.0, c.y),
-			Vector3(41.1, 14.0, 66.0), true, true)
-	_add_row_box(out, "limestone_shade", Vector3(c.x, 0.4, c.y),
-			Vector3(41.1, 0.8, 66.0), false, false)
-	_add_row_box(out, "limestone_shade", Vector3(c.x, 13.5, c.y),
-			Vector3(41.5, 1.0, 66.4), true, false) ## The heavy cornice ring.
-	## The portico pavilion + its own cornice.
-	_add_row_box(out, "limestone", Vector3(ex + 1.1, 7.0, c.y),
-			Vector3(2.2, 14.0, 12.0), true, true)
-	_add_row_box(out, "limestone_shade", Vector3(ex + 1.2, 13.5, c.y),
-			Vector3(2.6, 1.0, 12.8), false, false)
-	## Four portico columns carrying the architrave slab.
-	for off: float in [-4.6, -1.7, 1.7, 4.6]:
-		_add_row_box(out, "limestone", Vector3(ex + 2.8, 4.5, c.y + off),
-				Vector3(1.0, 9.0, 1.0), true, false)
-	_add_row_box(out, "limestone_shade", Vector3(ex + 2.8, 9.6, c.y),
-			Vector3(1.6, 1.2, 12.0), true, false) ## The architrave roof slab.
-	_add_row_box(out, "limestone_shade", Vector3(ex + 2.75, 10.9, c.y),
-			Vector3(1.8, 1.4, 12.2), false, false) ## The entablature band.
-	## The entrance steps, plate to the portico floor.
-	_add_row_box(out, "limestone_shade", Vector3(ex + 3.6, 0.175, c.y),
-			Vector3(5.2, 0.35, 15.0), true, true)
-	_add_row_box(out, "limestone_shade", Vector3(ex + 3.0, 0.525, c.y),
-			Vector3(3.6, 0.35, 13.2), true, true)
-	## The dark door + the tall windows, proud of the pavilion face (a face-
-	## flush dark box would z-fight; proud reads as the opening).
-	_add_row_box(out, "window", Vector3(ex + 2.26, 2.4, c.y),
-			Vector3(0.12, 3.4, 2.2), false, false)
-	for woff: float in [-3.4, 3.4]:
-		for wy: float in [3.4, 7.0]:
-			_add_row_box(out, "window", Vector3(ex + 2.26, wy, c.y + woff),
-					Vector3(0.12, 2.4, 1.4), false, false)
-	## The dome stack at the slot's own offset: drum (slot-exact 9 × 4 × 9,
-	## top 18 — its square top corners read as the plinth under the round
-	## cap), the dark copper base ring, and the cap's ground box (sized to
-	## stay fully under the tapered cap mesh; the mesh + convex ride the
-	## extras and the box files the 20.0 walkability top — every height
-	## derives from BEARDSHEAR_DOME_TOP so the settled pin is one constant).
-	_add_row_box(out, "dome_light", Vector3(dx, 16.0, c.y),
-			Vector3(9.0, 4.0, 9.0), true, true)
-	_add_row_box(out, "dome_dark", Vector3(dx, 14.25, c.y),
-			Vector3(9.3, 0.5, 9.3), false, false)
-	_add_row_box(out, "dome_mid", Vector3(dx, BEARDSHEAR_DOME_TOP - 1.0, c.y),
-			Vector3(3.0, 2.0, 3.0), false, true)
-	return out
-
-
-## Beardshear's mesh extras: the oxidized-copper dome cap — one tapered
-## CylinderMesh (the round read the box path cannot give), 18→20 so the top
-## stays the slot's settled 20.0 (BEARDSHEAR_DOME_TOP). The convex is the
-## 8-segment frustum under it (the walkable dome mass).
-func _beardshear_hero_extras(c: Vector2) -> Array[Dictionary]:
-	var dx := c.x + BEARDSHEAR_DOME_OFFSET_X
-	var pos := Vector3(dx, BEARDSHEAR_DOME_TOP - 1.0, c.y)
-	var out: Array[Dictionary] = [{
-		"name": "DomeCap", "mesh": _row_taper_mesh(2.2, 4.5, 2.0, ROW_DOME_MID),
-		"pos": pos, "convex": _row_cylinder_convex(4.5, 2.2, 2.0, 8),
-		"band": "dome_mid", "size": Vector3(9.0, 2.0, 9.0),
-	}]
-	return out
-
-
-## --- Morrill Hall ------------------------------------------------------------
-## Dark red brick walls (0→9.6, the census 3-level read), the shaded attic
-## frieze, the red-banded eave, the patterned slate hip (loft mesh 11.1→15.0
-## with its ridge line along the long z axis) and the round corner turret at
-## the lawn-facing corner — a full-height brick drum (13.0) carrying the
-## limestone band and the conical slate roof to 16.8. Tall windows and the
-## entry read as dark openings with pale surrounds on the east (lawn) face.
-func _morrill_hero_boxes(m: Vector2) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var hx := 13.85
-	var hz := 20.15
-	var tx := m.x + hx - 1.2 ## The turret center (SE corner, inset 1.2).
-	var tz := m.y + hz - 1.2
-	_add_row_box(out, "limestone_shade", Vector3(m.x, 0.6, m.y),
-			Vector3(27.7, 1.2, 40.3), false, false) ## The limestone base course.
-	_add_row_box(out, "morrill_brick", Vector3(m.x, 4.8, m.y),
-			Vector3(27.7, 9.6, 40.3), true, true)
-	_add_row_box(out, "morrill_shade", Vector3(m.x, 10.1, m.y),
-			Vector3(27.7, 1.0, 40.3), true, true) ## The attic frieze.
-	_add_row_box(out, "morrill_banding", Vector3(m.x, 10.85, m.y),
-			Vector3(28.3, 0.5, 40.9), false, false) ## The red eave banding.
-	## (The hip roof's ridge-top ground answer files RECORD-ONLY — see the
-	## dispatcher: a big ground box under the sloped loft mesh would poke
-	## through the slope.)
-	## The banding dormer hint on the south slope (the winter photo's banded
-	## gable read).
-	_add_row_box(out, "morrill_banding", Vector3(m.x, 12.0, m.y + 18.8),
-			Vector3(6.0, 2.2, 1.4), false, false)
-	## The entry + tall windows on the east (lawn) face — surround proud of
-	## the wall, door proud of the surround (face-coincident boxes z-fight).
-	_add_row_box(out, "limestone_shade", Vector3(m.x + hx + 0.12, 2.1, m.y),
-			Vector3(0.16, 4.2, 2.8), false, false)
-	_add_row_box(out, "window", Vector3(m.x + hx + 0.15, 1.9, m.y),
-			Vector3(0.1, 3.0, 2.0), false, false)
-	for woff: float in [-10.0, 10.0]:
-		for wy: float in [3.4, 6.4]:
-			_add_row_box(out, "window", Vector3(m.x + hx + 0.06, wy, m.y + woff),
-					Vector3(0.1, 2.2, 1.4), false, false)
-	_add_row_box(out, "window", Vector3(m.x + hx + 0.06, 6.4, m.y),
-			Vector3(0.1, 2.2, 1.4), false, false)
-	## The turret drum's ground box (sized to stay inside the round convex;
-	## the drum cylinder + cone ride the extras) — files the 13.0 top.
-	_add_row_box(out, "morrill_brick", Vector3(tx, 6.5, tz),
-			Vector3(3.6, 13.0, 3.6), false, true)
-	return out
-
-
-func _morrill_hero_extras(m: Vector2) -> Array[Dictionary]:
-	var hx := 13.85
-	var hz := 20.15
-	var tx := m.x + hx - 1.2
-	var tz := m.y + hz - 1.2
-	var out: Array[Dictionary] = [{
-		"name": "HipRoof",
-		"mesh": _row_loft_mesh(Vector2(28.3, 40.9), Vector2(2.0, 28.0), 3.9,
-				ROW_MORRILL_SLATE, ROW_MORRILL_SLATE),
-		"pos": Vector3(m.x, 13.05, m.y),
-		"convex": _row_frustum_convex(Vector2(28.3, 40.9), Vector2(2.0, 28.0), 3.9),
-		"band": "morrill_slate", "size": Vector3(28.3, 3.9, 40.9),
-	}, {
-		"name": "TurretDrum", "mesh": _row_taper_mesh(2.6, 2.6, 13.0, ROW_MORRILL_BRICK),
-		"pos": Vector3(tx, 6.5, tz),
-		"convex": _row_cylinder_convex(2.6, 2.6, 13.0, 8),
-		"band": "morrill_brick", "size": Vector3(5.2, 13.0, 5.2),
-	}, {
-		"name": "TurretBand", "mesh": _row_taper_mesh(2.8, 2.8, 0.4, ROW_LIMESTONE_SHADE),
-		"pos": Vector3(tx, 13.2, tz), "convex": PackedVector3Array(),
-		"band": "limestone_shade", "size": Vector3(5.6, 0.4, 5.6),
-	}, {
-		"name": "TurretCone", "mesh": _row_taper_mesh(0.15, 3.2, 3.4, ROW_MORRILL_SLATE),
-		"pos": Vector3(tx, 15.1, tz),
-		"convex": _row_cylinder_convex(3.2, 0.3, 3.4, 8),
-		"band": "morrill_slate", "size": Vector3(6.4, 3.4, 6.4),
-	}]
-	return out
-
-
-## --- Farm House --------------------------------------------------------------
-## The tiny 1860s farmhouse on its knoll (the ticket's honest-flag hero: the
-## only ref is the archival B&W, `campus/15` — colors carry from LANDMARKS
-## C9's text; the roof hue borrows §1.10's weathered-shingle row). The main
-## 2-story gable block (walls 8.0 = the 2-level census ladder) + the lower
-## rear wing complete the slot's 18.8 × 21.5 envelope; the white-trimmed
-## porch faces WEST (the campus read); two brick chimneys ride the ridge.
-func _farmhouse_hero_boxes(f: Vector2) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var zx := f.y - 3.75 ## The main block's center z (the north portion).
-	_add_row_box(out, "knoll", Vector3(f.x, 0.7, f.y),
-			Vector3(26.0, 1.4, 29.0), true, true) ## The knoll.
-	_add_row_box(out, "farm_brick", Vector3(f.x, 5.4, zx),
-			Vector3(18.8, 8.0, 14.0), true, true) ## The gable block.
-	_add_row_box(out, "farm_brick", Vector3(f.x + 2.0, 4.15, f.y + 7.0),
-			Vector3(13.0, 5.5, 7.5), true, true) ## The rear wing.
-	## (The gable roof's ridge-top ground answer files RECORD-ONLY — see the
-	## dispatcher: a big ground box under the sloped loft mesh would poke
-	## through the slope.)
-	## The ridge chimneys (the B&W photo's pair).
-	for coff: float in [-3.2, 3.2]:
-		_add_row_box(out, "farm_brick", Vector3(f.x + coff, 13.6, zx),
-				Vector3(0.9, 1.4, 0.9), true, false)
-	## The porch (deck + roof walkable; posts visual), facing west.
-	_add_row_box(out, "farm_trim", Vector3(f.x - 11.2, 1.55, zx),
-			Vector3(3.6, 0.3, 11.0), true, true)
-	_add_row_box(out, "farm_trim", Vector3(f.x - 11.3, 4.175, zx),
-			Vector3(4.0, 0.35, 11.4), true, true)
-	for poff: float in [-4.5, -1.5, 1.5, 4.5]:
-		_add_row_box(out, "farm_trim", Vector3(f.x - 12.9, 2.7, zx + poff),
-				Vector3(0.2, 2.6, 0.2), false, false)
-	## The door, its trim surround, the white-linteled windows and the attic
-	## gable window — all on the west front, every face proud of the plane
-	## behind it (face-coincident boxes z-fight).
-	_add_row_box(out, "farm_trim", Vector3(f.x - 9.52, 2.8, zx),
-			Vector3(0.1, 2.9, 1.7), false, false)
-	_add_row_box(out, "window", Vector3(f.x - 9.56, 2.7, zx),
-			Vector3(0.14, 2.6, 1.3), false, false)
-	for woff: float in [-3.6, 3.6]:
-		for wy: float in [3.6, 7.0]:
-			_add_row_box(out, "window", Vector3(f.x - 9.49, wy, zx + woff),
-					Vector3(0.12, 1.6, 1.2), false, false)
-			_add_row_box(out, "farm_trim", Vector3(f.x - 9.5, wy + 1.0, zx + woff),
-					Vector3(0.14, 0.28, 1.5), false, false)
-	_add_row_box(out, "window", Vector3(f.x - 9.86, 10.7, zx),
-			Vector3(0.12, 0.9, 0.9), false, false)
-	return out
-
-
-func _farmhouse_hero_extras(f: Vector2) -> Array[Dictionary]:
-	var zx := f.y - 3.75
-	var out: Array[Dictionary] = [{
-		"name": "GableRoof",
-		"mesh": _row_loft_mesh(Vector2(19.6, 15.2), Vector2(19.6, 0.9), 3.5,
-				ROW_FARM_ROOF, ROW_FARM_BRICK),
-		"pos": Vector3(f.x, 11.15, zx),
-		"convex": _row_frustum_convex(Vector2(19.6, 15.2), Vector2(19.6, 0.9), 3.5),
-		"band": "farm_roof", "size": Vector3(19.6, 3.5, 15.2),
-	}]
-	return out
-
-
-## --- Marston Hall (the facade hint) ------------------------------------------
-## The slot envelope EXACT (31.4 × 12 × 64.2, the pack's tagged 12.0 kept),
-## dressed with the pale classical east facade: cornice ring, the central
-## pavilion with its four pilasters, the arched entry in its surround, and
-## the entrance steps onto the marston_spoke walk.
-func _marston_hero_boxes(s: Vector2) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var ex := s.x + 15.7 ## The east face — the lawn frontage.
-	_add_row_box(out, "limestone", Vector3(s.x, 6.0, s.y),
-			Vector3(31.4, 12.0, 64.2), true, true)
-	_add_row_box(out, "limestone_shade", Vector3(s.x, 0.4, s.y),
-			Vector3(31.4, 0.8, 64.2), false, false)
-	_add_row_box(out, "limestone_shade", Vector3(s.x, 11.55, s.y),
-			Vector3(31.8, 0.9, 64.6), true, false) ## The cornice ring.
-	_add_row_box(out, "limestone", Vector3(ex + 1.0, 6.0, s.y),
-			Vector3(2.0, 12.0, 14.0), true, true) ## The central pavilion.
-	_add_row_box(out, "limestone_shade", Vector3(ex + 1.1, 11.55, s.y),
-			Vector3(2.4, 0.9, 14.6), false, false)
-	for poff: float in [-5.2, -2.4, 2.4, 5.2]:
-		_add_row_box(out, "limestone_shade", Vector3(ex + 2.05, 5.0, s.y + poff),
-				Vector3(0.35, 10.0, 0.9), false, false) ## The pilasters.
-	_add_row_box(out, "limestone_shade", Vector3(ex + 2.15, 2.9, s.y),
-			Vector3(0.2, 5.8, 4.2), false, false) ## The entry surround.
-	_add_row_box(out, "window", Vector3(ex + 2.22, 2.5, s.y),
-			Vector3(0.12, 5.0, 3.2), false, false) ## The arched entry.
-	_add_row_box(out, "limestone_shade", Vector3(ex + 3.6, 0.175, s.y),
-			Vector3(5.2, 0.35, 12.0), true, true)
-	_add_row_box(out, "limestone_shade", Vector3(ex + 3.0, 0.525, s.y),
-			Vector3(3.6, 0.35, 10.4), true, true)
-	return out
-
-
-## --- Memorial Union + Parks Library (T-189) ----------------------------------
-## The corner block at Lincoln Way & Morrill Rd/Lynn (F-06's CORRECTED corner
-## — the bake's own tower part sits at the block's southwest corner, 5.0 m in
-## from each edge, exactly the Lincoln Way + Morrill/Lynn read) and the
-## library block closing the lawn's east read. Both supersede their slots'
-## placeholder parts 1:1 through `_row_commit` (the T-188 pipeline, now
-## parameterized over the record + band table).
-##
-## MU (F-02: PALE GRAY LIMESTONE, NOT dark brick; photo 18's north-lawn read):
-## the slot-exact 20.0 block carries the collision class; the north face
-## wears the long arcade apron (13.0) with the round-arch rhythm, the central
-## arched entry pavilion, the stone balustrade and the two corner pavilions;
-## the dark slate hip (the §1.4 slate row) rides the extras from the 20.0
-## eave to the 24.0 ridge; the squat square corner TOWER rises at the bake's
-## own slot to MU_TOWER_TOP — the ticket's ESTIMATE (survey band ≈35–45 m
-## UNVERIFIED; see the ticket for the uncertainty note). The zodiac (F-13:
-## the Gold Star Hall floor bronze, students never step on it) is a
-## visual-only disc + ring at the south entry threshold read — no collision,
-## no ground record (the walkability query answers the plate through it).
-##
-## Parks (the massing read; facade detail CAPPED at what the refs support —
-## the 1925 street facade has NO usable photo, the CREDITS.md gap carried
-## forward): the 1925 Bedford-limestone core (39.6 × 53.6, the LANDMARKS C4
-## block, topping the composition at 24.0) at the lawn (east) frontage, the
-## 1961 north wing and the 1983 west + south-leg additions (the photo-22
-## blocky read, tiled to the slot's exact 95.5 × 122.9 envelope) in the
-## §1.4 shade row (the pale-concrete masses), with the dark curtain-wall
-## glass + white spandrel ribbon reads and the big west portal frame (piers
-## + lintel — the opening between them stays fly-through clear).
-func _build_mu_parks_heroes(chunk_root: Node3D, chunk: Dictionary,
-		center: Vector3, chunk_body: StaticBody3D) -> void:
-	var mu := Vector2.ZERO
-	var mu_tower := Vector2.ZERO
-	var parks := Vector2.ZERO
-	var parks_box := Vector2.ZERO
-	for ph: Dictionary in chunk.get("placeholders", []):
-		var pid := str(ph.get("id", ""))
-		if pid != MU_HERO_ID and pid != PARKS_HERO_ID:
-			continue
-		var part := str(ph.get("part", ""))
-		if pid == MU_HERO_ID and part == "block":
-			mu = Vector2(float(ph["p"][0]), float(ph["p"][2]))
-		elif pid == MU_HERO_ID and part == "tower":
-			mu_tower = Vector2(float(ph["p"][0]), float(ph["p"][2]))
-		elif pid == PARKS_HERO_ID and part == "block":
-			parks = Vector2(float(ph["p"][0]), float(ph["p"][2]))
-			parks_box = Vector2(float(ph["s"][0]), float(ph["s"][2]))
-	if mu != Vector2.ZERO and mu_tower != Vector2.ZERO:
-		_row_commit(chunk_root, center, "MemorialUnion", MU_HERO_ID,
-				_mu_hero_boxes(mu, mu_tower),
-				Vector3(mu_tower.x, MU_TOWER_TOP, mu_tower.y), chunk_body,
-				_mu_hero_extras(mu, mu_tower),
-				mu_parks_hero_parts, MU_PARKS_BANDS,
-				[{"p": Vector3(mu.x, (MU_BLOCK_TOP + MU_HIP_RIDGE) * 0.5, mu.y),
-					"s": Vector3(30.0, MU_HIP_RIDGE - MU_BLOCK_TOP, 30.0)}]
-					as Array[Dictionary])
-	if parks != Vector2.ZERO:
-		var core_x := parks.x + parks_box.x * 0.5 - PARKS_CORE_SIZE.x * 0.5
-		_row_commit(chunk_root, center, "ParksLibrary", PARKS_HERO_ID,
-				_parks_hero_boxes(parks),
-				Vector3(core_x, PARKS_CORE_TOP, parks.y), chunk_body,
-				[] as Array[Dictionary],
-				mu_parks_hero_parts, MU_PARKS_BANDS)
-
-
-## The MU box schedule in world-local coordinates (pack frame). The body keeps
-## the bake block part's slot dims EXACT (the 109.8 × 20.0 × 109.9 envelope at
-## the block center — the 1:1 collision class); every dress rides the faces.
-func _mu_hero_boxes(c: Vector2, t: Vector2) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var nz := c.y - 54.95 ## North face — the lawn/Union Dr read (photo 18).
-	## --- the slot-exact body + its courses -----------------------------------
-	_add_row_box(out, "limestone", Vector3(c.x, MU_BLOCK_TOP * 0.5, c.y),
-			Vector3(109.8, MU_BLOCK_TOP, 109.9), true, true)
-	_add_row_box(out, "limestone_shade", Vector3(c.x, 0.5, c.y),
-			Vector3(109.8, 1.0, 109.9), false, false) ## The base course.
-	_add_row_box(out, "limestone_shade", Vector3(c.x, MU_BLOCK_TOP - 0.4, c.y),
-			Vector3(110.4, 0.8, 110.5), true, false) ## The cornice ring.
-	## --- the north arcade apron (photo 18's long lower wing) ------------------
-	var az := nz - 3.0 ## The apron center z (6.0 deep, fully proud).
-	var af := nz - 6.0 ## The apron front face plane.
-	_add_row_box(out, "limestone", Vector3(c.x, MU_APRON_TOP * 0.5, az),
-			Vector3(100.0, MU_APRON_TOP, 6.0), true, true)
-	_add_row_box(out, "limestone_shade", Vector3(c.x, MU_APRON_TOP + 0.45, af + 0.5),
-			Vector3(100.0, 0.9, 0.4), false, false) ## The balustrade rail.
-	for sgn: int in [-1, 1]: ## The corner pavilions (the balustrade's ends).
-		_add_row_box(out, "limestone",
-				Vector3(c.x + float(sgn) * 48.0, 7.4, az),
-				Vector3(4.0, 14.8, 6.4), true, true)
-	## The central arched entry pavilion (photo 18's center read) — proud of
-	## the APRON front face (proud = northward, more negative z).
-	var pz := af - 1.2 ## The pavilion center z (2.4 deep past the apron face).
-	var pf := af - 2.4 ## The pavilion front face plane.
-	_add_row_box(out, "limestone", Vector3(c.x, MU_APRON_TOP * 0.5, pz),
-			Vector3(14.0, MU_APRON_TOP, 2.4), true, true)
-	_add_row_box(out, "limestone_shade", Vector3(c.x, MU_APRON_TOP - 0.3, pz),
-			Vector3(14.6, 0.8, 3.0), false, false) ## The pavilion cornice.
-	_add_row_box(out, "limestone_shade", Vector3(c.x, 3.4, pf - 0.1),
-			Vector3(4.8, 6.8, 0.28), false, false) ## The entry surround.
-	_add_row_box(out, "window", Vector3(c.x, 3.2, pf - 0.14),
-			Vector3(3.8, 6.0, 0.36), false, false) ## The arched entry opening.
-	_add_row_box(out, "limestone_shade", Vector3(c.x, 6.9, pf - 0.14),
-			Vector3(5.4, 0.8, 0.28), false, false) ## The arch head band.
-	## The round-arch rhythm: five bays each side of the pavilion, every
-	## opening proud of its plane (the face-coincident z-fight law).
-	for off: float in [-42.5, -34.5, -26.5, -18.5, -10.5, 10.5, 18.5, 26.5, 34.5, 42.5]:
-		_add_row_box(out, "window", Vector3(c.x + off, 2.8, af - 0.06),
-				Vector3(1.9, 4.0, 0.16), false, false)
-		_add_row_box(out, "limestone_shade", Vector3(c.x + off, 5.15, af - 0.07),
-				Vector3(2.5, 0.7, 0.2), false, false)
-	## The tall block's upper window row, over the apron roofline.
-	for off2: float in [-42.5, -34.5, -26.5, -18.5, -10.5, 10.5, 18.5, 26.5, 34.5, 42.5]:
-		_add_row_box(out, "window", Vector3(c.x + off2, 16.0, nz - 0.04),
-				Vector3(1.6, 2.6, 0.12), false, false)
-	## The ridge chimneys (photo 18's roofline stacks; collide, ground rides
-	## the hip's record-only ridge strip — the Farm House chimney law).
-	for coff: float in [-18.0, 18.0]:
-		_add_row_box(out, "limestone_shade", Vector3(c.x + coff, 23.6, c.y),
-				Vector3(1.6, 3.2, 1.6), true, false)
-	## --- the corner tower at the bake's own slot (the CORRECT corner) --------
-	_add_row_box(out, "limestone", Vector3(t.x, MU_TOWER_SHAFT_TOP * 0.5, t.y),
-			Vector3(10.0, MU_TOWER_SHAFT_TOP, 10.0), true, true) ## 0..34.2.
-	_add_row_box(out, "limestone_shade", Vector3(t.x, MU_TOWER_SHAFT_TOP + 0.3, t.y),
-			Vector3(10.8, 0.6, 10.8), false, false) ## The stringcourse.
-	_add_row_box(out, "limestone", Vector3(t.x, MU_TOWER_TOP - 0.6, t.y),
-			Vector3(9.0, 1.2, 9.0), true, true) ## The crown 34.8..36.0.
-	## The tower's tall arched pair, high on the street faces (photo 19), plus
-	## the corner entry at its base — south (Lincoln Way) + west (Morrill Rd).
-	for toff: float in [-1.7, 1.7]:
-		_add_row_box(out, "window",
-				Vector3(t.x + toff, 28.0, t.y + 5.0 - 0.04),
-				Vector3(1.9, 4.6, 0.12), false, false)
-		_add_row_box(out, "window",
-				Vector3(t.x - 5.0 + 0.04, 28.0, t.y + toff),
-				Vector3(0.12, 4.6, 1.9), false, false)
-	_add_row_box(out, "limestone_shade", Vector3(t.x, 2.2, t.y + 5.0 - 0.1),
-			Vector3(3.0, 4.8, 0.24), false, false) ## The entry surround.
-	_add_row_box(out, "window", Vector3(t.x, 2.1, t.y + 5.0 - 0.04),
-			Vector3(2.4, 4.2, 0.12), false, false) ## The corner entry opening.
-	return out
-
-
-## The MU mesh extras: the dark slate hip (the §1.4 slate row — eave 20.0 →
-## ridge 24.0, a full hip shrinking both axes) and the ZODIAC — the Gold Star
-## Hall threshold read as two flat bronze cylinders (ring + proud disc) on the
-## approach just south of the wall line, one bay east of the tower bay.
-## Visual-only: empty convex, no ground record — students walk AROUND it.
-func _mu_hero_extras(c: Vector2, t: Vector2) -> Array[Dictionary]:
-	var out: Array[Dictionary] = [{
-		"name": "SlateHip",
-		"mesh": _row_loft_mesh(Vector2(110.6, 110.7), Vector2(30.0, 30.0), 4.0,
-				MU_SLATE, MU_SLATE),
-		"pos": Vector3(c.x, (MU_BLOCK_TOP + MU_HIP_RIDGE) * 0.5, c.y),
-		"convex": _row_frustum_convex(Vector2(110.6, 110.7), Vector2(30.0, 30.0), 4.0),
-		"band": "mu_slate", "size": Vector3(110.6, MU_HIP_RIDGE - MU_BLOCK_TOP, 110.7),
-	}]
-	var zx := t.x + ZODIAC_X_FROM_TOWER
-	var zz := c.y + 54.95 + ZODIAC_SOUTH_OUTSET
-	out.append({
-		"name": "ZodiacRing", "mesh": _row_taper_mesh(3.1, 3.1, 0.03, ZODIAC_BRONZE),
-		"pos": Vector3(zx, 0.03, zz), "convex": PackedVector3Array(),
-		"band": "zodiac_bronze", "size": Vector3(6.2, 0.03, 6.2),
-	})
-	out.append({
-		"name": "ZodiacDisc", "mesh": _row_taper_mesh(2.6, 2.6, 0.05, ZODIAC_BRONZE),
-		"pos": Vector3(zx, 0.04, zz), "convex": PackedVector3Array(),
-		"band": "zodiac_bronze", "size": Vector3(5.2, 0.05, 5.2),
-	})
-	return out
-
-
-## The Parks box schedule (world-local). The slot's exact 95.5 × 122.9
-## envelope tiles into the massing read: the 1925 limestone core (39.6 × 53.6,
-## LANDMARKS C4's block) at the east (lawn) frontage topping 24.0, the 1961
-## north wing, and the 1983 west band + south leg — the three additions at
-## 20.0. All offsets derive from the slot center + box so a re-bake that
-## moves the slot moves the hero.
-func _parks_hero_boxes(p: Vector2) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var ex := p.x + 47.75 ## The slot's east face — the lawn frontage.
-	var wx := p.x - 47.75 ## The slot's west face.
-	var nz := p.y - 61.45 ## The slot's north face.
-	var sz := p.y + 61.45 ## The slot's south face.
-	var core_x := ex - PARKS_CORE_SIZE.x * 0.5
-	var core_nz := p.y - PARKS_CORE_SIZE.y * 0.5
-	var core_sz := p.y + PARKS_CORE_SIZE.y * 0.5
-	## --- the 1925 core --------------------------------------------------------
-	_add_row_box(out, "limestone", Vector3(core_x, PARKS_CORE_TOP * 0.5, p.y),
-			Vector3(PARKS_CORE_SIZE.x, PARKS_CORE_TOP, PARKS_CORE_SIZE.y),
-			true, true)
-	_add_row_box(out, "limestone_shade", Vector3(core_x, PARKS_CORE_TOP - 0.35, p.y),
-			Vector3(PARKS_CORE_SIZE.x + 0.6, 0.7, PARKS_CORE_SIZE.y + 0.6),
-			false, false) ## The cornice.
-	## The lawn-facing entry + two window rows — facade detail CAPPED here
-	## (the 1925 street facade's documented gap; the east read is the
-	## composition, not ornament).
-	_add_row_box(out, "limestone_shade", Vector3(ex + 0.1, 3.0, p.y),
-			Vector3(0.28, 6.0, 3.4), false, false) ## The entry surround.
-	_add_row_box(out, "window", Vector3(ex + 0.14, 2.9, p.y),
-			Vector3(0.36, 5.2, 2.6), false, false) ## The entry opening.
-	for woff: float in [-23.0, -15.5, -8.0, 8.0, 15.5, 23.0]:
-		for wy: float in [6.5, 12.5]:
-			_add_row_box(out, "window", Vector3(ex + 0.04, wy, p.y + woff),
-					Vector3(0.12, 3.0, 1.7), false, false)
-	## --- the 1961 north wing ---------------------------------------------------
-	var wing_cz := (nz + core_nz) * 0.5
-	var wing_d := core_nz - nz
-	_add_row_box(out, "limestone_shade",
-			Vector3(p.x, PARKS_ADDITION_TOP * 0.5, wing_cz),
-			Vector3(95.5, PARKS_ADDITION_TOP, wing_d), true, true)
-	_add_row_box(out, "limestone_shade",
-			Vector3(p.x, PARKS_ADDITION_TOP - 0.3, wing_cz),
-			Vector3(95.9, 0.6, wing_d + 0.4), false, false) ## Its cornice.
-	_add_row_box(out, "addition_glass", Vector3(p.x, 6.6, nz - 0.04),
-			Vector3(91.0, 2.6, 0.14), false, false) ## The curtain wall.
-	_add_row_box(out, "addition_panel", Vector3(p.x, 4.6, nz - 0.03),
-			Vector3(91.0, 1.2, 0.12), false, false) ## The spandrel strip.
-	_add_row_box(out, "addition_glass", Vector3(p.x, 13.4, nz - 0.04),
-			Vector3(91.0, 2.6, 0.14), false, false)
-	_add_row_box(out, "addition_panel", Vector3(p.x, 10.4, nz - 0.03),
-			Vector3(91.0, 1.2, 0.12), false, false)
-	## --- the 1983 west band + south leg ----------------------------------------
-	var band_w := core_x - PARKS_CORE_SIZE.x * 0.5 - wx
-	var band_cz := (core_nz + sz) * 0.5
-	var band_d := sz - core_nz
-	_add_row_box(out, "limestone_shade",
-			Vector3(wx + band_w * 0.5, PARKS_ADDITION_TOP * 0.5, band_cz),
-			Vector3(band_w, PARKS_ADDITION_TOP, band_d), true, true)
-	_add_row_box(out, "limestone_shade",
-			Vector3(wx + band_w * 0.5, PARKS_ADDITION_TOP - 0.3, band_cz),
-			Vector3(band_w + 0.4, 0.6, band_d + 0.4), false, false)
-	var leg_cz := (core_sz + sz) * 0.5
-	var leg_d := sz - core_sz
-	var leg_cx := core_x
-	_add_row_box(out, "limestone_shade",
-			Vector3(leg_cx, PARKS_ADDITION_TOP * 0.5, leg_cz),
-			Vector3(PARKS_CORE_SIZE.x, PARKS_ADDITION_TOP, leg_d), true, true)
-	_add_row_box(out, "limestone_shade",
-			Vector3(leg_cx, PARKS_ADDITION_TOP - 0.3, leg_cz),
-			Vector3(PARKS_CORE_SIZE.x + 0.4, 0.6, leg_d + 0.4), false, false)
-	## The west face's curtain-wall ribbons + spandrels (the photo-22 skin).
-	for gy: float in [6.6, 13.4]:
-		_add_row_box(out, "addition_glass", Vector3(wx - 0.04, gy, band_cz),
-				Vector3(0.14, 2.6, band_d - 4.0), false, false)
-	for py: float in [4.6, 10.4, 17.2]:
-		_add_row_box(out, "addition_panel", Vector3(wx - 0.03, py, band_cz),
-				Vector3(0.12, 1.2, band_d - 4.0), false, false)
-	_add_row_box(out, "addition_glass", Vector3(leg_cx, 6.6, sz + 0.04),
-			Vector3(PARKS_CORE_SIZE.x - 4.0, 2.6, 0.14), false, false)
-	_add_row_box(out, "addition_panel", Vector3(leg_cx, 4.6, sz + 0.03),
-			Vector3(PARKS_CORE_SIZE.x - 4.0, 1.2, 0.12), false, false)
-	## The big west portal frame (photo 22's gate): two proud piers + the
-	## lintel — the 14 m opening between them stays fly-through clear.
-	for poff: float in [-9.0, 9.0]:
-		_add_row_box(out, "limestone_shade",
-				Vector3(wx - 1.2, 9.0, band_cz + poff),
-				Vector3(2.4, 18.0, 4.0), true, false)
-	_add_row_box(out, "limestone_shade", Vector3(wx - 1.2, 16.0, band_cz),
-			Vector3(2.4, 4.0, 18.0), true, false) ## The portal lintel.
-	return out
 
 
 ## --- T-190 the Marston Water Tower hero -------------------------------------
@@ -6355,307 +5011,13 @@ func _marston_tower_extras(c: Vector2) -> Array[Dictionary]:
 	return out
 
 
-## --- T-191 the Jack Trice Stadium complex hero ------------------------------
-## The town's biggest silhouette set, one complex — the #1 and #2
-## from-the-air reads (the bowl + the drum) — swapping the T-175 placeholder
-## slots 1:1 on the T-186 law. `way/613735866` (the bowl) and
-## `way/180651868` (the drum) already ride the bake manifest's `heroes`
-## list, so their bbox massing is skipped by every massing family; the
-## heroes supersede the slots' placeholder parts through
-## `_row_superseded_placeholder` (the bowl's 22+14 ring segments + 2 berms +
-## pitch across chunks (4,3)/(4,4); the drum's 12 segments + roof across
-## (4,0)/(5,0)).
-##
-## The silhouette is MODELING-SPECS §1.3's photo read (`images/stadium/20`
-## the west gate facade with the flanking berms · `21` the glass gable ·
-## `22` the drum): a concrete bowl 183 × 208 m long axis N–S (V-09 — the
-## field runs NORTH–SOUTH, standard; the "Wikipedia east–west" line was a
-## misquote — verification ledger V-09), double-decked sideline grandstands
-## whose seats read brick-red from OUTSIDE with the gold section accents,
-## the 3-level press/suite tower on the WEST sideline (1997), the glass
-## Sukup endzone-club hint closing the SOUTH end over the bowl (2015; the
-## authored south mass `way/613735869` keeps the exterior read), the north
-## videoboard (11 × 24.2 m, added 2011 — V-11) over the Jacobson mass, and
-## the NORTH grass hillside wedge (V-11: GA berms in the NE/NW corners)
-## crested past the bowl's north rim. The naming timeline is ground truth
-## and rides these comments (TRADITIONS §3 / F-15): students fought for the
-## name from 1973–74, the FIELD named 1984 (informal use from the 1975
-## opening as Cyclone Stadium / Jack Trice Field), the STATUE dedicated
-## 1988 on Central Campus and MOVED here when the STADIUM was renamed
-## Jack Trice Stadium in 1997, the street Jack Trice Way in 2023 — the
-## only D-I FBS stadium named for a Black man; the CYCLONES facade letters
-## defer to R4's legal pass (text), and the statue is a simplified
-## dignified read: presence, the forward crouch of the "Fight low, with
-## your eyes open" letter, no face, no caricature. The statue POSITION is
-## a survey-anchored approximation recorded right here (the V-30 law: no
-## sourced statue coordinate exists in the survey): the northeast plaza
-## between the hillside wedge and the east lots, overlooking the bowl.
-## Hilton: the low 12-sided board-formed concrete drum 138 × 105 m with
-## the stain-streak panels, the shallow arc roof overhang and the east
-## entry portico hint (canopy + columns + the ISU-seal medallion
-## silhouette — the T-190 medallion law; the cast HILTON COLISEUM letters
-## defer to R4's legal pass). Tailgate lots: the pack's own Iowa State
-## Center lot polygons (census §3 — 19 mapped, 8.9 ha, the tailgate box
-## filter `ames_parking.gd` carries) painted as paved flats with a white
-## stall-marking hint — the populated dressing is T-208's. Like every
-## corner dress: pure pack-derived geometry, zero RNG of any stream — a
-## rebuild reproduces every transform byte-identically — and the part
-## records are retained for the gates (headless runs cannot read
-## MultiMesh instances back).
-
-const JACK_TRICE_HERO_ID := "way/613735866"
-const HILTON_HERO_ID := "way/180651868"
-
-## (T-191) The pinned palette — MODELING-SPECS §1.3's rows, verbatim EXCEPT
-## the two seat bands (T-237, next).
-## (T-237) THE BRAND PAIR — ISU's published cardinal + gold, carried as
-## LINEAR values. Hero boxes are MultiMesh instance colors, which this
-## render takes as linear (the mesh-vertex path converts — see
-## `_srgb_to_linear` — the instance path never has). The survey's §1.3
-## photo estimates fed raw (#A6192E / #C9A94E AS linear) rendered a
-## salmon-and-cream bowl. These are `srgb_to_linear(#C8102E)` /
-## `srgb_to_linear(#F1BE48)` (`stadium_complex_dims` re-derives both). The
-## deviation from the survey table is recorded in T-237 (the survey file is
-## a reference and stays as written); the instance-color path at large is
-## T-248's question — ONLY the seat bands convert.
-const STADIUM_SEAT_CARDINAL := Color(0.5776, 0.0052, 0.0273) ## = #C8102E → linear: the seat field (dominant) + the end zones.
-const STADIUM_SEAT_GOLD := Color(0.8796, 0.5150, 0.0648) ## = #F1BE48 → linear: the section accents.
-const STADIUM_CONCRETE := Color(0.612, 0.612, 0.58) ## #9C9C94 the weathered bowl concrete.
-const STADIUM_PRESS_GLASS := Color(0.431, 0.482, 0.51) ## #6E7B82 the press tower glass/steel.
-const STADIUM_SUKUP_GLASS := Color(0.788, 0.776, 0.561) ## #C9C68F the pale yellow-green club glass.
-const STADIUM_FIELD_GRASS := Color(0.306, 0.478, 0.227) ## #4E7A3A the field grass (and the berms).
-const STADIUM_FIELD_MARK := Color(0.91, 0.91, 0.886) ## #E8E8E2 the white markings.
-## (T-237) The goalposts' yellow — a survey-free estimate (no §1.3 row): it
-## must stand off both the white lines and the gold seats.
-const STADIUM_GOALPOST := Color(0.909, 0.765, 0.235) ## #E8C33C the goalposts.
+## The stadium's own cardinal and gold, worn by the tailgate canopies too.
+const STADIUM_SEAT_CARDINAL := Color(0.784, 0.063, 0.180) ## #C8102E
+const STADIUM_SEAT_GOLD := Color(0.945, 0.745, 0.282) ## #F1BE48
 const LOT_ASPHALT := Color(0.337, 0.345, 0.361) ## #56585C the tailgate asphalt.
-const LOT_MARKING := Color(0.91, 0.91, 0.886) ## the white stall lines (the §1.3 markings row).
-const HILTON_CONCRETE := Color(0.651, 0.62, 0.561) ## #A69E8F the board-formed concrete.
-const HILTON_STREAK := Color(0.549, 0.522, 0.478) ## #8C857A the stain streaks.
-
-## The bands that carry NO survey hex, held by darkness laws (the campanile
-## `hand` precedent): the videoboard slab (L1 black + emissive), the statue
-## bronze + stone (the dignity read — dark, quiet, no caricature), and the
-## Hilton seal (the medallion silhouette).
-const STADIUM_VIDEOBOARD := Color(0.12, 0.12, 0.13) ## Dark law: luminance ≤ 0.25.
-const STATUE_BRONZE := Color(0.29, 0.22, 0.15) ## Dark law: luminance ≤ 0.35.
-const STATUE_STONE := Color(0.34, 0.34, 0.33) ## Dark law: luminance ≤ 0.35.
-## (T-250) The seal's relief: the one dark disc read as a HOLE on the east
-## wall — that face sits in the sun's shade, which crushes a 0.38 albedo to
-## near-black. The seal is a ring around an inner FACE a step proud of it and
-## a tone lighter; both stay inside the medallion law.
-const HILTON_SEAL := Color(0.30, 0.28, 0.255) ## The ring. Medallion law: luminance ≤ 0.45.
-const HILTON_SEAL_FACE := Color(0.46, 0.44, 0.41) ## The proud inner face. Same law.
-## (T-237) The four corner light towers: a pale steel mast and a near-black
-## lamp head (no `Light3D` — night floodlighting stays out of scope). Both
-## are estimates: the survey lists no tower.
-const STADIUM_LIGHT_MAST := Color(0.42, 0.42, 0.41) ## #6B6B69 the mast steel (mid-grey: a pale mast vanished against the pale ground at 500 m).
-const STADIUM_LIGHT_HEAD := Color(0.12, 0.12, 0.13) ## Dark law: luminance ≤ 0.25.
-
-## (T-191) The pinned bowl geometry — the T-175 slot numbers kept EXACTLY:
-## the ring's outer face at the survey's 91.5 × 104.0 half-extents (the
-## 183 × 208 m envelope, V-09), built on the bake's own chord schedule (36
-## segments, 20 m band, inward shift width/2 — the `_ring_parts` geometry
-## the placeholder baked, now decked). Double-decked sidelines (LANDMARKS
-## C6): the upper deck cantilevers 7 m over the lower deck at the same
-## outer face, the end zones ride one deck, and the north end drops to the
-## low wall the grass hillside crests over.
-const STADIUM_RING_RX := 91.5
-const STADIUM_RING_RZ := 104.0
-const STADIUM_RING_SEGMENTS := 36
-const STADIUM_RING_WIDTH := 20.0
-const STADIUM_SIDE_LOWER_TOP := 10.5
-const STADIUM_SIDE_UPPER_TOP := 19.5
-const STADIUM_SIDE_UPPER_WIDTH := 13.0
-const STADIUM_END_TOP := 16.0
-const STADIUM_NORTH_WALL_TOP := 6.0
-## The west press/suite tower (1997, 3 levels — LANDMARKS C6): concrete
-## base + two glass levels + the roof slab, its west face ON the ring's
-## outer face, rising above the sideline decks.
-const STADIUM_PRESS_X := -79.0 ## The base center x offset (25 m deep, −91.5..−66.5).
-const STADIUM_PRESS_HALF_Z := 30.0
-const STADIUM_PRESS_TOP := 29.0
-## The Sukup Endzone Club hint (2015 south enclosure): the pale glass band
-## closing the south end over the deck, inner face flush.
-const STADIUM_SUKUP_TOP := 22.0
-## The north videoboard (V-11: 11 × 24.2 m, added 2011), mounted over the
-## Jacobson mass at the north end, face to the field (south).
-const STADIUM_VIDEOBOARD_SIZE := Vector3(24.2, 11.0, 1.2)
-const STADIUM_VIDEOBOARD_CENTER := Vector3(0.0, 23.5, -105.0)
-## The north grass hillside (V-11: GA berms in the NE/NW corners): two
-## grass steps per side, crested past the bowl's north rim (the berm
-## union's north edge sits beyond the ring's — the T-175 reach law). The
-## x bands clear the authored Jacobson mass (x 1166.7..1210.7 pack-local).
-const STADIUM_BERM_STEP1 := Vector3(36.0, 6.0, 24.0) ## Center y 3.0, z offset −108.
-const STADIUM_BERM_STEP2 := Vector3(24.0, 4.5, 15.0) ## Center y 8.25, z offset −104.5.
-const STADIUM_BERM_X := 52.0
-## The pitch (V-09: "MidAmerican Field" 53 m E–W × 113 m N–S — the N–S
-## orientation IS the AC assertion), kept at the slot's own 0.6 deck.
-const STADIUM_PITCH_SIZE := Vector3(53.0, 0.6, 113.0)
-## (T-237) THE FOOTBALL FIELD inside that deck — the NCAA layout in metres:
-## 160 ft (48.77) between the sidelines, 100 yd (91.44) between the goal
-## lines, a 10 yd (9.144) end zone beyond each. The T-191 "touchline
-## rectangle + mid line" read as a soccer pitch; this is the real game's
-## grammar (lines every 10 yd — the 5 yd set shimmers at the orbit's range).
-const STADIUM_FIELD_HALF_W := 24.384 ## The sidelines (x ±).
-const STADIUM_GOAL_LINE_Z := 45.72 ## The goal lines (z ±).
-const STADIUM_END_LINE_Z := 54.864 ## The end lines (z ±) — goal line + 10 yd.
-const STADIUM_YARD_STEP := 9.144 ## The yard-line pitch (10 yd).
-const STADIUM_MARK_Y := 0.63 ## The lines' center: 30 mm proud of the deck.
-const STADIUM_END_ZONE_Y := 0.62 ## The end-zone slabs' center: top 0.04 under the lines' top.
-## One goalpost: the base post to the crossbar, the crossbar, two uprights.
-const STADIUM_GOALPOST_TOP := 9.45 ## The uprights' top (≈ 8.85 over the deck).
-const STADIUM_GOALPOST_CROSSBAR_Y := 3.65
-const STADIUM_GOALPOST_HALF_SPAN := 2.875 ## The uprights (x ±) — 18'6" outside to outside.
-## The four corner light towers at the fenced-site corners (offsets from
-## the bowl center — clear of the ring's corner, the Jacobson mass, the
-## Sukup enclosure and the statue plaza).
-const STADIUM_TOWER_OFFSET := Vector2(95.0, 115.0)
-const STADIUM_TOWER_MAST := Vector3(2.0, 36.0, 2.0) ## Center y 18.0 — the complex's tallest part (the press tower tops at 29).
-const STADIUM_TOWER_HEAD := Vector3(10.0, 2.4, 4.0) ## Center y 37.2 — the lamp bank.
-## The Jack Trice statue at the northeast plaza (the survey-anchored
-## approximation recorded in the section header): plaza offset from the
-## bowl center. The figure is the simplified dignified read — the crouch
-## of the October 5, 1923 letter, head up, eyes toward the play (south,
-## the bowl side).
-const STADIUM_STATUE_OFFSET := Vector2(58.0, -140.0)
-
-## (T-191) The pinned Hilton geometry — the T-175 slot numbers kept
-## EXACTLY: the 12-sided drum's outer face at the survey's 69 × 52.5
-## half-extents (138 × 105 m, §1.3), the drum wall to 20.0, the arc roof
-## closing at the slot's own 23.0 with the §1.3 overhang (3 m past the
-## face) replacing the old inset roof box, and the east entry portico
-## hint (the POI faces University Boulevard, east — `facing_deg` 75.1).
-const HILTON_RING_RX := 69.0
-const HILTON_RING_RZ := 52.5
-const HILTON_RING_SEGMENTS := 12
-const HILTON_RING_WIDTH := 12.0
-const HILTON_RING_TOP := 20.0
-const HILTON_ROOF_RX := 72.0
-const HILTON_ROOF_RZ := 55.5
-const HILTON_ROOF_Y := 21.5 ## The slab's center (20.0..23.0).
-const HILTON_ROOF_TOP := 23.0
-## The portico hint: canopy slab + two outer columns projecting east, the
-## seal medallion silhouette on the drum wall above it (the photo-22 read:
-## seal + letters between canopy and roof; the letters defer to R4).
-const HILTON_PORTICO_CANOPY := Vector3(13.0, 1.0, 26.0) ## Center (+72.0, 8.7, 0).
-const HILTON_PORTICO_COL := Vector3(0.9, 8.2, 0.9) ## Centers (+77.5, 4.1, ±11.5).
-const HILTON_SEAL_POS := Vector3(69.1, 13.0, 0.0)
-const HILTON_SEAL_R := 1.6
-const HILTON_SEAL_FACE_R := 1.22 ## (T-250) The inner face, 0.76 of the ring.
-const HILTON_SEAL_FACE_T := 0.12
-const HILTON_SEAL_FACE_STEP := 0.05 ## Its centre east of the ring's — 7 cm proud.
-
-## The band -> color table (the records and the render share this one
-## mapping; the deck bands split the ring palette).
-const STADIUM_BANDS: Dictionary = {
-	"bowl_cardinal": STADIUM_SEAT_CARDINAL,
-	"bowl_gold": STADIUM_SEAT_GOLD,
-	"bowl_concrete": STADIUM_CONCRETE,
-	"berm": STADIUM_FIELD_GRASS,
-	"pitch": STADIUM_FIELD_GRASS,
-	"field_mark": STADIUM_FIELD_MARK,
-	"end_zone": STADIUM_SEAT_CARDINAL,
-	"goalpost": STADIUM_GOALPOST,
-	"light_mast": STADIUM_LIGHT_MAST,
-	"light_head": STADIUM_LIGHT_HEAD,
-	"press_concrete": STADIUM_CONCRETE,
-	"press_glass": STADIUM_PRESS_GLASS,
-	"sukup": STADIUM_SUKUP_GLASS,
-	"videoboard": STADIUM_VIDEOBOARD,
-	"statue_plaza": STADIUM_CONCRETE,
-	"statue_stone": STATUE_STONE,
-	"statue_bronze": STATUE_BRONZE,
-}
-const HILTON_BANDS: Dictionary = {
-	"drum": HILTON_CONCRETE,
-	"drum_streak": HILTON_STREAK,
-	"hilton_roof": HILTON_CONCRETE,
-	"hilton_portico": HILTON_CONCRETE,
-	"hilton_seal": HILTON_SEAL,
-}
-
-
-func _stadium_band_color(band: String) -> Color:
-	return STADIUM_BANDS.get(band, STADIUM_CONCRETE)
-
-
-func _hilton_band_color(band: String) -> Color:
-	return HILTON_BANDS.get(band, HILTON_CONCRETE)
-
-
-## One hero box schedule entry's render+collision+record mount, shared by
-## the two complex heroes (the T-190 tower's own build keeps its shape —
-## this is the same law with the record name parameterized): render every
-## box through the chunk's vertex-color unit box at its own (optional
-## rotated) basis, append colliding boxes to the chunk's placeholder body,
-## file `ground`-flagged boxes into the walkable-top record, retain every
-## box in `record`. `extra_bands` (T-192) extends the band->color lookup
-## for later heroes (the band names stay unique across ALL the tables).
-## Returns the MultiMeshInstance3D (or null for an empty schedule).
-func _mount_complex_hero_boxes(root: Node3D, body: StaticBody3D, center: Vector3,
-		boxes: Array[Dictionary], record: Array[Dictionary], hero_name: String,
-		mm_name: String, extra_bands: Dictionary = {}) -> MultiMeshInstance3D:
-	if boxes.is_empty():
-		return null
-	var mm := _new_multimesh(boxes.size())
-	var lo := Vector3(INF, INF, INF)
-	var hi := Vector3(-INF, -INF, -INF)
-	var tiles: Dictionary = {}
-	var bytes := 0
-	for i in boxes.size():
-		var b: Dictionary = boxes[i]
-		var basis: Basis = b.get("basis", Basis())
-		var bp: Vector3 = b["p"]
-		var bs: Vector3 = b["s"]
-		var band := str(b["band"])
-		## The band names are unique across the tables (one lookup).
-		var color: Color = STADIUM_BANDS.get(band, HILTON_BANDS.get(band,
-				extra_bands.get(band, Color(0.5, 0.5, 0.5))))
-		mm.set_instance_transform(i, Transform3D(basis * Basis.from_scale(bs),
-				bp - center))
-		mm.set_instance_color(i, color)
-		var ab: Array = _complex_box_aabb(basis, bp, bs)
-		lo = (ab[0] as Vector3).min(lo)
-		hi = (ab[1] as Vector3).max(hi)
-		if bool(b.get("collide", true)):
-			var shape := CollisionShape3D.new()
-			var box := BoxShape3D.new()
-			box.size = bs
-			shape.shape = box
-			shape.transform = Transform3D(basis, bp - center)
-			body.add_child(shape)
-		if bool(b.get("ground", false)):
-			## The walkable top files from the box's world AABB (the same
-			## corners the record holds) — identical numbers for the
-			## axis-aligned schedules, the honest footprint for the rotated
-			## ones (the T-192 arch chords; the T-191 schedule is identity
-			## and files byte-unchanged).
-			var gc := ((ab[0] as Vector3) + (ab[1] as Vector3)) * 0.5
-			var gs := (ab[1] as Vector3) - (ab[0] as Vector3)
-			bytes += _file_ground_box(tiles, [gc.x, gc.y, gc.z],
-					[gs.x, gs.y, gs.z])
-		record.append({
-			"hero": hero_name, "band": band,
-			"p": ((ab[0] as Vector3) + (ab[1] as Vector3)) * 0.5,
-			"s": (ab[1] as Vector3) - (ab[0] as Vector3),
-			"color": color, "collide": bool(b.get("collide", true)),
-			"mesh": false,
-		})
-	mm.custom_aabb = AABB(lo - center - Vector3.ONE * 2.0,
-			(hi - lo) + Vector3.ONE * 4.0)
-	var mm_node := MultiMeshInstance3D.new()
-	mm_node.name = mm_name
-	mm_node.multimesh = mm
-	root.add_child(mm_node)
-	for key: Vector2i in tiles:
-		var rec: Dictionary = _chunks.get(key, {})
-		var ground: PackedFloat32Array = rec.get("ground", PackedFloat32Array())
-		ground.append_array(PackedFloat32Array(tiles[key]))
-		rec["ground"] = ground
-		_chunks[key] = rec
-	_buffer_bytes += bytes
-	return mm_node
+const LOT_MARKING := Color(0.91, 0.91, 0.886) ## The white stall lines.
+## The middle of the bowl: the tailgate dress thins out with distance from here.
+const STADIUM_CENTER := Vector2(1192.29, 997.23)
 
 
 ## One rotated/axis-aligned box's world AABB (the `_marston_box_aabb` law,
@@ -6671,419 +5033,6 @@ func _complex_box_aabb(basis: Basis, origin: Vector3, size: Vector3) -> Array:
 				lo = lo.min(corner)
 				hi = hi.max(corner)
 	return [lo, hi]
-
-
-## Builds the stadium hero into its carrier chunk — chunk (4,3) is the only
-## carrier (the bowl center + the pitch part live there; the north rim's
-## segments in chunk (4,4) retire through `_row_superseded_placeholder`).
-## Render: the decked ring + hillside + press tower + Sukup hint + statues
-## as one rotated-box MultiMesh; collision: the hero's own shapes ride the
-## chunk's placeholder body — same slot, same layer-1 `world` class (the
-## T-175 boxes were removed from this body's feed in
-## `_build_chunk_colliders`); ground record: the walkable tops (the pitch,
-## the berm steps, the decks, the tower roof, the statue pedestal); the
-## roof crumb at the press-tower roof (the ring-top read this swap
-## retires re-pins at the tower — recorded in the ticket); the retained
-## part record the gates walk. No-op for every chunk that does not carry
-## the pitch slot.
-func _build_stadium_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
-		chunk_body: StaticBody3D) -> void:
-	var c := Vector2.ZERO
-	var found := false
-	for ph: Dictionary in chunk.get("placeholders", []):
-		if str(ph.get("id", "")) != JACK_TRICE_HERO_ID \
-				or str(ph.get("part", "")) != "pitch":
-			continue
-		c = Vector2(float(ph["p"][0]), float(ph["p"][2]))
-		found = true
-		break
-	if not found:
-		return ## Not this chunk's slot (or the bake lost the pitch — the gate fails loudly).
-	_stadium_pitch_center = c ## (T-208) The dress's gradient anchor rides the hero's own slot.
-	var boxes := _stadium_boxes(c)
-	var root := Node3D.new()
-	root.name = "HeroJackTrice"
-	chunk_root.add_child(root)
-	var body := chunk_body
-	if body == null:
-		body = StaticBody3D.new()
-		body.name = "Placeholders"
-		body.collision_layer = 1 ## world
-		body.collision_mask = 0
-		chunk_root.add_child(body)
-	_mount_complex_hero_boxes(root, body, center, boxes, stadium_hero_parts,
-			"jack_trice", "Boxes")
-	## The roof crumb: one ROOF spot at the press-tower roof (the hero's
-	## true top — the superseded ring-top pin re-anchors here).
-	_hero_roof_tops[JACK_TRICE_HERO_ID] = Vector3(
-			c.x + STADIUM_PRESS_X, STADIUM_PRESS_TOP, c.y)
-
-
-## The stadium hero's box schedule in WORLD-LOCAL coordinates (pack-local —
-## the world node IS the pack frame), one entry per box:
-## `{band, basis, p, s, collide, ground}` — `basis` the UNSCALED rotation
-## (identity except the statue figure's lean), `s` the box size applied in
-## that rotated local frame, `p` the box center. Every height rides the
-## pinned constants; every span derives from the bake slot center.
-func _stadium_boxes(c: Vector2) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var o := Vector3(c.x, 0.0, c.y) ## The slot center.
-	## --- the decked bowl ring (the bake's own chord schedule) ---------------
-	for k in STADIUM_RING_SEGMENTS:
-		var a0 := TAU * float(k) / float(STADIUM_RING_SEGMENTS)
-		var a1 := TAU * float(k + 1) / float(STADIUM_RING_SEGMENTS)
-		var am := (a0 + a1) * 0.5
-		var ca := cos(am)
-		var sa := sin(am)
-		var sideline := absf(ca) >= 0.7071
-		var north := sa < -0.7071
-		var p0 := Vector2(c.x + STADIUM_RING_RX * cos(a0),
-				c.y + STADIUM_RING_RZ * sin(a0))
-		var p1 := Vector2(c.x + STADIUM_RING_RX * cos(a1),
-				c.y + STADIUM_RING_RZ * sin(a1))
-		var mid := (p0 + p1) * 0.5
-		var from_center := mid - c
-		var radial := from_center / maxf(from_center.length(), 0.001)
-		## The lower deck / end zones / north wall: the placeholder band.
-		var width := STADIUM_RING_WIDTH
-		var height := STADIUM_END_TOP
-		var band := "bowl_cardinal"
-		if sideline:
-			height = STADIUM_SIDE_LOWER_TOP
-		elif north:
-			height = STADIUM_NORTH_WALL_TOP
-			band = "bowl_concrete"
-		var inward := radial * (width * 0.5)
-		out.append({"band": band, "basis": Basis(),
-				"p": Vector3(mid.x - inward.x, height * 0.5, mid.y - inward.y),
-				"s": Vector3(absf(p1.x - p0.x) + width, height,
-				absf(p1.y - p0.y) + width),
-				"collide": true, "ground": true})
-		## The upper deck over the sideline segments only: narrower box at
-		## the same outer face (the cantilever read), sections striped.
-		if sideline:
-			var uw := STADIUM_SIDE_UPPER_WIDTH
-			var u_height := STADIUM_SIDE_UPPER_TOP - STADIUM_SIDE_LOWER_TOP
-			var u_inward := radial * (uw * 0.5)
-			out.append({"band": "bowl_gold" if k % 2 == 1 else "bowl_cardinal",
-					"basis": Basis(),
-					"p": Vector3(mid.x - u_inward.x,
-					STADIUM_SIDE_LOWER_TOP + u_height * 0.5, mid.y - u_inward.y),
-					"s": Vector3(absf(p1.x - p0.x) + uw, u_height,
-					absf(p1.y - p0.y) + uw),
-					"collide": true, "ground": true})
-	## --- the north grass hillside (the berm read, NE/NW corners) ------------
-	for side: float in [-1.0, 1.0]:
-		out.append({"band": "berm", "basis": Basis(),
-				"p": o + Vector3(side * STADIUM_BERM_X, 3.0, -108.0),
-				"s": STADIUM_BERM_STEP1, "collide": true, "ground": true})
-		out.append({"band": "berm", "basis": Basis(),
-				"p": o + Vector3(side * STADIUM_BERM_X, 8.25, -104.5),
-				"s": STADIUM_BERM_STEP2, "collide": true, "ground": true})
-	## --- the pitch (V-09: 53 E–W × 113 N–S at the slot's own deck) ----------
-	out.append({"band": "pitch", "basis": Basis(),
-			"p": o + Vector3(0.0, 0.3, 0.0), "s": STADIUM_PITCH_SIZE,
-			"collide": true, "ground": true})
-	## --- the football field (T-237): the NCAA grammar in white lines, 30 mm
-	## proud of the pitch deck, over two cardinal end-zone slabs. No hash
-	## marks (the orbit's range, not the rim's).
-	var my := STADIUM_MARK_Y
-	var fw := STADIUM_FIELD_HALF_W * 2.0
-	for side2: float in [-1.0, 1.0]:
-		out.append({"band": "field_mark", "basis": Basis(),
-				"p": o + Vector3(side2 * STADIUM_FIELD_HALF_W, my, 0.0),
-				"s": Vector3(0.3, 0.05, STADIUM_END_LINE_Z * 2.0 + 0.3),
-				"collide": false})
-		out.append({"band": "end_zone", "basis": Basis(),
-				"p": o + Vector3(0.0, STADIUM_END_ZONE_Y,
-						side2 * (STADIUM_GOAL_LINE_Z + STADIUM_END_LINE_Z) * 0.5),
-				"s": Vector3(fw - 0.6, 0.04, STADIUM_END_LINE_Z - STADIUM_GOAL_LINE_Z - 0.9),
-				"collide": false})
-		out.append({"band": "field_mark", "basis": Basis(),
-				"p": o + Vector3(0.0, my, side2 * STADIUM_GOAL_LINE_Z),
-				"s": Vector3(fw, 0.05, 0.5), "collide": false})
-		out.append({"band": "field_mark", "basis": Basis(),
-				"p": o + Vector3(0.0, my, side2 * STADIUM_END_LINE_Z),
-				"s": Vector3(fw + 0.3, 0.05, 0.5), "collide": false})
-	for k: int in range(1, 10):
-		out.append({"band": "field_mark", "basis": Basis(),
-				"p": o + Vector3(0.0, my,
-						-STADIUM_GOAL_LINE_Z + STADIUM_YARD_STEP * float(k)),
-				"s": Vector3(fw, 0.05, 0.45), "collide": false})
-	## --- the goalposts (T-237): one per end line, on the field's axis -----
-	for side3: float in [-1.0, 1.0]:
-		var gp := o + Vector3(0.0, 0.0, side3 * STADIUM_END_LINE_Z)
-		var base_top := STADIUM_GOALPOST_CROSSBAR_Y - 0.1
-		out.append({"band": "goalpost", "basis": Basis(),
-				"p": gp + Vector3(0.0, STADIUM_PITCH_SIZE.y + (base_top - STADIUM_PITCH_SIZE.y) * 0.5, 0.0),
-				"s": Vector3(0.25, base_top - STADIUM_PITCH_SIZE.y, 0.25),
-				"collide": false})
-		out.append({"band": "goalpost", "basis": Basis(),
-				"p": gp + Vector3(0.0, STADIUM_GOALPOST_CROSSBAR_Y, 0.0),
-				"s": Vector3(STADIUM_GOALPOST_HALF_SPAN * 2.0 + 0.2, 0.2, 0.2),
-				"collide": false})
-		for side4: float in [-1.0, 1.0]:
-			out.append({"band": "goalpost", "basis": Basis(),
-					"p": gp + Vector3(side4 * STADIUM_GOALPOST_HALF_SPAN,
-							(STADIUM_GOALPOST_CROSSBAR_Y + STADIUM_GOALPOST_TOP) * 0.5, 0.0),
-					"s": Vector3(0.2, STADIUM_GOALPOST_TOP - STADIUM_GOALPOST_CROSSBAR_Y, 0.2),
-					"collide": false})
-	## --- the four corner light towers (T-237) --------------------------------
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			var tp := o + Vector3(sx * STADIUM_TOWER_OFFSET.x, 0.0, sz * STADIUM_TOWER_OFFSET.y)
-			out.append({"band": "light_mast", "basis": Basis(),
-					"p": tp + Vector3(0.0, STADIUM_TOWER_MAST.y * 0.5, 0.0),
-					"s": STADIUM_TOWER_MAST, "collide": false})
-			out.append({"band": "light_head", "basis": Basis(),
-					"p": tp + Vector3(0.0, STADIUM_TOWER_MAST.y + STADIUM_TOWER_HEAD.y * 0.5, 0.0),
-					"s": STADIUM_TOWER_HEAD, "collide": false})
-	## --- the west press/suite tower (3 levels, west face ON the ring) -------
-	var px := STADIUM_PRESS_X
-	out.append({"band": "press_concrete", "basis": Basis(),
-			"p": o + Vector3(px, 6.0, 0.0),
-			"s": Vector3(25.0, 12.0, STADIUM_PRESS_HALF_Z * 2.0),
-			"collide": true})
-	out.append({"band": "press_glass", "basis": Basis(),
-			"p": o + Vector3(px, 17.0, 0.0),
-			"s": Vector3(25.0, 10.0, STADIUM_PRESS_HALF_Z * 2.0),
-			"collide": true})
-	out.append({"band": "press_glass", "basis": Basis(),
-			"p": o + Vector3(px, 25.0, 0.0),
-			"s": Vector3(19.0, 6.0, 40.0), "collide": true})
-	out.append({"band": "press_concrete", "basis": Basis(),
-			"p": o + Vector3(px, 28.5, 0.0),
-			"s": Vector3(21.0, 1.0, 44.0), "collide": true, "ground": true})
-	## --- the Sukup Endzone Club hint (south end, inner face flush) ----------
-	out.append({"band": "sukup", "basis": Basis(),
-			"p": o + Vector3(0.0, 19.0, 86.0),
-			"s": Vector3(68.0, STADIUM_SUKUP_TOP - STADIUM_END_TOP, 4.0),
-			"collide": true, "ground": true})
-	## --- the north videoboard (V-11, over the Jacobson mass) ----------------
-	out.append({"band": "videoboard", "basis": Basis(),
-			"p": o + STADIUM_VIDEOBOARD_CENTER, "s": STADIUM_VIDEOBOARD_SIZE,
-			"collide": true, "ground": true})
-	## --- the Jack Trice statue (the northeast plaza; dignity note in the
-	## section header — presence and the crouch, no face, no caricature) ----
-	var sp := o + Vector3(STADIUM_STATUE_OFFSET.x, 0.0, STADIUM_STATUE_OFFSET.y)
-	out.append({"band": "statue_plaza", "basis": Basis(),
-			"p": sp + Vector3(0.0, 0.06, 0.0),
-			"s": Vector3(8.0, 0.12, 8.0), "collide": true, "ground": true})
-	out.append({"band": "statue_stone", "basis": Basis(),
-			"p": sp + Vector3(0.0, 0.72, 0.0),
-			"s": Vector3(2.4, 1.2, 2.4), "collide": true, "ground": true})
-	## The figure: legs mass, the forward-leaning torso (the crouch, +z the
-	## bowl side), the head eyes-open toward the play, the arm reaching low
-	## — the October 5, 1923 letter's posture, abstracted.
-	out.append({"band": "statue_bronze", "basis": Basis(),
-			"p": sp + Vector3(0.0, 1.67, 0.15),
-			"s": Vector3(1.5, 0.7, 1.0), "collide": true})
-	var lean := Basis(Vector3.RIGHT, deg_to_rad(35.0))
-	out.append({"band": "statue_bronze", "basis": lean,
-			"p": sp + Vector3(0.0, 2.0, -0.2),
-			"s": Vector3(0.75, 1.15, 0.55), "collide": true})
-	out.append({"band": "statue_bronze", "basis": Basis(),
-			"p": sp + Vector3(0.0, 2.6, 0.15),
-			"s": Vector3(0.3, 0.34, 0.34), "collide": true})
-	var arm := Basis(Vector3.RIGHT, deg_to_rad(65.0))
-	out.append({"band": "statue_bronze", "basis": arm,
-			"p": sp + Vector3(0.0, 1.55, 0.5),
-			"s": Vector3(0.16, 0.85, 0.16), "collide": true})
-	return out
-
-
-## Builds the Hilton hero into its carrier chunk — chunk (4,0) is the only
-## carrier (the drum center + the roof part live there; the east segments
-## in chunk (5,0) retire through `_row_superseded_placeholder`). Same law
-## as the stadium build; the roof crumb stays byte-identical at the drum
-## roof top (the slot's own answer). No-op for every chunk that does not
-## carry the roof slot.
-func _build_hilton_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
-		chunk_body: StaticBody3D) -> void:
-	var h := Vector2.ZERO
-	var found := false
-	for ph: Dictionary in chunk.get("placeholders", []):
-		if str(ph.get("id", "")) != HILTON_HERO_ID \
-				or str(ph.get("part", "")) != "roof":
-			continue
-		h = Vector2(float(ph["p"][0]), float(ph["p"][2]))
-		found = true
-		break
-	if not found:
-		return ## Not this chunk's slot.
-	var boxes := _hilton_boxes(h)
-	var root := Node3D.new()
-	root.name = "HeroHilton"
-	chunk_root.add_child(root)
-	var body := chunk_body
-	if body == null:
-		body = StaticBody3D.new()
-		body.name = "Placeholders"
-		body.collision_layer = 1 ## world
-		body.collision_mask = 0
-		chunk_root.add_child(body)
-	_mount_complex_hero_boxes(root, body, center, boxes, hilton_hero_parts,
-			"hilton", "Boxes")
-	## The arc roof slab + the seal medallion: the named mesh extras (the
-	## T-190 extras law — an elliptical slab cannot ride the box path).
-	var roof := MeshInstance3D.new()
-	roof.name = "RoofSlab"
-	roof.mesh = _elliptic_slab_mesh(HILTON_ROOF_RX, HILTON_ROOF_RZ, 3.0,
-			HILTON_CONCRETE)
-	roof.transform = Transform3D(Basis(),
-			Vector3(h.x, HILTON_ROOF_Y, h.y) - center)
-	root.add_child(roof)
-	var face := Basis(Vector3(0.0, 0.0, 1.0), deg_to_rad(-90.0)) ## Y axis -> east.
-	var seal := MeshInstance3D.new()
-	seal.name = "SealDisc"
-	seal.mesh = _row_taper_mesh(HILTON_SEAL_R, HILTON_SEAL_R, 0.08, HILTON_SEAL)
-	seal.transform = Transform3D(face,
-			Vector3(h.x + HILTON_SEAL_POS.x, HILTON_SEAL_POS.y,
-			h.y + HILTON_SEAL_POS.z) - center)
-	root.add_child(seal)
-	## (T-250) The seal's inner face: a second taper a step proud of the ring
-	## and a tone lighter, so the medallion reads as a framed seal in shade.
-	var seal_face := MeshInstance3D.new()
-	seal_face.name = "SealFace"
-	seal_face.mesh = _row_taper_mesh(HILTON_SEAL_FACE_R, HILTON_SEAL_FACE_R,
-			HILTON_SEAL_FACE_T, HILTON_SEAL_FACE)
-	seal_face.transform = Transform3D(face,
-			Vector3(h.x + HILTON_SEAL_POS.x + HILTON_SEAL_FACE_STEP, HILTON_SEAL_POS.y,
-			h.y + HILTON_SEAL_POS.z) - center)
-	root.add_child(seal_face)
-	## The roof's collision: one elliptic-prism convex at the slab's spot.
-	var shape := CollisionShape3D.new()
-	var convex := ConvexPolygonShape3D.new()
-	var pts := PackedVector3Array()
-	for k in HILTON_RING_SEGMENTS:
-		var a := TAU * float(k) / float(HILTON_RING_SEGMENTS)
-		pts.append(Vector3(cos(a) * HILTON_ROOF_RX, -1.5, sin(a) * HILTON_ROOF_RZ))
-		pts.append(Vector3(cos(a) * HILTON_ROOF_RX, 1.5, sin(a) * HILTON_ROOF_RZ))
-	convex.points = pts
-	shape.shape = convex
-	shape.transform = Transform3D(Basis(),
-			Vector3(h.x, HILTON_ROOF_Y, h.y) - center)
-	body.add_child(shape)
-	## The roof's ground record: the walkable top filed at the T-175 slot's
-	## OWN roof-box footprint (118 × 90 — the walk answers this swap
-	## inherits, kept byte-identical; the overhang ring is collision, not a
-	## walkable filing, so the drum plan's interior answers stay as the
-	## placeholder left them).
-	var tiles: Dictionary = {}
-	var bytes := _file_ground_box(tiles, [h.x, HILTON_ROOF_Y, h.y],
-			[HILTON_RING_RX * 2.0 - 20.0, 3.0, HILTON_RING_RZ * 2.0 - 15.0])
-	for key: Vector2i in tiles:
-		var rec: Dictionary = _chunks.get(key, {})
-		var ground: PackedFloat32Array = rec.get("ground", PackedFloat32Array())
-		ground.append_array(PackedFloat32Array(tiles[key]))
-		rec["ground"] = ground
-		_chunks[key] = rec
-	_buffer_bytes += bytes
-	## The retained record's mesh entries (the gates walk the families).
-	hilton_hero_parts.append({
-		"hero": "hilton", "band": "hilton_roof",
-		"p": Vector3(h.x, HILTON_ROOF_Y, h.y),
-		"s": Vector3(HILTON_ROOF_RX * 2.0, 3.0, HILTON_ROOF_RZ * 2.0),
-		"color": HILTON_CONCRETE, "collide": true, "mesh": true,
-	})
-	hilton_hero_parts.append({
-		"hero": "hilton", "band": "hilton_seal",
-		"p": Vector3(h.x + HILTON_SEAL_POS.x, HILTON_SEAL_POS.y,
-				h.y + HILTON_SEAL_POS.z),
-		"s": Vector3(0.08, HILTON_SEAL_R * 2.0, HILTON_SEAL_R * 2.0),
-		"color": HILTON_SEAL, "collide": false, "mesh": true,
-	})
-	hilton_hero_parts.append({
-		"hero": "hilton", "band": "hilton_seal",
-		"p": Vector3(h.x + HILTON_SEAL_POS.x + HILTON_SEAL_FACE_STEP, HILTON_SEAL_POS.y,
-				h.y + HILTON_SEAL_POS.z),
-		"s": Vector3(HILTON_SEAL_FACE_T, HILTON_SEAL_FACE_R * 2.0, HILTON_SEAL_FACE_R * 2.0),
-		"color": HILTON_SEAL_FACE, "collide": false, "mesh": true,
-	})
-	## The roof crumb: byte-identical to the bake-derived roof pin this
-	## swap retires.
-	_hero_roof_tops[HILTON_HERO_ID] = Vector3(h.x, HILTON_ROOF_TOP, h.y)
-
-
-## The Hilton hero's box schedule (world-local; the drum on the bake's own
-## 12-segment chord schedule with the streak panels every third segment,
-## the east entry portico hint — canopy + two outer columns).
-func _hilton_boxes(h: Vector2) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for k in HILTON_RING_SEGMENTS:
-		var a0 := TAU * float(k) / float(HILTON_RING_SEGMENTS)
-		var a1 := TAU * float(k + 1) / float(HILTON_RING_SEGMENTS)
-		var p0 := Vector2(h.x + HILTON_RING_RX * cos(a0),
-				h.y + HILTON_RING_RZ * sin(a0))
-		var p1 := Vector2(h.x + HILTON_RING_RX * cos(a1),
-				h.y + HILTON_RING_RZ * sin(a1))
-		var mid := (p0 + p1) * 0.5
-		var from_center := mid - h
-		var inward := from_center / maxf(from_center.length(), 0.001) \
-				* (HILTON_RING_WIDTH * 0.5)
-		out.append({
-			"band": "drum_streak" if k % 3 == 1 else "drum",
-			"basis": Basis(),
-			"p": Vector3(mid.x - inward.x, HILTON_RING_TOP * 0.5,
-					mid.y - inward.y),
-			"s": Vector3(absf(p1.x - p0.x) + HILTON_RING_WIDTH, HILTON_RING_TOP,
-					absf(p1.y - p0.y) + HILTON_RING_WIDTH),
-			"collide": true, "ground": true,
-		})
-	## The portico: canopy slab + two outer columns, projecting east.
-	out.append({"band": "hilton_portico", "basis": Basis(),
-			"p": Vector3(h.x + 72.0, 8.7, h.y),
-			"s": HILTON_PORTICO_CANOPY, "collide": true, "ground": true})
-	for side: float in [-1.0, 1.0]:
-		out.append({"band": "hilton_portico", "basis": Basis(),
-				"p": Vector3(h.x + 77.5, HILTON_PORTICO_COL.y * 0.5,
-				h.y + side * 11.5),
-				"s": HILTON_PORTICO_COL, "collide": true})
-	return out
-
-
-## One elliptical slab (12-gon prism) as a double-sided-shaded ArrayMesh —
-## the Hilton arc-roof read the box path cannot carry. SurfaceTool norms,
-## own albedo material (the dial-material path's sRGB law).
-func _elliptic_slab_mesh(rx: float, rz: float, thickness: float,
-		color: Color) -> ArrayMesh:
-	var hh := thickness * 0.5
-	var top := PackedVector3Array()
-	for k in HILTON_RING_SEGMENTS:
-		var a := TAU * float(k) / float(HILTON_RING_SEGMENTS)
-		top.append(Vector3(cos(a) * rx, hh, sin(a) * rz))
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := HILTON_RING_SEGMENTS
-	for k in n:
-		var k1 := (k + 1) % n
-		## Top face fan.
-		st.set_normal(Vector3.UP)
-		st.set_color(color)
-		st.add_vertex(Vector3.ZERO + Vector3(0.0, hh, 0.0))
-		st.add_vertex(top[k])
-		st.add_vertex(top[k1])
-		## Bottom face fan.
-		st.set_normal(Vector3.DOWN)
-		st.add_vertex(Vector3(0.0, -hh, 0.0))
-		st.add_vertex(top[k1] + Vector3(0.0, -thickness, 0.0))
-		st.add_vertex(top[k] + Vector3(0.0, -thickness, 0.0))
-		## Side wall.
-		var side := Vector3(top[k].x, 0.0, top[k].z).normalized()
-		st.set_normal(side)
-		st.add_vertex(top[k])
-		st.add_vertex(top[k] + Vector3(0.0, -thickness, 0.0))
-		st.add_vertex(top[k1] + Vector3(0.0, -thickness, 0.0))
-		st.add_vertex(top[k])
-		st.add_vertex(top[k1] + Vector3(0.0, -thickness, 0.0))
-		st.add_vertex(top[k1])
-	var mesh := ArrayMesh.new()
-	st.commit(mesh)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 1.0
-	mesh.surface_set_material(0, mat)
-	return mesh
 
 
 ## --- T-191 the tailgate lot massing -----------------------------------------
@@ -7182,9 +5131,7 @@ func _build_lot_flats(root: Node3D, lots: Array[PackedVector2Array]) -> void:
 				tris += 1
 				for idx: int in [t.x, t.y, t.z]:
 					verts.append(Vector3(poly[idx].x, LOT_FLAT_Y, poly[idx].y))
-					## Mesh-carried vertex colors ride the shader as LINEAR
-					## values (the T-187 color-space law).
-					colors.append(_srgb_to_linear(LOT_ASPHALT))
+					colors.append(LOT_ASPHALT)
 	if tris == 0:
 		return
 	var arrays := []
@@ -7197,15 +5144,69 @@ func _build_lot_flats(root: Node3D, lots: Array[PackedVector2Array]) -> void:
 	arrays[Mesh.ARRAY_COLOR] = colors
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var mat := _make_vertex_color_material()
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mesh.surface_set_material(0, mat)
+	mesh.surface_set_material(0, AmesMaterials.ground())
 	var node := MeshInstance3D.new()
 	node.name = "LotFlats"
 	node.mesh = mesh
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)
 	lot_flat_tris = tris
+
+
+## (T-310) Everything that stands on the ground where `box` lies (pack-local
+## metres): the massing boxes of the ground records and the polygon records
+## (`_ground_polys`), as `{"parts": [[cx, cz, w, d, yaw], …], "rings":
+## [PackedVector2Array, …]}`. The commercial lots' painter clips against what
+## the town really draws there — landmark footprints and venue fixup boxes
+## included — off the same records `ground_height()` answers from. A box or
+## ring filed under two neighbouring tiles comes back twice; a clip that
+## takes the same thing out twice costs a call and changes nothing.
+func ground_blockers(box: Rect2) -> Dictionary:
+	var parts: Array = []
+	var rings: Array[PackedVector2Array] = []
+	var size := AmesBaker.CHUNK_SIZE
+	for cx: int in range(floori(box.position.x / size), floori(box.end.x / size) + 1):
+		for cz: int in range(floori(box.position.y / size), floori(box.end.y / size) + 1):
+			var boxes: PackedFloat32Array = (_chunks.get(Vector2i(cx, cz), {}) as Dictionary).get(
+					"ground", PackedFloat32Array())
+			var i := 0
+			while i < boxes.size():
+				var reach := _yawed_reach(boxes[i + 2], boxes[i + 3], boxes[i + 5])
+				if boxes[i] - reach.x <= box.end.x and boxes[i] + reach.x >= box.position.x \
+						and boxes[i + 1] - reach.y <= box.end.y \
+						and boxes[i + 1] + reach.y >= box.position.y:
+					parts.append([boxes[i], boxes[i + 1], boxes[i + 2] * 2.0,
+							boxes[i + 3] * 2.0, boxes[i + 5]])
+				i += GROUND_STRIDE
+	if _ground_poly_count != _ground_polys.size():
+		_index_ground_polys()
+	var cell := GROUND_GRID_CELL
+	for cx: int in range(floori(box.position.x / cell), floori(box.end.x / cell) + 1):
+		for cz: int in range(floori(box.position.y / cell), floori(box.end.y / cell) + 1):
+			for g: Dictionary in _ground_poly_grid.get(Vector2i(cx, cz), []):
+				var lo: Vector2 = g["lo"]
+				var hi: Vector2 = g["hi"]
+				if lo.x > box.end.x or hi.x < box.position.x \
+						or lo.y > box.end.y or hi.y < box.position.y:
+					continue
+				var ring: PackedVector2Array = g["ring"]
+				if ring.size() >= 3:
+					rings.append(ring)
+	return {"parts": parts, "rings": rings}
+
+
+## (T-310) The rest of commercial Ames: every mapped lot of 0.15 ha or more
+## that stands in a commercial district and is NOT one of the dressed lots —
+## asphalt with stall lines and nothing else (no car, stall, gap or crumb
+## joins the dressed set; the traffic graph never reads it). `AmesPaving`
+## decides and clips; this only wires it, beside the dressed lots' own painter
+## so the two never disagree about which lot is whose. One `CommercialLots`
+## root; no root at all when the pack holds nothing to pave.
+func _build_commercial_lots() -> void:
+	if parking == null:
+		return ## The parking system never built — nothing dresses, nothing paints.
+	paving = AmesPaving.new()
+	paving.build(parking, self)
 
 
 ## The stall-marking hint: rows every `LOT_ROW_PITCH` across the lot's
@@ -7282,8 +5283,7 @@ func _build_lot_markings(root: Node3D, lots: Array[PackedVector2Array],
 ## pick).
 ##
 ## THE DENSITY LAW — the lots near the bowl fill hardest, three tiers off the
-## bake's own pitch anchor (`_stadium_pitch_center`, the hero slot — one data
-## source): the NEAR ring (lot center ≤ TG_NEAR_DIST) dresses the pinned
+## middle of the bowl (`STADIUM_CENTER`): the NEAR ring (lot center ≤ TG_NEAR_DIST) dresses the pinned
 ## TG_NEAR_FILL share of its sites — the Iowa State Center core the census's
 ## tailgate box actually holds against the bowl; the MID ring (≤ TG_MID_DIST)
 ## a light sprinkle; every FAR lot stays T-182's car-only stock — the
@@ -7358,8 +5358,8 @@ const TG_FLAG_LOCAL := Vector3(0.48, 4.15, 0.0)
 
 ## The palette — the survey §1.3 rows verbatim (the stadium's own two hexes
 ## carry the joke) + the dark law where the survey pins no hex.
-const TG_COLOR_CARDINAL := STADIUM_SEAT_CARDINAL ## #A6192E the seat field.
-const TG_COLOR_GOLD := STADIUM_SEAT_GOLD ## #C9A94E the section gold.
+const TG_COLOR_CARDINAL := STADIUM_SEAT_CARDINAL
+const TG_COLOR_GOLD := STADIUM_SEAT_GOLD
 const TG_COLOR_CANOPY_WHITE := Color(0.91, 0.91, 0.887) ## #E8E8E2 the marking white.
 const TG_COLOR_STEEL := Color(0.13, 0.13, 0.14) ## Dark law ≤ 0.25 — legs, poles, the RV glass band.
 const TG_COLOR_RV := Color(0.72, 0.72, 0.70) ## Photo-14's silver coach body.
@@ -7368,9 +5368,6 @@ const TG_COLOR_TABLE := Color(0.898, 0.886, 0.855) ## #E5E2DA the folding-table 
 
 func _build_tailgate_dressing(root: Node3D, lots: Array[AmesParking.Lot],
 		union: Rect2) -> void:
-	if _stadium_pitch_center == Vector2.ZERO:
-		return ## The bake lost the pitch anchor — the gradient is undefined;
-			## the gate's recount fails loudly against the missing dress.
 	for lot: AmesParking.Lot in lots:
 		_dress_tailgate_lot(lot)
 	if tailgate_tent_xfs.is_empty():
@@ -7459,7 +5456,7 @@ func _tg_solid_box(kind: int) -> Dictionary:
 ## footprint + guard chain, and lands its props on the retained queues (the
 ## per-lot record rides `tailgate_dress_lots` for the gate).
 func _dress_tailgate_lot(lot: AmesParking.Lot) -> void:
-	var dist := lot.center.distance_to(_stadium_pitch_center)
+	var dist := lot.center.distance_to(STADIUM_CENTER)
 	var tier := 0 if dist <= TG_NEAR_DIST else (1 if dist <= TG_MID_DIST else 2)
 	var rec: Dictionary = {"tier": tier, "sites": 0, "dressed": 0, "tents": 0,
 			"rvs": 0, "tables": 0, "flags": 0}
@@ -7644,39 +5641,10 @@ func _spawn_tg_family(root: Node3D, node_name: String,
 	root.add_child(node)
 
 
-## --- T-192 the downtown heroes + the Main Street fabric ---------------------
-## Downtown's identity set, on the T-186/T-188/T-191 swap law:
-##
-## - **Durham Bandshell** (LANDMARKS T2 — built 1934, refurbished 2005;
-##   §1.7's L3 "a small, high-value organic shell"): the weathered-copper
-##   ribbed arch over the pale mint/cream concentric shells on the red-brick
-##   pier pair, standing in Bandshell Park. The park sits ~30 m OUTSIDE the
-##   v1 core bbox (census §5) — the hero models the STRUCTURE at its true
-##   position: the OSM way `269752151` footprint (25.4 × 14.6 m, center
-##   (3360.9, −377.7)), ~35 m north of the T-175 placeholder slot whose seven
-##   shell piers + stage deck sit at the PARK POI's centroid (3353.52,
-##   −412.08). The slot parts retire through `_row_superseded_placeholder`;
-##   the shell keeps the footprint's own orientation — the wide NORTH block
-##   is the open face and pier line (the audience lawn runs north off the
-##   structure's 5th-St end; 5th Street is the park's SOUTH edge, the lawn
-##   stretches away from it), the narrow south neck the dome's taper + rear
-##   annex — so the scallop reads from Main Street and from the air as the
-##   survey's instant-read demands (LANDMARKS §5 item 13); T-203 extends the
-##   bbox east and makes the inclusion official. Proportions are the photo
-##   read (`downtown/05` front: ~4 nested shells under the copper band;
-##   `downtown/06` side: brick piers with the art-deco grille windows, dome
-##   depth ≈ half the span), flagged as photo-grounded approximations — the
-##   survey pins no bandshell dims.
-## - **City Hall** (`relation/2560369`, 515 Clark — LANDMARKS T3) and the
-##   **Municipal Building** (`way/237834146`, photo `downtown/02`): the civic
-##   brick set. Each swaps its AUTHORED massing slot 1:1 (the T-188 runtime
-##   `_hero_ids` law), keeps the slot envelope EXACT, and wears the photo-02
-##   stone vocabulary at hint level: the cornice band, the cartouche entry
-##   surround with the carved panel, the door, the steps. City Hall fronts
-##   Clark Ave (its east face — Clark runs at x ≈ 2750, east of the block);
-##   the Municipal Building fronts Kellogg (its west face — Kellogg at
-##   x ≈ 3013, west of the block). The bake slot colors are the §1.7 brick
-##   range's own two ends (#A8663F / #8A4A36) and stay.
+## --- T-192 the Main Street fabric --------------------------------------------
+## The street dress on downtown's two frontage rows. The buildings themselves are
+## kit landmarks (`scripts/landmarks/`); a row building without one keeps its
+## baked walls and gets a cornice here.
 ## - **The Main Street fabric**: the two frontage rows (Main + 5th, §1.7's
 ##   L2 row) get cornice hints riding their own bake slots (0.8/1.2 m bands
 ##   alternating by a fixed parity — the parapet-variety hint); the maroon
@@ -7694,85 +5662,16 @@ func _spawn_tg_family(root: Node3D, node_name: String,
 ## part records are retained for the gates (headless runs cannot read
 ## MultiMesh instances back).
 
-const BANDSHELL_SLOT_ID := "downtown_bandshell"
-const CITY_HALL_HERO_ID := "relation/2560369"
-const MUNICIPAL_HERO_ID := "way/237834146"
-
-## (T-192) The civic massing-slot supersessions (the T-188 runtime-merge law;
-## the bandshell is deliberately NOT here — see `generate_step_ground`).
-const DOWNTOWN_RUNTIME_HERO_IDS: Array[String] = [
-	CITY_HALL_HERO_ID, MUNICIPAL_HERO_ID,
-]
 
 ## (T-192) The pinned palette — §1.7's downtown rows, verbatim.
-const BSHELL_ARCH := Color(0.29, 0.353, 0.341) ## #4A5A57 the weathered copper arch.
-const BSHELL_MINT := Color(0.863, 0.91, 0.863) ## #DCE8DC the pale mint shells.
-const BSHELL_CREAM := Color(0.929, 0.914, 0.847) ## #EDE9D8 the cream shells.
-const BSHELL_BRICK := Color(0.612, 0.29, 0.204) ## #9C4A34 the brick piers + stage base.
-const CIVIC_CORNICESTONE := Color(0.839, 0.808, 0.733) ## #D6CDBB the cornice stone (civic + fabric).
-const CIVIC_BRICK_LIGHT := Color(0.659, 0.4, 0.247) ## #A8663F City Hall — its OWN bake slot color (the range's light end).
-const CIVIC_BRICK_DARK := Color(0.541, 0.29, 0.212) ## #8A4A36 the Municipal Building — its OWN bake slot color (the range's dark end).
+const CIVIC_CORNICESTONE := Color(0.839, 0.808, 0.733) ## #D6CDBB the cornice stone (the fabric's).
 const FURNITURE_MAROON := Color(0.361, 0.18, 0.208) ## #5C2E35 the street furniture.
 const BANNER_BLUE := Color(0.18, 0.306, 0.62) ## #2E4E9E the AMES banner.
 
-## The bands with NO survey hex, held by laws (the campanile `hand`
-## precedent): the piers' dark ironwork grilles, the civic doors, the blade
-## board (all dark law ≤ 0.25) and the neon tube (photo-07 read — red-orange;
-## no survey hex exists, pinned exact here and asserted as the scenario's
-## own literal).
-const BSHELL_GRILLE := Color(0.14, 0.15, 0.16) ## Dark law: luminance ≤ 0.25.
-const CIVIC_DOOR := Color(0.16, 0.14, 0.13) ## Dark law: luminance ≤ 0.25.
+## The bar signs carry no survey hex: a dark board and the red-orange tube of
+## photo 07.
 const BLADE_BOARD := Color(0.13, 0.12, 0.13) ## Dark law: luminance ≤ 0.25.
 const BLADE_NEON := Color(0.91, 0.32, 0.14) ## The neon tube read (photo 07).
-
-## (T-192) The band -> color table (the records and the render share this
-## one mapping).
-const DOWNTOWN_BANDS: Dictionary = {
-	"arch": BSHELL_ARCH,
-	"shell_mint": BSHELL_MINT,
-	"shell_cream": BSHELL_CREAM,
-	"pier_brick": BSHELL_BRICK,
-	"backstage": BSHELL_BRICK,
-	"stage_floor": BSHELL_CREAM,
-	"grille": BSHELL_GRILLE,
-	"civic_brick": CIVIC_BRICK_LIGHT,
-	"civic_brick_dark": CIVIC_BRICK_DARK,
-	"cornice_stone": CIVIC_CORNICESTONE,
-	"cartouche_stone": CIVIC_CORNICESTONE,
-	"civic_door": CIVIC_DOOR,
-	"cornice": CIVIC_CORNICESTONE,
-	"lamp": FURNITURE_MAROON,
-	"lamp_arm": FURNITURE_MAROON,
-	"lamp_shade": FURNITURE_MAROON,
-	"banner_arm": FURNITURE_MAROON,
-	"banner": BANNER_BLUE,
-	"blade": BLADE_BOARD,
-	"blade_neon": BLADE_NEON,
-}
-
-## (T-192) The pinned bandshell geometry: the OSM footprint is the truth
-## (25.4 × 14.6 m at the pinned center; +z offsets run SOUTH toward the
-## stage neck), the heights are the photo read. The arch rings stand on the
-## stage deck top (the slot's own 1.2, kept byte-continuous); the front
-## plane sits in the wide north block, the rear rings step south so the
-## dome profile slopes down toward the annex.
-const BSHELL_CENTER := Vector2(3360.9, -377.7)
-const BSHELL_STAGE_TOP := 1.2 ## The slot's own stage deck top.
-const BSHELL_PIER_TOP := 7.2
-const BSHELL_APEX := 11.6 ## The outer arch crown (base 1.2 + r 9.2 + t/2 1.2).
-## One arch ring: r the arch radius, t the radial band thickness, z the
-## ring's south-offset from the center, d the ring's z depth, n the chord
-## count, band the palette row, ground whether the chords file walkable
-## tops — the FRONT scallop only (the rear profile rings would otherwise
-## file their tops over the stage deck's own walk answer behind the face).
-const BSHELL_RINGS: Array = [
-	{"r": 9.2, "t": 2.4, "z": -5.2, "d": 3.0, "n": 10, "band": "arch", "ground": true},
-	{"r": 6.6, "t": 2.3, "z": -5.2, "d": 2.9, "n": 10, "band": "shell_mint", "ground": true},
-	{"r": 4.3, "t": 2.1, "z": -5.2, "d": 2.8, "n": 10, "band": "shell_cream", "ground": true},
-	{"r": 2.3, "t": 1.8, "z": -5.2, "d": 2.7, "n": 8, "band": "shell_mint", "ground": true},
-	{"r": 7.4, "t": 2.2, "z": -1.8, "d": 2.6, "n": 10, "band": "arch", "ground": false},
-	{"r": 5.0, "t": 2.0, "z": 1.4, "d": 2.4, "n": 8, "band": "arch", "ground": false},
-]
 
 ## (T-192) The Main Street fabric pins: the frontage-row walk bands (x span
 ## Clark → Duff; the Main and 5th centroid bands — the §1.7 L2 rows), the
@@ -7788,168 +5687,6 @@ const FABRIC_LAMP_OFFSET := 6.9 ## Main half-width 5.5 + the 1.4 sidewalk margin
 ## The bar-sign tokens (the T-176 café-token law): matched lowercase against
 ## the pack building names in the frontage window.
 const FABRIC_BAR_TOKENS: Array[String] = ["whiskey river", "mary jane"]
-
-
-## Builds the three downtown heroes found in this chunk — the bandshell
-## (chunk (13,−2), the placeholder-slot carrier) and the civic pair (the
-## authored massing slots in chunks (10,−2) / (11,−2)). Same law as the
-## T-191 builds: render (one rotated-box MultiMesh per hero via the shared
-## mount), collision (the hero's own shapes ride the chunk's placeholder
-## body — same slot, same layer-1 `world` class), ground-record tops, the
-## roof-crumb host, the retained part record. No-op for every other chunk.
-func _build_downtown_heroes(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
-		chunk_body: StaticBody3D) -> void:
-	var shell_found := false
-	for ph: Dictionary in chunk.get("placeholders", []):
-		if str(ph.get("id", "")) == BANDSHELL_SLOT_ID:
-			shell_found = true
-			break
-	var hall_slot: Dictionary = {}
-	var municipal_slot: Dictionary = {}
-	for m: Dictionary in chunk.get("massing", []):
-		var mid := str(m.get("id", ""))
-		if mid == CITY_HALL_HERO_ID:
-			hall_slot = m
-		elif mid == MUNICIPAL_HERO_ID:
-			municipal_slot = m
-	if shell_found:
-		var root := Node3D.new()
-		root.name = "HeroBandshell"
-		chunk_root.add_child(root)
-		var body := chunk_body
-		if body == null:
-			body = StaticBody3D.new()
-			body.name = "Placeholders"
-			body.collision_layer = 1 ## world
-			body.collision_mask = 0
-			chunk_root.add_child(body)
-		_mount_complex_hero_boxes(root, body, center, _bandshell_boxes(BSHELL_CENTER),
-				bandshell_hero_parts, "bandshell", "Boxes", DOWNTOWN_BANDS)
-		## The arch crown: the game-native perch this swap files (the §1.7
-		## GAME-NATIVE line — the superseded pier-top reads retire).
-		_hero_roof_tops[BANDSHELL_SLOT_ID] = Vector3(
-				BSHELL_CENTER.x, BSHELL_APEX, BSHELL_CENTER.y - 5.2)
-	if not hall_slot.is_empty():
-		_row_commit(chunk_root, center, "CityHall", CITY_HALL_HERO_ID,
-				_cityhall_boxes(Vector2(float(hall_slot["p"][0]),
-						float(hall_slot["p"][2]))),
-				Vector3(float(hall_slot["p"][0]),
-						float(hall_slot["p"][1]) + float(hall_slot["s"][1]) * 0.5,
-						float(hall_slot["p"][2])), chunk_body,
-				[] as Array[Dictionary], civic_hero_parts, DOWNTOWN_BANDS)
-	if not municipal_slot.is_empty():
-		_row_commit(chunk_root, center, "Municipal", MUNICIPAL_HERO_ID,
-				_municipal_boxes(Vector2(float(municipal_slot["p"][0]),
-						float(municipal_slot["p"][2]))),
-				Vector3(float(municipal_slot["p"][0]),
-						float(municipal_slot["p"][1]) + float(municipal_slot["s"][1]) * 0.5,
-						float(municipal_slot["p"][2])), chunk_body,
-				[] as Array[Dictionary], civic_hero_parts, DOWNTOWN_BANDS)
-
-
-## The bandshell hero's box schedule in WORLD-LOCAL coordinates (pack-local —
-## the world node IS the pack frame; +z offsets run SOUTH toward the stage
-## neck). The stage deck + floor, the pier pair with their caps and grille
-## windows, the four nested front arch rings, the two rear profile rings and
-## the low rear annex — the OSM footprint's 25.4 × 14.6 filled by the photo
-## proportions. The arch chords ride rotated radial bases (the T-191
-## statue-lean law); every chord ground-files so the arch crown walks.
-func _bandshell_boxes(c: Vector2) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var base := BSHELL_STAGE_TOP
-	## --- the stage: the wide north block + into the neck ---------------------
-	out.append({"band": "pier_brick", "basis": Basis(),
-			"p": Vector3(c.x, 0.6, c.y - 2.3),
-			"s": Vector3(25.4, 1.2, 9.2), "collide": true, "ground": true})
-	out.append({"band": "stage_floor", "basis": Basis(),
-			"p": Vector3(c.x, 1.26, c.y - 2.3),
-			"s": Vector3(23.0, 0.12, 8.0), "collide": false, "ground": false})
-	## --- the pier pair (the front corners) + caps + grille windows -----------
-	for side: float in [-1.0, 1.0]:
-		out.append({"band": "pier_brick", "basis": Basis(),
-				"p": Vector3(c.x + side * 10.6, base + 3.0, c.y - 5.2),
-				"s": Vector3(2.8, 6.0, 3.6), "collide": true, "ground": true})
-		out.append({"band": "cornice_stone", "basis": Basis(),
-				"p": Vector3(c.x + side * 10.6, BSHELL_PIER_TOP + 0.15, c.y - 5.2),
-				"s": Vector3(3.2, 0.3, 4.0), "collide": false, "ground": false})
-		out.append({"band": "grille", "basis": Basis(),
-				"p": Vector3(c.x + side * 10.6, 4.6, c.y - 7.06),
-				"s": Vector3(1.7, 2.5, 0.16), "collide": false, "ground": false})
-	## --- the arch rings (front to back; the nested scallop + the profile) ----
-	for ring: Dictionary in BSHELL_RINGS:
-		var r := float(ring["r"])
-		var t := float(ring["t"])
-		var n := int(ring["n"])
-		var ring_ground := bool(ring["ground"])
-		for k in n:
-			var a0 := PI * float(k) / float(n)
-			var a1 := PI * float(k + 1) / float(n)
-			var am := (a0 + a1) * 0.5
-			var chord := 2.0 * r * sin(PI / (2.0 * float(n))) + 0.4
-			var sx := sin(am)
-			var cx := cos(am)
-			## The T-191 statue-lean law: the basis is the PURE rotation
-			## (tangent × radial × depth, unit columns), the size rides `s`
-			## in that rotated frame — the mount scales, collides and files
-			## from `s`, never from the basis.
-			out.append({
-				"band": str(ring["band"]),
-				"basis": Basis(Vector3(sx, cx, 0.0), Vector3(-cx, sx, 0.0),
-						Vector3(0.0, 0.0, 1.0)),
-				"p": Vector3(c.x - r * cx, base + r * sx, c.y + float(ring["z"])),
-				"s": Vector3(chord, t, float(ring["d"])),
-				"collide": true, "ground": ring_ground,
-			})
-	## --- the rear annex (the south neck's low mass) ---------------------------
-	out.append({"band": "backstage", "basis": Basis(),
-			"p": Vector3(c.x, 1.5, c.y + 5.0),
-			"s": Vector3(11.3, 3.0, 5.4), "collide": true, "ground": true})
-	return out
-
-
-## The City Hall hero's box schedule: the slot envelope EXACT (82.3 × 14 ×
-## 78.5 at the bake slot's center and color), the cornice band, and the
-## photo-02 entry hint on the EAST face (Clark Ave frontage): the stone
-## surround, the carved cartouche panel above, the dark door, the steps.
-func _cityhall_boxes(c: Vector2) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var ex := c.x + 41.15 ## The east face.
-	_add_row_box(out, "civic_brick", Vector3(c.x, 7.0, c.y),
-			Vector3(82.3, 14.0, 78.5), true, true)
-	_add_row_box(out, "cornice_stone", Vector3(c.x, 13.55, c.y),
-			Vector3(83.5, 0.9, 79.7), true, false)
-	_add_row_box(out, "cartouche_stone", Vector3(ex + 0.25, 2.9, c.y),
-			Vector3(0.5, 5.8, 9.0), false, false) ## The entry surround.
-	_add_row_box(out, "cartouche_stone", Vector3(ex + 0.17, 6.6, c.y),
-			Vector3(0.34, 2.0, 4.4), false, false) ## The carved panel.
-	_add_row_box(out, "civic_door", Vector3(ex + 0.15, 1.5, c.y),
-			Vector3(0.3, 3.0, 2.4), false, false)
-	_add_row_box(out, "cartouche_stone", Vector3(ex + 1.45, 0.22, c.y),
-			Vector3(4.2, 0.44, 7.0), true, false) ## The steps.
-	return out
-
-
-## The Municipal Building hero's box schedule: the slot envelope EXACT (26.7
-## × 11 × 25.3 at the bake slot's center and color), the cornice band, and
-## the photo-02 cartouche entry on the WEST face (Kellogg frontage) — the
-## photo building itself: surround, the carved panel high under the cornice,
-## door, steps.
-func _municipal_boxes(c: Vector2) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var wx := c.x - 13.35 ## The west face.
-	_add_row_box(out, "civic_brick_dark", Vector3(c.x, 5.5, c.y),
-			Vector3(26.7, 11.0, 25.3), true, true)
-	_add_row_box(out, "cornice_stone", Vector3(c.x, 10.6, c.y),
-			Vector3(27.7, 0.8, 26.3), true, false)
-	_add_row_box(out, "cartouche_stone", Vector3(wx - 0.25, 3.0, c.y),
-			Vector3(0.5, 6.0, 6.5), false, false) ## The entry surround.
-	_add_row_box(out, "cartouche_stone", Vector3(wx - 0.2, 7.0, c.y),
-			Vector3(0.4, 1.8, 3.4), false, false) ## The carved panel.
-	_add_row_box(out, "civic_door", Vector3(wx - 0.15, 1.4, c.y),
-			Vector3(0.3, 2.8, 2.2), false, false)
-	_add_row_box(out, "cartouche_stone", Vector3(wx - 1.25, 0.3, c.y),
-			Vector3(3.4, 0.6, 5.0), true, false) ## The steps.
-	return out
 
 
 ## (T-192) The frontage-row walk, run while each chunk's JSON is in hand:
@@ -8236,13 +5973,13 @@ func _fabric_main_z_at(pts: Array[Vector2], x: float) -> float:
 ## --- T-193 the civic water tanks (the AMES diamond in the sky) ---------------
 ## The town's sky-level signature — the city's municipal bulb-on-stem pair
 ## (LANDMARKS T8: BRET the north-skyline tank + one of the "two others" on
-## the east side), swapping the T-175 placeholder slots 1:1 on the T-186 law.
-## The bake ids `city_water_tank_north`/`city_water_tank_east` are the baker's
-## own T8 stand-ins (LANDMARKS T8's "survey-anchored approximations"), NOT
+## the south-west edge), swapping the T-175 placeholder slots 1:1 on the T-186 law.
+## The bake ids `city_water_tank_north`/`city_water_tank_southwest` are the baker's
+## own ids at the towers' true positions, read off USGS aerials (T-305), NOT
 ## manifest `heroes` — placeholder-only slots like the bandshell's — so the
 ## skip rides `_row_superseded_placeholder` alone; the two heroes supersede
-## the slots' stem/bulb/cap placeholder stacks (chunk (10,−5) north, (13,2)
-## east) through the T-190 Marston flow.
+## the slots' stem/bulb/cap placeholder stacks (chunk (2,−15) north, (-3,5)
+## south-west) through the T-190 Marston flow.
 ##
 ## The silhouette is `images/misc/02` (the dusk full tank) read at massing
 ## level: the concrete pedestal stem, the mushroom shoulder flaring out to
@@ -8253,7 +5990,7 @@ func _fabric_main_z_at(pts: Array[Vector2], x: float) -> float:
 ## SHAPE + the banding land now; the letterforms and the welcome script are
 ## R4 text — a dark diamond reads unmistakably Ames from 200 m without a
 ## single glyph). The diamond faces the town (the north tank's logo looks
-## south down its own skyline, the east tank's looks west — the game-native
+## south down its own skyline, the south-west tank's looks east — the game-native
 ## read; the photos show one face each). The stack keeps the slot's own
 ## spans EXACTLY (the T-190 law): stem part 0..16, bulb part 16..28, cap
 ## part 28..30, bulb Ø20 = the slot's 20 m box — the hero re-reads the same
@@ -8277,7 +6014,7 @@ func _fabric_main_z_at(pts: Array[Vector2], x: float) -> float:
 ## MultiMesh instances back).
 
 const CITY_TANK_NORTH_HERO_ID := "city_water_tank_north"
-const CITY_TANK_EAST_HERO_ID := "city_water_tank_east"
+const CITY_TANK_SOUTHWEST_HERO_ID := "city_water_tank_southwest"
 
 ## (T-193) The pinned palette. No survey hex (see the section header) — the
 ## constants carry this ticket's own pinned literals, the scenario re-pins
@@ -8333,13 +6070,13 @@ func _civic_tank_band_color(band: String) -> Color:
 	return TANK_BANDS.get(band, TANK_BULB_WHITE)
 
 
-## Builds the heroes found in this chunk — chunk (10,−5) carries the north
-## tank's slot, chunk (13,2) the east tank's. No-op elsewhere.
+## Builds the heroes found in this chunk — chunk (2,−15) carries the north
+## tank's slot, chunk (-3,5) the south-west tank's. No-op elsewhere.
 func _build_civic_tank_heroes(chunk_root: Node3D, chunk: Dictionary,
 		center: Vector3, chunk_body: StaticBody3D) -> void:
 	for spec: Dictionary in [
 		{"id": CITY_TANK_NORTH_HERO_ID, "hero": "civic_tank_north", "facing": "south"},
-		{"id": CITY_TANK_EAST_HERO_ID, "hero": "civic_tank_east", "facing": "west"},
+		{"id": CITY_TANK_SOUTHWEST_HERO_ID, "hero": "civic_tank_southwest", "facing": "east"},
 	]:
 		var c := Vector2.ZERO
 		var found := false
@@ -8452,7 +6189,7 @@ func _build_one_civic_tank(chunk_root: Node3D, center: Vector3,
 ## from the basis), `s` the box size in that rotated frame (side = diag/√2
 ## in the logo plane, the thin proud thickness on the face normal), `p` the
 ## box center on the tank's town-facing wall. The north tank's logo faces
-## SOUTH (+z — the town lies south of it), the east tank's faces WEST (−x);
+## SOUTH (+z — the town lies south of it), the south-west tank's faces EAST (+x);
 ## the in-plane 45° turn reads the square as the diamond at every distance.
 ## The railing: sixteen dark posts standing on the dome's rim (r 9.5,
 ## y 28.3..29.1) — POSTS, not a ring cylinder: a solid ring's top disc reads
@@ -8466,10 +6203,10 @@ func _civic_tank_diamond_boxes(c: Vector2, facing: String) -> Array[Dictionary]:
 	if facing == "south":
 		basis = Basis(Vector3(0.0, 0.0, 1.0), deg_to_rad(45.0))
 		pos = Vector3(c.x, TANK_DIAMOND_Y, c.y + TANK_BULB_RADIUS + TANK_DIAMOND_STANDOFF)
-	else: ## "west"
-		basis = Basis(Vector3(0.0, 1.0, 0.0), deg_to_rad(-90.0)) \
+	else: ## "east"
+		basis = Basis(Vector3(0.0, 1.0, 0.0), deg_to_rad(90.0)) \
 				* Basis(Vector3(0.0, 0.0, 1.0), deg_to_rad(45.0))
-		pos = Vector3(c.x - TANK_BULB_RADIUS - TANK_DIAMOND_STANDOFF, TANK_DIAMOND_Y, c.y)
+		pos = Vector3(c.x + TANK_BULB_RADIUS + TANK_DIAMOND_STANDOFF, TANK_DIAMOND_Y, c.y)
 	var out: Array[Dictionary] = []
 	out.append({
 		"band": "diamond", "basis": basis,
@@ -8575,9 +6312,7 @@ func _civic_tank_extras(c: Vector2) -> Array[Dictionary]:
 
 ## --- T-194 the rail corridor -------------------------------------------------
 ## The town's motion landmark (LANDMARKS §5 item 12), honest to the verified
-## facts: the 1906 C&NW depot hero (photo `rail/08` — brick + red-tile hip +
-## arched dormers + green-bracket platform canopy, NO Amtrak signage — the
-## ground truth: Ames has no passenger stop, the nearest is Osceola), the
+## facts (Ames has no passenger stop; the depot is a kit landmark): the
 ## crossbucks at the pack's 9 at-grade crossings (T-134 sign discipline,
 ## visual-only dressing), ONE museum wigwag at the busiest crossing (Duff —
 ## the ticket's optional flavor, photo `rail/09`), the right-of-way fence
@@ -8591,268 +6326,6 @@ func _civic_tank_extras(c: Vector2) -> Array[Dictionary]:
 ## Zero RNG of any stream — a rebuild reproduces every transform
 ## byte-identically (the T-180 dress law).
 
-const DEPOT_HERO_ID := "way/260524827" ## The 1906 depot (today's "Main Street Station") — a bake manifest hero: the massing bbox is already skipped, the placeholder stack joins the superseded set below.
-
-## (T-194) The depot's pinned palette — §1.8's rail-corridor rows, verbatim
-## where the table pins one; the trim and cap carry no survey hex (photo-08
-## reads) pinned here and asserted as the scenario's own literals.
-const DEPOT_BRICK := Color(0.604, 0.251, 0.188) ## #9A4030 the depot brick row.
-const DEPOT_TILE := Color(0.690, 0.290, 0.204) ## #B04A34 the red tile roof row.
-const DEPOT_BRACKET_GREEN := Color(0.243, 0.478, 0.353) ## #3E7A5A the canopy brackets row.
-const DEPOT_TRIM := Color(0.898, 0.875, 0.808) ## #E5DFCE the photo-08 cream trim read.
-const DEPOT_STEEL := Color(0.45, 0.45, 0.46) ## The bake's own canopy-steel carryover (HERO_STEEL).
-const DEPOT_CAP := Color(0.30, 0.28, 0.27) ## Dark law: luminance ≤ 0.45 (the chimney cap).
-
-## The band -> color table (the record and the render share this one mapping).
-const DEPOT_BANDS: Dictionary = {
-	"brick": DEPOT_BRICK,
-	"tile": DEPOT_TILE,
-	"trim": DEPOT_TRIM,
-	"green": DEPOT_BRACKET_GREEN,
-	"steel": DEPOT_STEEL,
-	"cap": DEPOT_CAP,
-}
-
-## (T-194) The depot's pinned dressing dims (m) — photo-08 reads on the slot's
-## own envelope (the T-190 keep-the-stack law: the wall/roof/canopy spans stay
-## the slot's; the shapes re-read from the photo). The canopy moves to the
-## TRACK FACE: the bake's north-face canopy contradicts the pack's own
-## geometry (the Clinton main runs SOUTH of the depot footprint here — z
-## −159..−163 vs the wall's −175..−195), so the platform canopy rides the
-## south face, 11.95 m south of the wall center (the wall half-depth 9.95 +
-## the 4.0 m canopy half-depth — over the platform, 10 m clear of the track).
-const DEPOT_DORMER_OFFSET_X := 10.5 ## The dormer pair's spacing off the wall center (photo-08's flanking pair).
-const DEPOT_DORMER_Z := 4.6 ## The dormers' center depth onto the south slope (front face proud of the slope).
-const DEPOT_CHIMNEY_X := 14.0 ## The chimney's east offset (photo-08's center-east stack).
-const DEPOT_CHIMNEY_Z := -1.5 ## The chimney rides the ridge's north side.
-const DEPOT_CANOPY_POSTS := 9 ## The bracket-post run along the 85.4 m canopy.
-const DEPOT_CANOPY_OUTSET := 1.24 ## The post row's inset from the canopy's outer edge.
-
-
-func _depot_band_color(band: String) -> Color:
-	return DEPOT_BANDS.get(band, DEPOT_BRICK)
-
-
-## Builds the depot hero found in this chunk — chunk (10,−1) carries the slot.
-## No-op elsewhere. The 1:1 swap (the T-190 law): the slot's wall/roof/canopy
-## placeholder stack is superseded (render, collision, ground record, roof
-## crumb); the hero re-reads the SAME spans as the photo's shapes. Render —
-## the box schedule in a chunk-local MultiMesh plus the hip-roof loft and the
-## two dormer arches as named meshes (the T-188 mesh-extra path, extended with
-## a per-extra rot basis); collision — the wall, the canopy slab, the chimney
-## and the hip frustum ride the chunk's placeholder body, same layer-1 `world`
-## class (the dressing props stay visual-only); ground record — the wall top
-## 7.0, the canopy top 4.0 at its CORRECTED south-face position and a hidden
-## ridge strip filing the ridge-top 9.5 walk answer (the Farm House law: the
-## sloped loft files no AABB lie); roof crumb — the ridge top; the retained
-## part record for the gates.
-func _build_depot_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
-		chunk_body: StaticBody3D) -> void:
-	var wall := {}
-	var roof := {}
-	var canopy := {}
-	for ph: Dictionary in chunk.get("placeholders", []):
-		if str(ph.get("id", "")) != DEPOT_HERO_ID:
-			continue
-		match str(ph.get("part", "")):
-			"wall":
-				wall = ph
-			"roof":
-				roof = ph
-			"canopy":
-				canopy = ph
-	if wall.is_empty() or roof.is_empty() or canopy.is_empty():
-		return ## Not this chunk's slot.
-	var wx := float(wall["p"][0])
-	var wz := float(wall["p"][2])
-	var roof_base := Vector2(float(roof["s"][0]), float(roof["s"][2]))
-	var canopy_s := Vector3(float(canopy["s"][0]), float(canopy["s"][1]),
-			float(canopy["s"][2]))
-	var boxes := _depot_boxes(wx, wz, wall["s"], roof_base, canopy_s)
-	var extras := _depot_extras(wx, wz, roof_base)
-	var root := Node3D.new()
-	root.name = "HeroDepot"
-	chunk_root.add_child(root)
-	var mm := _new_multimesh(boxes.size())
-	var lo := Vector3(INF, INF, INF)
-	var hi := Vector3(-INF, -INF, -INF)
-	for i in boxes.size():
-		var b: Dictionary = boxes[i]
-		var basis: Basis = b["basis"]
-		var bp: Vector3 = b["p"]
-		var bs: Vector3 = b["s"]
-		mm.set_instance_transform(i, Transform3D(basis * Basis.from_scale(bs),
-				bp - center))
-		mm.set_instance_color(i, _depot_band_color(str(b["band"])))
-		var ab: Array = _complex_box_aabb(basis, bp, bs)
-		lo = (ab[0] as Vector3).min(lo)
-		hi = (ab[1] as Vector3).max(hi)
-	mm.custom_aabb = AABB(lo - center - Vector3.ONE * 2.0, (hi - lo) + Vector3.ONE * 4.0)
-	var mm_node := MultiMeshInstance3D.new()
-	mm_node.name = "Boxes"
-	mm_node.multimesh = mm
-	root.add_child(mm_node)
-	## Collision: the chunk's placeholder body (the chunk carries authored
-	## massing, so the body always exists here — the null fallback kept for
-	## the swap's contract).
-	var body := chunk_body
-	if body == null:
-		body = StaticBody3D.new()
-		body.name = "Placeholders"
-		body.collision_layer = 1 ## world
-		body.collision_mask = 0
-		chunk_root.add_child(body)
-	for b2: Dictionary in boxes:
-		if not b2["collide"]:
-			continue
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = b2["s"]
-		shape.shape = box
-		shape.transform = Transform3D(b2["basis"] as Basis,
-				(b2["p"] as Vector3) - center)
-		body.add_child(shape)
-	for e: Dictionary in extras:
-		var mesh_node := MeshInstance3D.new()
-		mesh_node.name = str(e["name"])
-		mesh_node.mesh = e["mesh"]
-		mesh_node.position = (e["pos"] as Vector3) - center
-		mesh_node.transform = Transform3D(e["rot"] as Basis,
-				(e["pos"] as Vector3) - center)
-		root.add_child(mesh_node)
-		var pts: PackedVector3Array = e["convex"]
-		if not pts.is_empty():
-			var extra_shape := CollisionShape3D.new()
-			var convex := ConvexPolygonShape3D.new()
-			convex.points = pts
-			extra_shape.shape = convex
-			extra_shape.position = (e["pos"] as Vector3) - center
-			body.add_child(extra_shape)
-	## Ground record: the hero files its own true tops where the superseded
-	## slot used to (the walk seam answers the hero now); the ridge strip is
-	## record-only — the loft slopes file no AABB lie over the walk query.
-	var tiles: Dictionary = {}
-	var bytes := 0
-	for b3: Dictionary in boxes:
-		if not b3["ground"]:
-			continue
-		var gp: Vector3 = b3["p"]
-		var gs: Vector3 = b3["s"]
-		bytes += _file_ground_box(tiles, [gp.x, gp.y, gp.z], [gs.x, gs.y, gs.z])
-	bytes += _file_ground_box(tiles, [wx, DEPOT_RIDGE_WALK_Y - 0.2, wz],
-			[roof_base.x - roof_base.y, 0.4, 0.9])
-	for key: Vector2i in tiles:
-		var tile_record: Dictionary = _chunks.get(key, {})
-		var ground: PackedFloat32Array = tile_record.get("ground", PackedFloat32Array())
-		ground.append_array(PackedFloat32Array(tiles[key]))
-		tile_record["ground"] = ground
-		_chunks[key] = tile_record
-	_buffer_bytes += bytes
-	## The roof-crumb host: the ridge top (the superseded bake crumb retired
-	## with the slot; this one files through the same `_hero_roof_tops` map).
-	_hero_roof_tops[DEPOT_HERO_ID] = Vector3(wx, DEPOT_RIDGE_WALK_Y, wz)
-	## Retain the part record (world-local bands, positions, sizes, colors);
-	## `mesh` marks the named families so the gate walks one record.
-	for b4: Dictionary in boxes:
-		var ab2: Array = _complex_box_aabb(b4["basis"], b4["p"], b4["s"])
-		depot_hero_parts.append({
-			"band": str(b4["band"]),
-			"p": ((ab2[0] as Vector3) + (ab2[1] as Vector3)) * 0.5,
-			"s": (ab2[1] as Vector3) - (ab2[0] as Vector3),
-			"color": _depot_band_color(str(b4["band"])),
-			"collide": b4["collide"], "mesh": false,
-		})
-	for e2: Dictionary in extras:
-		depot_hero_parts.append({
-			"band": str(e2["band"]), "p": e2["pos"], "s": e2["size"],
-			"color": _depot_band_color(str(e2["band"])),
-			"collide": not (e2["convex"] as PackedVector3Array).is_empty(),
-			"mesh": true,
-		})
-
-
-## The ridge-top walk answer the ridge strip files (the loft's own top).
-const DEPOT_RIDGE_WALK_Y := 9.5 ## The slot roof part's top — the stack's own total.
-
-
-## The depot's box schedule in WORLD-LOCAL coordinates (pack-local — the world
-## node IS the pack frame). The wall and the canopy slab keep the slot's own
-## spans EXACTLY; the canopy center moves to the corrected south (track) face.
-## `basis` the UNSCALED rotation (the T-191 statue-lean law), `s` the size in
-## that rotated frame.
-func _depot_boxes(wx: float, wz: float, wall_s: Array, roof_base: Vector2,
-		canopy_s: Vector3) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var canopy_z := wz + float(wall_s[2]) * 0.5 + canopy_s.z * 0.5
-	## The body + the platform canopy slab (the slot's own spans).
-	out.append({"band": "brick", "basis": Basis(),
-			"p": Vector3(wx, float(wall_s[1]) * 0.5, wz),
-			"s": Vector3(float(wall_s[0]), float(wall_s[1]), float(wall_s[2])),
-			"collide": true, "ground": true})
-	out.append({"band": "tile", "basis": Basis(),
-			"p": Vector3(wx, canopy_s.y * 0.5 + 3.2, canopy_z), "s": canopy_s,
-			"collide": true, "ground": true})
-	## The bracket-post run + the green diagonal braces (photo-08's canopy
-	## read) + the green fascia line on the outer edge.
-	var run_a := canopy_s.x * 0.5 - 2.6
-	for k in DEPOT_CANOPY_POSTS:
-		var px := wx - run_a + (2.0 * run_a) * float(k) / float(DEPOT_CANOPY_POSTS - 1)
-		var post_z := canopy_z + canopy_s.z * 0.5 - DEPOT_CANOPY_OUTSET
-		out.append({"band": "steel", "basis": Basis(),
-				"p": Vector3(px, 1.6, post_z), "s": Vector3(0.18, 3.2, 0.18),
-				"collide": false, "ground": false})
-		var brace := Basis(Vector3.RIGHT, deg_to_rad(-66.0))
-		out.append({"band": "green", "basis": brace,
-				"p": Vector3(px, 3.9, post_z - 1.57), "s": Vector3(0.22, 3.44, 0.22),
-				"collide": false, "ground": false})
-	out.append({"band": "green", "basis": Basis(),
-			"p": Vector3(wx, 3.45, canopy_z + canopy_s.z * 0.5 + 0.075),
-			"s": Vector3(canopy_s.x, 0.5, 0.15), "collide": false, "ground": false})
-	## The arched dormer pair on the south (track-facing) slope: brick slabs
-	## through the slope + the cream arch caps (mesh extras below).
-	for side: float in [-1.0, 1.0]:
-		out.append({"band": "brick", "basis": Basis(),
-				"p": Vector3(wx + side * DEPOT_DORMER_OFFSET_X, 7.7,
-						wz + DEPOT_DORMER_Z),
-				"s": Vector3(3.6, 1.4, 1.5), "collide": false, "ground": false})
-	## The brick chimney (north of the ridge, photo-08's center-east stack).
-	out.append({"band": "brick", "basis": Basis(),
-			"p": Vector3(wx + DEPOT_CHIMNEY_X, 10.1, wz + DEPOT_CHIMNEY_Z),
-			"s": Vector3(1.6, 4.2, 1.6), "collide": true, "ground": false})
-	out.append({"band": "cap", "basis": Basis(),
-			"p": Vector3(wx + DEPOT_CHIMNEY_X, 12.4, wz + DEPOT_CHIMNEY_Z),
-			"s": Vector3(2.0, 0.4, 2.0), "collide": false, "ground": false})
-	return out
-
-
-## The depot's mesh extras (world-local): the hip roof as one eave→ridge loft
-## (the Farm House/Morrill path — both axes shrink, so every face is tile) on
-## its solid frustum convex, and the two cream dormer arch caps (axis turned
-## horizontal so the round profile faces the tracks).
-func _depot_extras(wx: float, wz: float, roof_base: Vector2) -> Array[Dictionary]:
-	var ridge_len := roof_base.x - roof_base.y
-	var out: Array[Dictionary] = [
-		{
-			"name": "HipRoof", "mesh": _row_loft_mesh(roof_base,
-					Vector2(ridge_len, 0.9), 2.5, DEPOT_TILE, DEPOT_TILE),
-			"pos": Vector3(wx, 8.25, wz), "rot": Basis(),
-			"convex": _row_frustum_convex(roof_base, Vector2(ridge_len, 0.9), 2.5),
-			"band": "tile",
-			"size": Vector3(roof_base.x, 2.5, roof_base.y),
-		},
-	]
-	for side: float in [-1.0, 1.0]:
-		out.append({
-			"name": "DormerArch%s" % ("East" if side > 0.0 else "West"),
-			"mesh": _row_taper_mesh(1.8, 1.8, 1.5, DEPOT_TRIM),
-			"pos": Vector3(wx + side * DEPOT_DORMER_OFFSET_X, 8.4,
-					wz + DEPOT_DORMER_Z),
-			"rot": Basis(Vector3.RIGHT, deg_to_rad(90.0)),
-			"convex": PackedVector3Array(),
-			"band": "trim",
-			"size": Vector3(3.6, 1.5, 3.6),
-		})
-	return out
 
 
 ## --- T-195 the SE grain-elevator cluster -------------------------------------
@@ -9161,85 +6634,7 @@ func _elevator_extras(silos: Array[Dictionary],
 	return out
 
 
-## --- T-204 Reiman Gardens: the town's south gate ----------------------------
-##
-## The wing roof is the silhouette (MODELING-SPECS §1.9: the conservatory is
-## the L3 south-gate set piece), and QA item 1's blocks-build split is made
-## STRUCTURAL here: the 59 × 88 m mass is the WHOLE "Reiman Gardens
-## Conservatory" building (OSM way 180765068, h 10, ≈2,994 m² shoelace) and
-## the named Hughes Conservatory glasshouse inside it is 465 m² (5,000 sq ft,
-## LANDMARKS C10) — built as a DISTINCT volume in the hero's scene tree
-## (`HughesGlasshouse`, 31.0 × 15.0 m of glass), never folded into the
-## envelope (following the split would have built the set piece ~11×
-## oversized as "Hughes").
-##
-## Hero-lite = the silhouette + palette + the two set pieces: the blue-glass
-## envelope with the wing-form roof massing (photo 11's read — a raised
-## spine with two stepped side wings each way of it, the butterfly profile),
-## and the butterfly-wing ENTRANCE CANOPY over the east arrival walk (photo
-## 11; LANDMARKS C10's caveat: no sourced dimension exists — MODEL-TO-LOOK,
-## the spans recorded right here and marked UNVERIFIED, the V-30 law).
-## Everything else at the gardens — the Christina Reiman Butterfly Wing
-## building, the Mahlstede Center, Hunziker House, the maintenance ranges —
-## rides the bake's own authored massing slots (the v3 pack's south strip),
-## and the gardens' 73,202 m² lawn is the bake's own park flat. The vet-med
-## campus and the south blocks are context mass the strip brought in.
-##
-## The butterfly ACCENT PROPS (photo 13's read — `butterfly.gd`) hover the
-## entrance beds: count tiny, ambient only (dressing, not a system).
-##
-## Like every hero: pure pack/bake-derived geometry, zero RNG of any stream,
-## the part records retained for the gates.
-
-const REIMAN_HERO_ID := "way/180765068"
-
-## The pinned conservatory geometry — the SLOT's own numbers (the bake's
-## authored bbox for way/180765068: 58.7 E–W × 87.8 N–S at centroid
-## (955.0, 1233.08), h 10). The hero builds at the slot's own center the
-## City Hall way; the envelope dims are the QA-split whole-building truth.
-const REIMAN_W := 58.7 ## E–W (m).
-const REIMAN_D := 87.8 ## N–S (m).
-const REIMAN_H := 10.0 ## The OSM height tag (1 level).
-
-## The wing roof massing (photo 11, model-to-look — UNVERIFIED rise): the
-## walls carry the roof at 10.0; a central spine rises to REIMAN_RIDGE over
-## the N–S long axis, each side stepping down in two faceted bands (the
-## butterfly profile read), the eaves returning to just over the wall top.
-const REIMAN_RIDGE := 14.0 ## The spine crown (m) — a 4.0 m rise over the 58.7 m width.
-const REIMAN_EAVE := 10.3 ## The outer band's crown at the eave return.
-const REIMAN_INNER_RUN := 12.0 ## The steep inner band's horizontal run from the spine.
-const REIMAN_ROOF_T := 0.35 ## The glass band thickness (m).
-const REIMAN_SPINE_CAP_W := 1.6 ## The spine cap's width/depth (m).
-const REIMAN_SPINE_CAP_T := 0.3 ## The spine cap's thickness (m).
-
-## The Hughes glasshouse split (QA item 1, STRUCTURAL): LANDMARKS C10's
-## 465 m² (5,000 sq ft) named glasshouse inside the whole building — a
-## distinct volume in the hero's scene tree, 31.0 × 15.0 m of footprint
-## (31.0 × 15.0 = 465.0 m² exactly) standing the full REIMAN_H interior at
-## the envelope's south display range. The split is the ticket's structural
-## fix: the volume exists SEPARATELY or the QA's ~11× oversize read returns.
-const REIMAN_GLASSHOUSE := Vector2(31.0, 15.0) ## Footprint (m) — 465 m².
-const REIMAN_GLASSHOUSE_Z := 6.9 ## The volume's center, SOUTH of the slot center (m).
-
-## The butterfly-wing entrance canopy (photo 11; LANDMARKS C10's caveat —
-## NO SOURCED DIMENSION EXISTS: model-to-look, the estimate recorded here
-## and UNVERIFIED, the V-30 law). Two swept wing shells meet at a spine
-## over the east arrival walk, on two posts. Estimate: span 14.2 m E–W ×
-## 10.0 m N–S, eaves 4.2, spine 6.8.
-const REIMAN_CANOPY_X := 993.0 ## The walk center, east of the east face (984.35).
-## (Round 2 re-station) The spine stands mid-gap on the OPEN arrival walk
-## south of the Christina Reiman Butterfly Wing's bake box — the v1 station
-## (z 1233.08, the envelope center line) sat INSIDE that mass (its south
-## face z 1233.56; the gate walk point (992, 1240.5) is the read): shells
-## z 1236.50..1246.50 clear the Wing by 2.94 m and the Mahlstede box's
-## north face (z 1250.07) by 3.57 m; the west post edge (x 985.69) clears
-## the envelope face (x 984.35) by 1.34 m.
-const REIMAN_CANOPY_Z := 1241.5 ## Mid-gap on the open walk (see above).
-const REIMAN_CANOPY_SHELL := Vector2(7.5, 10.0) ## Slope length × N–S depth (m).
-const REIMAN_CANOPY_RIDGE := 6.8 ## The spine crown (m).
-const REIMAN_CANOPY_EAVE := 4.2 ## The wing tips (m).
-const REIMAN_CANOPY_EAVE_CLEAR := 3.6 ## The post-top underside the tips read to.
-const REIMAN_CANOPY_SHELL_T := 0.25 ## The shell thickness (m).
+## --- T-204 the butterflies at Reiman Gardens ------------------------------
 
 ## The butterfly accents (photo 13's read): eight hover the trial-landscape
 ## beds east of the conservatory — the ticket's count law (≤ 12, ambient
@@ -9249,178 +6644,6 @@ const BUTTERFLY_RING_CENTER := Vector2(1028.0, 1310.0) ## The entrance beds.
 const BUTTERFLY_RING_R := 21.0 ## m — over the beds, clear of the walkways.
 const BUTTERFLY_HOVER_Y := 1.5 ## The hover mid height (m).
 const BUTTERFLY_SCENE: PackedScene = preload("res://scenes/butterfly.tscn")
-
-## The pinned palette — §1.9's Reiman rows, verbatim.
-const REIMAN_GLASS := Color(0.498, 0.659, 0.788) ## #7FA8C9 the blue glass.
-const REIMAN_GLASSHOUSE_GLASS := Color(0.573, 0.722, 0.835) ## The Hughes range — one step lighter so the split reads.
-const REIMAN_FRAME := Color(0.22, 0.23, 0.25) ## The mullion/spine dark steel.
-const REIMAN_WALL := Color(0.62, 0.61, 0.57) ## The service ranges' warm pale metal.
-
-## (T-204) The band -> color table (the records and the render share this
-## one mapping; names unique against the stadium/hilton tables the complex
-## mount consults first).
-const GARDENS_BANDS: Dictionary = {
-	"glass_wall": REIMAN_GLASS,
-	"roof_glass": REIMAN_GLASS,
-	"spine_frame": REIMAN_FRAME,
-	"canopy_glass": REIMAN_GLASS,
-	"canopy_frame": REIMAN_FRAME,
-}
-
-
-## Builds the Reiman Gardens conservatory hero into its carrier chunk — the
-## chunk whose massing carries `way/180765068` (the slot's own center and
-## carrier; the hero supersedes the slot 1:1 through the bake's
-## HERO_BUILDING_IDS law). Render: one rotated-box MultiMesh via the complex
-## mount; collision: the hero's own shapes ride the chunk's placeholder body
-## (same layer-1 `world` class); ground: the envelope top + the spine ridge
-## file walkable; the roof crumb at the spine crown; the retained part
-## record the gates walk; and the NAMED Hughes glasshouse volume — the QA
-## split made structural — hangs under the hero root as its own mesh node.
-## No-op for every other chunk.
-func _build_reiman_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
-		chunk_body: StaticBody3D) -> void:
-	var c := Vector2.ZERO
-	var found := false
-	for m: Dictionary in chunk.get("massing", []):
-		if str(m.get("id", "")) != REIMAN_HERO_ID:
-			continue
-		c = Vector2(float(m["p"][0]), float(m["p"][2]))
-		found = true
-		break
-	if not found:
-		return ## Not this chunk's slot (or the bake lost the way — the gate fails loudly).
-	var boxes := _reiman_boxes(c)
-	var root := Node3D.new()
-	root.name = "HeroReimanGardens"
-	chunk_root.add_child(root)
-	var body := chunk_body
-	if body == null:
-		body = StaticBody3D.new()
-		body.name = "Placeholders"
-		body.collision_layer = 1 ## world
-		body.collision_mask = 0
-		chunk_root.add_child(body)
-	_mount_complex_hero_boxes(root, body, center, boxes, gardens_hero_parts,
-			"reiman_gardens", "Boxes", GARDENS_BANDS)
-	## The Hughes glasshouse volume (the QA split, STRUCTURAL): one named
-	## mesh node — the 465 m² footprint stands distinct in the scene tree —
-	## plus its own part record (`mesh: true`) so the record walk sees the
-	## split. It stands INSIDE the envelope (contained; the gate asserts
-	## both) and carries no collision of its own — the envelope's walls
-	## already own the mass.
-	var glasshouse := MeshInstance3D.new()
-	var gh_mesh := BoxMesh.new()
-	gh_mesh.size = Vector3(REIMAN_GLASSHOUSE.x, REIMAN_H, REIMAN_GLASSHOUSE.y)
-	var gh_mat := StandardMaterial3D.new()
-	gh_mat.albedo_color = REIMAN_GLASSHOUSE_GLASS
-	gh_mat.roughness = 0.25
-	gh_mesh.material = gh_mat
-	glasshouse.name = "HughesGlasshouse"
-	glasshouse.mesh = gh_mesh
-	glasshouse.position = Vector3(c.x, REIMAN_H * 0.5, c.y + REIMAN_GLASSHOUSE_Z) \
-			- center
-	root.add_child(glasshouse)
-	gardens_hero_parts.append({
-		"hero": "reiman_gardens", "band": "glasshouse",
-		"p": Vector3(c.x, REIMAN_H * 0.5, c.y + REIMAN_GLASSHOUSE_Z),
-		"s": Vector3(REIMAN_GLASSHOUSE.x, REIMAN_H, REIMAN_GLASSHOUSE.y),
-		"color": REIMAN_GLASSHOUSE_GLASS, "collide": false, "mesh": true,
-	})
-	## The roof crumb: one ROOF spot at the spine crown's TOP (the hero's
-	## true walkable top — the superseded bbox-top pin re-anchors here; the
-	## ridge strip files the same 14.3 answer in the ground record).
-	_hero_roof_tops[REIMAN_HERO_ID] = Vector3(
-			c.x, REIMAN_RIDGE + REIMAN_SPINE_CAP_T, c.y)
-
-
-## The conservatory hero's box schedule in WORLD-LOCAL coordinates (pack
-## local — the world node IS the pack frame), one entry per box:
-## `{band, basis, p, s, collide, ground}` — `basis` the UNSCALED rotation
-## (the pitched roof bands and the swept canopy shells), `s` the box size in
-## that rotated frame, `p` the box center. The envelope is the QA-split
-## WHOLE building; the roof is the wing-form massing; the canopy rides the
-## east arrival walk.
-func _reiman_boxes(c: Vector2) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	## --- the envelope: the whole 59 × 88 building, blue glass ---------------
-	_add_row_box(out, "glass_wall", Vector3(c.x, REIMAN_H * 0.5, c.y),
-			Vector3(REIMAN_W, REIMAN_H, REIMAN_D), true, true)
-	## The dark base mullion band (the glazed wall's frame read, grounding) —
-	## INSET one hair so the envelope face stays the hero's outermost plane
-	## (the T-189 apron law: a proud band would own the face the plaque
-	## mounts on and float the wall-exists leg).
-	_add_row_box(out, "spine_frame", Vector3(c.x, 0.6, c.y),
-			Vector3(REIMAN_W - 0.1, 1.2, REIMAN_D - 0.1), false, false)
-	## --- the wing roof (photo 11): spine cap + two stepped bands per side ---
-	## The steep inner band runs REIMAN_INNER_RUN from the spine, dropping
-	## from the ridge to the inner step; the shallow outer band carries the
-	## step out to the eave return. Each band is one pitched box (rotation
-	## about the N–S long axis), its slope length the hypotenuse of its run.
-	var inner_drop := REIMAN_RIDGE - (REIMAN_EAVE + 1.9) ## Ridge → the inner step top.
-	var inner_len := sqrt(REIMAN_INNER_RUN * REIMAN_INNER_RUN + inner_drop * inner_drop)
-	var inner_pitch := atan2(inner_drop, REIMAN_INNER_RUN)
-	var outer_run := REIMAN_W * 0.5 - REIMAN_INNER_RUN ## Out to the eave line.
-	var outer_drop := (REIMAN_EAVE + 1.9) - REIMAN_EAVE
-	var outer_len := sqrt(outer_run * outer_run + outer_drop * outer_drop)
-	var outer_pitch := atan2(outer_drop, outer_run)
-	for side: float in [-1.0, 1.0]:
-		## Inner band: from the spine (x c) down to the inner step.
-		var mid_x := c.x + side * REIMAN_INNER_RUN * 0.5
-		var mid_y := REIMAN_RIDGE - inner_drop * 0.5 - REIMAN_ROOF_T * 0.25
-		out.append({
-			"band": "roof_glass",
-			"basis": Basis(Vector3(cos(inner_pitch), -side * sin(inner_pitch), 0.0),
-					Vector3(side * sin(inner_pitch), cos(inner_pitch), 0.0),
-					Vector3(0.0, 0.0, 1.0)),
-			"p": Vector3(mid_x, mid_y, c.y),
-			"s": Vector3(inner_len, REIMAN_ROOF_T, REIMAN_D + 0.8),
-			"collide": false, "ground": false,
-		})
-		## Outer band: from the inner step out to the eave return.
-		var o_mid_x := c.x + side * (REIMAN_INNER_RUN + outer_run * 0.5)
-		var o_mid_y := (REIMAN_EAVE + 1.9) - outer_drop * 0.5 - REIMAN_ROOF_T * 0.25
-		out.append({
-			"band": "roof_glass",
-			"basis": Basis(Vector3(cos(outer_pitch), -side * sin(outer_pitch), 0.0),
-					Vector3(side * sin(outer_pitch), cos(outer_pitch), 0.0),
-					Vector3(0.0, 0.0, 1.0)),
-			"p": Vector3(o_mid_x, o_mid_y, c.y),
-			"s": Vector3(outer_len, REIMAN_ROOF_T, REIMAN_D + 0.8),
-			"collide": false, "ground": false,
-		})
-	## The spine cap: the ridge's frame crown — the walkable ridge strip.
-	_add_row_box(out, "spine_frame",
-			Vector3(c.x, REIMAN_RIDGE + REIMAN_SPINE_CAP_T * 0.5, c.y),
-			Vector3(REIMAN_SPINE_CAP_W, REIMAN_SPINE_CAP_T, REIMAN_D + 0.8),
-			false, true)
-	## --- the entrance canopy (photo 11, model-to-look): two swept wing
-	## shells meeting at a spine over the east arrival walk, on two posts ---
-	var shell_pitch := atan2(REIMAN_CANOPY_RIDGE - REIMAN_CANOPY_EAVE,
-			REIMAN_CANOPY_SHELL.x)
-	for side2: float in [-1.0, 1.0]:
-		out.append({
-			"band": "canopy_glass",
-			"basis": Basis(Vector3(cos(shell_pitch), -side2 * sin(shell_pitch), 0.0),
-					Vector3(side2 * sin(shell_pitch), cos(shell_pitch), 0.0),
-					Vector3(0.0, 0.0, 1.0)),
-			"p": Vector3(REIMAN_CANOPY_X + side2 * REIMAN_CANOPY_SHELL.x * 0.5 * cos(shell_pitch),
-					(REIMAN_CANOPY_RIDGE + REIMAN_CANOPY_EAVE) * 0.5,
-					REIMAN_CANOPY_Z),
-			"s": Vector3(REIMAN_CANOPY_SHELL.x, REIMAN_CANOPY_SHELL_T,
-					REIMAN_CANOPY_SHELL.y),
-			"collide": true, "ground": false,
-		})
-	_add_row_box(out, "canopy_frame",
-			Vector3(REIMAN_CANOPY_X, REIMAN_CANOPY_RIDGE + 0.1, REIMAN_CANOPY_Z),
-			Vector3(0.5, 0.25, REIMAN_CANOPY_SHELL.y + 0.4), false, false)
-	for side3: float in [-1.0, 1.0]:
-		_add_row_box(out, "canopy_frame",
-				Vector3(REIMAN_CANOPY_X + side3 * REIMAN_CANOPY_SHELL.x * cos(shell_pitch),
-						REIMAN_CANOPY_EAVE_CLEAR * 0.5, REIMAN_CANOPY_Z),
-				Vector3(0.45, REIMAN_CANOPY_EAVE_CLEAR, 0.45), true, false)
-	return out
-
 
 ## The butterfly accents (the finish slice): eight ambient props over the
 ## entrance beds east of the conservatory — a fixed ring, phases spread by
@@ -9486,12 +6709,78 @@ var rail_route: PackedVector3Array = PackedVector3Array()
 var train: AmesTrain = null
 var crossbuck_pins: Array[Dictionary] = []
 var wigwag_parts: Array[Dictionary] = []
-var depot_hero_parts: Array[Dictionary] = []
 var _crossbuck_post_xfs: Array[Transform3D] = []
 var _crossbuck_arm_xfs: Array[Transform3D] = []
 var _fence_post_xfs: Array[Transform3D] = []
 var _fence_wire_xfs: Array[Transform3D] = []
 const TRAIN_SCENE: PackedScene = preload("res://scenes/ames_train.tscn")
+
+
+## (T-309) US 30 and the Duff interchange, built off the pack's `highway`
+## layer as scenery: one `Highway` root holding the surface tiles, the bridge
+## structures and one world-layer body (`Decks`) for every collider; the
+## decks' standing surfaces file beside the landmarks'; the canopy plants
+## through `_plant_grove`. A pack without the layer builds nothing.
+func _build_highway() -> void:
+	var layer: Dictionary = AmesDataPack.highway()
+	if (layer.get("ways", []) as Array).is_empty():
+		return
+	var root := Node3D.new()
+	root.name = "Highway"
+	add_child(root)
+	var body := StaticBody3D.new()
+	body.name = "Decks"
+	body.collision_layer = 1 ## world
+	body.collision_mask = 0
+	root.add_child(body)
+	highway = AmesHighway.new()
+	highway.build(layer, AmesDataPack.streets(), root, body)
+	for surface: Dictionary in highway.tops:
+		_ground_polys.append(surface)
+		_buffer_bytes += (surface["ring"] as PackedVector2Array).size() * 2 * 4
+	_plant_grove(highway.tree_records, root)
+
+
+## (T-309) Plants trees the bake never carried — records in the bake's own
+## format ({t, p, s, a, c}) — through the SAME law the chunk canopy rides:
+## one MultiMesh per archetype per tile with the tree ranges, and the flora
+## body the bird alone finds solid. The tiles hang under `root`, not under
+## `Chunks`: nothing here is a chunk, and the metrics count it as it is.
+func _plant_grove(records: Array[Dictionary], root: Node3D) -> void:
+	if records.is_empty():
+		return
+	var by_tile: Dictionary = {} ## Vector2i tile -> the records that stand in it.
+	for record: Dictionary in records:
+		var p: Array = record["p"]
+		var tile := _tile_of_local(Vector3(float(p[0]), 0.0, float(p[2])))
+		if not by_tile.has(tile):
+			by_tile[tile] = []
+		(by_tile[tile] as Array).append(record)
+	for tile: Vector2i in by_tile:
+		var tile_root := Node3D.new()
+		tile_root.name = "Tile_%d_%d" % [tile.x, tile.y]
+		tile_root.position = _tile_center(tile)
+		root.add_child(tile_root)
+		var grove := {"trees": by_tile[tile]}
+		var side := AmesBaker.CHUNK_SIZE
+		var aabb := AABB(Vector3(-side * 0.5, 0.0, -side * 0.5), Vector3(side, 20.0, side))
+		_build_trees(grove, tile_root, _tile_center(tile), aabb)
+		_build_tree_colliders(grove, tile_root, _tile_center(tile))
+
+
+## (T-312) Woods, prairie and farm fields, built off the pack's `landcover`
+## layer: one `Landcover` root holding the ground tiles and the woods' clump
+## tiles with their flora bodies. A pack without the layer builds nothing.
+func _build_landcover() -> void:
+	var layer: Dictionary = AmesDataPack.landcover()
+	if (layer.get("ground", {}) as Dictionary).get("tiles", []).is_empty() \
+			and (layer.get("clumps", {}) as Dictionary).get("points", []).is_empty():
+		return
+	var root := Node3D.new()
+	root.name = "Landcover"
+	add_child(root)
+	landcover = AmesLandcover.new()
+	landcover.build(layer, root)
 
 
 ## Builds the whole corridor dress (the finish slice, after the fabric): the
@@ -9824,103 +7113,12 @@ func _row_taper_mesh(top_radius: float, bottom_radius: float, height: float,
 	return mesh
 
 
-## One eave→ridge loft as a double-sided material ArrayMesh: the base
-## rectangle (at the eave plane, shape-local y −h/2) lerped to the top
-## rectangle (the ridge plane, +h/2). An axis whose extent does NOT shrink
-## makes vertical end walls — the gable read (the Farm House ends wear the
-## brick, the Morrill hip shrinks on both axes so every face is slate). Two
-## surfaces: 0 = slopes + ridge strip (the roof color), 1 = vertical ends
-## (empty when the roof is a full hip). Surface materials, not vertex
-## colors — the same color-space law as the tapers.
-func _row_loft_mesh(base_size: Vector2, top_size: Vector2, height: float,
-		slope_color: Color, end_color: Color) -> ArrayMesh:
-	var hh := height * 0.5
-	var b := [
-		Vector3(-base_size.x * 0.5, -hh, -base_size.y * 0.5),
-		Vector3(base_size.x * 0.5, -hh, -base_size.y * 0.5),
-		Vector3(base_size.x * 0.5, -hh, base_size.y * 0.5),
-		Vector3(-base_size.x * 0.5, -hh, base_size.y * 0.5),
-	]
-	var t := [
-		Vector3(-top_size.x * 0.5, hh, -top_size.y * 0.5),
-		Vector3(top_size.x * 0.5, hh, -top_size.y * 0.5),
-		Vector3(top_size.x * 0.5, hh, top_size.y * 0.5),
-		Vector3(-top_size.x * 0.5, hh, top_size.y * 0.5),
-	]
-	var end_x := absf(base_size.x - top_size.x) < 0.01 ## E/W walls vertical.
-	var end_z := absf(base_size.y - top_size.y) < 0.01 ## N/S walls vertical.
-	## Each: [a, b, c, d, normal, is_end]. (T-239) The triangles wind
-	## CLOCKWISE seen from the shaded side — Godot's FRONT face. The old
-	## outside-out order was a back face at every corner, and a back face's
-	## normal is flipped: the loft LIT INSIDE-OUT (sunward slopes shaded, the
-	## deck on the sky's dark ground hemisphere) — the Memorial Union's "black
-	## wedge". `hero_mesh_winding` is the law. Cull stays disabled so winding
-	## never hides a face.
-	var quads := [
-		[b[1], b[0], t[0], t[1], Vector3(0.0, 0.0, -1.0), end_z],
-		[b[2], b[1], t[1], t[2], Vector3(1.0, 0.0, 0.0), end_x],
-		[b[3], b[2], t[2], t[3], Vector3(0.0, 0.0, 1.0), end_z],
-		[b[0], b[3], t[3], t[0], Vector3(-1.0, 0.0, 0.0), end_x],
-		[t[0], t[3], t[2], t[1], Vector3.UP, false],
-	]
-	var slope_verts := PackedVector3Array()
-	var slope_normals := PackedVector3Array()
-	var slope_idx := PackedInt32Array()
-	var end_verts := PackedVector3Array()
-	var end_normals := PackedVector3Array()
-	var end_idx := PackedInt32Array()
-	for q: Array in quads:
-		var is_end: bool = q[5]
-		var verts := end_verts if is_end else slope_verts
-		var normals := end_normals if is_end else slope_normals
-		var idx := end_idx if is_end else slope_idx
-		var n: Vector3 = q[4]
-		for corner: int in [0, 2, 1, 0, 3, 2]:
-			idx.append(verts.size())
-			verts.append(q[corner])
-			normals.append(n)
-	var mesh := ArrayMesh.new()
-	var arrays_slope := []
-	arrays_slope.resize(Mesh.ARRAY_MAX)
-	arrays_slope[Mesh.ARRAY_VERTEX] = slope_verts
-	arrays_slope[Mesh.ARRAY_NORMAL] = slope_normals
-	arrays_slope[Mesh.ARRAY_INDEX] = slope_idx
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays_slope)
-	mesh.surface_set_material(0, _row_flat_material(slope_color))
-	if not end_verts.is_empty():
-		var arrays_end := []
-		arrays_end.resize(Mesh.ARRAY_MAX)
-		arrays_end[Mesh.ARRAY_VERTEX] = end_verts
-		arrays_end[Mesh.ARRAY_NORMAL] = end_normals
-		arrays_end[Mesh.ARRAY_INDEX] = end_idx
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays_end)
-		mesh.surface_set_material(1, _row_flat_material(end_color))
-	return mesh
-
-
 func _row_flat_material(color: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.roughness = 1.0
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED ## The lofts read from inside the gable too.
 	return mat
-
-
-## One square frustum's 8 convex points, shape-local (±h/2) — the loft
-## roofs' and the dome cap's solid mass.
-func _row_frustum_convex(base_size: Vector2, top_size: Vector2,
-		height: float) -> PackedVector3Array:
-	var hh := height * 0.5
-	return PackedVector3Array([
-		Vector3(-base_size.x * 0.5, -hh, -base_size.y * 0.5),
-		Vector3(base_size.x * 0.5, -hh, -base_size.y * 0.5),
-		Vector3(base_size.x * 0.5, -hh, base_size.y * 0.5),
-		Vector3(-base_size.x * 0.5, -hh, base_size.y * 0.5),
-		Vector3(-top_size.x * 0.5, hh, -top_size.y * 0.5),
-		Vector3(top_size.x * 0.5, hh, -top_size.y * 0.5),
-		Vector3(top_size.x * 0.5, hh, top_size.y * 0.5),
-		Vector3(-top_size.x * 0.5, hh, top_size.y * 0.5),
-	])
 
 
 ## One tapered cylinder's convex ring points, shape-local (±h/2) — the dome
@@ -9969,9 +7167,9 @@ const CYRIDE_RING: PackedVector2Array = [
 ]
 ## The roof crumb: the east–west bar's roof centre, a point surely on the L.
 const CYRIDE_CRUMB_XZ := Vector2(1250.6, -537.2)
-## The bake's dressing entries a true-footprint hero retires (the id is
-## on the entry): the depot's parapet slab would otherwise roof the yard.
-const DRESS_SUPERSEDED_IDS: Array[String] = [CYRIDE_HERO_ID]
+## (T-303) The bake's dressing entries a true-footprint hero retires ride
+## the runtime hero set now (`_dress_superseded` → `_hero_ids`: this depot,
+## the bake-manifest heroes and every runtime hero swap), not a hand list.
 ## (T-241) CyRide's livery, off the Commons photo of Gillig #1166
 ## (`docs/references/cyride-livery/` — CC BY-SA 4.0, JLiu1596): a cardinal
 ## upper body over a gold wave over a white skirt, dark glass. Colours only
@@ -10037,7 +7235,7 @@ func _build_cyride_hero(chunk_root: Node3D, chunk: Dictionary, center: Vector3,
 	arrays[Mesh.ARRAY_COLOR] = cols
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, _make_vertex_color_material())
+	mesh.surface_set_material(0, AmesMaterials.matte())
 	var root := Node3D.new()
 	root.name = "HeroCyRide"
 	chunk_root.add_child(root)
@@ -10130,16 +7328,16 @@ func _push_box(verts: PackedVector3Array, norms: PackedVector3Array,
 ## bottom to top — the dark underbody, the white skirt, the gold wave band,
 ## the cardinal upper body, and the window band a hair proud of the walls so
 ## it reads on every side. Local frame: the long axis on Z, y from the
-## ground. Colours ride LINEAR (the T-187 mesh law).
+## ground.
 func _make_cyride_bus_mesh() -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()
-	_push_box(verts, norms, cols, Vector3(0.0, 0.18, 0.0), Vector3(2.3, 0.36, 11.6), _srgb_to_linear(BUS_UNDER))
-	_push_box(verts, norms, cols, Vector3(0.0, 0.73, 0.0), Vector3(2.6, 0.74, 12.2), _srgb_to_linear(BUS_WHITE))
-	_push_box(verts, norms, cols, Vector3(0.0, 1.33, 0.0), Vector3(2.6, 0.46, 12.2), _srgb_to_linear(BUS_GOLD))
-	_push_box(verts, norms, cols, Vector3(0.0, 2.42, 0.0), Vector3(2.6, 1.72, 12.2), _srgb_to_linear(BUS_CARDINAL))
-	_push_box(verts, norms, cols, Vector3(0.0, 2.46, 0.0), Vector3(2.64, 0.8, 11.4), _srgb_to_linear(BUS_GLASS))
+	_push_box(verts, norms, cols, Vector3(0.0, 0.18, 0.0), Vector3(2.3, 0.36, 11.6), BUS_UNDER)
+	_push_box(verts, norms, cols, Vector3(0.0, 0.73, 0.0), Vector3(2.6, 0.74, 12.2), BUS_WHITE)
+	_push_box(verts, norms, cols, Vector3(0.0, 1.33, 0.0), Vector3(2.6, 0.46, 12.2), BUS_GOLD)
+	_push_box(verts, norms, cols, Vector3(0.0, 2.42, 0.0), Vector3(2.6, 1.72, 12.2), BUS_CARDINAL)
+	_push_box(verts, norms, cols, Vector3(0.0, 2.46, 0.0), Vector3(2.64, 0.8, 11.4), BUS_GLASS)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -10147,7 +7345,7 @@ func _make_cyride_bus_mesh() -> ArrayMesh:
 	arrays[Mesh.ARRAY_COLOR] = cols
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, _make_vertex_color_material())
+	mesh.surface_set_material(0, AmesMaterials.matte())
 	return mesh
 
 
@@ -10190,10 +7388,11 @@ func _spawn_depot_buses(root: Node3D) -> void:
 ## --- chunk node plumbing ---------------------------------------------------
 
 
-func _new_multimesh(count: int, mesh: Mesh = null) -> MultiMesh:
+func _new_multimesh(count: int, mesh: Mesh = null, custom: bool = false) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
+	mm.use_custom_data = custom
 	mm.mesh = mesh if mesh != null else _box_mesh
 	mm.instance_count = count
 	return mm
@@ -10219,7 +7418,7 @@ func _add_chunk_mm(chunk_root: Node3D, node_name: String, mm: MultiMesh,
 	chunk_root.add_child(node)
 	_mm_count += 1
 	_instance_count += mm.instance_count
-	_buffer_bytes += mm.instance_count * (12 + 4) * 4 ## Transform + color floats.
+	_buffer_bytes += mm.instance_count * (20 if mm.use_custom_data else 16) * 4 ## Transform, color, custom floats.
 
 
 func _tile_center(tile: Vector2i) -> Vector3:
@@ -10354,10 +7553,10 @@ func _cq_truck_parts() -> int:
 ## --- shared meshes/materials ----------------------------------------------
 
 
-func _make_box_mesh() -> BoxMesh:
+func _make_box_mesh(mat: Material) -> BoxMesh:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3.ONE
-	mesh.material = _matte_vc_mat
+	mesh.material = mat
 	return mesh
 
 
@@ -10378,7 +7577,7 @@ func _make_flat_quad_mesh() -> ArrayMesh:
 	])
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, _matte_vc_mat)
+	mesh.surface_set_material(0, AmesMaterials.ground())
 	return mesh
 
 
@@ -10403,9 +7602,7 @@ func _make_tri_mesh() -> ArrayMesh:
 	])
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var mat := _make_vertex_color_material()
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mesh.surface_set_material(0, mat)
+	mesh.surface_set_material(0, AmesMaterials.ground())
 	return mesh
 
 
@@ -10415,10 +7612,7 @@ func _make_tri_mesh() -> ArrayMesh:
 ## 1.0) was why the lakes read as pavement: flat Lambert, no highlight.
 func _make_water_mesh() -> ArrayMesh:
 	var mesh := _make_tri_mesh()
-	var mat := _make_vertex_color_material()
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = WATER_ROUGHNESS
-	mesh.surface_set_material(0, mat)
+	mesh.surface_set_material(0, AmesMaterials.water(WATER_ROUGHNESS))
 	return mesh
 
 
@@ -10478,15 +7672,8 @@ func _make_prism_mesh() -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	## Single-sided (the engine default): the winding above is the audit's
 	## law, and this makes it the renderer's too.
-	mesh.surface_set_material(0, _matte_vc_mat)
+	mesh.surface_set_material(0, AmesMaterials.matte())
 	return mesh
-
-
-func _make_vertex_color_material() -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 1.0
-	return mat
 
 
 ## (T-207) The three tree archetype meshes, built from the baker's single
@@ -10595,71 +7782,11 @@ func _make_tree_mesh(spec: Dictionary) -> ArrayMesh:
 	return mesh
 
 
-## The sway shader, ONE shared ShaderMaterial for all three archetypes. The
-## engine's multimesh path multiplies the instance color INTO COLOR (mesh
-## vertex color × instance tint), so COLOR IS the albedo; the sway is a
-## vertex-shader hint — COLOR.a weights the displacement (trunk 0, crown top
-## 1), the phase derives from the instance origin (`MODEL_MATRIX[3].xz`) so
-## every tree sways off-beat with zero per-instance bake data, and the
-## instance scale carries the amplitude (taller canopies travel further).
-const TREE_SWAY_SHADER_CODE := "
-shader_type spatial;
-
-uniform float sway_amp = 0.16;
-uniform float sway_speed = 1.2;
-uniform vec2 sway_dir = vec2(0.82, 0.57);
-
-void vertex() {
-	float weight = COLOR.a;
-	if (weight > 0.001) {
-		vec2 org = MODEL_MATRIX[3].xz;
-		float phase = org.x * 0.053 + org.y * 0.041;
-		float wind = sin(TIME * sway_speed + phase)
-				+ 0.4 * sin(TIME * sway_speed * 2.63 + phase * 1.71 + 1.3);
-		VERTEX.xz += sway_dir * (wind * sway_amp * weight);
-	}
-}
-
-void fragment() {
-	ALBEDO = COLOR.rgb;
-	ROUGHNESS = 1.0;
-	SPECULAR = 0.0;
-}
-"
-
-
+## The canopy's material, shared by all three archetypes (the engine multiplies
+## the instance tint into the mesh's vertex colour). Phones skip the sway:
+## per-vertex trigonometry across every crown.
 func _make_tree_material() -> Material:
-	if Game.is_mobile():
-		## (T-263) Mobile skips per-vertex trig sway across 7,189 crowns.
-		var static_mat := StandardMaterial3D.new()
-		static_mat.vertex_color_use_as_albedo = true
-		static_mat.roughness = 1.0
-		static_mat.metallic_specular = 0.0
-		return static_mat
-	var sh := Shader.new()
-	sh.code = TREE_SWAY_SHADER_CODE
-	var mat := ShaderMaterial.new()
-	mat.shader = sh
-	return mat
-
-
-## (T-244 r3) The ground plate's material — UNSHADED: the plate must read
-## one colour at EVERY view angle, because it meets the void (a flat sky
-## colour) at every angle from -6 degrees to grazing. A lit material cannot:
-## its fresnel term goes to 1.0 at grazing REGARDLESS of metallic_specular
-## (measured: with metallic_specular 0 the red-diagnostic plate still
-## brightened (255,49,31) near -> (255,81,42) far), so the apron rendered
-## (154-167,170-184,105-116) at 12-16 degrees against a (126,147,89) void
-## and the seam survived as a straight line at low grazing angles. Unshaded
-## renders the district albedo flat — angle-independent, shadow-free (the
-## bare apron carries nothing that casts), tonemapped+fogged like every
-## surface. The helper's only caller is the plate slab (the bake's stacked
-## flats tint their own lit materials), so the scoping is exact.
-func _flat_material(color: Color) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	return mat
+	return AmesMaterials.foliage(not Game.is_mobile())
 
 
 func _sha256(bytes: PackedByteArray) -> String:

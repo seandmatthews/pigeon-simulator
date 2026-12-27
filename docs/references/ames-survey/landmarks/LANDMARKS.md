@@ -61,7 +61,7 @@ notices ("University Boulevard, south of Jack Trice Stadium").
 | C6 | Jack Trice Stadium (MidAmerican Energy Field) | football stadium | capacity **61,500** (incl. north hillside); 3-level press tower (1997) | 1975; renamed 1997 | University Blvd, S edge of campus | The only object that big: a concrete bowl with a grass berm at the north end; sea of cardinal-and-gold seats | university |
 | C7 | Hilton Coliseum | basketball arena | capacity **14,267** | opened Dec 2, 1971 | Iowa State Center, University Blvd & Center Dr | A squat round/12-sided concrete drum with few windows, in a sea of parking | university |
 | C8 | Morrill Hall | museum (2nd-oldest building) | 27,172 sq ft (2,524 m²) | 1891; restored, reopened Mar 2007 | Central Campus E row, near Curtiss | Small dark-red brick chapel-like block, tall arched windows, thin chimney stack | university |
-| C9 | Farm House (Knapp–Wilson House) | historic house museum | 2-story brick farmhouse on a knoll | 1860–61; NHL 1966 (NRHP #66000339) | E of Marston Hall, central campus | Tiny 1860s red-brick farmhouse with white trim — completely out of scale with everything around it | public (NHL) |
+| C9 | Farm House (Knapp–Wilson House) | historic house museum | 2-story stuccoed-brick farmhouse on a knoll | 1860–61; NHL 1966 (NRHP #66000339) | E of Marston Hall, central campus | Tiny 1860s farmhouse in weathered grey stucco with white trim — completely out of scale with everything around it | public (NHL) |
 | C10 | Reiman Gardens | botanical garden | **6.9 ha** (17 acres); 26 garden areas; Butterfly Wing 232 m² (2,500 sq ft); Hughes Conservatory 465 m² (5,000 sq ft) | 1995 (current site) | 1407 University Blvd, S entrance of campus | The glass conservatory + butterfly-wing-shaped entrance canopy at the town's south gate; seasonal giant color blocks | university |
 | C11 | Lake LaVerne | pond | **2.80 ac (11,330 m²)**; max depth being deepened 1.7→3.7 m (5.5→12 ft) in 2024-28 dredging | 1915–16, gift of LaVerne Noyes | Between Memorial Union & Union Dr/S Bissell Rd | The oval pond beside the MU — swanless since 2022 (Lancelot died Jun 2022, Elaine retired Nov 2022 — ledger V-13; lake drained mid-2026 for the dredge); the most-photographed water in the county *(QA fix 2026-11-08: present-tense swans corrected per QA-REPORT item 3 / A-12)* | public (university landmark) |
 | C12 | Central Campus (the quad) | lawn/landscape | core campus ~198 ha (490 ac); the main lawn ~8.1 ha (20 ac) | planned 1869 (Welch); Olmsted Bros 1906 report | MU ↔ MacKay, Beardshear ↔ Curtiss axes | One huge tree-dotted green with sight lines down two axes; the Campanile spike marks its center-east | public |
@@ -174,8 +174,9 @@ students/classes; first home of the Model Farm superintendents (later
 deans "Cyum" Knapp and James Wilson lived there — hence Knapp–Wilson
 House). Designated a **National Historic Landmark in 1966** (NRHP
 #66000339); first bricks made on college grounds went into its walls.
-Now a University Museums house museum. Two stories, red brick, white
-trim, front porch, on a slight knoll east of Marston Hall.
+Now a University Museums house museum. Two stories, brick under
+weathered grey stucco (colour photographs show no bare brick), white
+trim, columned front porch, on a slight knoll east of Marston Hall.
 Sources: https://en.wikipedia.org/wiki/The_Farm_House_(Knapp%E2%80%93Wilson_House);
 ISU Library historic exhibits.
 
@@ -353,6 +354,8 @@ Ames. A 1M-gal tower on **North Dakota Avenue** (near Ontario St) was
 removed starting Aug 11, 2015. The city's new water treatment plant
 (open-house Apr 19, 2025) is 15 MGD and serves ISU too. Generic
 mushroom-bulb tanks; paint "AMES" on them.
+Seen on USGS aerials (public domain), 2026-12-24, in game metres: BRET at
+(566, -3801) on Bloomington Road; a second at (-669, 1315) by State Avenue.
 Sources: https://www.cityofames.org/My-Government/Departments/Water-Pollution-Control/History-of-Ames-Water;
 City of Ames Facebook post (BRET).
 

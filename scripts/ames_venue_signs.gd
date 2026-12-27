@@ -156,12 +156,16 @@ const SIGNS: Array[Dictionary] = [
 		"form": "blade",
 		"body": "massing:way/241365820",
 		"face": "E", ## West side of Welch.
-		"wall_u": 92.24,
-		## (T-238) Under the crowns: a boulevard tree stands 1.7 m off this
-		## face with its crown floor at 7.6 m — at the T-197 parapet line
-		## (6.4) the blade's top sat inside the crown and its dark face read
-		## as part of the tree. The board now spans y 2.1…4.7.
-		"mount_y": 3.4,
+		## (T-302) 92.24 → 90.0: between the two upper windows, where the real
+		## blade hangs. (T-238) Under the crowns: a boulevard tree stands 1.7 m
+		## off this face with its crown floor at 7.6 m — at the T-197 parapet
+		## line (6.4) the blade's top sat inside the crown and its dark face
+		## read as part of the tree.
+		"wall_u": 90.0,
+		## (T-302) 3.4 → 5.7: the board now spans y 4.4…7.0, over the kit
+		## landmark's barrel awning (its top leaves the wall at 4.35) and still
+		## clear of the 7.6 m crown floor. The old board hung through the glass.
+		"mount_y": 5.7,
 		"letter": 0.15, ## 10 stacked lines x 1.6667 x 0.15 = 2.50 ≤ 2.6 board.
 		"band": Vector3.ZERO,
 		"body_color": Color(0, 0, 0, 0),
@@ -179,7 +183,12 @@ const SIGNS: Array[Dictionary] = [
 		"form": "box",
 		"body": "placeholder:mickeys_irish_pub",
 		"face": "E", ## West side of Welch, first bar off campus.
-		"wall_u": 46.32,
+		## (T-302) 46.32 → 44.3: over the north window bay, so the pub's own
+		## green blade (the kit landmark's, with its white disc) hangs over the
+		## door at 46.4 as in the photograph, clear of this box. The kit
+		## landmark builds the street wall on the fixup box's plane, so the
+		## mount stays on it.
+		"wall_u": 44.3,
 		"mount_y": 4.2, ## The low pub storefront band.
 		"letter": 0.30, ## 7.986 × 0.30 = 2.40 ≤ 2.8.
 		"band": Vector3.ZERO,
@@ -572,15 +581,17 @@ const SIGNS_T2: Array[Dictionary] = [
 		"body": "massing:way/269752175",
 		"face": "N", ## South side of the 100 block.
 		"wall_u": 3168.41,
-		"mount_y": 5.2,
+		"mount_y": 3.27, ## On the shop front's dark board, under the red blade.
 		"letter": 0.30, ## 6.327 × 0.30 = 1.90 ≤ 2.8.
 		"band": Vector3.ZERO,
-		"body_color": Color(0, 0, 0, 0),
-		"text_color": Color(0, 0, 0, 0),
+		"body_color": Color(0.07, 0.07, 0.08),
+		"text_color": Color(0.82, 0.78, 0.68),
 		"lit": 0,
 		"staged": false,
 		"note": "VENUES 2.7 (132-134 Main): saloon-style signboard on the "
-			+ "south sidewalk row. Census-named bake massing; Main "
+			+ "south sidewalk row. The bar's own sign is the tall red "
+			+ "blade above (main_street_east.gd); this names the door "
+			+ "at eye level. Census-named bake massing; Main "
 			+ "frontage 11.4 m.",
 	},
 	{
@@ -590,7 +601,7 @@ const SIGNS_T2: Array[Dictionary] = [
 		"body": "massing:way/269752154",
 		"face": "N",
 		"wall_u": 3116.26,
-		"mount_y": 5.2,
+		"mount_y": 3.27, ## On the shop front's dark board.
 		"letter": 0.26, ## 9.221 × 0.26 = 2.40 ≤ 2.8.
 		"band": Vector3.ZERO,
 		"body_color": Color(0.07, 0.07, 0.08), ## VENUES 2.8: dark paint.
@@ -799,10 +810,15 @@ const SIGNS_T3: Array[Dictionary] = [
 		"id": "blue_fish_poke",
 		"venue": "Blue Fish Poke Bowl",
 		"form": "box",
-		"body": "placeholder:blue_fish_poke",
+		## (T-302) placeholder → massing: the fixup box that stood 2.5 m proud
+		## of the row is gone with the kit-built 123-127 Welch front, so the sign
+		## hangs on that front's own street wall.
+		"body": "massing:way/241365815",
 		"face": "E",
 		"wall_u": 112.62,
-		"mount_y": 4.6,
+		## (T-302) 4.6 → 3.9: the bake box is 4 m tall and the brick band over
+		## the new window runs 3.2 to 4.5 m, so the box sits there.
+		"mount_y": 3.9,
 		"letter": 0.26, ## 8.938 × 0.26 = 2.32 ≤ 2.8.
 		"band": Vector3.ZERO,
 		"body_color": Color(0, 0, 0, 0),

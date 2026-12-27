@@ -8,6 +8,13 @@
 ##   SKIP_BUILD=1 tools/deploy-web.sh # publish the existing build/web; stops if
 ##                                    # it is incomplete, never builds
 ##
+##   DEPLOY_UNCHECKED=1 tools/deploy-web.sh
+##                                    # production without the checks below
+##
+## Production takes only `main`, as pushed, with a full gate pass on record for
+## the same content (run `python tests/tools/box.py gate main`). A testing deploy
+## (DEPLOY_PATH ending in /testing) takes anything and says what it is.
+##
 ## Credentials live in the untracked .env.deploy at the repo root (never commit
 ## it): DEPLOY_HOST, DEPLOY_USER, DEPLOY_PASSWORD (the sudo credential for the
 ## root steps), DEPLOY_SSH_KEY (login key; recommended — without it ssh will
@@ -122,6 +129,39 @@ check_dns() {
 	fi
 	[ -n "$games" ] && log "DNS OK: ${games//$'\n'/ }" || log "DNS: no record — deploying ahead of DNS by explicit override"
 	DEPLOY_RESOLVED_IP="${games%%$'\n'*}"
+}
+
+# --- what is being deployed: production needs main, pushed, and a gate pass. ---
+# The gate runner (tools/gate-box.sh) records each full run as "<utc> <result>
+# <commit> <tree>" on the same box. The tree is what counts: a merge that changes
+# nothing keeps its pass. The newest record for a tree wins.
+check_source() {
+	local sha tree branch dirty="" bad="" verdict
+	sha="$(git rev-parse HEAD)" && tree="$(git rev-parse 'HEAD^{tree}')" \
+		|| fail "this is not a git checkout, so what it would deploy is unknown"
+	branch="$(git rev-parse --abbrev-ref HEAD)"
+	[ -z "$(git status --porcelain)" ] || dirty=" with uncommitted changes"
+	log "Source: $branch at ${sha:0:12}$dirty"
+	[ "$SKIP_BUILD" = "0" ] || log "note: SKIP_BUILD publishes the build that is already there; the source is not proof of what it holds"
+	case "${DEPLOY_PATH%/}" in */testing) return 0 ;; esac
+
+	[ "$branch" = "main" ] || bad+=$'\n'"  - the branch is $branch, not main"
+	[ -z "$dirty" ] || bad+=$'\n'"  - the checkout has uncommitted changes"
+	if ! git fetch --quiet origin main 2>/dev/null; then
+		bad+=$'\n'"  - origin/main could not be fetched to compare with"
+	elif [ "$sha" != "$(git rev-parse FETCH_HEAD)" ]; then
+		bad+=$'\n'"  - this commit is not what origin/main holds"
+	fi
+	verdict="$(ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "cat ~/gate-runs/results.log" 2>/dev/null \
+		| awk -v t="$tree" '$4 == t { v = $2 } END { print v }' || true)"
+	[ "$verdict" = "PASS" ] || bad+=$'\n'"  - no gate pass is on record for this commit (${verdict:-never gated}): python tests/tools/box.py gate main"
+
+	[ -n "$bad" ] || { log "Source OK: main, pushed, gates passed"; return 0; }
+	if [ "${DEPLOY_UNCHECKED:-0}" = "1" ]; then
+		log "WARNING: deploying to production anyway (DEPLOY_UNCHECKED=1):$bad"
+	else
+		fail "not deploying to production:$bad"$'\n'"  DEPLOY_UNCHECKED=1 deploys anyway."
+	fi
 }
 
 # --- a build is publishable when the page, the engine, the game and the town's
@@ -304,7 +344,7 @@ verify() {
 FIRST=0
 [ "${1:-}" = "--first" ] && FIRST=1
 
-for t in ssh scp tar curl python; do
+for t in git ssh scp tar curl python; do
 	command -v "$t" >/dev/null 2>&1 || fail "missing local tool: $t"
 done
 
@@ -318,6 +358,7 @@ if [ "$SKIP_BUILD" != "0" ]; then
 	check_build " — SKIP_BUILD is set, so nothing was built or published"
 fi
 
+check_source
 check_dns
 
 if [ "$SKIP_BUILD" != "0" ]; then

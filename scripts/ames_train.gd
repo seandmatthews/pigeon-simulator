@@ -328,10 +328,7 @@ func _build_schedule() -> void:
 func _build_rig() -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3.ONE
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 1.0
-	mesh.material = mat
+	mesh.material = AmesMaterials.matte()
 	_mm = MultiMesh.new()
 	_mm.transform_format = MultiMesh.TRANSFORM_3D
 	_mm.use_colors = true
