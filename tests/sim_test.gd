@@ -316,6 +316,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_updraft_crossing) ## T-262 — spawn to downtown on one bar: the OFF leg, the seeded ON placements, the floor under the real bird.
 	await _run_scenario(_scenario_updraft_perf_budget) ## T-262 — the stream pool's structure, ranges, boxes, shadows, shader reads and the ledger poses' frustum count.
 	await _run_scenario(_scenario_edge_nudge_turns_home) ## T-023 — the prevention layer ahead of the guard: past the apron the course bends home.
+	await _run_scenario(_scenario_landing_heading_survives_drift) ## T-314 — float drift from a long flight must not turn the landed bird north.
 	await _run_scenario(_scenario_hunger_drain)
 	await _run_scenario(_scenario_hunger_game_over)
 	await _run_scenario(_scenario_bread_eating)
@@ -18753,6 +18754,23 @@ func _expected_sign_plaque(city: City, info: Dictionary) -> Transform3D:
 
 ## The hunger clock ticks in flight, visibly faster while flapping than while
 ## gliding, and slowest of all while resting grounded.
+## (T-314) A long flight leaves the bird's basis very slightly stretched. The
+## ground's levelling step must still start from the heading it landed on: with
+## the drift unhandled, Basis.slerp logs an engine error and starts from
+## identity, so one step throws the bird tens of degrees towards north.
+func _scenario_landing_heading_survives_drift() -> void:
+	const YAW_DEG := 120.0
+	await _set_up(false, Vector3(0.0, 0.4, 0.0), Vector3.ZERO, YAW_DEG)
+	var clean := Basis(Vector3.UP, deg_to_rad(YAW_DEG)) * Basis(Vector3.RIGHT, -0.2)
+	_player.transform.basis = Basis(clean.x * 1.0004, clean.y, clean.z)
+	_player._level_attitude(1.0 / 60.0)
+	var fwd := -_player.transform.basis.z
+	var off_deg := absf(rad_to_deg(angle_difference(deg_to_rad(YAW_DEG), atan2(-fwd.x, -fwd.z))))
+	_check("landing_heading_survives_drift", off_deg < 0.5,
+			"one levelling step turned the landed bird %.2f deg off its heading (bar < 0.5)" % off_deg)
+	await _set_up(false, Vector3(0.0, 0.4, 0.0), Vector3.ZERO)
+
+
 func _scenario_hunger_drain() -> void:
 	var hunger := Hunger.new()
 	hunger.player = _player

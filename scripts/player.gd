@@ -582,16 +582,17 @@ func _waddle(delta: float) -> void:
 ## old easing scale (ground_level_rate 6.0 ≈ 0.1 per 60 Hz frame, the old step
 ## clamp) so the waddle keeps its smooth right-up rather than a snap, but the
 ## terminal state is now exactly upright — measured roll and pitch 0, yaw
-## whatever the waddle turn left. Basis.slerp needs orthonormal inputs (the
-## player basis only ever receives rotations) and the trailing
-## .orthonormalized() re-pins the basis against accumulated float drift.
+## whatever the waddle turn left. Basis.slerp needs orthonormal inputs: a long
+## flight's rotations add up to enough float drift that it refuses the basis and
+## starts from identity, which turns the landed bird to face north. So the
+## basis is orthonormalized before the slerp as well as after it.
 func _level_attitude(delta: float) -> void:
 	var fwd := -transform.basis.z
 	var flat := Vector3(fwd.x, 0.0, fwd.z)
 	if flat.length_squared() > 0.000001:  # a vertical nose cannot stand on a floor; guard the skid anyway
 		var yaw := atan2(-flat.x, -flat.z)  # Basis(UP, yaw).z == (sin yaw, 0, cos yaw) == -fwd_flat
 		var level := Basis(Vector3.UP, yaw)
-		transform.basis = transform.basis.slerp(level, clampf(ground_level_rate * delta, 0.0, 1.0)).orthonormalized()
+		transform.basis = transform.basis.orthonormalized().slerp(level, clampf(ground_level_rate * delta, 0.0, 1.0)).orthonormalized()
 
 
 ## The presentation (T-011) mirrors this state machine every physics frame:
