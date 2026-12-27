@@ -1,6 +1,6 @@
 # T-316 — Production can be deployed from any branch, tested or not
 
-- **Status:** doing · **Category:** platform · **Value (1-5):** 4 · **Risk (1-5):** 2
+- **Status:** done · **Category:** platform · **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** T-313 (the gate's record)
 - **Refs:** `tools/deploy-web.sh` · `tools/gate-box.sh` · T-306, T-307
 
@@ -21,11 +21,13 @@ uncommitted edits, would have gone live without a word.
 - [x] Refused: never gated, gate failed, uncommitted changes, another branch, not pushed
 - [x] Accepted: pushed `main` with a pass; any branch to the testing site; the override
 - [x] A refused deploy builds and publishes nothing
-- [ ] A full gate run writes its record
+- [x] A full gate run writes its record
 
 ## Record (2026-12-26)
 
 - Run in a scratch checkout with `ssh`, `scp`, `curl` and DNS replaced by stand-ins that log calls.
+- The gate run on `50b8b01`: PASS, 219 checks, 57 fps on average and 46 in the slowest second,
+  and one line in `results.log`.
 - The next production deploy needs `python tests/tools/box.py gate main` first: no pass is on
   record for the current `main`.
 - `SKIP_BUILD=1` publishes a build made earlier, and the script cannot tell which commit it came

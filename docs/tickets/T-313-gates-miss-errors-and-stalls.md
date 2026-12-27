@@ -1,6 +1,6 @@
 # T-313 — The gates pass over engine errors and stalls
 
-- **Status:** doing · **Category:** dev-tooling · **Value (1-5):** 4 · **Risk (1-5):** 2
+- **Status:** done · **Category:** dev-tooling · **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** T-314 (the one real error the new scan found)
 - **Refs:** `tools/gate-box.sh` · `tests/autoplay.gd` · `VERIFICATION.md` · T-257 (the script error scan)
 
@@ -21,8 +21,8 @@ frame rate, which hides a stall. The guide named one of the four checks that mea
 ## Acceptance criteria
 
 - [x] The scan reports an unannounced engine error and accepts an announced one
-- [ ] Gate 2 prints the slowest second and fails below the floor
-- [ ] Gates 1, 1b and 2 green on the box
+- [x] Gate 2 prints the slowest second and fails below the floor
+- [x] Gates 1, 1b and 2 green on the box
 
 ## Record (2026-12-26)
 
@@ -32,5 +32,7 @@ frame rate, which hides a stall. The guide named one of the four checks that mea
   the landing fault of T-314.
 - A robot flight: 58 fps on average, 46 in the slowest second. The three seconds after the start and
   after the restart are left out, so a stall there is not judged.
+- The official gate run on `50b8b01`: PASS, 219 checks, 57 fps on average and 46 in the slowest second. The failing side of the
+  slow-second floor was read through, not run.
 - The invisible woods of T-312 would still pass: Godot prints nothing when it drops a MultiMesh
   buffer. `woods_where_mapped` and the landmark camera cover that.

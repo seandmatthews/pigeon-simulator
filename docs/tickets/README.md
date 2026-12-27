@@ -679,8 +679,8 @@ churn, WebGL2 first-use shader compile hitches, and the stock 39.5 MB `index.was
 | T-306 | [A production deploy deletes the testing site](T-306-production-deploy-deletes-testing.md) | platform | 4 | 1 | done |
 | T-307 | [`SKIP_BUILD=1` starts a build when there is none](T-307-skip-build-never-builds.md) | platform | 3 | 1 | done |
 | T-308 | [Every parked car drives off half a second into a run](T-308-parked-cars-drive-off.md) | gameplay | 4 | 3 | doing |
-| T-313 | [The gates pass over engine errors and stalls](T-313-gates-miss-errors-and-stalls.md) | dev-tooling | 4 | 2 | doing |
+| T-313 | [The gates pass over engine errors and stalls](T-313-gates-miss-errors-and-stalls.md) | dev-tooling | 4 | 2 | done |
 | T-314 | [After a long flight, landing can snap the bird round to face north](T-314-landing-snaps-north-after-long-flight.md) | flight-control | 3 | 1 | done |
 | T-315 | [The parallel sim runner and the landmark camera are one command each](T-315-suite-and-camera-tools.md) | dev-tooling | 4 | 1 | done |
-| T-316 | [Production can be deployed from any branch, tested or not](T-316-deploy-guard.md) | platform | 4 | 2 | doing |
+| T-316 | [Production can be deployed from any branch, tested or not](T-316-deploy-guard.md) | platform | 4 | 2 | done |
 | T-317 | [Six probes are broken, and two gate scripts start Godot on the owner's desktop](T-317-old-probes-and-desktop-gates.md) | dev-tooling | 2 | 1 | done |
