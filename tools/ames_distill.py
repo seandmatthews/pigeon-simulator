@@ -2601,6 +2601,14 @@ SCRUB_CHANCE = 0.5            ## ...and half as dense
 CLUMP_CLEAR_M = 10.0          ## centre to any pavement edge, wall, shore or lot line
 CLUMP_TREE_CLEAR_M = 11.0     ## centre to a tree the pack already carries
 LC_CELL = 40.0                ## the keep-out index's cell
+## (T-302) Ames High's stadium in game metres, as scripts/landmarks/ames_high.gd
+## builds it: the centre of the football pitch OSM maps (way 199421736), the
+## turn of its long axis from east toward south in degrees, half the straights'
+## length and the outer radius of the eight lanes round it; then how far the
+## stands and their roof reach past that ring. OSM holds the pitch alone, so
+## without this the woods stand on the track and through the stands.
+AMES_HIGH_STADIUM = (1289.6, -1781.9, 19.75, 46.0, 45.5)
+AMES_HIGH_STAND_M = 13.5
 
 
 def _core_box_local():
@@ -2609,6 +2617,23 @@ def _core_box_local():
             -(CORE[3] - ORIGIN_LAT) * M_PER_DEG_LAT,
             (CORE[2] - ORIGIN_LON) * M_PER_DEG_LON,
             -(CORE[1] - ORIGIN_LAT) * M_PER_DEG_LAT)
+
+
+def _ames_high_ring(segments=24):
+    """(T-302) The outer edge of Ames High's track: two straights joined by
+    semicircles, as the landmark draws it, in game metres."""
+    cx, cz, turn, half, radius = AMES_HIGH_STADIUM
+    a = math.radians(turn)
+    dx, dz = math.cos(a), math.sin(a)    ## down the pitch's axis, toward its east end
+    nx, nz = -math.sin(a), math.cos(a)   ## across it, toward the south-east straight
+    pts = []
+    for end, start in ((1.0, -90.0), (-1.0, 90.0)):
+        for i in range(segments + 1):
+            t = math.radians(start + 180.0 * i / segments)
+            along = end * half + math.cos(t) * radius
+            across = math.sin(t) * radius
+            pts.append((cx + dx * along + nx * across, cz + dz * along + nz * across))
+    return pts
 
 
 def _lc_dedup(ring):
@@ -3289,6 +3314,9 @@ def build_landcover(nodes, ways, rels, parks, water, streets, buildings, trees,
             keep.ring([tuple(p) for p in lot["polygon"]], CLUMP_CLEAR_M)
     for pitch in pitches:
         keep.ring(pitch["ring"], CLUMP_CLEAR_M)
+    ## (T-302) The ring of Ames High's track, turned with its pitch: nothing
+    ## inside it, and nothing within the stands' reach and the clearance of it.
+    keep.ring(_ames_high_ring(), CLUMP_CLEAR_M + AMES_HIGH_STAND_M)
     for b in buildings:
         c = b.get("centroid")
         if not c:
@@ -3890,9 +3918,11 @@ CENSUS_PINNED = {
                                  # 23 farmland / 3 wetland + Ada Hayden's park
                                  # as prairie + Brookside's 4 infields × 2 discs
                                  # (landcover_polygons)
-    "landcover_clumps": 7657,    # T-312: the woods' clump centres off the
+    "landcover_clumps": 7646,    # T-312: the woods' clump centres off the
                                  # 24 m lattice under the keep-outs (1,090 on
-                                 # the fringe, 31 scrub) — a keep-out moved if so
+                                 # the fringe, 31 scrub) — a keep-out moved if so.
+                                 # T-302: 7657 - 11; Ames High's track and
+                                 # stands are a keep-out now (AMES_HIGH_STADIUM)
 }
 
 
