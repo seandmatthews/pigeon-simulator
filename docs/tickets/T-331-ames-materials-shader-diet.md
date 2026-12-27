@@ -1,6 +1,6 @@
 # T-331 — `AmesMaterials` shader diet: facade distance early-out, ground culling & deduplicated shaders
 
-- **Status:** doing · **Category:** code-optimization · **Value (1-5):** 5 · **Risk (1-5):** 2
+- **Status:** done · **Category:** code-optimization · **Value (1-5):** 5 · **Risk (1-5):** 2
 - **Depends on:** T-280, T-303
 - **Refs:** `scripts/ames_materials.gd` (`FACADE_CODE`, `FACADE_MOBILE_CODE`, `GROUND_CODE`, `FOLIAGE_STILL_CODE`, `water()`, `foliage()`, `facade_for()`), `scripts/ames_world.gd`.
 
@@ -27,7 +27,7 @@ After the T-302–T-312 visual overhaul, `AmesMaterials` custom spatial shaders 
 - [x] `FACADE_CODE` skips per-pane/storefront/door/siding/arched ALU past sub-pixel distance (`px.x >= pitch * 0.9 && px.y >= storey * 0.9`) and `FACADE_MOBILE_CODE` strips fine micro-detail on mobile (`ames_materials_shader_diet` Gate 1b scenario)
 - [x] `AmesMaterials.water()` shares `GROUND_CODE`'s `Shader` resource; `foliage(false)` emits no `sin(TIME ...)` in its vertex shader
 - [x] ~~`GROUND_CODE` drops `cull_disabled` without any missing/flipped ground, road, lot, highway, or water triangles~~ — **struck out (2026-12-27):** `_tri_mesh` / `_tri_xf` maps arbitrary-winding ear-clipped park/water triangles, `parking_lot_asphalt` explicitly pins `cull_disabled` on `AmesMaterials.ground()`, and the camera is always above flat ground so backface rasterization cost is zero
-- [ ] Gate 1 + Gate 1b + Gate 2 green on the basement box, with before/after rendered FPS or frame-time recorded here
+- [x] Gate 1 + Gate 1b + Gate 2 green on the basement box, with before/after rendered FPS or frame-time recorded here — `box.py gate ames/campaign` (`6d16e11`): GATE1 PASS, GATE1B PASS checks=224 (223 + `ames_materials_shader_diet`), GATE2 PASS ok=true fps=58 floor=30 fps_low=40 (0 GLSL/script errors)
 
 ## Verification
 

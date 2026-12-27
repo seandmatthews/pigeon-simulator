@@ -710,7 +710,7 @@ on the basement box (`city_nodes=7,262`, `gi=4,279`, `no_range=184`, `shadow=1,9
 
 | ID | Ticket | Category | Value | Risk | Status |
 | -- | ------ | -------- | ----- | ---- | ------ |
-| T-331 | [`AmesMaterials` shader diet: facade distance early-out, ground culling & deduplicated shaders](T-331-ames-materials-shader-diet.md) | code-optimization | 5 | 2 | doing |
+| T-331 | [`AmesMaterials` shader diet: facade distance early-out, ground culling & deduplicated shaders](T-331-ames-materials-shader-diet.md) | code-optimization | 5 | 2 | done |
 | T-332 | [Draw-call & scene-node consolidation in `Landcover`, `Intersections`, and `StreetBlades`](T-332-landcover-intersection-blade-batching.md) | code-optimization | 4 | 2 | proposed |
 | T-333 | [Range-cull the 184 infinite-distance `GeometryInstance3D`s behind the T-330 haze](T-333-range-cull-unranged-world-geometry.md) | code-optimization | 4 | 1 | proposed |
 | T-334 | [Skip discarded record builds on streamed chunk mounts & bulk-write `_build_trees()`](T-334-streamed-mount-skip-records-and-tree-buffer.md) | code-optimization | 4 | 1 | proposed |
