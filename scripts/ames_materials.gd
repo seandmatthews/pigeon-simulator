@@ -183,11 +183,15 @@ void fragment() {
 		// A coping round the edge and a faint seam grid, so a flat roof has scale.
 		vec2 edge = min(at, face_size - at);
 		float rim = 1.0 - smoothstep(0.5 - px.x, 0.5 + px.x, min(edge.x, edge.y));
-		vec2 grid = abs(fract(at / 6.0) - 0.5) * 6.0;
-		float seam = max(1.0 - smoothstep(0.06, 0.06 + px.x, 3.0 - grid.x),
-				1.0 - smoothstep(0.06, 0.06 + px.y, 3.0 - grid.y));
-		seam *= 1.0 - smoothstep(0.2, 0.8, px.x);
-		color = mix(roof_color * (1.0 - 0.12 * seam), trim_color, rim * 0.8);
+		if (px.x < 0.8) {
+			vec2 grid = abs(fract(at / 6.0) - 0.5) * 6.0;
+			float seam = max(1.0 - smoothstep(0.06, 0.06 + px.x, 3.0 - grid.x),
+					1.0 - smoothstep(0.06, 0.06 + px.y, 3.0 - grid.y));
+			seam *= 1.0 - smoothstep(0.2, 0.8, px.x);
+			color = mix(roof_color * (1.0 - 0.12 * seam), trim_color, rim * 0.8);
+		} else {
+			color = mix(roof_color, trim_color, rim * 0.8);
+		}
 	} else {
 		float w = face_size.x;
 		float h = face_size.y;
@@ -198,14 +202,9 @@ void fragment() {
 		bool curtain = style > 2.5 && style < 3.5;
 		bool ribbon = style > 1.5 && style < 2.5;
 
-		float level = floor(at.y / storey);
 		float bay = house ? 3.4 : (few ? 9.0 : (curtain ? 2.4 : (ribbon ? 4.8 : 3.6)));
 		float bays = max(1.0, floor((w - 0.6) / bay));
 		float pitch = w / bays;
-		float column = floor(at.x / pitch);
-		float dx = at.x - (column + 0.5) * pitch;
-		float sill = at.y - level * storey;
-
 		vec2 half_win = house ? vec2(0.55, 0.72) : vec2(0.8, min(1.0, storey * 0.27));
 		float mid = storey * 0.54;
 		if (ribbon) {
@@ -217,68 +216,227 @@ void fragment() {
 			half_win = vec2(1.4, 0.55);
 			mid = storey * 0.72;
 		}
-		float dy = sill - mid;
-		float top = half_win.y;
-		if (arched) {
-			// The head of the window curves down toward its jambs.
-			top += half_win.x * 0.7 * (sqrt(max(0.0, 1.0 - dx * dx / (half_win.x * half_win.x))) - 0.4);
-		}
-		float win_y = dy > 0.0 ? dy * half_win.y / top : dy;
-		// Whole storeys only, and no glass where the wall is too short for it.
-		float fits = step((level + 1.0) * storey, h + 0.25) * step(0.5, style) * step(1.8, w);
-		float glass = span(dx, half_win.x, pitch, px.x) * span(win_y, half_win.y, storey, px.y) * fits;
+		float fits_base = step(0.5, style) * step(1.8, w);
 		float frame_w = house ? 0.14 : 0.2;
-		float frame = curtain ? 0.0 : span(dx, half_win.x + frame_w, pitch, px.x)
-				* span(win_y, half_win.y + frame_w, storey, px.y) * fits;
-		float near = 1.0 - smoothstep(0.08, 0.35, px.x);
-
-		float pane = hash21(vec2(column, level) + seed * 91.7);
-		vec3 pane_color = mix(vec3(0.24, 0.33, 0.41), vec3(0.44, 0.58, 0.67), pane);
-		pane_color = mix(pane_color, vec3(0.81, 0.71, 0.53), step(0.93, pane) * near);
-		float bar = (1.0 - smoothstep(0.03, 0.03 + px.x, abs(dx)))
-				* near * (house || arched ? 1.0 : 0.0);
-		pane_color = mix(pane_color, trim_color, bar);
-
-		if (house) {
-			// Lap siding: a soft shadow line every 30 cm.
-			color *= 1.0 - 0.07 * near * smoothstep(0.75, 1.0, fract(at.y / 0.3));
+		// (T-331) Far early-out: once a single pixel spans more than a full bay
+		// and storey (px >= 0.9 * period and near == 0), span() has converged to
+		// its exact analytical area average — skip per-pane hash21, arched sqrt,
+		// lap siding, mullions, storefront awnings and front doors.
+		if (px.x >= pitch * 0.9 && px.y >= storey * 0.9) {
+			float glass = min(2.0 * half_win.x / pitch, 1.0)
+					* min(2.0 * half_win.y / storey, 1.0) * fits_base;
+			float frame = curtain ? 0.0
+					: min(2.0 * (half_win.x + frame_w) / pitch, 1.0)
+					* min(2.0 * (half_win.y + frame_w) / storey, 1.0) * fits_base;
+			if (!house) {
+				float base = 1.0 - smoothstep(0.7, 0.7 + px.y, at.y);
+				float coping = smoothstep(h - 0.75, h - 0.75 + px.y, at.y);
+				color = mix(color, trim_color, max(base * 0.55, coping * 0.9));
+			}
+			color = mix(color, trim_color, frame);
+			color = mix(color, vec3(0.34, 0.455, 0.54), glass);
+			gloss = glass;
 		} else {
-			// Base course and coping.
-			float base = 1.0 - smoothstep(0.7, 0.7 + px.y, at.y);
-			float coping = smoothstep(h - 0.75, h - 0.75 + px.y, at.y);
-			color = mix(color, trim_color, max(base * 0.55, coping * 0.9));
-		}
-		color = mix(color, trim_color, frame);
-		color = mix(color, pane_color, glass);
-		gloss = glass;
+			float level = floor(at.y / storey);
+			float column = floor(at.x / pitch);
+			float dx = at.x - (column + 0.5) * pitch;
+			float sill = at.y - level * storey;
+			float dy = sill - mid;
+			float top = half_win.y;
+			if (arched) {
+				// The head of the window curves down toward its jambs.
+				top += half_win.x * 0.7 * (sqrt(max(0.0, 1.0 - dx * dx / (half_win.x * half_win.x))) - 0.4);
+			}
+			float win_y = dy > 0.0 ? dy * half_win.y / top : dy;
+			// Whole storeys only, and no glass where the wall is too short for it.
+			float fits = step((level + 1.0) * storey, h + 0.25) * fits_base;
+			float glass = span(dx, half_win.x, pitch, px.x) * span(win_y, half_win.y, storey, px.y) * fits;
+			float frame = curtain ? 0.0 : span(dx, half_win.x + frame_w, pitch, px.x)
+					* span(win_y, half_win.y + frame_w, storey, px.y) * fits;
+			float near = 1.0 - smoothstep(0.08, 0.35, px.x);
 
-		if (shop && level < 0.5 && w > 3.0) {
-			// Street level: glass between piers, a sign band, a striped awning.
-			float front = floor(w / 7.0 + 0.5);
-			front = max(front, 1.0);
-			float front_w = w / front;
-			float unit = floor(at.x / front_w);
-			float fx = at.x - (unit + 0.5) * front_w;
-			float open = span(fx, front_w * 0.5 - 0.45, front_w, px.x);
-			float show = open * step(0.6, at.y) * step(at.y, 2.7);
-			float pick = hash21(vec2(unit, seed * 57.0));
-			vec3 awning = pick < 0.25 ? vec3(0.70, 0.23, 0.25)
-					: (pick < 0.5 ? vec3(0.22, 0.48, 0.38)
-					: (pick < 0.75 ? vec3(0.25, 0.40, 0.60) : vec3(0.84, 0.62, 0.22)));
-			float stripe = step(0.5, fract(at.x / 0.9));
-			awning = mix(awning, vec3(0.94, 0.92, 0.87), stripe * near);
-			color = mix(color, trim_color * 0.9, step(at.y, storey));
-			color = mix(color, vec3(0.29, 0.38, 0.44) + 0.12 * pick, show);
-			color = mix(color, awning, open * step(2.7, at.y) * step(at.y, 3.35));
-			gloss = max(gloss * step(storey, at.y), show);
-		} else if (house && level < 0.5) {
-			// One front door, on a face picked by the seed.
-			float door_x = w * (0.3 + 0.4 * seed);
-			float door = (1.0 - smoothstep(0.5, 0.5 + px.x, abs(at.x - door_x)))
-					* step(at.y, 2.1) * step(4.0, w);
-			vec3 paint = seed < 0.33 ? vec3(0.70, 0.25, 0.22)
-					: (seed < 0.66 ? vec3(0.25, 0.44, 0.57) : vec3(0.31, 0.54, 0.41));
-			color = mix(color, paint, door * near);
+			float pane = hash21(vec2(column, level) + seed * 91.7);
+			vec3 pane_color = mix(vec3(0.24, 0.33, 0.41), vec3(0.44, 0.58, 0.67), pane);
+			if (near > 0.001) {
+				pane_color = mix(pane_color, vec3(0.81, 0.71, 0.53), step(0.93, pane) * near);
+				if (house || arched) {
+					float bar = (1.0 - smoothstep(0.03, 0.03 + px.x, abs(dx))) * near;
+					pane_color = mix(pane_color, trim_color, bar);
+				}
+			}
+
+			if (house) {
+				if (near > 0.001) {
+					// Lap siding: a soft shadow line every 30 cm.
+					color *= 1.0 - 0.07 * near * smoothstep(0.75, 1.0, fract(at.y / 0.3));
+				}
+			} else {
+				// Base course and coping.
+				float base = 1.0 - smoothstep(0.7, 0.7 + px.y, at.y);
+				float coping = smoothstep(h - 0.75, h - 0.75 + px.y, at.y);
+				color = mix(color, trim_color, max(base * 0.55, coping * 0.9));
+			}
+			color = mix(color, trim_color, frame);
+			color = mix(color, pane_color, glass);
+			gloss = glass;
+
+			if (shop && level < 0.5 && w > 3.0) {
+				// Street level: glass between piers, a sign band, a striped awning.
+				float front = floor(w / 7.0 + 0.5);
+				front = max(front, 1.0);
+				float front_w = w / front;
+				float unit = floor(at.x / front_w);
+				float fx = at.x - (unit + 0.5) * front_w;
+				float open = span(fx, front_w * 0.5 - 0.45, front_w, px.x);
+				float show = open * step(0.6, at.y) * step(at.y, 2.7);
+				float pick = hash21(vec2(unit, seed * 57.0));
+				vec3 awning = pick < 0.25 ? vec3(0.70, 0.23, 0.25)
+						: (pick < 0.5 ? vec3(0.22, 0.48, 0.38)
+						: (pick < 0.75 ? vec3(0.25, 0.40, 0.60) : vec3(0.84, 0.62, 0.22)));
+				if (near > 0.001) {
+					float stripe = step(0.5, fract(at.x / 0.9));
+					awning = mix(awning, vec3(0.94, 0.92, 0.87), stripe * near);
+				}
+				color = mix(color, trim_color * 0.9, step(at.y, storey));
+				color = mix(color, vec3(0.29, 0.38, 0.44) + 0.12 * pick, show);
+				color = mix(color, awning, open * step(2.7, at.y) * step(at.y, 3.35));
+				gloss = max(gloss * step(storey, at.y), show);
+			} else if (house && level < 0.5 && near > 0.001) {
+				// One front door, on a face picked by the seed.
+				float door_x = w * (0.3 + 0.4 * seed);
+				float door = (1.0 - smoothstep(0.5, 0.5 + px.x, abs(at.x - door_x)))
+						* step(at.y, 2.1) * step(4.0, w);
+				vec3 paint = seed < 0.33 ? vec3(0.70, 0.25, 0.22)
+						: (seed < 0.66 ? vec3(0.25, 0.44, 0.57) : vec3(0.31, 0.54, 0.41));
+				color = mix(color, paint, door * near);
+			}
+		}
+	}
+	ALBEDO = authored(color, OUTPUT_IS_SRGB);
+	ROUGHNESS = mix(1.0, 0.35, gloss);
+	SPECULAR = mix(0.1, 0.5, gloss);
+}
+"
+
+## (T-331) Streamlined mobile facade shader: preserves building windows, glass
+## specular, trim frames, storefronts and roof rims while dropping fine
+## micro-detail (arched sqrt, mullion bars, lap siding, roof seam grid, front
+## doors, awning stripes) to cut fragment ALU and register pressure on mobile
+## WebGL2 tile GPUs.
+const FACADE_MOBILE_CODE := "
+shader_type spatial;
+
+uniform vec3 trims[8];
+uniform vec3 roofs[8];
+
+varying flat vec3 wall_color;
+varying flat vec3 trim_color;
+varying flat vec3 roof_color;
+varying flat vec2 face_size;
+varying flat float storey;
+varying flat float style;
+varying flat float seed;
+varying flat float is_roof;
+varying vec2 at;
+" + AUTHORED + "
+float span(float d, float half_w, float period, float px) {
+	float crisp = 1.0 - smoothstep(half_w - px * 0.5, half_w + px * 0.5, abs(d));
+	return mix(crisp, min(2.0 * half_w / period, 1.0), smoothstep(0.35, 0.9, px / period));
+}
+
+void vertex() {
+	vec3 size = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz),
+			length(MODEL_MATRIX[2].xyz));
+	vec3 m = (VERTEX + 0.5) * size;
+	is_roof = step(0.5, abs(NORMAL.y));
+	if (is_roof > 0.5) {
+		at = m.xz;
+		face_size = size.xz;
+	} else if (abs(NORMAL.x) > 0.5) {
+		at = m.zy;
+		face_size = size.zy;
+	} else {
+		at = m.xy;
+		face_size = size.xy;
+	}
+	storey = INSTANCE_CUSTOM.x;
+	style = INSTANCE_CUSTOM.y;
+	int pair = int(INSTANCE_CUSTOM.z + 0.5);
+	trim_color = trims[pair / 8];
+	roof_color = roofs[pair - (pair / 8) * 8];
+	seed = INSTANCE_CUSTOM.w;
+	wall_color = COLOR.rgb * (0.97 + 0.06 * seed);
+}
+
+void fragment() {
+	vec2 px = max(fwidth(at), vec2(0.001));
+	vec3 color = wall_color;
+	float gloss = 0.0;
+	if (is_roof > 0.5) {
+		vec2 edge = min(at, face_size - at);
+		float rim = 1.0 - smoothstep(0.5 - px.x, 0.5 + px.x, min(edge.x, edge.y));
+		color = mix(roof_color, trim_color, rim * 0.8);
+	} else {
+		float w = face_size.x;
+		float h = face_size.y;
+		bool house = style > 6.5;
+		bool few = style > 5.5 && !house;
+		bool shop = style > 4.5 && style < 5.5;
+		bool curtain = style > 2.5 && style < 3.5;
+		bool ribbon = style > 1.5 && style < 2.5;
+
+		float bay = house ? 3.4 : (few ? 9.0 : (curtain ? 2.4 : (ribbon ? 4.8 : 3.6)));
+		float bays = max(1.0, floor((w - 0.6) / bay));
+		float pitch = w / bays;
+		vec2 half_win = house ? vec2(0.55, 0.72) : vec2(0.8, min(1.0, storey * 0.27));
+		float mid = storey * 0.54;
+		if (ribbon) {
+			half_win = vec2(pitch * 0.47, storey * 0.23);
+		} else if (curtain) {
+			half_win = vec2(pitch * 0.46, storey * 0.44);
+			mid = storey * 0.5;
+		} else if (few) {
+			half_win = vec2(1.4, 0.55);
+			mid = storey * 0.72;
+		}
+		float fits_base = step(0.5, style) * step(1.8, w);
+		float frame_w = house ? 0.14 : 0.2;
+		if (px.x >= pitch * 0.9 && px.y >= storey * 0.9) {
+			float glass = min(2.0 * half_win.x / pitch, 1.0)
+					* min(2.0 * half_win.y / storey, 1.0) * fits_base;
+			float frame = curtain ? 0.0
+					: min(2.0 * (half_win.x + frame_w) / pitch, 1.0)
+					* min(2.0 * (half_win.y + frame_w) / storey, 1.0) * fits_base;
+			color = mix(color, trim_color, frame);
+			color = mix(color, vec3(0.34, 0.455, 0.54), glass);
+			gloss = glass;
+		} else {
+			float level = floor(at.y / storey);
+			float column = floor(at.x / pitch);
+			float dx = at.x - (column + 0.5) * pitch;
+			float dy = (at.y - level * storey) - mid;
+			float fits = step((level + 1.0) * storey, h + 0.25) * fits_base;
+			float glass = span(dx, half_win.x, pitch, px.x) * span(dy, half_win.y, storey, px.y) * fits;
+			float frame = curtain ? 0.0 : span(dx, half_win.x + frame_w, pitch, px.x)
+					* span(dy, half_win.y + frame_w, storey, px.y) * fits;
+			if (!house) {
+				float base = 1.0 - smoothstep(0.7, 0.7 + px.y, at.y);
+				float coping = smoothstep(h - 0.75, h - 0.75 + px.y, at.y);
+				color = mix(color, trim_color, max(base * 0.55, coping * 0.9));
+			}
+			color = mix(color, trim_color, frame);
+			color = mix(color, mix(vec3(0.28, 0.38, 0.46), vec3(0.42, 0.55, 0.64), fract(seed * 7.3 + column * 0.37)), glass);
+			gloss = glass;
+			if (shop && level < 0.5 && w > 3.0) {
+				float front = max(1.0, floor(w / 7.0 + 0.5));
+				float front_w = w / front;
+				float fx = at.x - (floor(at.x / front_w) + 0.5) * front_w;
+				float open = span(fx, front_w * 0.5 - 0.45, front_w, px.x);
+				float show = open * step(0.6, at.y) * step(at.y, 2.7);
+				color = mix(color, trim_color * 0.9, step(at.y, storey));
+				color = mix(color, vec3(0.35, 0.44, 0.50), show);
+				gloss = max(gloss * step(storey, at.y), show);
+			}
 		}
 	}
 	ALBEDO = authored(color, OUTPUT_IS_SRGB);
@@ -315,6 +473,22 @@ void fragment() {
 }
 "
 
+## (T-331) Static mobile foliage shader: compiles out TIME/sin() vertex math
+## completely when sway is off instead of branching on sway_amp at runtime.
+const FOLIAGE_STILL_CODE := "
+shader_type spatial;
+" + AUTHORED + "
+void vertex() {
+	COLOR.rgb = authored(COLOR.rgb, OUTPUT_IS_SRGB);
+}
+
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+}
+"
+
 static var _cache: Dictionary = {}
 
 
@@ -330,7 +504,13 @@ static func matte_two_sided() -> ShaderMaterial:
 
 
 static func facade() -> ShaderMaterial:
-	var mat := _shared("facade", FACADE_CODE)
+	return facade_for(Game.is_mobile())
+
+
+static func facade_for(mobile: bool) -> ShaderMaterial:
+	var key := "facade_mobile" if mobile else "facade"
+	var code := FACADE_MOBILE_CODE if mobile else FACADE_CODE
+	var mat := _shared(key, code)
 	if mat.get_shader_parameter("trims") == null:
 		mat.set_shader_parameter("trims", _raw(TRIMS))
 		mat.set_shader_parameter("roofs", _raw(ROOFS))
@@ -349,10 +529,17 @@ static func landmark() -> ShaderMaterial:
 	return mat
 
 
+## (T-331) Shares GROUND_CODE's compiled Shader resource (distinct material
+## uniforms, zero duplicate WebGL2 shader compilation).
 static func water(roughness: float) -> ShaderMaterial:
-	var mat := _shared("water", GROUND_CODE)
+	var key := "water_%.3f" % roughness
+	if _cache.has(key):
+		return _cache[key]
+	var mat := ShaderMaterial.new()
+	mat.shader = ground().shader
 	mat.set_shader_parameter("roughness", roughness)
 	mat.set_shader_parameter("specular", 0.5)
+	_cache[key] = mat
 	return mat
 
 
@@ -362,12 +549,12 @@ static func plate(color: Color) -> ShaderMaterial:
 	return mat
 
 
-## `sway` off freezes the crowns: phones skip the per-vertex trigonometry.
+## `sway` off freezes the crowns with a sway-free vertex shader (T-331): phones
+## skip compiling and executing the per-vertex TIME trigonometry.
 static func foliage(sway: bool) -> ShaderMaterial:
-	var mat := _shared("foliage" if sway else "foliage_still", FOLIAGE_CODE)
 	if not sway:
-		mat.set_shader_parameter("sway_amp", 0.0)
-	return mat
+		return _shared("foliage_still", FOLIAGE_STILL_CODE)
+	return _shared("foliage", FOLIAGE_CODE)
 
 
 ## One building's `INSTANCE_CUSTOM` for `facade()`: storey height, window

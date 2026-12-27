@@ -279,6 +279,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_reiman_gardens_dims) ## T-204 — the gardens' data, bake slot, 8 butterflies and plaque.
 	await _run_scenario(_scenario_wildlife_train_trims) ## T-298 — the train's cursor seek is the old walk exactly and its cull box follows it; the swans and butterflies draw in nine shared calls where they drew seventy, their geometry what it was.
 	await _run_scenario(_scenario_shader_prewarm) ## T-299 — the boot shader prewarm covers dynamic VFX + custom shaders, shares AmesUpdrafts.stream_shader(), and leaves zero leaked nodes or group entries after stepped boot.
+	await _run_scenario(_scenario_ames_materials_shader_diet) ## T-331 — water shares ground's compiled Shader, still foliage compiles out TIME/sin(), and facade carries far early-out + streamlined mobile variant.
 	await _run_scenario(_scenario_r3_cutover_swap_set) ## T-196 — the R3 cutover: the ring's swap set complete (every hero ticket's slot swapped, zero orphan placeholders at hero positions), the supersede identity against the ring table, the honest LOD0 remainder intact.
 	await _run_scenario(_scenario_sign_text_legibility) ## T-197 — the sign capability: typology scenes at their pinned dims and letter heights, faces on the bundled OFL font at cap-true pixel sizes, the legibility budget locked per typology.
 	await _run_scenario(_scenario_credits_screen_content) ## T-197 — the credits screen: the three attribution classes (OSM, photos, font) live on the title screen.
@@ -30792,6 +30793,54 @@ func _scenario_shader_prewarm() -> void:
 			S, want_probes.size(), str(finished[0]),
 			get_tree().get_nodes_in_group("juice_effects").size() - juice_before,
 			get_tree().get_nodes_in_group("poops").size() - poops_before])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-331) AmesMaterials shader diet: verifies water reuses ground's compiled
+## Shader RID, still mobile foliage omits TIME/sin() vertex trigonometry,
+## desktop facade carries the sub-pixel far early-out, and mobile facade strips
+## fine micro-detail (arched sqrt, hash21, lap siding) while keeping trims/roofs.
+func _scenario_ames_materials_shader_diet() -> void:
+	const S := "ames_materials_shader_diet"
+	var bad := PackedStringArray()
+	var gmat := AmesMaterials.ground()
+	var wmat := AmesMaterials.water(AmesWorld.WATER_ROUGHNESS)
+	if gmat == null or wmat == null:
+		bad.append("ground or water material is null")
+	else:
+		if is_same(gmat, wmat):
+			bad.append("water and ground must be distinct ShaderMaterials for separate roughness/specular")
+		if not is_same(gmat.shader, wmat.shader):
+			bad.append("water does not share ground's compiled Shader resource")
+		if not is_equal_approx(float(wmat.get_shader_parameter("roughness")), AmesWorld.WATER_ROUGHNESS):
+			bad.append("water roughness uniform mismatch")
+	var f_sway := AmesMaterials.foliage(true)
+	var f_still := AmesMaterials.foliage(false)
+	if is_same(f_sway.shader, f_still.shader):
+		bad.append("foliage(false) still shares the sway Shader")
+	if f_still.shader.code.contains("TIME") or f_still.shader.code.contains("sin("):
+		bad.append("foliage(false) vertex shader still contains TIME/sin() sway code")
+	if not f_sway.shader.code.contains("sin("):
+		bad.append("foliage(true) lost wind sway")
+	var fac_d := AmesMaterials.facade_for(false)
+	var fac_m := AmesMaterials.facade_for(true)
+	if is_same(fac_d.shader, fac_m.shader):
+		bad.append("mobile and desktop facades share the same Shader")
+	if not fac_d.shader.code.contains("px.x >= pitch * 0.9"):
+		bad.append("desktop facade missing far sub-pixel early-out")
+	if fac_m.shader.code.contains("hash21") or fac_m.shader.code.contains("sqrt("):
+		bad.append("mobile facade still carries hash21/sqrt micro-detail")
+	for mat: ShaderMaterial in [fac_d, fac_m]:
+		var trims: Variant = mat.get_shader_parameter("trims")
+		var roofs: Variant = mat.get_shader_parameter("roofs")
+		if not (trims is PackedVector3Array) or (trims as PackedVector3Array).size() != 8:
+			bad.append("facade trims uniform missing")
+		if not (roofs is PackedVector3Array) or (roofs as PackedVector3Array).size() != 8:
+			bad.append("facade roofs uniform missing")
+	print("SIM DATA %s: water_shares_ground=%s still_no_sin=%s mobile_len=%d desktop_len=%d" % [
+			S, str(is_same(gmat.shader, wmat.shader)),
+			str(not f_still.shader.code.contains("sin(")),
+			fac_m.shader.code.length(), fac_d.shader.code.length()])
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 
