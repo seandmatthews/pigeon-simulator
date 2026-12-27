@@ -64,6 +64,17 @@
 ## naming it) catches the zero-report death; the log scan catches the partial
 ## one (some pins checked, then the crash) and any other quiet error.
 ##
+## (T-313) Gates 1b and 2 also fail on any engine error line in their logs.
+## A scenario that provokes one on purpose announces its text first ("SIM
+## EXPECTS ERROR: <text>"), which holds until that scenario ends ("SIM EXPECTS
+## END"); see engine_errors below and _expect_error in tests/sim_test.gd.
+##
+## (T-313) The floor also holds for the slowest single second in flight
+## (`fps_low=`), which the mean hides.
+##
+## A PASS or FAIL is appended to ~/gate-runs/results.log as "<utc> <result>
+## <commit> <tree>": tools/deploy-web.sh asks it whether production's tree passed.
+##
 ## Run it from any box checkout (it fetches the ref itself):
 ##   ssh -i ~/.ssh/basement_box sean@192.168.1.247 \
 ##       'cd ~/pigeon-simulator && tools/gate-box.sh ames/campaign'
@@ -143,6 +154,17 @@ fi
 
 FAILED=0
 
+## The unexpected engine errors in a log, one per line (T-313).
+engine_errors() {
+    awk '/^SIM EXPECTS ERROR: / { want[substr($0, 20)] = 1; next }
+         /^SIM EXPECTS END/ { for (k in want) delete want[k]; next }
+         /^(SCRIPT |USER )?ERROR: / {
+             if ($0 ~ /still in use at exit/) next
+             for (k in want) if (index($0, k)) next
+             print
+         }' "$1"
+}
+
 echo "--- Gate 1: import + boot"
 nice -n 10 "$GODOT" --headless --path "$WT" --import > "$WT.gate1_import.log" 2>&1
 IMPORT_RC=$?
@@ -173,10 +195,12 @@ SIM_FAIL=$(grep -c "^SIM FAIL" "$WT.gate1b.log")
 ## checked, then the crash) — T-250's dead scenario rode out as rc=0/fails=0
 ## alone, and the run's exit code carried it.
 SIM_SCRIPT_ERRORS=$(grep -c "^SCRIPT ERROR:" "$WT.gate1b.log")
-if [ "$SIM_RC" -eq 0 ] && [ "$SIM_FAIL" -eq 0 ] && [ "$SIM_SCRIPT_ERRORS" -eq 0 ]; then
+SIM_ERRS="$(engine_errors "$WT.gate1b.log")"
+if [ "$SIM_RC" -eq 0 ] && [ "$SIM_FAIL" -eq 0 ] && [ "$SIM_SCRIPT_ERRORS" -eq 0 ] && [ -z "$SIM_ERRS" ]; then
     echo "GATE1B PASS checks=$SIM_PASS"
 else
-    echo "GATE1B FAIL rc=$SIM_RC fails=$SIM_FAIL script_errors=$SIM_SCRIPT_ERRORS (log: $WT.gate1b.log)"
+    echo "GATE1B FAIL rc=$SIM_RC fails=$SIM_FAIL script_errors=$SIM_SCRIPT_ERRORS engine_errors=$(printf '%s' "$SIM_ERRS" | grep -c .) (log: $WT.gate1b.log)"
+    printf '%s\n' "$SIM_ERRS" | head -5 | cut -c1-300
     FAILED=1
 fi
 
@@ -212,11 +236,23 @@ else
     ## below-floor fps is the perf signal the gate exists to catch, so it
     ## reports even when the autoplay's loop gate failed first.
     GATE2_FPS_MIN="${GATE2_FPS_MIN:-30}"
-    if [ "$AUTO_RC" -eq 0 ] && [ "$AUTO_DONE" = "AUTOPLAY DONE ok=true" ] \
-            && [ -n "$AUTO_FPS" ] && [ "$AUTO_FPS" -ge "$GATE2_FPS_MIN" ]; then
-        echo "GATE2 PASS $AUTO_DONE $AUTO_FPS_RAW floor=$GATE2_FPS_MIN"
+    AUTO_LOW="$(grep -o 'fps_low=[0-9]*' "$WT.gate2.log" | tail -1)"
+    AUTO_LOW_N="${AUTO_LOW#fps_low=}" ## Empty on a ref whose autoplay does not report it.
+    AUTO_ERRS="$(engine_errors "$WT.gate2.log")"
+    if [ -n "$AUTO_ERRS" ]; then
+        echo "GATE2 FAIL engine errors in the log (log: $WT.gate2.log)"
+        printf '%s\n' "$AUTO_ERRS" | head -5 | cut -c1-300
+        FAILED=1
+    elif [ "$AUTO_RC" -eq 0 ] && [ "$AUTO_DONE" = "AUTOPLAY DONE ok=true" ] \
+            && [ -n "$AUTO_FPS" ] && [ "$AUTO_FPS" -ge "$GATE2_FPS_MIN" ] \
+            && [ "${AUTO_LOW_N:-$GATE2_FPS_MIN}" -ge "$GATE2_FPS_MIN" ]; then
+        echo "GATE2 PASS $AUTO_DONE $AUTO_FPS_RAW floor=$GATE2_FPS_MIN ${AUTO_LOW:-fps_low=?}"
     elif [ -n "$AUTO_FPS" ] && [ "$AUTO_FPS" -lt "$GATE2_FPS_MIN" ]; then
         echo "GATE2 FAIL fps=$AUTO_FPS below floor=$GATE2_FPS_MIN (log: $WT.gate2.log)"
+        FAILED=1
+    elif [ "${AUTO_LOW_N:-$GATE2_FPS_MIN}" -lt "$GATE2_FPS_MIN" ]; then
+        echo "GATE2 FAIL $AUTO_LOW: a second in flight fell below floor=$GATE2_FPS_MIN (log: $WT.gate2.log)"
+        grep '^AUTOPLAY SLOW' "$WT.gate2.log" | head -5
         FAILED=1
     else
         echo "GATE2 FAIL rc=$AUTO_RC (${AUTO_DONE:-no DONE line}; log: $WT.gate2.log)"
@@ -224,5 +260,10 @@ else
     fi
 fi
 
-echo "GATE-BOX RESULT: $([ "$FAILED" -eq 0 ] && echo PASS || echo FAIL) ref=$REF"
+RESULT="$([ "$FAILED" -eq 0 ] && echo PASS || echo FAIL)"
+## A run without Gate 2 is not a full verdict, so it leaves no record.
+if [ "$SKIP_GATE2" != "--skip-gate2" ]; then
+    echo "$(date -u +%FT%TZ) $RESULT $WANT $(git rev-parse "$WANT^{tree}")" >> "$HOME/gate-runs/results.log"
+fi
+echo "GATE-BOX RESULT: $RESULT ref=$REF"
 exit "$FAILED"

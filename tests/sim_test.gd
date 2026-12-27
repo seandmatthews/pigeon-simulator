@@ -138,6 +138,7 @@ var _player: Player
 var _city: City
 var _ground: StaticBody3D ## The flat test-world floor — poop splat scenarios assert hits on it.
 var _failures: int = 0
+var _expecting_errors: bool = false ## (T-313) The running scenario called `_expect_error`.
 var _game_over_fires: int = 0 ## Signal counters survive inside lambdas only as members.
 var _hunger_changed_fires: int = 0 ## (T-075) Storm counter for hunger_game_over_once — member for the same reason.
 var _dropped: Array[Poop] = [] ## Poops the test player released (T-006).
@@ -450,6 +451,14 @@ func _check(scenario: String, ok: bool, detail: String) -> void:
 		print("SIM FAIL %s: %s" % [scenario, detail])
 
 
+## (T-313) Gate 1b fails on any engine `ERROR:` line. A scenario that provokes
+## one on purpose names it here first, by a piece of its text; the gate then
+## accepts lines holding that text until this scenario ends.
+func _expect_error(text: String) -> void:
+	_expecting_errors = true
+	print("SIM EXPECTS ERROR: %s" % text)
+
+
 ## (T-257) Runs ONE top-level scenario under the report law: a scenario that
 ## produces no result fails the run with a line naming it. Scenario functions
 ## are coroutines — a runtime error mid-flight (the T-250 shape: a property
@@ -472,6 +481,9 @@ func _run_scenario(scenario: Callable) -> void:
 			return
 	_scenario_checks = 0
 	await scenario.call()
+	if _expecting_errors:
+		_expecting_errors = false
+		print("SIM EXPECTS END")
 	if _scenario_checks == 0:
 		_failures += 1
 		print("SIM FAIL %s: reported no result — the scenario died mid-flight (T-257)" % scenario.get_method())
@@ -28451,6 +28463,7 @@ func _family_mm_nodes(parent: Node, family: String) -> Array[MultiMeshInstance3D
 ##     refuses corrupted chunks loudly via SHA-256 verification.
 func _scenario_ames_window_budget() -> void:
 	const S := "ames_window_budget"
+	_expect_error("sha mismatch") ## The damaged chunk below must be refused out loud.
 	var bad := PackedStringArray()
 	var prev_override := AmesWorld.stream_override
 	## Desktop resident identity unchanged.
@@ -28600,6 +28613,7 @@ func _scenario_streamed_world_matches() -> void:
 ##   D. THE GAME — Main never starts a run over a failed boot.
 ## Every request must name its chunk by content.
 func _scenario_chunk_download_failures() -> void:
+	_expect_error("is unavailable — the world cannot start") ## The spawn chunk that never comes.
 	var bad := PackedStringArray()
 	var prev_override := AmesWorld.stream_override
 	var prev_delays := AmesChunkFetcher.retry_delays
