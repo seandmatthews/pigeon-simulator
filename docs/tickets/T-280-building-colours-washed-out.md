@@ -62,3 +62,21 @@ Also changed here:
 **Changed requirement, changed assertions** in `sim_test.gd`: palette pins, seat colours
 (now as authored), material-law checks (now the shared materials), the horizon colour, the bake
 hash and the render buffer figure. No tolerance was widened.
+
+## Flicker measured (2026-12-26)
+
+The owner saw terrain flicker and water vanish on the testing site, which predates the depth bias
+above. `tests/tools/flicker_probe.tscn` moves the camera 4 mm at a time and counts pixels that
+change and change back (box, Compatibility renderer; not the web build):
+
+| View | Testing site's version | Now |
+| ---- | ---------------------- | --- |
+| Whole town from high up | 8,949 | 238 |
+| Lake LaVerne, low / high | 250 / 224 | 13 / 84 |
+| Ada Hayden | 207 | 0 |
+| Campus from high up | 281 | 47 |
+| Downtown from high up | 113 | 125 |
+| Skunk River | 1 | 2 |
+
+Both lakes were missing from the air in the old version and are solid now. What is left is specks
+on building edges.

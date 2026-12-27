@@ -113,6 +113,9 @@ itself the requirement.
 
 Sessions run on the box, are isolated by id, and can overlap.
 
+If you have the `pigeon_*` tools (`tests/tools/pilot_mcp.py`), use those: one call presses, advances
+the frozen world, and returns readings and a picture. Otherwise, or for anything they lack:
+
 ```bash
 python tests/tools/pilot.py start --session <unique-id>      # syncs, boots the title screen
 python tests/tools/pilot.py send  --session <id> '{"key":"Space","frames":2}'

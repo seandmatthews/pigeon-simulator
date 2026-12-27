@@ -35,6 +35,12 @@ class_name AmesDataPack
 ## Its ways are clipped over the core box grown 50 m (the road hugs the
 ## south edge; see the distiller's HIGHWAY_EDGE_MARGIN_M).
 ##
+## (T-312) The `landcover` layer joins the same way (one key, no version
+## bump, carried whole by the cache): the mapped woods, scrub, grassland,
+## wetland and farmland polygons as `landcover()` — their ground cut per tile,
+## the woods' clump centres, Brookside's infields. `scripts/ames_landcover.gd`
+## builds it at boot.
+##
 ## Facing convention: compass degrees, 0 = north (−Z), 90 = east (+X);
 ## `facing_to_yaw()` converts to a Godot `rotation.y`.
 
@@ -78,6 +84,7 @@ static var _trees_planted: PackedVector2Array = PackedVector2Array() ## (T-240) 
 static var _trees_street: PackedVector2Array = PackedVector2Array() ## (T-304) the residential rows
 static var _rail: Dictionary = {}
 static var _highway: Dictionary = {} ## (T-309) US 30 as scenery
+static var _landcover: Dictionary = {} ## (T-312) woods, prairie and farm fields
 ## (T-295) Where the pack was read from — "cache" or "json"; the gate's read.
 static var loaded_from: String = ""
 
@@ -119,6 +126,7 @@ static func load_pack() -> Dictionary:
 		_parking.append(e)
 	_rail = _pack.get("rail", {})
 	_highway = _pack.get("highway", {})
+	_landcover = _pack.get("landcover", {})
 	_trees = PackedVector2Array()
 	for p: Array in _pack.get("trees", []):
 		_trees.append(Vector2(p[0], p[1]))
@@ -354,6 +362,55 @@ static func highway_trees() -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for p: Array in (highway().get("trees", {}) as Dictionary).get("points", []):
 		out.append(Vector2(p[0], p[1]))
+	return out
+
+
+## (T-312) The landcover layer — woods, prairie and farm fields where OSM maps
+## them: `{polygons, ground, clumps, infields}`. `polygons` is the record of
+## what the layer claims (every mapped patch clipped to the core box: `id`,
+## `kind`, `ring`, `holes`, `area_m2`); `ground.tiles` the ground per 256 m
+## tile (`parts` of kind `k`, swatch `c` and quads `v`); `clumps.v` the woods'
+## clump centres. The `v` / `ring` / `holes` values are base64 blobs — the
+## ground's of int32, the rest of float32 (`f32_blob`, `i32_blob`,
+## `landcover_clumps` and `landcover_ring` decode them).
+## `infields` is Brookside's four diamonds. `{}` on a pack that predates the
+## layer (the world then builds no landcover).
+static func landcover() -> Dictionary:
+	load_pack()
+	return _landcover
+
+
+## (T-312) One of the layer's float32 blobs (the distiller's `_lc_f32`) as
+## floats, or an int32 blob (`_lc_i32`) as ints: the engine decodes either in
+## one call.
+static func f32_blob(text: String) -> PackedFloat32Array:
+	return Marshalls.base64_to_raw(text).to_float32_array()
+
+
+static func i32_blob(text: String) -> PackedInt32Array:
+	return Marshalls.base64_to_raw(text).to_int32_array()
+
+
+## (T-312) The woods' clump centres as the builder reads them: [x, z, edge
+## factor, kind] per clump, four floats each. Empty on a pack without the layer.
+static func landcover_clumps() -> PackedFloat32Array:
+	return f32_blob(str((landcover().get("clumps", {}) as Dictionary).get("v", "")))
+
+
+## (T-312) A landcover polygon's ring — or its `hole`-th hole — in pack metres.
+## Empty on a malformed record.
+static func landcover_ring(record: Dictionary, hole: int = -1) -> PackedVector2Array:
+	var text := str(record.get("ring", ""))
+	if hole >= 0:
+		var holes: Array = record.get("holes", [])
+		text = str(holes[hole]) if hole < holes.size() else ""
+	var f := f32_blob(text)
+	var out := PackedVector2Array()
+	if f.size() % 2 != 0:
+		return out
+	out.resize(f.size() / 2)
+	for i: int in out.size():
+		out[i] = Vector2(f[2 * i], f[2 * i + 1])
 	return out
 
 

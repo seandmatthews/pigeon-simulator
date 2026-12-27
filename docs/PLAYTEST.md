@@ -22,7 +22,8 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-254 — the real-size bird: spawn, Lincoln Way, a roof landing, a waddle beside a parked car. Does the town feel right around it?
 - [ ] T-255 — climb, glide, landing approach: is the flap a wingbeat, not a lurch?
 - [ ] T-270 — the new pigeon: does it look like a pigeon standing, waddling, gliding and diving? Do fast landings skid as before?
-- [ ] T-262 — updrafts: visible from a few hundred metres, soaring feels good, and the campus-to-downtown crossing is a fair reward rather than a free ride.
+- [ ] T-318 — fly into an updraft and let go: does the spiral feel gentle and worth it, and does steering out of it feel natural?
+- [ ] T-262 — updrafts: visible from a few hundred metres, and the campus-to-downtown crossing is a fair reward rather than a free ride.
 - [ ] T-301 — steady hunger: fly a few minutes with and without updrafts. Does a run still have tension, and do updrafts feel worth the detour?
 - [ ] T-244 — fly east from the stadium at 200 m, hands off: the turn-back hint comes before the edge looks bare, and the bird turns home.
 - [ ] T-234 — Lake LaVerne: skim it, try to land, waddle in from shore. Does it read as water?
@@ -59,6 +60,7 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-302 — Welch Avenue's fronts from the street: Cy's awning and billboard `4,5,107,315`; Mickey's green arches `5,4,52,290`; Paddy's cream box `-3,5,128,50`; the Fieldhouse deck `4,5,176,90`; Welch Ave Station's canopy `9,5,189,270`.
 - [ ] T-302 — University Village: one row from its street at `683,2,-1822,0` (shingle wall, slots, grey fence), then the whole village from `640,170,-1615,0`. Does it read as the family housing?
 - [ ] T-308 — 26 cars drive and 12 stay parked: do the streets feel busy enough, and do you ever see a car pop in? Fly Lincoln Way, then downtown and Old Town.
+- [ ] T-312 — the woods: over Brookside from `1500,70,-500,0` and up the Skunk from `2900,70,-3600,0`; land on the canopy, then fly under it. Does it feel good, and does the frame rate hold?
 - [ ] T-310 — North Grand Mall: the T roof and apron from `2380,60,-2870,45`; the pylons and brick towers from `2206,2,-3060,-90`.
 
 ## Hosted build

@@ -190,3 +190,13 @@ real outline, colour and windows are there but a stranger to Ames would need the
   both took Curtiss for Beardshear, though it matches its photographs. Missed by both and worth a second pass: the
   Reiman Gardens tower, Lied, the Armory, Gerdin, State Gym, Maple-Willow-Larch, Hansen, Hilton's south front and
   the East Gateway bridge. Both also saw landmarks standing on blank lawn, and trees in the road (T-311).
+
+## Two Main Street pubs (2026-12-26)
+
+- **Whiskey River** follows a photograph of its front: orange-red brick, dark window frames and shop
+  front, no awnings, and the tall round-topped black blade with the name in red capitals. The plain
+  bar blade hung across the flat name sign; the new one closes over it and the sign sits on the board
+  above the glass, which the real front does not have. The pointing hand and Roman numerals are left
+  out. `main_street_fabric` now checks the top of both bar blades, this one at 9.41 m.
+- **London Underground** gets the same dark front with its name on the board. **Unproven:** no
+  photograph of its front was found; the survey's "below street level" is also unconfirmed.

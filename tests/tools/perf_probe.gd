@@ -122,7 +122,8 @@ func _family_sweep() -> void:
 		if b.roots.is_empty() or key == "ProbeCam":
 			continue
 		for root: Node in b.roots:
-			root.visible = false
+			if "visible" in root: ## A plain Node (the updrafts) has nothing to hide.
+				root.visible = false
 		# 3 warm frames then sample, so the visibility change is reflected.
 		for i: int in 3:
 			await get_tree().process_frame
@@ -131,7 +132,8 @@ func _family_sweep() -> void:
 		var fps := Performance.get_monitor(Performance.TIME_FPS)
 		print("PERF hide=%s draws=%d prims=%d fps=%d" % [key, draws, prims, int(fps)])
 		for root: Node in b.roots:
-			root.visible = true
+			if "visible" in root:
+				root.visible = true
 
 
 ## The T-209 audit's family bucketing: a direct child of the world root or of

@@ -8,8 +8,8 @@ extends SceneTree
 ## `ames_bake_determinism` Gate 1b scenario holds that line.
 ##
 ## Run:
-##   ~/bin/Godot_v4.7.2-stable_win64_console.exe --headless --path . \
-##     --script tools/bake_ames_chunks.gd
+##   python tests/tools/box.py godot -- --headless --path . \
+##       --script tools/bake_ames_chunks.gd
 
 const OUT_DIR := "res://data/ames/chunks"
 ## The acceptance budget (ticket): the bake must finish comfortably inside

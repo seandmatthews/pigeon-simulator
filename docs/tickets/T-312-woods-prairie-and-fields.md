@@ -1,6 +1,6 @@
 # T-312 — Woods, prairie and farm fields stand where they are mapped
 
-- **Status:** doing · **Category:** visual-design · **Value (1-5):** 5 · **Risk (1-5):** 4
+- **Status:** done · **Category:** visual-design · **Value (1-5):** 5 · **Risk (1-5):** 4
 - **Depends on:** T-311
 - **Refs:** T-302 (city-wide audit, 2026-12-26, sections 7, 8, 9 and 16)
 
@@ -21,8 +21,22 @@ and 11 wetlands. The generator skips them.
 
 ## Acceptance criteria
 
-- [ ] Shots of Brookside Park, the Skunk River, Ada Hayden and the town from the south show the woods and fields
-- [ ] Every wooded patch comes from a mapped polygon, and none covers a road, building, lot or water (Gate 1b)
-- [ ] Startup, draw calls, memory and frame rate stay inside the ledger's budgets
-- [ ] The bird can land on the canopy or passes through it cleanly: it never sticks
-- [ ] Gates 1, 1b and 2 green on the box
+- [x] Shots of Brookside Park, the Skunk River, Ada Hayden and the town from the south show the woods and fields
+- [x] Every wooded patch comes from a mapped polygon, and none covers a road, building, lot or water (Gate 1b)
+- [x] Startup, draw calls, memory and frame rate stay inside the ledger's budgets
+- [x] The bird can land on the canopy or passes through it cleanly: it never sticks
+- [x] Gates 1, 1b and 2 green on the box
+
+## Evidence (2026-12-26)
+
+- 218 mapped patches become 7,657 crown clumps, tinted ground on 256 m tiles and Brookside's four infields
+  (`tools/ames_distill.py` -> the pack's `landcover` layer -> `scripts/ames_landcover.gd`).
+- Every outline is OSM's. The four infield centres are read off an aerial, good to about 2 m.
+- `woods_where_mapped` (Gate 1b) holds each clump to its mapped wood or 22 m past it, off streets, rails, lots,
+  lakes and solid things, and proves that every clump in the pack is drawn. A sphere the pigeon's size lands on
+  the canopy and takes off again.
+- Trunks are drawn but not solid; only the crowns are, and only to the bird.
+- Field colours are a pattern, not a record of what grows where. Wood edges are ragged on purpose.
+- Gate on `cfbb956`: PASS, 218 checks, 58 fps. Its flight stays near campus, so the woods were flown separately on
+  the box: 60 fps over Brookside and the Skunk, high and low, with 340 to 690 draw calls (downtown 610 to 710).
+- Not measured: the web build.

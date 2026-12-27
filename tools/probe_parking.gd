@@ -5,8 +5,8 @@ extends Node3D
 ## populations and the guard rejections — so the population record stays
 ## checkable against the committed pack. Run (a SCENE run — the world chain
 ## needs the autoloads, the `--script` mode has none):
-##   ~/bin/Godot_v4.7.2-stable_win64_console.exe --headless --path . \
-##     res://tools/probe_parking.tscn
+##   python tests/tools/box.py godot -- --headless --path . \
+##       res://tools/probe_parking.tscn
 
 var _world: AmesWorld
 
