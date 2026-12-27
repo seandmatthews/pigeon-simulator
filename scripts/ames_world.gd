@@ -555,6 +555,9 @@ static var stream_override: int = -1
 const STREAM_BOOT_RADIUS_TILES := 2 ## 5x5 spawn campus ring (~25 chunks).
 const STREAM_PREFETCH_RADIUS_TILES := 3 ## 768 m prefetch ring around focus + lead.
 const STREAM_MOUNTS_PER_FRAME := 2
+## (T-321) Flight-tick mount budget (ms): always mount at least one ready chunk,
+## only mount a second up to STREAM_MOUNTS_PER_FRAME if elapsed stays under this.
+const STREAM_MOUNT_BUDGET_MS := 6.0
 var _manifest_by_tile: Dictionary = {} ## Vector2i -> manifest entry Dictionary.
 var _stream_mounted: Dictionary = {} ## Vector2i -> true
 var _fetcher: AmesChunkFetcher = null ## Made on first use; see `_chunk_fetcher()`.
@@ -1065,11 +1068,17 @@ func _chunk_fetcher() -> AmesChunkFetcher:
 
 
 ## Mounts up to `limit` downloaded chunks and returns how many went in.
-func _mount_fetched(limit: int) -> int:
+## When `budget_ms >= 0.0`, always mounts at least one ready chunk and stops
+## before another once the elapsed frame budget is reached (T-321).
+func _mount_fetched(limit: int, budget_ms: float = -1.0) -> int:
 	var mounted := 0
+	var t0 := Time.get_ticks_usec()
 	while mounted < limit and _chunk_fetcher().has_ready():
+		if mounted > 0 and budget_ms >= 0.0 \
+				and float(Time.get_ticks_usec() - t0) * 0.001 >= budget_ms:
+			break
 		var item := _chunk_fetcher().take_ready()
-		if _build_chunk_from_text(item["entry"], item["text"]):
+		if _build_chunk_from_text(item["entry"], item["text"], true):
 			mounted += 1
 	return mounted
 
@@ -1079,7 +1088,7 @@ func _mount_fetched(limit: int) -> int:
 ## up to `max_mounts` chunks per call (hitch-free). Also callable directly from
 ## Gate 1b `ames_window_budget` with arbitrary coordinates.
 func stream_update_for_pos(local_pos: Vector3, local_vel: Vector3 = Vector3.ZERO,
-		max_mounts: int = STREAM_MOUNTS_PER_FRAME) -> int:
+		max_mounts: int = STREAM_MOUNTS_PER_FRAME, budget_ms: float = -1.0) -> int:
 	if not is_streamed() or _manifest_by_tile.is_empty():
 		return 0
 	var lead := Vector3(local_vel.x, 0.0, local_vel.z) * 12.0
@@ -1107,9 +1116,13 @@ func stream_update_for_pos(local_pos: Vector3, local_vel: Vector3 = Vector3.ZERO
 		for t: Vector2i in needed:
 			if not _chunk_fetcher().want(_manifest_by_tile[t]):
 				break ## Every slot is busy; the next tick asks again.
-		return _mount_fetched(max_mounts)
+		return _mount_fetched(max_mounts, budget_ms)
+	var t0 := Time.get_ticks_usec()
 	for t: Vector2i in needed:
 		if mounted >= max_mounts:
+			break
+		if mounted > 0 and budget_ms >= 0.0 \
+				and float(Time.get_ticks_usec() - t0) * 0.001 >= budget_ms:
 			break
 		if _build_chunk(_manifest_by_tile[t]):
 			mounted += 1
@@ -1383,7 +1396,8 @@ func _process(delta: float) -> void:
 			var vel := Vector3.ZERO
 			if _stream_player is CharacterBody3D:
 				vel = (_stream_player as CharacterBody3D).velocity
-			stream_update_for_pos(to_local(_stream_player.global_position), vel)
+			stream_update_for_pos(to_local(_stream_player.global_position), vel,
+					STREAM_MOUNTS_PER_FRAME, STREAM_MOUNT_BUDGET_MS)
 	if _lamp_mm == null:
 		return
 	var phase := TrafficControl.signal_phase()
@@ -3663,17 +3677,19 @@ func _build_chunk(entry: Dictionary) -> bool:
 	return _build_chunk_from_text(entry, text)
 
 
-func _build_chunk_from_text(entry: Dictionary, text: String) -> bool:
+func _build_chunk_from_text(entry: Dictionary, text: String,
+		already_verified: bool = false) -> bool:
 	var tile := Vector2i(int(entry["cx"]), int(entry["cz"]))
 	if _stream_mounted.has(tile):
 		return false
 	var path := CHUNKS_DIR.path_join(str(entry["file"]))
-	var sha := _sha256(text.to_utf8_buffer())
-	if sha != str(entry["sha256"]):
-		_stream_sha_failures += 1
-		push_error("AmesWorld: %s sha mismatch (%s != %s) — chunk skipped"
-				% [path, sha, entry["sha256"]])
-		return false
+	if not already_verified:
+		var sha := _sha256(text.to_utf8_buffer())
+		if sha != str(entry["sha256"]):
+			_stream_sha_failures += 1
+			push_error("AmesWorld: %s sha mismatch (%s != %s) — chunk skipped"
+					% [path, sha, entry["sha256"]])
+			return false
 	var parsed: Variant = JSON.parse_string(text)
 	if not (parsed is Dictionary):
 		_stream_sha_failures += 1
@@ -3684,21 +3700,28 @@ func _build_chunk_from_text(entry: Dictionary, text: String) -> bool:
 		_mount_chunk(entry, tile, parsed)
 		return true
 	## The baked records already hold this chunk's. Building it files them again,
-	## so let it file into empty ones and put the town's back.
+	## so let it file into empty ones and put the town's back — including the
+	## ground-poly spatial grid and count so `ground_height()` does not re-index
+	## 3,131 polygons after every streamed mount (T-321).
 	var chunks := _chunks
 	var ground_polys := _ground_polys
+	var ground_poly_grid := _ground_poly_grid
+	var ground_poly_count := _ground_poly_count
 	var roof_spots := _roof_spots
 	var hero_roof_tops := _hero_roof_tops
 	var fabric_row_slots := _fabric_row_slots
 	_chunks = {}
 	_ground_polys = []
+	_ground_poly_grid = {}
+	_ground_poly_count = -1
 	_roof_spots = []
 	_hero_roof_tops = {}
 	_fabric_row_slots = []
 	_mount_chunk(entry, tile, parsed)
 	_chunks = chunks
 	_ground_polys = ground_polys
-	_ground_poly_count = -1
+	_ground_poly_grid = ground_poly_grid
+	_ground_poly_count = ground_poly_count
 	_roof_spots = roof_spots
 	_hero_roof_tops = hero_roof_tops
 	_fabric_row_slots = fabric_row_slots
