@@ -116,7 +116,7 @@
 	{"id": "ada_hayden_shore", "at": [1590, 2, -5030], "from": 200, "dist": 350, "eye": 12},
 	{"id": "ada_hayden_bridge", "at": [2063, 1.2, -5034], "from": 152, "dist": 46, "eye": 3.5},
 	{"id": "ada_hayden_bridge_air", "at": [2063, 0.5, -5036], "from": 200, "dist": 150, "eye": 95},
-	{"id": "ada_hayden_pier", "at": [1964, 1, -5470], "from": 24, "dist": 34, "eye": 4},
+	{"id": "ada_hayden_pier", "at": [1968, 1, -5464], "from": 24, "dist": 36, "eye": 4},
 	{"id": "brookside_footbridge", "at": [1762, 1.5, -690], "from": 292, "dist": 34, "eye": 3},
 	{"id": "brookside_rail_abutment", "at": [1779, 0.6, -467], "from": 22, "dist": 30, "eye": 4},
 	{"id": "s_duff_strip", "at": [3280, 4, 900], "from": 180, "dist": 160, "eye": 14},
@@ -167,8 +167,8 @@
 	{"id": "gateway_bridge", "at": [1480, 7, 973], "from": 185, "dist": 60, "eye": 5},
 	{"id": "gateway_bridge_air", "at": [1440, 5, 973], "from": 140, "dist": 190, "eye": 60},
 	{"id": "hickory_front", "at": [3358, 5, 1424], "from": 172, "dist": 38, "eye": 6},
-	{"id": "mary_greeley_door", "at": [3140, 5, -1057], "from": 225, "dist": 21, "eye": 4},
-	{"id": "mary_greeley_atrium", "at": [3178, 8, -1059], "from": 140, "dist": 56, "eye": 9},
+	{"id": "mary_greeley_door", "at": [3128, 5, -1050], "from": 225, "dist": 22, "eye": 4},
+	{"id": "mary_greeley_atrium", "at": [3194, 8, -1049], "from": 140, "dist": 58, "eye": 9},
 	{"id": "mary_greeley_air", "at": [3150, 5, -1105], "from": 228, "dist": 300, "eye": 130},
 	{"id": "ames_high_door", "at": [1490, 6, -1930], "from": 75, "dist": 90, "eye": 14},
 	{"id": "ames_high_stadium", "at": [1285, 2, -1786], "from": 305, "dist": 200, "eye": 75},
@@ -186,5 +186,11 @@
 	{"id": "university_village_row", "at": [683.3, 3, -1843.5], "from": 180, "dist": 22, "eye": 1.7},
 	{"id": "university_village_east_row", "at": [694.2, 3.5, -1870.8], "from": 90, "dist": 20, "eye": 1.7},
 	{"id": "university_village_court", "at": [650, 4, -1990], "from": 150, "dist": 150, "eye": 60},
-	{"id": "university_village_air", "at": [640, 5, -2035], "from": 180, "dist": 420, "eye": 170}
+	{"id": "university_village_air", "at": [640, 5, -2035], "from": 180, "dist": 420, "eye": 170},
+	{"id": "mary_greeley_top", "at": [3150, 0, -1090], "from": 180, "dist": 160, "eye": 270},
+	{"id": "ames_high_top", "at": [1410, 0, -1925], "from": 180, "dist": 250, "eye": 420},
+	{"id": "ada_hayden_pier_top", "at": [1968, 0, -5470], "from": 180, "dist": 80, "eye": 130},
+	{"id": "ada_hayden_bridge_top", "at": [2063, 0, -5034], "from": 180, "dist": 80, "eye": 130},
+	{"id": "brookside_footbridge_top", "at": [1762, 0, -690], "from": 180, "dist": 55, "eye": 90},
+	{"id": "brookside_rail_top", "at": [1779, 0, -467], "from": 180, "dist": 58, "eye": 95}
 ]

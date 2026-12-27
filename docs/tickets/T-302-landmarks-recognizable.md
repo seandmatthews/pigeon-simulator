@@ -164,6 +164,47 @@ under a near-vertical grey shingle wall with a white-framed slot between units, 
   the same wall without slots, the roof a low ridge, and each fence goes towards the nearest village street that runs
   parallel to its row.
 
+**Mary Greeley's entrance, Ames High's grounds and the park bridges (2026-12-26).** New landmarks off OSM outlines,
+photographs and aerials; then placed again, because the aerials the first pass measured from were squashed north-south
+by 1.343 (`aerial.py` sized its exports in metres). Every position and north-south size below is from
+`aerial_true.py`, with OSM's outlines lined up on the picture first.
+
+- Checked against the photographs and the true aerials from above: Mary Greeley's atrium has four storeys, white
+  mullions, stone piers and its eyebrow; the bed tower six storeys and a plant room. Ames High's track is a
+  regulation eight-lane ring round OSM's pitch, with the home stand on one straight and the roofed stand over the
+  other. Both truss bridges have the rust-red X braces of their photographs. Ada Hayden's pier is a timber T with
+  grey rails, standing in the water off the shoreline the game draws.
+- **Mary Greeley.** The atrium is a shallow bow of 57 m whose east end curves into the bed tower: arc centre
+  (3178.7, −1126.3), radius 82.6 m, from the drum at (3157, −1053.3) to the bed tower's south face at z −1056. It
+  was a quarter-round of radius 21.7 m centred (3186, −1077). The bed tower moved from z −1094..−1062 to
+  −1088..−1056 (x 3222..3246); the drum from (3163.5, −1064) to (3157, −1053.3); the entrance block's south face
+  from z −1061 to −1058.5; the skywalk now runs from the drum to the ramp, z −1045.7..−1024.7. The trellis shrank
+  from 48 × 11 m at x 3108..3156 to 23 × 14 m at x 3116..3139 and is a thin pale glass trellis on slim ribs that run
+  past its edge, with a short dark sign: the full black fascia was not in the photographs. Lots: the west lot
+  z −1163..−1040 → −1292..−1020, the north lots z −1263..−1167 → −1305..−1170, the drive z −1062..−1036 →
+  −1058.5..−1026, the Duff strip z −1132..−1062 → −1180..−1046. The landmark replaces the two plain boxes at the
+  skywalk's landing too, and says `SPANS_ROAD` for the old line of 11th Street.
+- **Ames High.** The stadium is centred on OSM's pitch way 199421736 at (1289.6, −1781.9), turned 19.75 degrees,
+  outer radius 45.5 m, straights 92 m. It was centred (1284.8, −1785.9), turned 14.5 degrees, radius 33.6 m, round a
+  narrow field. OSM's pitch was right all along: the first pass put it 40 m south because of the squash. The
+  striped lawn west of the drive (x 1194..1312, z −2066..−1994) is the old school's site; the old building is
+  demolished and OSM does not hold it, so only the lawn is drawn. The lot by 20th Street is x 1194..1322,
+  z −2101..−2066. The two sheds by the track (ways 1089111016 and 1089111013) are plain pale ticket booths.
+- **Ada Hayden and Brookside.** The pier's head runs x 1958..1978 from the shoreline to z −5455.5, with a wing
+  along the shore each side. Its first placing stood on the notch OSM traces as land round the real dock. The trail
+  bridge (way 44802047), Brookside's footbridge (way 55875392) and the rail abutments at the creek crossing
+  (1778.7, −467.3) were placed from OSM and the pack, and the true aerials confirm them.
+- No court is mapped or visible at the school; the basketball pitch 470 m south-east is the elementary school's.
+- The woods (T-312) stood on the true stadium: three clumps under the south-east stand and its roof, two of them on
+  the running track, and `woods_where_mapped` failed. The distiller now keeps clumps off the stadium as it does off a
+  mapped pitch (`AMES_HIGH_STADIUM` in `build_landcover`: the track's ring grown by the stands' reach and the
+  clearance). Regenerated, not edited: 11 clumps fewer, 7657 → 7646, none added; pack and pack cache re-distilled.
+- Estimates: every height; the atrium's arc; the stands; the pier's post spacing; the rail abutments, which stand
+  only knee-high because the line is flat in the game.
+- `r5_cutover_ledger` re-measured: crumb_spots 31402 → 31400, mm_nodes 2045 → 2040, instances 76661 → 76649,
+  buffer_bytes 11811472 → 11811096, cruise draws 882 → 881; the reason beside each pin. `chunk_records.bin`
+  rebaked: 1033184 bytes, 398 tiles, since the two sheds' tiles now hold no box.
+
 ## Verdicts
 
 Judged by the builder from [the before and after pictures](../references/t-302-landmarks/) (`before-after-*.jpg`,

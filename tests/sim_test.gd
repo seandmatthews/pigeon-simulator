@@ -16966,7 +16966,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	const RING_REPORT := {
 		## R1 — the base bake + the survival re-base (T-171/T-172/T-173/T-176).
 		"buildings": 10783,
-		"crumb_spots": 31402, ## (T-302) University Village: one per landmark, not per row; Welch Avenue replaces one roof more; (T-310) the mall two.  (T-234 r2) −167: the water placement guard drops
+		"crumb_spots": 31400, ## (T-302, south-town grounds) −2: the plain box at the hospital's skywalk landing and one lattice point under the re-drawn atrium are replaced; the fishing pier, moved into open water, gives the 4 lattice points back that its first placing covered. University Village: one per landmark, not per row; Welch Avenue replaces one roof more; (T-310) the mall two.  (T-234 r2) −167: the water placement guard drops
 		## the spots that used to sit ON water (the field lattice on Ada
 		## Hayden's open water, the creek ribbons' wet-side ring points, the
 		## river bank's interior lattice) and the generalized shore rings
@@ -17106,11 +17106,20 @@ func _scenario_r5_cutover_ledger() -> void:
 	## village and no tile gained a MultiMesh: cruise, hover and max_mm hold.
 	## (T-302) Whiskey River's tall blade is solid and can be landed on: its two
 	## ground records add 64 B. No instance moved.
-	const AUDIT_MM_NODES := 2045
-	const AUDIT_INSTANCES := 76661
-	const AUDIT_BUFFER_BYTES := 11811472
+	## (T-302) The south-town grounds, placed from true-scale aerials: Ames
+	## High's two sheds by the track (ways 1089111016 and 1089111013) are the
+	## landmark's ticket booths, and each was the only box in its tile, so two
+	## Massing and two Roofs MultiMeshes went with their 4 instances; the two
+	## plain boxes at the hospital's skywalk landing are replaced too (8
+	## instances of massing, roof and dress, and the one MultiMesh their tile
+	## loses); one draw leaves the cruise pose with them. The landmarks file
+	## fewer standing surfaces than the boxes and the old lobby they replace:
+	## 376 B fewer. The pier moved off the bread lattice: see crumb_spots.
+	const AUDIT_MM_NODES := 2040
+	const AUDIT_INSTANCES := 76649
+	const AUDIT_BUFFER_BYTES := 11811096
 	const AUDIT_MAX_MM_PER_CHUNK := 12 ## (T-302) Lincoln Way at Stanton: three landmarks share a tile.
-	const AUDIT_CRUISE_DRAWS := 882
+	const AUDIT_CRUISE_DRAWS := 881
 	const AUDIT_HOVER_DRAWS := 87
 	## The T-173 budgets, re-stated (the budget row's own consts — its
 	## re-pins re-pin here).
