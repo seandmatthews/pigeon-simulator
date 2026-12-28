@@ -171,6 +171,7 @@ mesh = SubResource("Mesh_cooler_lid")
 [node name="FrontZone" type="Area3D" parent="."]
 collision_layer = 0
 collision_mask = 14
+monitorable = false
 
 [node name="Shape" type="CollisionShape3D" parent="FrontZone"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, -5.2)

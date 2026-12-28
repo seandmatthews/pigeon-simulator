@@ -1,6 +1,6 @@
 # T-327 — Traffic is the biggest cost of a physics tick
 
-- **Status:** proposed · **Category:** code-optimization · **Value (1-5):** 4 · **Risk (1-5):** 3
+- **Status:** doing · **Category:** code-optimization · **Value (1-5):** 4 · **Risk (1-5):** 3
 - **Depends on:** T-264
 - **Refs:** performance review by Gemini Neon, 2026-12-26, of `73e297e`; held back from T-320…T-323 for the owner
 

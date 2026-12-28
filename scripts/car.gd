@@ -179,7 +179,11 @@ var path: PackedVector3Array = PackedVector3Array()
 ## back.
 var stops: Array[Dictionary] = []
 var waypoint_index: int = 0
-var mode: Mode = Mode.TRAFFIC
+var mode: Mode = Mode.TRAFFIC:
+	set(value):
+		mode = value
+		if is_node_ready():
+			_sync_mode_physics()
 ## Global center of the block the car is currently driving beside — refreshed
 ## from the route's leg geometry at every waypoint adoption (a route car's
 ## block assignment CHANGES AS IT DRIVES; the recycle scan groups cars by it).
@@ -367,6 +371,15 @@ var _cached_crosswalk_blocked := false
 ## `_nearest_car_gap(_pass_target)` sampled at the scan tick.
 var _cached_pass_gap := INF
 
+## (T-327) Parked-car sleep: settled parked cars turn off `_physics_process`,
+## `FrontZone.monitoring` and `collision_mask` (keeping `collision_layer = 8`
+## so the player, poop projectiles, moving cars and their FrontZones still
+## collide with and detect them). Two settle ticks stay active after every
+## placement/re-park so the T-183 `OFF_WORLD_Y` off-world net still runs.
+const TRAFFIC_COLLISION_MASK := 9
+const PARKED_SETTLE_TICKS := 2
+var _parked_settle_ticks: int = 0
+
 ## (T-264) Far-car physics LOD: unobstructed cars beyond this flat distance from
 ## the player throttle `move_and_slide()` to every 3rd tick (20 Hz) and advance
 ## kinematically on skipped ticks. Near cars and bare-rig tests (`player == null`)
@@ -420,6 +433,22 @@ func _ready() -> void:
 	_scan_phase = get_instance_id() % SCAN_INTERVAL ## Decision-batch stagger.
 	_far_lod_tick = get_instance_id() % FAR_LOD_PHYSICS_INTERVAL
 	_fleet.append(self)
+	_sync_mode_physics()
+
+
+## (T-327) Syncs physics tick, FrontZone monitoring and collision mask with
+## `mode`. Always wakes parked cars for PARKED_SETTLE_TICKS so re-parking an
+## already-parked car re-runs the T-183 OFF_WORLD_Y check before sleeping.
+func _sync_mode_physics() -> void:
+	if mode == Mode.PARKED:
+		_front_zone.monitoring = false
+		_parked_settle_ticks = 0
+		collision_mask = TRAFFIC_COLLISION_MASK
+		set_physics_process(true)
+	else:
+		_front_zone.monitoring = true
+		collision_mask = TRAFFIC_COLLISION_MASK
+		set_physics_process(true)
 
 
 ## Flat distance to the nearest OTHER living car (m), INF when alone — the
@@ -480,7 +509,11 @@ func _physics_process(delta: float) -> void:
 		fell_out.emit(self)
 		return
 	if mode == Mode.PARKED:
-		return ## Parked cars just sit at the curb.
+		_parked_settle_ticks += 1
+		if _parked_settle_ticks >= PARKED_SETTLE_TICKS:
+			collision_mask = 0
+			set_physics_process(false)
+		return ## Settled parked cars stop ticking until re-parked or routed.
 	_drive(delta)
 	_update_blinker(delta)
 

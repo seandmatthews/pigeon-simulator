@@ -253,6 +253,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_ames_traffic_density) ## T-178 — the density law value-locked + the fleet's class mix at the cruise camera and low-hover positions, stable across seeds.
 	await _run_scenario(_scenario_ames_traffic_calm) ## T-179 — the T-166 calm etiquette re-derived on the real graph: staged honk gates, the pass on real lanes, the live fleet's hold/blinker/honk reads.
 	await _run_scenario(_scenario_parked_cars_stay_parked) ## T-308 — a flight across town keeps the parked fleet parked, near the pigeon, with its visitors' bread.
+	await _run_scenario(_scenario_parked_cars_sleep) ## T-327 — settled parked cars stop their physics tick, FrontZone monitoring and collision_mask while splats, horns, fell_out and mode wake-ups keep working; phones keep all 26 moving cars.
 	await _run_scenario(_scenario_fleet_roost_curtiss_hall) ## T-252 — the Curtiss Hall roost: every placement path driven with the pigeon parked deep inside the campus block, no car inside a massing, fell_outs 0, the fleet kept in the recycle band.
 	await _run_scenario(_scenario_ames_intersections) ## T-180 — the pinned corner set: census counts, adapted T-134 paint at measured widths, the T-143 relief, the signal phase, traffic obeys.
 	await _run_scenario(_scenario_south_spine_corners) ## T-242 — the south spine's corners: the pin law both
@@ -32392,4 +32393,98 @@ func _scenario_updraft_perf_budget() -> void:
 	ups.player = null
 	_player.updraft_world = null
 	world.queue_free()
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-327) Settled parked cars stop ticking `_physics_process`, disable
+## `FrontZone.monitoring` and drop `collision_mask` (keeping layer 8 so
+## collisions/splats/moving-car FrontZones still hit them), while moving cars
+## keep ticking and monitoring. Splats, honk flashes, re-park `fell_out` nets,
+## and `TRAFFIC` wake-ups all still work; phones keep all 26 moving cars per
+## the owner's decision.
+func _scenario_parked_cars_sleep() -> void:
+	const S := "parked_cars_sleep"
+	var bad: PackedStringArray = PackedStringArray()
+	Game.mobile_override = 1
+	await _set_up(true, _city.to_global(Vector3(380.0, 40.0, -300.0)), Vector3.ZERO)
+	var spawner := CarSpawner.new()
+	spawner.city = _city
+	spawner.player = _player
+	spawner.name = "CarSpawner_sleep"
+	add_child(spawner)
+	spawner.set_physics_process(false)
+	await _wait_frames(Car.PARKED_SETTLE_TICKS + 2)
+	if spawner.target_moving != 26:
+		bad.append("mobile target_moving=%d want 26 (owner decision)" % spawner.target_moving)
+	var parked_cars: Array[Car] = []
+	var moving_cars: Array[Car] = []
+	for car: Car in spawner.living_cars():
+		var fz := car.get_node("FrontZone") as Area3D
+		if fz.monitorable:
+			bad.append("%s FrontZone.monitorable is still true" % car.name)
+		if car.mode == Car.Mode.PARKED:
+			parked_cars.append(car)
+			if car.is_physics_processing():
+				bad.append("settled parked car still physics-processing")
+			if fz.monitoring:
+				bad.append("settled parked car FrontZone still monitoring")
+			if car.collision_mask != 0:
+				bad.append("settled parked car collision_mask=%d want 0" % car.collision_mask)
+			if car.collision_layer != 8:
+				bad.append("settled parked car collision_layer=%d want 8" % car.collision_layer)
+		else:
+			moving_cars.append(car)
+			if not car.is_physics_processing():
+				bad.append("moving car stopped physics-processing")
+			if not fz.monitoring:
+				bad.append("moving car FrontZone stopped monitoring")
+			if car.collision_mask != Car.TRAFFIC_COLLISION_MASK:
+				bad.append("moving car collision_mask=%d want %d" % [
+						car.collision_mask, Car.TRAFFIC_COLLISION_MASK])
+	if parked_cars.is_empty() or moving_cars.size() != 26:
+		bad.append("fleet parked=%d moving=%d want >0 and 26" % [
+				parked_cars.size(), moving_cars.size()])
+	## Splat + horn on a sleeping parked car must still fire signal, count and flash.
+	if not parked_cars.is_empty():
+		var sleeper := parked_cars[0]
+		var honks_before := spawner.honk_count
+		var car_honks_before := sleeper.honk_count
+		sleeper.on_splatted(Vector3.DOWN)
+		var mat := (sleeper.get_node("Visual/Body") as MeshInstance3D).material_override as StandardMaterial3D
+		if spawner.honk_count != honks_before + 1 or sleeper.honk_count != car_honks_before + 1:
+			bad.append("splat on sleeping parked car missed honk relay (%d->%d, car %d->%d)" % [
+					honks_before, spawner.honk_count, car_honks_before, sleeper.honk_count])
+		if not sleeper.splatted_once:
+			bad.append("splat on sleeping parked car did not set splatted_once")
+		if mat == null or not mat.emission_enabled:
+			bad.append("splat on sleeping parked car did not light honk flash")
+		if sleeper.is_physics_processing():
+			bad.append("splat woke sleeping parked car physics")
+		## Re-park wakes for settle ticks then sleeps again.
+		sleeper.park_at(sleeper.global_position, sleeper.rotation.y, sleeper.block_center)
+		if not sleeper.is_physics_processing():
+			bad.append("park_at did not wake parked car for settle ticks")
+		await _wait_frames(Car.PARKED_SETTLE_TICKS + 1)
+		if sleeper.is_physics_processing() or sleeper.collision_mask != 0:
+			bad.append("re-parked car failed to return to sleep after settle ticks")
+		## Transitioning to TRAFFIC wakes physics, mask, and FrontZone monitoring.
+		sleeper.mode = Car.Mode.TRAFFIC
+		var sfz := sleeper.get_node("FrontZone") as Area3D
+		if not sleeper.is_physics_processing() or not sfz.monitoring \
+				or sleeper.collision_mask != Car.TRAFFIC_COLLISION_MASK:
+			bad.append("switching parked car to TRAFFIC did not restore physics/FrontZone/mask")
+	## Bare parked car placed below OFF_WORLD_Y still trips T-183 fell_out during settle.
+	var fell_car: Car = spawner.car_scene.instantiate() as Car
+	var fell_hits := [0]
+	fell_car.fell_out.connect(func(_c: Car) -> void: fell_hits[0] += 1)
+	add_child(fell_car)
+	fell_car.park_at(Vector3(0.0, Car.OFF_WORLD_Y - 1.0, 0.0), 0.0, Vector3.ZERO)
+	await _wait_frames(Car.PARKED_SETTLE_TICKS + 1)
+	if fell_hits[0] != 1:
+		bad.append("parked car placed below OFF_WORLD_Y fired fell_out %d times want 1" % fell_hits[0])
+	fell_car.free()
+	spawner.free()
+	Game.mobile_override = -1
+	print("SIM DATA %s: parked=%d moving=%d sleeping=%d" % [
+			S, parked_cars.size(), moving_cars.size(), parked_cars.size()])
 	_check(S, bad.is_empty(), "; ".join(bad))
