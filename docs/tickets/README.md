@@ -692,7 +692,7 @@ churn, WebGL2 first-use shader compile hitches, and the stock 39.5 MB `index.was
 | T-322 | [Fewer draws (`AmesLandcover` ground buckets + mobile canopy domes + `LunchBenches` bucketing)](T-322-fewer-draws.md) | code-optimization | 4 | 1 | done |
 | T-323 | [Tree and landmark colliders without a `CollisionShape3D` node each](T-323-shape-owner-colliders.md) | code-optimization | 4 | 1 | done |
 | T-324 | [Five seconds of the web boot are in no phase](T-324-web-boot-unlisted-time.md) | platform | 4 | 2 | done |
-| T-325 | [The web build ships data only the baker reads](T-325-web-runtime-data-pack.md) | platform | 5 | 3 | proposed |
+| T-325 | [The web build ships data only the baker reads](T-325-web-runtime-data-pack.md) | platform | 5 | 3 | doing |
 | T-326 | [Landmarks draw at any distance](T-326-landmark-draw-distance.md) | code-optimization | 3 | 3 | done (with T-330) |
 | T-327 | [Traffic is the biggest cost of a physics tick](T-327-traffic-physics-on-phones.md) | code-optimization | 4 | 3 | proposed |
 | T-328 | [The web build never unloads the town behind you](T-328-unload-far-chunks-on-web.md) | platform | 3 | 4 | done (a long flight on a real iPhone is open) |

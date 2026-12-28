@@ -284,6 +284,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_unranged_world_geometry) ## T-333 — every GeometryInstance3D under AmesWorld has a visibility_range_end except the ground plate and city-wide monolithic LotFlats/SignalLamps.
 	await _run_scenario(_scenario_streamed_mount_and_tree_buffer) ## T-334 — streamed mounts skip discarded baked record builders, and bulk `_build_trees()` buffer matches per-instance transforms/colors.
 	await _run_scenario(_scenario_citizen_rig_sharing_and_signals) ## T-336 — PeopleRig caches 12x6 hair caps, Tourist/Elder share palette materials with isolated panic swap, and buzz/presence zones are signal-driven.
+	await _run_scenario(_scenario_runtime_data_pack) ## T-325 — slim web runtime pack omits baker-only layers, matches full-pack streamed world, errors loudly on omitted keys, and releases boot-only layers cleanly.
 	await _run_scenario(_scenario_r3_cutover_swap_set) ## T-196 — the R3 cutover: the ring's swap set complete (every hero ticket's slot swapped, zero orphan placeholders at hero positions), the supersede identity against the ring table, the honest LOD0 remainder intact.
 	await _run_scenario(_scenario_sign_text_legibility) ## T-197 — the sign capability: typology scenes at their pinned dims and letter heights, faces on the bundled OFL font at cap-true pixel sizes, the legibility budget locked per typology.
 	await _run_scenario(_scenario_credits_screen_content) ## T-197 — the credits screen: the three attribution classes (OSM, photos, font) live on the title screen.
@@ -31130,6 +31131,111 @@ func _scenario_citizen_rig_sharing_and_signals() -> void:
 	e2.free()
 	print("SIM DATA %s: cap_tris=%d (was 624, -%.1f%%) shared_cap=true shared_mat=true signals=true" % [
 			S, cap_tris, (1.0 - float(cap_tris) / 624.0) * 100.0])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-325) Verifies the slim web runtime data pack (`data/ames/ames_runtime.bin`):
+##   A. Determinism, stamp parity, size & in-memory tree savings vs `ames_core.bin`,
+##      and lockstep parity of leaf filter constants with AmesPaving/AmesParking/AmesWorld.
+##   B. Reading an omitted baker/test-only layer (`trails`, `trees`, `trees_planted`,
+##      `trees_street`, or an omitted `building_by_id`) logs a loud error.
+##   C. A streamed `AmesWorld` booted from `ames_runtime.bin` matches the full-pack
+##      world's placement, ground heights, commercial lots, parking, and downtown
+##      fabric, and `release_boot_layers()` keeps `PigeonMap`'s `pois()` + `core_rect()`.
+func _scenario_runtime_data_pack() -> void:
+	const S := "runtime_data_pack"
+	var bad := PackedStringArray()
+	if AmesDataPack.RUNTIME_MALL_BUILDING_ID != AmesPaving.MALL_BUILDING_ID \
+			or AmesDataPack.RUNTIME_DEPOT_NAME_KEYS != AmesParking.DEPOT_NAME_KEYS \
+			or AmesDataPack.RUNTIME_FABRIC_BAR_TOKENS != AmesWorld.FABRIC_BAR_TOKENS \
+			or AmesDataPack.RUNTIME_FABRIC_ROW_X != AmesWorld.FABRIC_ROW_X:
+		bad.append("AmesDataPack runtime building filter constants drifted from callers")
+	var f_full := FileAccess.open(AmesDataPack.PACK_CACHE_PATH, FileAccess.READ)
+	var f_rt := FileAccess.open(AmesDataPack.PACK_RUNTIME_PATH, FileAccess.READ)
+	if f_full == null or f_rt == null:
+		_check(S, false, "missing full or runtime pack cache — run tools/bake_pack_cache.gd")
+		return
+	var full_size := f_full.get_length()
+	var rt_size := f_rt.get_length()
+	var rt_magic := f_rt.get_buffer(AmesDataPack.PACK_RUNTIME_MAGIC.length())
+	var rt_stamp := f_rt.get_buffer(32).hex_encode()
+	var rt_bytes := f_rt.get_buffer(rt_size - 40)
+	f_full.close()
+	f_rt.close()
+	var json_sha := FileAccess.get_sha256(AmesDataPack.PACK_PATH)
+	if rt_magic != AmesDataPack.PACK_RUNTIME_MAGIC.to_utf8_buffer():
+		bad.append("runtime cache bad magic")
+	if rt_stamp != json_sha:
+		bad.append("runtime cache stamp %s != json sha %s" % [rt_stamp, json_sha])
+	var full_pack := AmesDataPack.load_pack()
+	var want_rt := AmesDataPack.build_runtime_pack(full_pack)
+	var m_rt0 := OS.get_static_memory_usage()
+	var got_rt: Variant = bytes_to_var(rt_bytes)
+	var rt_tree := OS.get_static_memory_usage() - m_rt0
+	if got_rt != want_rt:
+		bad.append("committed ames_runtime.bin differs from build_runtime_pack(full)")
+	if rt_size >= full_size / 2:
+		bad.append("runtime pack %d bytes is not < 50%% of full %d" % [rt_size, full_size])
+
+	## Reference placement & ground samples from the already-built full-pack `_city`.
+	var want_place := _placement_of(_city as AmesWorld)
+	var want_ground := _ground_samples(_city as AmesWorld)
+	var want_pois := AmesDataPack.pois().size()
+	var want_core := AmesDataPack.core_rect()
+
+	## Leg B + C: force runtime pack, verify loud errors + streamed world parity.
+	var prev_stream := AmesWorld.stream_override
+	AmesDataPack.force_runtime_pack = true
+	AmesDataPack.reset_cache()
+	AmesDataPack.load_pack()
+	if not AmesDataPack.is_runtime_pack or AmesDataPack.loaded_from != "runtime_cache":
+		bad.append("force_runtime_pack loaded_from=%s is_runtime=%s" % [
+				AmesDataPack.loaded_from, str(AmesDataPack.is_runtime_pack)])
+	_expect_error("omitted from the runtime pack")
+	_expect_error("unavailable in the runtime pack")
+	if not AmesDataPack.trails().is_empty() or not AmesDataPack.trees().is_empty() \
+			or not AmesDataPack.trees_planted().is_empty() or not AmesDataPack.trees_street().is_empty():
+		bad.append("omitted runtime pack accessors returned non-empty data")
+	if not AmesDataPack.building_by_id("way/241365809").is_empty():
+		bad.append("non-runtime building was present in runtime pack")
+	if AmesDataPack.building_by_id(AmesPaving.MALL_BUILDING_ID).is_empty():
+		bad.append("North Grand Mall building missing from runtime pack")
+
+	AmesWorld.stream_override = 1
+	var streamed := AMES_WORLD_SCENE.instantiate() as AmesWorld
+	streamed.position = Vector3(-9400.0, 0.0, 9400.0)
+	add_child(streamed)
+	var got_place := _placement_of(streamed)
+	for key: String in want_place:
+		if got_place[key] != want_place[key]:
+			bad.append("runtime streamed %s differs (%d vs %d)" % [
+					key, (got_place[key] as Array).size(), (want_place[key] as Array).size()])
+	if _ground_samples(streamed) != want_ground:
+		bad.append("runtime streamed ground_height() differs from full pack")
+	if streamed.paving == null or streamed.paving.lot_ids.size() != (_city as AmesWorld).paving.lot_ids.size():
+		bad.append("runtime CommercialLots count mismatch")
+	if streamed.parking == null or streamed.parking.lots.size() != (_city as AmesWorld).parking.lots.size():
+		bad.append("runtime Parking lots count mismatch")
+	var cornices := streamed.get_node_or_null("DowntownFabric/Cornices") as MultiMeshInstance3D
+	var blades := streamed.get_node_or_null("DowntownFabric/BladeBoards") as MultiMeshInstance3D
+	if cornices == null or cornices.multimesh.instance_count == 0 \
+			or blades == null or blades.multimesh.instance_count == 0:
+		bad.append("runtime DowntownFabric cornices or blades missing")
+	## Release boot-only layers and confirm PigeonMap's readers stay intact without reloading `_pack`.
+	AmesDataPack.release_boot_layers()
+	if not AmesDataPack._pack.is_empty():
+		bad.append("release_boot_layers() did not clear _pack")
+	if AmesDataPack.pois().size() != want_pois or AmesDataPack.core_rect() != want_core \
+			or not AmesDataPack._pack.is_empty():
+		bad.append("post-release pois()/core_rect() failed or reloaded _pack")
+	streamed.free()
+	AmesWorld.stream_override = prev_stream
+	AmesDataPack.force_runtime_pack = false
+	AmesDataPack.reset_cache()
+	AmesDataPack.load_pack()
+	print("SIM DATA %s: full=%d B runtime=%d B (-%.1f%%) rt_tree=%d B buildings=%d" % [
+			S, full_size, rt_size, (1.0 - float(rt_size) / float(full_size)) * 100.0,
+			rt_tree, (want_rt.get("buildings", []) as Array).size()])
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 

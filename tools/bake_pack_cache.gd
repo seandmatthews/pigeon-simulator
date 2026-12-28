@@ -18,7 +18,6 @@ var _ok := false
 
 func _initialize() -> void:
 	var json_path: String = AmesDataPack.PACK_PATH
-	var cache_path: String = AmesDataPack.PACK_CACHE_PATH
 	var json_len := 0
 	var json_file := FileAccess.open(json_path, FileAccess.READ)
 	if json_file != null:
@@ -32,50 +31,64 @@ func _initialize() -> void:
 		_fail("cannot parse %s — nothing written" % json_path)
 		return
 	var stamp := FileAccess.get_sha256(json_path)
-	var bytes := var_to_bytes(parsed)
+	var full_size := _write_cache(AmesDataPack.PACK_CACHE_PATH,
+			AmesDataPack.PACK_CACHE_MAGIC, stamp, parsed as Dictionary)
+	if full_size <= 0:
+		return
+	var runtime_pack := AmesDataPack.build_runtime_pack(parsed as Dictionary)
+	var runtime_size := _write_cache(AmesDataPack.PACK_RUNTIME_PATH,
+			AmesDataPack.PACK_RUNTIME_MAGIC, stamp, runtime_pack)
+	if runtime_size <= 0:
+		return
+	_ok = true
+	print("=== Ames pack caches (T-295 / T-325) ===")
+	print("json: %d bytes, parsed in %d ms  full: %d bytes  runtime: %d bytes (buildings=%d)  stamp: %s" % [
+			json_len, parse_ms, full_size, runtime_size,
+			(runtime_pack.get("buildings", []) as Array).size(), stamp])
+	for pair: Array in [["full", AmesDataPack.PACK_CACHE_PATH],
+			["runtime", AmesDataPack.PACK_RUNTIME_PATH]]:
+		t0 = Time.get_ticks_msec()
+		var file := FileAccess.open(str(pair[1]), FileAccess.READ)
+		file.get_buffer(40)
+		var _cache: Variant = bytes_to_var(file.get_buffer(file.get_length() - 40))
+		file.close()
+		print("%s read back in %d ms" % [str(pair[0]), Time.get_ticks_msec() - t0])
+
+
+func _write_cache(cache_path: String, magic: String, stamp: String,
+		payload: Dictionary) -> int:
+	var bytes := var_to_bytes(payload)
 	var scratch := cache_path + ".tmp"
 	var out := FileAccess.open(scratch, FileAccess.WRITE)
 	if out == null:
 		_fail("cannot open %s for writing" % scratch)
-		return
-	out.store_buffer(AmesDataPack.PACK_CACHE_MAGIC.to_utf8_buffer())
+		return -1
+	out.store_buffer(magic.to_utf8_buffer())
 	out.store_buffer(stamp.hex_decode())
 	out.store_buffer(bytes)
 	out.close()
-	## The proof before the file takes its name: the scratch reads back as
-	## the parse, whole.
+	## The proof before the file takes its name: the scratch reads back equal.
 	var back := FileAccess.open(scratch, FileAccess.READ)
 	if back == null:
 		_fail("cannot read %s back" % scratch)
-		return
-	back.get_buffer(AmesDataPack.PACK_CACHE_MAGIC.length() + 32)
+		return -1
+	back.get_buffer(magic.length() + 32)
 	var reread: Variant = bytes_to_var(back.get_buffer(back.get_length() - 40))
 	back.close()
-	if reread != parsed:
+	if reread != payload:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(scratch))
-		_fail("the cache does not read back equal to the parse — nothing written")
-		return
+		_fail("%s does not read back equal — nothing written" % cache_path)
+		return -1
 	if FileAccess.file_exists(cache_path):
 		if DirAccess.remove_absolute(ProjectSettings.globalize_path(cache_path)) != OK:
 			_fail("cannot replace %s" % cache_path)
-			return
+			return -1
 	var err := DirAccess.rename_absolute(ProjectSettings.globalize_path(scratch),
 			ProjectSettings.globalize_path(cache_path))
 	if err != OK:
-		_fail("cannot move the cache into place (%s)" % cache_path)
-		return
-	_ok = true
-	print("=== Ames pack cache (T-295) ===")
-	print("json: %d bytes, parsed in %d ms  cache: %d bytes  stamp: %s" % [
-			json_len, parse_ms, bytes.size() + 40, stamp])
-	## The two boot paths, timed once here for the record: a fresh read of
-	## the file just written against the parse above.
-	t0 = Time.get_ticks_msec()
-	var file := FileAccess.open(cache_path, FileAccess.READ)
-	file.get_buffer(40)
-	var _cache: Variant = bytes_to_var(file.get_buffer(file.get_length() - 40))
-	file.close()
-	print("cache read back in %d ms" % (Time.get_ticks_msec() - t0))
+		_fail("cannot move %s into place (%s)" % [cache_path, err])
+		return -1
+	return bytes.size() + 40
 
 
 func _fail(message: String) -> void:

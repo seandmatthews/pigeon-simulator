@@ -50,6 +50,12 @@ const PACK_PATH := "res://data/ames/ames_core.json"
 ## `var_to_bytes` writes, with no length prefix.
 const PACK_CACHE_PATH := "res://data/ames/ames_core.bin"
 const PACK_CACHE_MAGIC := "AMESPKC1"
+## (T-325) The slim web runtime pack: omits baker/test-only layers (`trails`,
+## `trees`, `trees_planted`, `trees_street`, `landcover.polygons`/`infields`,
+## and all but the ~4 buildings read at runtime). Web exports ship this file
+## alone; desktop, bakes, and tests keep the full pack.
+const PACK_RUNTIME_PATH := "res://data/ames/ames_runtime.bin"
+const PACK_RUNTIME_MAGIC := "AMESPKR1"
 ## The Central Campus lawn layer (T-187) — the campus walk chains (the two
 ## crossing sight axes among them), the path ribbons' data widths and the
 ## Four Seasons fountain's data position, distilled from the survey OSM
@@ -85,24 +91,134 @@ static var _trees_street: PackedVector2Array = PackedVector2Array() ## (T-304) t
 static var _rail: Dictionary = {}
 static var _highway: Dictionary = {} ## (T-309) US 30 as scenery
 static var _landcover: Dictionary = {} ## (T-312) woods, prairie and farm fields
-## (T-295) Where the pack was read from — "cache" or "json"; the gate's read.
+## (T-295, T-325) Where the pack was read from — "cache", "json", or
+## "runtime_cache"; `force_runtime_pack` is the Gate 1b test seam.
 static var loaded_from: String = ""
+static var is_runtime_pack: bool = false
+static var force_runtime_pack: bool = false
+
+
+## (T-325) Clears all cached pack slices so a test can switch between full and
+## runtime packs cleanly.
+static func reset_cache() -> void:
+	_pack = {}
+	_core_rect = Rect2()
+	_streets.clear()
+	_buildings.clear()
+	_pois.clear()
+	_water.clear()
+	_parks.clear()
+	_trails.clear()
+	_parking.clear()
+	_trees = PackedVector2Array()
+	_trees_planted = PackedVector2Array()
+	_trees_street = PackedVector2Array()
+	_rail = {}
+	_highway = {}
+	_landcover = {}
+	loaded_from = ""
+	is_runtime_pack = false
+
+
+## (T-325) Releases heavy boot-only layers once the world is built, keeping
+## `_pois` and `_core_rect` warm for `PigeonMap` (the only post-boot readers).
+static func release_boot_layers() -> void:
+	core_rect()
+	pois()
+	_pack = {}
+	_streets.clear()
+	_buildings.clear()
+	_water.clear()
+	_parks.clear()
+	_trails.clear()
+	_parking.clear()
+	_trees = PackedVector2Array()
+	_trees_planted = PackedVector2Array()
+	_trees_street = PackedVector2Array()
+	_rail = {}
+	_highway = {}
+	_landcover = {}
+
+
+## (T-325) Produces the slim web runtime pack from a full parsed pack: strips
+## baker/test-only layers and keeps only the ~4 buildings the running game
+## queries (North Grand Mall, CyRide depot, and Main Street bar-blade seeds).
+static func build_runtime_pack(full: Dictionary) -> Dictionary:
+	var out := {}
+	for key: Variant in full:
+		var k := str(key)
+		if k in ["trails", "trees", "trees_planted", "trees_street"]:
+			continue
+		if k == "buildings":
+			var kept: Array = []
+			for b: Dictionary in full.get("buildings", []):
+				if _is_runtime_building(b):
+					kept.append(b)
+			out["buildings"] = kept
+		elif k == "landcover":
+			var lc: Dictionary = full.get("landcover", {})
+			var slim_lc := {}
+			if lc.has("ground"):
+				slim_lc["ground"] = lc["ground"]
+			if lc.has("clumps"):
+				slim_lc["clumps"] = lc["clumps"]
+			out["landcover"] = slim_lc
+		else:
+			out[k] = full[key]
+	out["_runtime_pack"] = true
+	return out
+
+
+## (T-325) Leaf copies of the three runtime building-filter predicates so
+## `AmesDataPack` never creates a cyclic import with `AmesWorld` /
+## `AmesParking` / `AmesPaving` (pinned in lockstep by `runtime_data_pack`).
+const RUNTIME_MALL_BUILDING_ID := "way/237254809"
+const RUNTIME_DEPOT_NAME_KEYS: Array[String] = ["cyride", "bus depot", "bus garage"]
+const RUNTIME_FABRIC_BAR_TOKENS: Array[String] = ["whiskey river", "mary jane"]
+const RUNTIME_FABRIC_ROW_X := Vector2(2752.0, 3292.0)
+const RUNTIME_FABRIC_ROW_Z := Vector2(-300.0, -220.0)
+
+
+static func _is_runtime_building(b: Dictionary) -> bool:
+	if str(b.get("id", "")) == RUNTIME_MALL_BUILDING_ID:
+		return true
+	var nm := str(b.get("name", "")).to_lower()
+	if nm.is_empty():
+		return false
+	for key: String in RUNTIME_DEPOT_NAME_KEYS:
+		if nm.contains(key):
+			return true
+	for tok: String in RUNTIME_FABRIC_BAR_TOKENS:
+		if nm.contains(tok):
+			var c: Variant = b.get("centroid")
+			if c is Array and (c as Array).size() >= 2:
+				var bx := float((c as Array)[0])
+				var bz := float((c as Array)[1])
+				if bx >= RUNTIME_FABRIC_ROW_X.x and bx <= RUNTIME_FABRIC_ROW_X.y \
+						and bz >= RUNTIME_FABRIC_ROW_Z.x and bz <= RUNTIME_FABRIC_ROW_Z.y:
+					return true
+	return false
 
 
 ## Loads the committed pack (once) into typed static caches: the binary
-## cache when it stands and matches the JSON beside it, else the JSON.
-## Returns the whole pack Dictionary (`{}` on failure — callers must treat
-## that as "no Ames world", which keeps the Windrow world the only world until
-## R1's renderer lands).
+## cache when it stands and matches the JSON beside it, else the JSON, else
+## the web runtime cache (`ames_runtime.bin`).
 static func load_pack() -> Dictionary:
 	if not _pack.is_empty():
 		return _pack
-	var pack: Dictionary = _read_cache()
-	if pack.is_empty():
-		pack = _read_json()
+	var pack: Dictionary = {}
+	if force_runtime_pack:
+		pack = _read_cache_file(PACK_RUNTIME_PATH, PACK_RUNTIME_MAGIC, "runtime_cache")
+	else:
+		pack = _read_cache_file(PACK_CACHE_PATH, PACK_CACHE_MAGIC, "cache")
+		if pack.is_empty() and FileAccess.file_exists(PACK_PATH):
+			pack = _read_json()
+		if pack.is_empty():
+			pack = _read_cache_file(PACK_RUNTIME_PATH, PACK_RUNTIME_MAGIC, "runtime_cache")
 	if pack.is_empty():
 		return {}
 	_pack = pack
+	is_runtime_pack = bool(_pack.get("_runtime_pack", false))
 	_streets.clear()
 	for e: Dictionary in _pack.get("streets", []):
 		_streets.append(e)
@@ -139,32 +255,30 @@ static func load_pack() -> Dictionary:
 	return _pack
 
 
-## (T-295) The binary cache, or `{}` when there is none to trust. The JSON
-## beside it is the authority wherever it ships (a checkout, the test
-## harness): a cache stamped with another pack's hash is stale, and boot
-## falls back to the JSON with the error that says so. The web export ships
-## the cache alone, so there the stamp is taken as read.
-static func _read_cache() -> Dictionary:
-	if not FileAccess.file_exists(PACK_CACHE_PATH):
+## (T-295, T-325) Reads one stamped binary pack cache, or `{}` when absent or
+## stale against the committed JSON beside it.
+static func _read_cache_file(path: String, expected_magic: String,
+		source_tag: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
 		return {}
-	var file := FileAccess.open(PACK_CACHE_PATH, FileAccess.READ)
+	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		return {}
-	var magic := PACK_CACHE_MAGIC.to_utf8_buffer()
+	var magic := expected_magic.to_utf8_buffer()
 	if file.get_buffer(magic.size()) != magic:
-		push_error("AmesDataPack: %s is not a pack cache (bad magic) — reading the JSON" % PACK_CACHE_PATH)
+		push_error("AmesDataPack: %s is not a pack cache (bad magic)" % path)
 		return {}
 	var stamp := file.get_buffer(32).hex_encode()
 	if FileAccess.file_exists(PACK_PATH) and FileAccess.get_sha256(PACK_PATH) != stamp:
-		push_error("AmesDataPack: %s was baked from another %s (stale) — run tools/bake_pack_cache.gd; reading the JSON" % [
-				PACK_CACHE_PATH, PACK_PATH])
+		push_error("AmesDataPack: %s was baked from another %s (stale) — run tools/bake_pack_cache.gd" % [
+				path, PACK_PATH])
 		return {}
 	var cached: Variant = bytes_to_var(file.get_buffer(file.get_length() - 40))
 	file.close()
 	if not (cached is Dictionary) or (cached as Dictionary).is_empty():
-		push_error("AmesDataPack: %s carries no pack" % PACK_CACHE_PATH)
+		push_error("AmesDataPack: %s carries no pack" % path)
 		return {}
-	loaded_from = "cache"
+	loaded_from = source_tag
 	return cached
 
 
@@ -255,7 +369,8 @@ static func buildings() -> Array[Dictionary]:
 
 
 static func pois() -> Array[Dictionary]:
-	load_pack()
+	if _pois.is_empty():
+		load_pack()
 	return _pois
 
 
@@ -308,6 +423,9 @@ static func parks() -> Array[Dictionary]:
 ## pack-local meters). The bake paints them as the trail_quads family.
 static func trails() -> Array[Dictionary]:
 	load_pack()
+	if is_runtime_pack:
+		push_error("AmesDataPack: 'trails' is omitted from the runtime pack (baker/test only)")
+		return []
 	return _trails
 
 
@@ -325,6 +443,9 @@ static func parking() -> Array[Dictionary]:
 ## `trees() + trees_planted() + trees_street()` (the `+` builds a new array).
 static func trees() -> PackedVector2Array:
 	load_pack()
+	if is_runtime_pack:
+		push_error("AmesDataPack: 'trees' is omitted from the runtime pack (baker/test only)")
+		return PackedVector2Array()
 	return _trees
 
 
@@ -334,6 +455,9 @@ static func trees() -> PackedVector2Array:
 ## the mapped list; the mapped count and its census claim never move.
 static func trees_planted() -> PackedVector2Array:
 	load_pack()
+	if is_runtime_pack:
+		push_error("AmesDataPack: 'trees_planted' is omitted from the runtime pack (baker/test only)")
+		return PackedVector2Array()
 	return _trees_planted
 
 
@@ -341,6 +465,9 @@ static func trees_planted() -> PackedVector2Array:
 ## `trees_street` {source, points}): a stand-in for the canopy OSM does not map.
 static func trees_street() -> PackedVector2Array:
 	load_pack()
+	if is_runtime_pack:
+		push_error("AmesDataPack: 'trees_street' is omitted from the runtime pack (baker/test only)")
+		return PackedVector2Array()
 	return _trees_street
 
 
@@ -400,6 +527,9 @@ static func landcover_clumps() -> PackedFloat32Array:
 ## (T-312) A landcover polygon's ring — or its `hole`-th hole — in pack metres.
 ## Empty on a malformed record.
 static func landcover_ring(record: Dictionary, hole: int = -1) -> PackedVector2Array:
+	if is_runtime_pack and not record.has("ring"):
+		push_error("AmesDataPack: 'landcover.polygons' is omitted from the runtime pack (baker/test only)")
+		return PackedVector2Array()
 	var text := str(record.get("ring", ""))
 	if hole >= 0:
 		var holes: Array = record.get("holes", [])
@@ -418,6 +548,8 @@ static func building_by_id(id: String) -> Dictionary:
 	for b: Dictionary in buildings():
 		if str(b.get("id", "")) == id:
 			return b
+	if is_runtime_pack:
+		push_error("AmesDataPack: building_by_id('%s') is unavailable in the runtime pack" % id)
 	return {}
 
 

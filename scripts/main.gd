@@ -500,6 +500,8 @@ func _boot_stepped() -> void:
 		gaps_ms += int(gap["ms"])
 	print("BOOT phase=total ms=%d phases=%d phases_ms=%d gaps_ms=%d" % [
 			boot_total_ms, boot_trace.size(), phases_ms, gaps_ms])
+	if AmesDataPack.is_runtime_pack:
+		AmesDataPack.release_boot_layers() ## (T-325) Free boot-only pack RAM on web.
 	boot_finished.emit()
 	_signal_web_ready() ## (T-129, leg 2) The web shell fades its loader from here.
 
