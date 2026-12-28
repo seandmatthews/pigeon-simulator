@@ -3,8 +3,8 @@
 One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gates:
 [`VERIFICATION.md`](../../VERIFICATION.md). Phases: [`ROADMAP.md`](../ROADMAP.md).
 
-**Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below, the
-remaining perf tickets (T-324, T-325, T-327), then T-216, T-218, T-226, T-253, T-259, T-120 and
+**Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below,
+then T-216, T-218, T-226, T-253, T-259, T-120 and
 the pre-Ames sweep tickets T-149…T-161 (check those against the current game first: T-290).
 T-213 is blocked. Next free ID: **T-337**.
 
@@ -694,7 +694,7 @@ churn, WebGL2 first-use shader compile hitches, and the stock 39.5 MB `index.was
 | T-324 | [Five seconds of the web boot are in no phase](T-324-web-boot-unlisted-time.md) | platform | 4 | 2 | done |
 | T-325 | [The web build ships data only the baker reads](T-325-web-runtime-data-pack.md) | platform | 5 | 3 | done |
 | T-326 | [Landmarks draw at any distance](T-326-landmark-draw-distance.md) | code-optimization | 3 | 3 | done (with T-330) |
-| T-327 | [Traffic is the biggest cost of a physics tick](T-327-traffic-physics-on-phones.md) | code-optimization | 4 | 3 | doing |
+| T-327 | [Traffic is the biggest cost of a physics tick](T-327-traffic-physics-on-phones.md) | code-optimization | 4 | 3 | done |
 | T-328 | [The web build never unloads the town behind you](T-328-unload-far-chunks-on-web.md) | platform | 3 | 4 | done (a long flight on a real iPhone is open) |
 | T-329 | [Updrafts seen from afar look like pale dots](T-329-far-updrafts-look-like-dots.md) | visual-design | 2 | 2 | done (the owner's look is open) |
 | T-330 | [From far away the town looks like flat green land](T-330-haze-hides-the-end-of-the-town.md) | visual-design | 5 | 2 | done (the owner's look on a phone is open) |
