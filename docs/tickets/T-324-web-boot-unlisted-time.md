@@ -1,6 +1,6 @@
 # T-324 — Five seconds of the web boot are in no phase
 
-- **Status:** doing · **Category:** platform · **Value (1-5):** 4 · **Risk (1-5):** 2
+- **Status:** done · **Category:** platform · **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** T-320
 - **Refs:** performance review by Gemini Neon, 2026-12-26, of `73e297e`; held back from T-320…T-323 for the owner
 
@@ -36,3 +36,4 @@ The muted browser check against the testing site, 3 runs each, reading the conso
 - **Live testing site 3-run muted browser check (`https://games.matthews.mx/pigeon-simulator/testing/`, cold cache, ANGLE D3D11):**
   - **Before (`aeb4e5d`):** `39,321 / 39,888 / 42,910 ms` → median **39,888 ms** (`phases=16,655 ms`, `unlisted=23,233 ms` / 58.2%; `city_blocks_0=16,405 ms`).
   - **After (T-324):** `34,582 / 34,781 / 34,974 ms` → median **34,781 ms (-5,107 ms, -12.8%)** (`phases=2,064 ms`, `gaps=32,689 ms`, `unlisted=28 ms` / 0.08%; `city_blocks_0=544 ms`, `gap=city_ground=5,163 ms`, `gap=spawn_cars=24,220 ms` cold ANGLE HLSL compile of `ShaderPrewarm`, `gap=warm=2,674 ms`).
+- **Box gate (`39728d4`):** `GATE1 PASS · GATE1B PASS checks=228 · GATE2 PASS AUTOPLAY DONE ok=true fps=58 floor=30 fps_low=51`.
