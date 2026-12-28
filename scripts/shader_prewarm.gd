@@ -128,35 +128,41 @@ func _add_sign_probes() -> void:
 	probe_names.append("SignLabel")
 
 
-## (T-335) Shared `AmesMaterials` world shaders so WebGL2 compiles all 8
-## variants during the loading screen rather than on first flight frame.
+## (T-335, T-324) Shared `AmesMaterials` world shaders so WebGL2 compiles all 8
+## variants during the loading screen using the exact geometry path (`MultiMesh`
+## vs `MeshInstance3D`) each material actually uses in `AmesWorld`.
 func _add_ames_materials_probes() -> void:
 	var mobile := Game.is_mobile()
+	_add_mm_probe("AmesFacade", AmesMaterials.facade_for(mobile), true)
+	_add_quad_probe("AmesGround", AmesMaterials.ground())
+	_add_quad_probe("AmesPlate", AmesMaterials.plate(AmesBaker.DISTRICT_GROUND["residential"]))
+	_add_mm_probe("AmesWater", AmesMaterials.water(AmesWorld.WATER_ROUGHNESS), false)
+	_add_mm_probe("AmesFoliage", AmesMaterials.foliage(not mobile), false)
+	_add_quad_probe("AmesLandmark", AmesMaterials.landmark())
+	_add_mm_probe("AmesMatte", AmesMaterials.matte(), false)
+	_add_mm_probe("AmesMatteTwoSided", AmesMaterials.matte_two_sided(), false)
+
+
+func _add_mm_probe(probe_name: String, mat: Material, with_custom: bool) -> void:
 	var box := BoxMesh.new()
 	box.size = Vector3.ONE
-	box.material = AmesMaterials.facade_for(mobile)
+	box.material = mat
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.use_custom_data = true
+	mm.use_custom_data = with_custom
 	mm.mesh = box
 	mm.instance_count = 1
 	mm.set_instance_transform(0, Transform3D())
 	mm.set_instance_color(0, Color.WHITE)
-	mm.set_instance_custom_data(0, Color(3.2, 0.0, 0.0, 0.5))
-	var facade_node := MultiMeshInstance3D.new()
-	facade_node.name = "AmesFacade"
-	facade_node.multimesh = mm
-	facade_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(facade_node)
-	probe_names.append("AmesFacade")
-	_add_quad_probe("AmesGround", AmesMaterials.ground())
-	_add_quad_probe("AmesPlate", AmesMaterials.plate(AmesBaker.DISTRICT_GROUND["residential"]))
-	_add_quad_probe("AmesWater", AmesMaterials.water(AmesWorld.WATER_ROUGHNESS))
-	_add_quad_probe("AmesFoliage", AmesMaterials.foliage(not mobile))
-	_add_quad_probe("AmesLandmark", AmesMaterials.landmark())
-	_add_quad_probe("AmesMatte", AmesMaterials.matte())
-	_add_quad_probe("AmesMatteTwoSided", AmesMaterials.matte_two_sided())
+	if with_custom:
+		mm.set_instance_custom_data(0, Color(3.2, 0.0, 0.0, 0.5))
+	var node := MultiMeshInstance3D.new()
+	node.name = probe_name
+	node.multimesh = mm
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	probe_names.append(probe_name)
 
 
 func _add_quad_probe(probe_name: String, mat: Material) -> void:

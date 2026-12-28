@@ -124,6 +124,9 @@ const HOME_NOTE_SECONDS := 2.5 ## (T-087, folded from T-100) Game-time seconds t
 ## one `BOOT phase=<name> ms=<n>` line per phase and a `BOOT total` line at the
 ## end, on desktop AND web builds (the web numbers ride the browser console).
 var boot_trace: Array[Dictionary] = []
+## (T-324) Time spent in each `_boot_paint()` yield between phases: {after: String, ms: int}.
+var boot_gaps: Array[Dictionary] = []
+var boot_total_ms: int = 0
 
 ## (T-129, leg 3) What the last web diet actually applied, e.g.
 ## {"shadow_atlas": 2048, "msaa": 0, "max_physics_steps": 3} — empty when the
@@ -371,13 +374,19 @@ func _boot_sync() -> void:
 ## paint hands a first WARM frame to the player before the boot ends.
 func _boot_stepped() -> void:
 	var t0 := Time.get_ticks_msec()
+	boot_gaps.clear()
+	boot_total_ms = 0
 	_apply_web_diet() ## (T-129, leg 3) Web-only overrides, before any phase runs.
 	_apply_mobile_diet() ## Mobile performance tier (no-op on desktop).
 	player.process_mode = Node.PROCESS_MODE_DISABLED ## The pigeon hangs frozen while the world builds under it.
 	_hold_recycle_scans(true)
+	## (T-324) Keep the half-built 3D town hidden behind the HTML loader while
+	## intermediate phases yield to paint the loading bar, so WebGL2 does not
+	## re-render the town + shadow map 20+ times before boot finishes.
+	_set_boot_world_hidden(true)
 	_boot_run_phase("city_ground", func() -> void: city.generate_step_ground())
 	_signal_web_progress(0.05)
-	await _boot_paint()
+	await _boot_paint("city_ground")
 	if not is_inside_tree():
 		return
 	if AmesWorld.is_streamed() and AmesChunkFetcher.is_enabled() and city is AmesWorld:
@@ -389,12 +398,13 @@ func _boot_stepped() -> void:
 		if not is_inside_tree():
 			return
 		if not spawn_ready:
+			_set_boot_world_hidden(false)
 			_abort_boot()
 			return
 		var ms_stream := Time.get_ticks_msec() - t_stream
 		boot_trace.append({"name": "city_blocks_0", "ms": ms_stream})
 		print("BOOT phase=city_blocks_0 ms=%d (streamed)" % ms_stream)
-		await _boot_paint()
+		await _boot_paint("city_blocks_0")
 		if not is_inside_tree():
 			return
 	elif city.has_method("generate_step_blocks_slice"):
@@ -412,29 +422,30 @@ func _boot_stepped() -> void:
 			batch += 1
 			var block_frac := clampf(float(batch) / 14.0, 0.0, 1.0)
 			_signal_web_progress(0.05 + 0.55 * block_frac)
-			await _boot_paint()
+			await _boot_paint(slice_name)
 			if not is_inside_tree():
 				return
 	else:
 		_boot_run_phase("city_blocks", city.generate_step_blocks)
 		_signal_web_progress(0.60)
-		await _boot_paint()
+		await _boot_paint("city_blocks")
 		if not is_inside_tree():
 			return
 	if city.has_method("finish_slice_count"):
 		var n_fin: int = city.call("finish_slice_count")
 		for fi in n_fin:
 			var idx := fi
-			_boot_run_phase("city_visuals_%d" % idx,
+			var vis_name := "city_visuals_%d" % idx
+			_boot_run_phase(vis_name,
 					func() -> void: city.call("generate_step_finish_slice", idx))
 			_signal_web_progress(0.60 + 0.25 * float(idx + 1) / float(n_fin))
-			await _boot_paint()
+			await _boot_paint(vis_name)
 			if not is_inside_tree():
 				return
 	else:
 		_boot_run_phase("city_visuals", city.generate_step_finish)
 		_signal_web_progress(0.85)
-		await _boot_paint()
+		await _boot_paint("city_visuals")
 		if not is_inside_tree():
 			return
 	_place_pigeon_on_corridor() ## (T-178 round 1) The bands anchor on the pigeon, not the scene default.
@@ -444,22 +455,22 @@ func _boot_stepped() -> void:
 	## bread_spawner.gd's T-114 note), then tourists, bread, elders, cafes.
 	_boot_run_phase("spawn_cars", car_spawner.populate)
 	_signal_web_progress(0.88)
-	await _boot_paint()
+	await _boot_paint("spawn_cars")
 	if not is_inside_tree():
 		return
 	_boot_run_phase("spawn_tourists", tourist_spawner.populate)
 	_signal_web_progress(0.91)
-	await _boot_paint()
+	await _boot_paint("spawn_tourists")
 	if not is_inside_tree():
 		return
 	_boot_run_phase("spawn_bread", bread_spawner.populate)
 	_signal_web_progress(0.94)
-	await _boot_paint()
+	await _boot_paint("spawn_bread")
 	if not is_inside_tree():
 		return
 	_boot_run_phase("spawn_elders", elder_spawner.populate)
 	_signal_web_progress(0.97)
-	await _boot_paint()
+	await _boot_paint("spawn_elders")
 	if not is_inside_tree():
 		return
 	_boot_run_phase("spawn_cafes", cafe_spawner.populate)
@@ -468,7 +479,11 @@ func _boot_stepped() -> void:
 	## yield must watch them (the MU corner's Lincoln Way crossing).
 	car_spawner.refresh_watched()
 	_signal_web_progress(1.0)
-	await _boot_paint() ## The first warm frame: a fully built world on screen.
+	## (T-324) Reveal the completed world once right before the final warm frame
+	## so WebGL2 uploads and renders the full scene behind the loader with zero
+	## first-second flight hitch.
+	_set_boot_world_hidden(false)
+	await _boot_paint("warm") ## The first warm frame: a fully built world on screen.
 	if not is_inside_tree():
 		_stop_shader_prewarm()
 		return
@@ -476,10 +491,27 @@ func _boot_stepped() -> void:
 	_finish_boot()
 	_hold_recycle_scans(false)
 	player.process_mode = Node.PROCESS_MODE_INHERIT ## The world stands under it — the pigeon flies.
-	print("BOOT phase=total ms=%d phases=%d" % [
-			Time.get_ticks_msec() - t0, boot_trace.size()])
+	boot_total_ms = Time.get_ticks_msec() - t0
+	var phases_ms := 0
+	for entry: Dictionary in boot_trace:
+		phases_ms += int(entry["ms"])
+	var gaps_ms := 0
+	for gap: Dictionary in boot_gaps:
+		gaps_ms += int(gap["ms"])
+	print("BOOT phase=total ms=%d phases=%d phases_ms=%d gaps_ms=%d" % [
+			boot_total_ms, boot_trace.size(), phases_ms, gaps_ms])
 	boot_finished.emit()
 	_signal_web_ready() ## (T-129, leg 2) The web shell fades its loader from here.
+
+
+## (T-324) Hides or reveals the 3D world and spawner subtrees while the stepped
+## boot runs behind the HTML loader. Leaves `player` (and its Camera3D +
+## ShaderPrewarm child) visible so shader prewarm still renders on paint frames.
+func _set_boot_world_hidden(hidden: bool) -> void:
+	for n: Node3D in [city, car_spawner, bread_spawner, tourist_spawner,
+			elder_spawner, cafe_spawner]:
+		if n != null and is_instance_valid(n):
+			n.visible = not hidden
 
 
 ## Holds the band spawners' recycle scans while the world loads, so a slow load
@@ -531,11 +563,16 @@ func _exit_tree() -> void:
 	_stop_shader_prewarm()
 
 
-## (T-129) Let the engine paint one full frame between phases — the whole
-## point of the stepped boot.
-func _boot_paint() -> void:
+## (T-129, T-324) Let the engine paint one full frame between phases — and
+## record the paint-gap duration so phases + gaps add up to `phase=total`.
+func _boot_paint(after_name: String = "") -> void:
+	var t0 := Time.get_ticks_msec()
 	for _i in boot_paint_frames:
 		await get_tree().process_frame
+	var ms := Time.get_ticks_msec() - t0
+	if not after_name.is_empty():
+		boot_gaps.append({"after": after_name, "ms": ms})
+		print("BOOT gap=%s ms=%d" % [after_name, ms])
 
 
 ## (T-129) The staged spawners' first populate, in main.tscn child order on the

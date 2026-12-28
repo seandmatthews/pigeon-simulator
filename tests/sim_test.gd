@@ -22058,7 +22058,25 @@ func _scenario_stepped_boot_pins() -> void:
 			and phase_names.slice(phase_names.size() - tail_want.size()) == tail_want
 	## (T-292) The slice timings go into every gate log: the boot-freeze
 	## tickets (T-292…T-295) record their before/after off this line.
-	print("SIM DATA stepped boot_trace: %s" % trace.strip_edges())
+	## (T-324) Printed phases + paint gaps account for `boot_total_ms` within 5%,
+	## and the world + spawners are visible again once boot finishes.
+	var phases_ms := 0
+	for entry: Dictionary in stepped.boot_trace:
+		phases_ms += int(entry.ms)
+	var gaps_ms := 0
+	for gap: Dictionary in stepped.boot_gaps:
+		gaps_ms += int(gap.ms)
+	var accounted_ms := phases_ms + gaps_ms
+	var gap_ok: bool = stepped.boot_gaps.size() == stepped.boot_trace.size() \
+			and stepped.boot_total_ms > 0 \
+			and absf(float(accounted_ms - stepped.boot_total_ms)) \
+					<= maxf(50.0, float(stepped.boot_total_ms) * 0.05) \
+			and stepped.city.visible and stepped.car_spawner.visible \
+			and stepped.tourist_spawner.visible and stepped.bread_spawner.visible \
+			and stepped.elder_spawner.visible and stepped.cafe_spawner.visible
+	names_ok = names_ok and gap_ok
+	print("SIM DATA stepped boot_trace: %s (total=%d phases=%d gaps=%d)" % [
+			trace.strip_edges(), stepped.boot_total_ms, phases_ms, gaps_ms])
 	## (T-183 re-pin) The zone-crowd wants read through the harness's ONE law:
 	## tourists = the tourist-klass caps (T-181's clusters, unchanged), elders
 	## = the elder caps plus the FAVOR benches (downtown's two — additive).
@@ -30783,8 +30801,13 @@ func _scenario_shader_prewarm() -> void:
 		["AmesMatteTwoSided", AmesMaterials.matte_two_sided()],
 	]
 	for pair: Array in mat_checks:
-		var mi := rig.get_node_or_null(str(pair[0])) as MeshInstance3D
-		var mat := (mi.mesh as PrimitiveMesh).material if mi != null and mi.mesh is PrimitiveMesh else null
+		var node := rig.get_node_or_null(str(pair[0]))
+		var mat: Material = null
+		if node is MeshInstance3D and (node as MeshInstance3D).mesh is PrimitiveMesh:
+			mat = ((node as MeshInstance3D).mesh as PrimitiveMesh).material
+		elif node is MultiMeshInstance3D and (node as MultiMeshInstance3D).multimesh != null \
+				and (node as MultiMeshInstance3D).multimesh.mesh is PrimitiveMesh:
+			mat = ((node as MultiMeshInstance3D).multimesh.mesh as PrimitiveMesh).material
 		if not is_same(mat, pair[1]):
 			bad.append("%s does not share cached AmesMaterials material" % str(pair[0]))
 	rig.free()
