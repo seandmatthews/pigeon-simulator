@@ -715,3 +715,9 @@ on the basement box (`city_nodes=7,262`, `gi=4,279`, `no_range=184`, `shadow=1,9
 | T-334 | [Skip discarded record builds on streamed chunk mounts & bulk-write `_build_trees()`](T-334-streamed-mount-skip-records-and-tree-buffer.md) | code-optimization | 4 | 1 | done |
 | T-335 | [Updraft spiral mobile geometry/overdraw trims & `AmesMaterials` in `ShaderPrewarm`](T-335-updraft-mobile-trims-and-shader-prewarm.md) | platform | 4 | 1 | done |
 | T-336 | [Citizen `PeopleRig` mesh/material sharing & signal-driven `Area3D` checks (`Tourist`, `Elder`)](T-336-citizen-rig-sharing-and-area-signals.md) | code-optimization | 3 | 1 | done |
+
+## Owner requests (2026-12-27)
+
+| ID | Ticket | Category | Value | Risk | Status |
+| -- | ------ | -------- | ----- | ---- | ------ |
+| T-337 | [The swans defend Lake LaVerne](T-337-swans-defend-the-lake.md) | gameplay | 4 | 2 | doing |

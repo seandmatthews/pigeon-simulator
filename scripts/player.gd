@@ -59,6 +59,9 @@ signal off_world_reset(from: Vector3)
 ## counts exactly once; the backstop beat below is a separate `off_world_reset`).
 signal splashed(at: Vector3)
 
+## Emitted when a swan lands a blow (T-337); `at` is where the pigeon was hit.
+signal struck(at: Vector3)
+
 ## AIR covers flying *and* the skid after a hard touchdown; GROUND is the waddle.
 enum State { AIR, GROUND }
 
@@ -148,6 +151,13 @@ const IMPACT_SPEED_KEPT := 0.4
 @export var water_hold_limit: float = 2.0 ## Seconds of continuous water contact before the off-world beat fires from the nearest shore — the backstop for a hold, not a graze.
 @export var splash_ring_scene: PackedScene = preload("res://scenes/splash_ring.tscn") ## The one-off ripple the splash leaves on the water.
 
+@export_group("Swan strike") ## T-337: what a blow from an angry swan does to the flight.
+@export var strike_speed_kept: float = 0.3 ## Share of the pigeon's own velocity left after the blow.
+@export var strike_push: float = 6.0 ## Speed (m/s) the blow adds, away from the swan.
+@export var strike_lift: float = 4.0 ## Upward speed (m/s) the blow adds: room to flap before the water.
+@export var strike_grace: float = 3.0 ## Seconds after a blow in which no swan minds the pigeon.
+@export var strike_shake: float = 0.8 ## Camera-shake fraction of a blow.
+
 @export_group("Updraft") ## T-262: the thermal columns — rising air the wing flies through.
 @export var updraft_climb_speed: float = AmesUpdrafts.RISE_SPEED ## Vertical wind (m/s) of a full-strength column; the circling bird climbs about 1 m/s slower than this, twice what flapping manages.
 @export var updraft_assist: bool = true ## (T-318) Fly the spiral for the player inside a column; off leaves the raw thermal.
@@ -226,6 +236,11 @@ var is_grounded: bool:
 	get: return state == State.GROUND
 
 
+## True for `strike_grace` seconds after a blow (T-337): the swans let it be.
+var is_reeling: bool:
+	get: return _strike_grace_left > 0.0
+
+
 ## True while the poop cooldown has elapsed — the F readiness cue (T-077) reads this.
 var poop_ready: bool:
 	get: return _poop_timer <= 0.0
@@ -237,6 +252,7 @@ var _flap_timer: float = 0.0
 var _time_since_flap: float = 10.0
 var _poop_timer: float = 0.0
 var _time_since_poof: float = 10.0 ## Seconds since the last feather poof — throttles the flap juice (T-013).
+var _strike_grace_left: float = 0.0
 var _touchdown_velocity: Vector3 = Vector3.ZERO ## Velocity of the first floor contact in flight — the landing juice reads this, not the skid's leftovers (T-013).
 var _air_grace: int = 0 ## Frames after a teleport where is_on_floor() is stale and must not trigger a landing.
 var _water_time: float = 0.0 ## (T-234) Seconds of continuous water-area contact — the hold backstop's clock; resets on the first dry frame.
@@ -258,6 +274,7 @@ func reset_flight(pos: Vector3, yaw_deg: float = 0.0) -> void:
 	velocity = Vector3.ZERO
 	_flap_timer = 0.0
 	_poop_timer = 0.0
+	_strike_grace_left = 0.0
 	_time_since_flap = 10.0
 	_time_since_poof = 10.0
 	_touchdown_velocity = Vector3.ZERO
@@ -286,6 +303,7 @@ func _physics_process(delta: float) -> void:
 		reset_flight(respawn_point)
 	_flap_timer = maxf(_flap_timer - delta, 0.0)
 	_poop_timer = maxf(_poop_timer - delta, 0.0)
+	_strike_grace_left = maxf(_strike_grace_left - delta, 0.0)
 	_time_since_flap += delta
 	_time_since_poof = minf(_time_since_poof + delta, 10.0)
 	if _air_grace > 0:
@@ -388,6 +406,26 @@ func _splash_bounce() -> void:
 	_touchdown_velocity = Vector3.ZERO
 	if state == State.GROUND:
 		_set_state(State.AIR) ## The bounce, not a landing.
+
+
+## (T-337) A blow from a swan at `from`: knocks the pigeon up and away, sheds
+## feathers and shakes the camera. False, and nothing happens, for a grounded
+## pigeon or one still reeling. The hunger it costs is `Hunger.lose_to_strike`.
+func take_strike(from: Vector3) -> bool:
+	if is_grounded or is_reeling:
+		return false
+	var away := global_position - from
+	away.y = 0.0
+	if away.length_squared() < 0.0001:
+		away = global_transform.basis.z
+		away.y = 0.0
+	velocity = (velocity * strike_speed_kept + away.normalized() * strike_push
+			+ Vector3.UP * strike_lift).limit_length(max_speed)
+	_strike_grace_left = strike_grace
+	_poof_feathers()
+	chase_camera.add_shake(strike_shake)
+	struck.emit(global_position)
+	return true
 
 
 ## (T-262) The updraft poll — the twin of the water poll's per-tick shape:

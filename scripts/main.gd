@@ -22,6 +22,8 @@ const HINT_UPDRAFT := "Riding the updraft — steer to take over"
 ## coach_range. A ~15 m lead is the right order for a 4 m drop at cruise:
 ## sqrt(2·4/12) ≈ 0.82 s of fall at ~20 m/s. Per-run only — reset_run() zeroes
 ## tourist_hits, so a fresh run re-teaches; nothing persists.
+## (T-337) A swan is hissing at the pigeon or chasing it.
+const HINT_SWAN := "The swans want you off their lake — climb or clear out"
 const COACH_POOP := "F poop · release ~15 m early to lead them"
 ## (T-079) How long the "landing ended the ×N combo" note stays up after a
 ## landing kills a live combo — game time, like the HUD pulses and the T-040
@@ -286,6 +288,7 @@ func _ready() -> void:
 	car_spawner.car_splatted.connect(_on_car_splatted)
 	Game.hit_scored.connect(_on_hit_scored)
 	Game.hunger.attach_player(player)
+	player.struck.connect(Game.hunger.lose_to_strike) ## (T-337) A swan's blow costs bread.
 	Game.hunger.changed.connect(_on_hunger_changed)
 	Game.hunger.game_over.connect(_on_game_over)
 	Game.favor_maxed.connect(_on_favor_maxed) ## (T-115) The victory ending — the ceiling's own run-ender.
@@ -618,6 +621,7 @@ func _place_pigeon_on_corridor() -> void:
 	var ames_updraft_world := city as AmesWorld
 	if ames_updraft_world != null:
 		ames_updraft_world.set_stream_player(player) ## (T-228)
+		ames_updraft_world.set_swan_prey(player) ## (T-337)
 		if ames_updraft_world.updrafts != null:
 			ames_updraft_world.updrafts.player = player
 	player.reset_flight(player.respawn_point)
@@ -1025,6 +1029,9 @@ func _update_hint() -> void:
 			else (HINT_GROUND if player.is_grounded else HINT_AIR)
 	if player.is_riding_updraft:
 		want = HINT_UPDRAFT
+	var ames := city as AmesWorld
+	if ames != null and ames.swans_angry():
+		want = HINT_SWAN
 	if hint_label.text != want:
 		hint_label.text = want
 
@@ -1369,6 +1376,9 @@ func restart_run() -> void:
 	bread_globe.clear()
 	pigeon_map.close() ## (T-221) A fresh run starts with the map down — the next Tab re-opens it on the new world.
 	city.generate(city.seed_value)
+	var ames := city as AmesWorld
+	if ames != null:
+		ames.calm_swans() ## (T-337)
 	player.reset_flight(city.to_local(city.spawn_point))
 	_on_hunger_changed(Game.hunger.value, Game.hunger.max_value)
 

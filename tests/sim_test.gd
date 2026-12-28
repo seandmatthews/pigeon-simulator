@@ -268,6 +268,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_parking_boot_speedup) ## T-294 — the parking guards decide what the whole-list walks decided (curb marking, street, rail, the chain) and the derivation fits its boot budget; lot-car shapes ride the server.
 	await _run_scenario(_scenario_ames_economy_pins) ## T-183 — the economy scale: the M2 favor pins diff-proven across the build, the favor benches live at their pack-derived positions with the share loop closing, the reach gate at the spend targets.
 	await _run_scenario(_scenario_laverne_swans) ## T-185 — the LaVerne shore read + the two ambient swans: exactly 2, always in the water, the yield law, the shore polish, the dims re-pin.
+	await _run_scenario(_scenario_swans_defend_the_lake) ## T-337 — the swans' quarrel through the real Main: warning, chase over water only, one blow, home again; and the three ways out.
 	await _run_scenario(_scenario_central_campus_layout) ## T-187 — the lawn slab + the crossing axes + the fountain at its data position + the campus sit benches, all re-derived from the committed lawn layer.
 	await _run_scenario(_scenario_marston_hero_dims) ## T-190 — the Marston Water Tower hero: the 1:1 slot swap, the 51.2 m survey pin + photo-11 proportions, the white-steel palette pin, the east-facing seal medallion, the live seams.
 	await _run_scenario(_scenario_tailgate_lots) ## T-191 — the stall lines on the stadium lots, recounted from the pack.
@@ -10803,7 +10804,8 @@ func _next_phase_frame(group: int, want_green: bool, drive_s: float,
 ##    (`swan.gd`/`swan.tscn` — NOT the T-138 people rig: no PeopleRig, no
 ##    AnimationPlayer, no citizen class) and structurally yield-ing: no
 ##    PhysicsBody3D and no Area3D anywhere in the bird, no splat/eat hooks —
-##    not perchable, not splat-able, not bread-able (the owner scope guard).
+##    not perchable, not splat-able, not bread-able. (Their quarrel with the
+##    pigeon is `swans_defend_the_lake`; nobody disturbs them here.)
 ## 2. THE CIRCUIT: the world's closed loop is IN-POLYGON at every point
 ##    (in the water, Swan Island excluded) with a ≥ 2.0 m shore clearance,
 ##    and its span ≤ 122 m (the AC bar; the probe-measured 54 m pins the
@@ -10858,7 +10860,7 @@ func _scenario_laverne_swans() -> void:
 				break
 			stack.append_array(child.get_children())
 		if swan.has_method("on_splatted") or swan.has_method("eat"):
-			bad.append("%s carries a splat/eat hook — ambient only" % swan.name)
+			bad.append("%s carries a splat/eat hook" % swan.name)
 	for want: String in ["Lancelot", "Elaine"]:
 		if not names.has(want):
 			bad.append("swan %s missing" % want)
@@ -11020,6 +11022,195 @@ func _scenario_laverne_swans() -> void:
 	_check(S, bad.is_empty(), "pale=%d reeds=%d travel=%.1f bob=%.3f tuck=%.3f; %s"
 			% [pale.size(), reeds.size(), travel, y_max - y_min,
 			wing_hi - wing_lo, "; ".join(bad)])
+
+
+## (T-337) The swans defend Lake LaVerne, driven through the real Main scene, so
+## its wiring (prey, hunger, hint, restart) is what is tested. The pigeon hangs
+## still where a leg puts it (its physics off), so each leg is one question:
+##  A. THE TERRITORY — every direction's reach ends over water, outside the
+##     circuit, measured against the pack's own rings.
+##  B. LEFT ALONE — above the ceiling, on the ground, or over the bank, a
+##     pigeon beside the swans annoys neither of them.
+##  C. THE QUARREL — low over the water: a warning first (hiss, still on the
+##     water), at least `warning_seconds` long; then a blow, which throws the
+##     pigeon up and away, costs exactly `strike_cost` and spares it a second
+##     blow; the hint line says so while it lasts; the swan flies home, folds
+##     its wings and swims on. No swan is ever off the water or over the ceiling.
+##  D. THE CHASE STAYS ON THE WATER — a pigeon hanging just past the bank, in
+##     every direction, draws no swan ashore.
+##  E. THE LIMITS — a blow leaves `strike_floor`, a pigeon that keeps its
+##     cruise is faster than a swan, and restart calms the birds.
+func _scenario_swans_defend_the_lake() -> void:
+	const S := "swans_defend_the_lake"
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var bad := PackedStringArray()
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(4500.0, 0.0, 4500.0)
+	add_child(main_game)
+	await _wait_frames(4)
+	var pigeon: Player = main_game.player
+	var world := main_game.city as AmesWorld
+	var swans: Array[Swan] = world.swans
+	var swan: Swan = swans[0]
+	pigeon.set_physics_process(false)
+	Game.hunger.locked = false
+
+	var water: Array[PackedVector2Array] = _pack_split_rings(AmesDataPack.water()[0].get("polygon", []))
+	var over_water := func(p: Vector2) -> bool:
+		var rings_over := 0
+		for ring: PackedVector2Array in water:
+			rings_over += 1 if _point_in_ring(p, ring) else 0
+		return rings_over == 1 ## In the basin and not on Swan Island.
+
+	# --- A: the territory ----------------------------------------------------
+	for i: int in 720:
+		var dir := Vector2.from_angle(TAU * i / 720.0)
+		var far := swan.reach_towards(swan.reach_centre + dir)
+		if far < 26.0 or not over_water.call(swan.reach_centre + dir * far):
+			bad.append("reach %.1f m at %.1f deg is short or ends on land" % [far, i * 0.5])
+			break
+
+	# --- B: left alone -------------------------------------------------------
+	var beside := func(height: float) -> Vector3:
+		return world.to_global(swan.position + Vector3(6.0, 0.0, 0.0).rotated(
+				Vector3.UP, swan.rotation.y) * Vector3(1.0, 0.0, 1.0) + Vector3.UP * height)
+	pigeon.global_position = beside.call(swan.ceiling + 1.0)
+	await _wait_frames(60)
+	if world.swans_angry():
+		bad.append("a pigeon above the ceiling annoyed a swan")
+	pigeon.global_position = beside.call(1.0)
+	pigeon.state = Player.State.GROUND
+	await _wait_frames(30)
+	if world.swans_angry():
+		bad.append("a grounded pigeon annoyed a swan")
+	pigeon.state = Player.State.AIR
+	var toward := Vector2(swan.position.x, swan.position.z) - swan.reach_centre
+	## The bank nearest a swan: its own direction, or the closest that is land
+	## within its notice range.
+	var bank := Vector2.INF
+	for i: int in 360:
+		var dir := Vector2.from_angle(toward.angle() + TAU * i / 360.0)
+		var p := swan.reach_centre + dir * (swan.reach_towards(swan.reach_centre + dir)
+				+ Swan.TERRITORY_SLACK + 1.0)
+		if not over_water.call(p) and p.distance_to(
+				swan.reach_centre + toward) < swan.notice_range - 4.0:
+			bank = p
+			break
+	if bank == Vector2.INF:
+		bad.append("no bank within a swan's notice range to test from")
+	else:
+		pigeon.global_position = world.to_global(Vector3(bank.x, 1.0, bank.y))
+		await _wait_frames(60)
+		if world.swans_angry():
+			bad.append("a pigeon over the bank annoyed a swan")
+
+	# --- C: the quarrel ------------------------------------------------------
+	var strikes: Array[Vector3] = []
+	pigeon.struck.connect(func(at: Vector3): strikes.append(at))
+	var hisses := int(Sfx.played_counts.get("swan_hiss", 0))
+	world.calm_swans()
+	pigeon.global_position = beside.call(2.5) + Vector3(0.0, 0.0, 6.0)
+	pigeon.velocity = Vector3.ZERO
+	Game.hunger.reset()
+	var warned_ticks := 0
+	var hinted := false
+	var strays := PackedStringArray()
+	var bar := 0.0
+	for _i: int in 420:
+		bar = Game.hunger.value
+		await get_tree().physics_frame
+		for bird: Swan in swans:
+			if not over_water.call(Vector2(bird.position.x, bird.position.z)) \
+					or bird.position.y > bird.ceiling + 0.01:
+				strays.append("%s at %s" % [bird.name, bird.position])
+		if strikes.is_empty() and swan.mood == Swan.Mood.WARNING:
+			warned_ticks += 1
+			if swan.position.y > 0.15:
+				bad.append("the warning swan left the water (y %.2f)" % swan.position.y)
+		hinted = hinted or main_game.hint_label.text == MainGame.HINT_SWAN
+		if not strikes.is_empty():
+			break
+	if strikes.is_empty():
+		bad.append("no blow landed on a pigeon hanging over the water")
+	else:
+		if int(Sfx.played_counts.get("swan_hiss", 0)) <= hisses:
+			bad.append("no hiss before the blow")
+		if warned_ticks < int(swan.warning_seconds * 60.0) - 2:
+			bad.append("only %d ticks of warning" % warned_ticks)
+		if not hinted:
+			bad.append("the hint line never named the swans")
+		var push := Vector2(pigeon.velocity.x, pigeon.velocity.z)
+		if pigeon.velocity.y <= 0.0 or push.length() < 3.0:
+			bad.append("the blow did not throw the pigeon up and away: %s" % pigeon.velocity)
+		## One tick of drain rides along with the blow.
+		var lost := bar - Game.hunger.value
+		if absf(lost - Game.hunger.strike_cost) > 0.1:
+			bad.append("the blow cost %.2f, want %.2f" % [lost, Game.hunger.strike_cost])
+		if not pigeon.is_reeling or pigeon.take_strike(swan.global_position):
+			bad.append("a reeling pigeon took a second blow")
+		await _wait_frames(2)
+		if world.swans_angry():
+			bad.append("a swan is still angry at a reeling pigeon")
+		for _i: int in 1200:
+			if swan.mood == Swan.Mood.CALM:
+				break
+			await get_tree().physics_frame
+		var before := swan.position
+		await _wait_frames(60)
+		if swan.mood != Swan.Mood.CALM or absf(swan.position.y) > 0.15 \
+				or not swan.wing_l.get_child(0).position.is_zero_approx() \
+				or before.distance_to(swan.position) < 0.5:
+			bad.append("the swan did not settle back on its circuit (mood %d, y %.2f)"
+					% [swan.mood, swan.position.y])
+	if not strays.is_empty():
+		bad.append("%d ticks off the water or over the ceiling, first %s" % [strays.size(), strays[0]])
+
+	# --- D: the chase stays on the water -------------------------------------
+	pigeon.set_physics_process(false)
+	pigeon._strike_grace_left = 0.0
+	var chased := 0
+	strays.clear()
+	for i: int in 24:
+		var dir := Vector2.from_angle(TAU * i / 24.0)
+		var edge := swan.reach_centre + dir * (swan.reach_towards(swan.reach_centre + dir)
+				+ Swan.TERRITORY_SLACK - 0.1)
+		world.calm_swans()
+		pigeon.global_position = world.to_global(Vector3(edge.x, 2.0, edge.y))
+		for bird: Swan in swans:
+			bird._set_mood(Swan.Mood.CHASING)
+		for _k: int in 150:
+			await get_tree().physics_frame
+			pigeon._strike_grace_left = 0.0
+			for bird: Swan in swans:
+				chased += 1 if bird.mood == Swan.Mood.CHASING else 0
+				if not over_water.call(Vector2(bird.position.x, bird.position.z)):
+					strays.append("%s at %s" % [bird.name, bird.position])
+	if not strays.is_empty():
+		bad.append("swans chased off the water for %d ticks, first %s" % [strays.size(), strays[0]])
+	if chased < 1000:
+		bad.append("the bank leg barely chased (%d swan-ticks)" % chased)
+
+	# --- E: the limits -------------------------------------------------------
+	Game.hunger.value = Game.hunger.strike_floor + 1.0
+	Game.hunger.lose_to_strike(Vector3.ZERO)
+	var floored := Game.hunger.value
+	Game.hunger.value = Game.hunger.strike_floor - 1.0
+	Game.hunger.lose_to_strike(Vector3.ZERO)
+	if not is_equal_approx(floored, Game.hunger.strike_floor) \
+			or not is_equal_approx(Game.hunger.value, Game.hunger.strike_floor - 1.0):
+		bad.append("the strike floor does not hold (%.2f, %.2f)" % [floored, Game.hunger.value])
+	if swan.chase_speed >= pigeon.glide_speed:
+		bad.append("a swan outflies a cruising pigeon")
+	swan._set_mood(Swan.Mood.CHASING)
+	main_game.restart_run()
+	if world.swans_angry() or absf(swan.position.y) > 0.15:
+		bad.append("restart left a swan angry or in the air")
+
+	main_game.queue_free()
+	await _wait_frames(2)
+	Game.reset_run()
+	_check(S, bad.is_empty(), "; ".join(bad))
 
 
 ## The channels' Euclidean gap — Color carries no distance_to in Godot 4

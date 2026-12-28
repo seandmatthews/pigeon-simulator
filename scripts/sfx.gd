@@ -88,6 +88,17 @@ const SOUNDS: Dictionary = {
 		"pitch_jitter": 0.1,
 		"pitch": 0.8,
 	},
+	## (T-337) A swan's warning, and the honk that goes with its blow.
+	"swan_hiss": {
+		"stream": preload("res://assets/generated/swan_hiss.ogg"),
+		"volume_db": -3.0,
+		"pitch_jitter": 0.08,
+	},
+	"swan_honk": {
+		"stream": preload("res://assets/generated/swan_honk.ogg"),
+		"volume_db": -3.0,
+		"pitch_jitter": 0.08,
+	},
 	## The yelp/honk variants ride the SAME CC0 recordings at a shifted base
 	## pitch — the group cycler (VARIANT_GROUPS) is what kills the
 	## same-sample read, not new files.

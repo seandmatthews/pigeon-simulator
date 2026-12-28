@@ -1164,6 +1164,9 @@ func _ensure_connections(player: Node) -> void:
 		## repro reads these off `events` beside the state's `grounded` line.
 		_connect_once(player, "splashed",
 				func(at: Vector3): _log_event("splash", {"p": _v(at)}))
+		## (T-337) A swan's blow landed.
+		_connect_once(player, "struck",
+				func(at: Vector3): _log_event("swan_strike", {"p": _v(at)}))
 	var hunger := get_tree().root.get_node_or_null("Game/Hunger")
 	if hunger != null:
 		_connect_once(hunger, "game_over", func(): _log_event("game_over", {}))

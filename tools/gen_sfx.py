@@ -2,9 +2,11 @@
 
 Everything here is synthesized from scratch (sines + shaped noise) so the
 license is clean by construction — no third-party recording involved. Run
-from the repo root (requires `oggenc` or `ffmpeg` on PATH):
+from the repo root (requires `oggenc` or `ffmpeg` on PATH, or the Python
+package `soundfile`):
 
-    python tools/gen_sfx.py
+    python tools/gen_sfx.py                 # every sound
+    python tools/gen_sfx.py swan_hiss ...   # only the named ones
 
 Writes into assets/generated/. The Godot side (scripts/sfx.gd) preloads the
 outputs; levels are trimmed in the SOUNDS table, not here.
@@ -16,6 +18,7 @@ import random
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import wave
 
@@ -46,7 +49,12 @@ def _write_ogg(name, samples):
                 check=True,
             )
         else:
-            raise RuntimeError("Need oggenc or ffmpeg on PATH to encode Ogg Vorbis")
+            try:
+                import soundfile
+            except ImportError:
+                raise RuntimeError("Need oggenc, ffmpeg or the soundfile package to encode Ogg Vorbis")
+            data, rate = soundfile.read(wav_path)
+            soundfile.write(ogg_path, data, rate, format="OGG", subtype="VORBIS")
     finally:
         if os.path.exists(wav_path):
             os.remove(wav_path)
@@ -153,14 +161,49 @@ def _stinger_lose():
     return [math.tanh(1.3 * s) for s in canvas]
 
 
+def _swan_hiss():
+    """A swelling breath of high noise."""
+    rng = random.Random(20261227)
+    n = int(0.75 * RATE)
+    out = [0.0] * n
+    low = 0.0
+    for i in range(n):
+        x = rng.uniform(-1, 1)
+        low += 0.35 * (x - low)
+        out[i] = _env(i, n, 0.12, 0.35) * (x - low)  # what the low-pass leaves out
+    return out
+
+
+def _swan_honk():
+    """A short nasal bark: many harmonics on a falling tone, with some breath."""
+    rng = random.Random(20261228)
+    n = int(0.3 * RATE)
+    out = [0.0] * n
+    phase = 0.0
+    for i in range(n):
+        t = i / n
+        phase += 2 * math.pi * (430 - 130 * t) / RATE
+        s = sum(math.sin(phase * h) / (1 + abs(h - 3)) for h in range(1, 9))
+        out[i] = _env(i, n, 0.015, 0.12) * (s + 0.25 * rng.uniform(-1, 1))
+    return out
+
+
+SOUNDS = {
+    "coo_idle": _coo_idle,
+    "coo_waddle": _coo_waddle,
+    "coo_smug": _coo_smug,
+    "splat_2": lambda: _noise_burst(0.32, 0.09, 0.12, 85, 60, 0.9),
+    "splat_3": lambda: _noise_burst(0.22, 0.055, 0.3, 130, 90, 0.8),
+    "stinger_win": _stinger_win,
+    "stinger_lose": _stinger_lose,
+    "swan_hiss": _swan_hiss,
+    "swan_honk": _swan_honk,
+}
+
+
 def main():
-    _write_ogg("coo_idle", _coo_idle())
-    _write_ogg("coo_waddle", _coo_waddle())
-    _write_ogg("coo_smug", _coo_smug())
-    _write_ogg("splat_2", _noise_burst(0.32, 0.09, 0.12, 85, 60, 0.9))
-    _write_ogg("splat_3", _noise_burst(0.22, 0.055, 0.3, 130, 90, 0.8))
-    _write_ogg("stinger_win", _stinger_win())
-    _write_ogg("stinger_lose", _stinger_lose())
+    for name in sys.argv[1:] or SOUNDS:
+        _write_ogg(name, SOUNDS[name]())
 
 
 if __name__ == "__main__":

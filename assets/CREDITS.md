@@ -69,3 +69,5 @@ restrictions at all.
 | assets/generated/splat_3.ogg | Splat variant (sharp, bright) |
 | assets/generated/stinger_win.ogg | Victory stinger (major arpeggio) |
 | assets/generated/stinger_lose.ogg | Starvation sting (descending minor) |
+| assets/generated/swan_hiss.ogg | Swan's warning hiss |
+| assets/generated/swan_honk.ogg | Swan's honk as its blow lands |

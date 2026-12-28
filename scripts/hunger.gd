@@ -31,6 +31,10 @@ signal game_over
 @export var flap_heat_seconds: float = 0.7 ## Window after a flap impulse that still counts as "flapping".
 @export var grounded_drain_multiplier: float = 0.6 ## Drain scale while resting on the ground.
 
+@export_group("Swan strike") ## T-337
+@export var strike_cost: float = 8.0 ## Bar units a swan's blow knocks out: about 35 s of gliding.
+@export var strike_floor: float = 5.0 ## A blow never takes the bar below this. Starvation ends a run; a swan does not.
+
 ## The pigeon whose effort drives the drain — Main wires this via
 ## `player_path`; the sim harness assigns it directly.
 var player: Player
@@ -106,6 +110,13 @@ func _physics_process(delta: float) -> void:
 ## Restores a chunk of hunger — wired to the bread service's crumb_eaten.
 func eat(amount: float) -> void:
 	value = value + amount
+
+
+## (T-337) A swan's blow — wired to the player's `struck`.
+func lose_to_strike(_at: Vector3) -> void:
+	if locked:
+		return
+	value = minf(value, maxf(value - strike_cost, strike_floor))
 
 
 ## Fresh run state for restarts and the sim harness: refills the bar, clears

@@ -1,8 +1,8 @@
 class_name Swan
 extends Node3D
-## One ambient mute swan of Lake LaVerne (T-185) — Lancelot and Elaine, the
-## town's beloveds restored (TRADITIONS §2; owner fork 2026-11-09, master plan
-## §11.3: AMBIENT ONLY). The bird swims a closed circuit the world hands it
+## One mute swan of Lake LaVerne (T-185) — Lancelot and Elaine, the town's
+## beloveds restored (TRADITIONS §2), and they do not share their lake (T-337).
+## A calm bird swims a closed circuit the world hands it
 ## (`AmesWorld.swan_circuit`, derived from the lake it must never leave — the
 ## probe-pinned 27 m round in the wide south basin), bobs on its own wake as
 ## it paddles, and rustles a slow wing-tuck idle on a per-bird offset clock.
@@ -21,9 +21,17 @@ extends Node3D
 ## while the camera is far past the birds' visibility range, never on a
 ## headless run, where the harness reads the rig.
 ##
-## The scope guard is structural: the swan owns NO physics body and NO area —
-## collision_layer stays 0, the pigeon flies through it, a dropping falls past
-## it. Not perchable, not splat-able, not bread-able; it yields to everything.
+## (T-337) A pigeon flying low over the water near a swan gets a warning — the
+## swan turns to face it, arches its wings and hisses — and then a chase. The
+## swan is slower than a cruising pigeon, never flies above `ceiling` and never
+## leaves the water, so height, speed and the bank are all ways out. A blow
+## goes to `Player.take_strike`; then the swan flies home and rests.
+##
+## The swan owns NO physics body and NO area: the strike is a distance check,
+## and a dropping falls past it. Not perchable, not splat-able, not bread-able.
+
+## Where a swan is in its quarrel. WARNING and CHASING are the angry ones.
+enum Mood { CALM, WARNING, CHASING, GOING_HOME }
 
 ## The water flat's baked top (the baker's y-stack law — the swan floats ON it).
 const WATER_TOP := 0.02
@@ -50,6 +58,49 @@ const ROUGHNESS := 0.9 ## The plumage's. (The bill and knob shaded at 0.8 as
 ## parent is the world root, the pack frame). Set by the world BEFORE the
 ## node enters the tree.
 var circuit: PackedVector3Array = PackedVector3Array()
+
+@export_group("Temper") ## T-337
+@export var notice_range: float = 26.0 ## Flat metres at which a low pigeon over the water annoys the swan.
+@export var ceiling: float = 7.0 ## Height (m) over the water above which the swan neither notices nor follows.
+@export var warning_seconds: float = 0.8 ## The hiss before the chase: the player's time to turn or climb.
+@export var chase_speed: float = 11.0 ## Under the pigeon's 13.6 m/s cruise, so a bird that keeps its speed gets away.
+@export var chase_accel: float = 20.0 ## m/s² — how hard the swan can turn after a dodging pigeon.
+@export var chase_seconds: float = 5.0 ## The swan loses interest after this long.
+@export var home_speed: float = 6.0 ## Flight speed back to the circuit.
+@export var strike_range: float = 0.9 ## Metres from the swan's breast to the pigeon that land a blow.
+@export var rest_seconds: float = 8.0 ## Time after a chase before the swan can be annoyed again.
+@export var turn_rate: float = 5.0 ## Rad/s the body yaws while angry or going home.
+
+const BREAST := Vector3(0.0, 0.45, 0.0) ## The point that aims and strikes, over the hull's origin.
+const TERRITORY_SLACK := 2.0 ## Metres past the swan's own reach a pigeon still counts as over its water.
+const LEAD_SECONDS_MAX := 0.8 ## The furthest ahead of the pigeon the swan aims.
+
+## The wings' two poses. The folded shell lies along the hull; opened, it turns
+## square to the body, stretches into a wing and slides out past the flank.
+const WING_OPEN_SCALE := Vector3(4.0, 0.35, 1.7)
+const WING_OPEN_SLIDE := -0.2 ## Shell offset (m, before the stretch): the wing's root stays sunk in the hull, so no gap shows.
+const WING_OPEN_SECONDS := 0.35
+const WING_ARCH := 0.9 ## Rad the wings are held up in the warning.
+const WING_BEAT := 0.75 ## Rad of each wingbeat in flight.
+const WING_BEAT_RATE := 3.2 ## Wingbeats per second.
+
+## The pigeon to defend the lake from; the world hands it over. null: a swan
+## with nobody to chase stays calm.
+var prey: Player = null
+## The swan's territory: how far it may go from `reach_centre` (the parent's
+## XZ) in evenly spaced directions from +X towards +Z, so every point inside
+## is over water. Empty: the swan has no territory and stays calm.
+var reach: PackedFloat32Array = PackedFloat32Array()
+var reach_centre := Vector2.ZERO
+
+var mood := Mood.CALM
+var is_angry: bool:
+	get: return mood == Mood.WARNING or mood == Mood.CHASING
+
+var _velocity := Vector3.ZERO
+var _mood_time := 0.0 ## Seconds spent in the present mood.
+var _rest_left := 0.0
+var _wings_open := 0.0 ## 0 folded .. 1 spread.
 
 ## Wake bob: cycles per second and amplitude (m) — a gentle paddle rock.
 const BOB_RATE := 0.9
@@ -110,6 +161,22 @@ func _physics_process(delta: float) -> void:
 	_clock += delta
 	if _total <= 0.0:
 		return
+	_mood_time += delta
+	match mood:
+		Mood.WARNING:
+			_warn(delta)
+			return
+		Mood.CHASING:
+			_chase(delta)
+			return
+		Mood.GOING_HOME:
+			_go_home(delta)
+			return
+	_rest_left = maxf(_rest_left - delta, 0.0)
+	if _rest_left <= 0.0 and _minds_prey(notice_range):
+		_set_mood(Mood.WARNING)
+		Sfx.play_at("swan_hiss", global_position)
+		return
 	## Advance along the circuit at the paddle pace, then place the hull.
 	_arc = fposmod(_arc + speed * delta, _total)
 	if _far_from_camera():
@@ -127,6 +194,155 @@ func _pose() -> void:
 	rotation = Vector3(
 		0.0, atan2(-dir.x, -dir.y), sin(_clock * TAU * ROLL_RATE) * ROLL_AMP)
 	_drive_wing_tuck()
+
+
+## --- the quarrel (T-337) ---------------------------------------------------
+## Positions here are the parent's (the world root, the circuit's own frame).
+
+
+## Drops any quarrel at once: back on the circuit, wings folded, not resting.
+func calm_down() -> void:
+	mood = Mood.CALM
+	_mood_time = 0.0
+	_rest_left = 0.0
+	_velocity = Vector3.ZERO
+	_wings_open = 0.0
+	if _total > 0.0:
+		_pose_wings(0.0)
+		_pose()
+
+
+## How far the swan may go from `reach_centre` towards `p`: the smaller of the
+## two measured directions either side.
+func reach_towards(p: Vector2) -> float:
+	var n := reach.size()
+	if n == 0:
+		return 0.0
+	var slot := fposmod((p - reach_centre).angle(), TAU) / TAU * n
+	var i := int(slot) % n
+	return minf(reach[i], reach[(i + 1) % n])
+
+
+func _set_mood(new_mood: Mood) -> void:
+	mood = new_mood
+	_mood_time = 0.0
+
+
+func _prey_at() -> Vector3:
+	return (get_parent() as Node3D).to_local(prey.global_position)
+
+
+## True while the pigeon is fair game: flying, low, over the swan's water,
+## within `within` flat metres, and not still reeling from the last blow.
+func _minds_prey(within: float) -> bool:
+	if prey == null or not is_instance_valid(prey) or reach.is_empty() \
+			or prey.is_grounded or prey.is_reeling:
+		return false
+	var at := _prey_at()
+	if at.y > ceiling:
+		return false
+	var flat := Vector2(at.x, at.z)
+	return flat.distance_to(Vector2(position.x, position.z)) <= within \
+			and flat.distance_to(reach_centre) <= reach_towards(flat) + TERRITORY_SLACK
+
+
+## The warning: sits on the water facing the pigeon, wings arched.
+func _warn(delta: float) -> void:
+	if not _minds_prey(notice_range):
+		_set_mood(Mood.GOING_HOME)
+		return
+	var to_prey := _prey_at() - position
+	_turn_to(Vector2(to_prey.x, to_prey.z), delta)
+	position.y = WATER_TOP + sin(_clock * TAU * BOB_RATE) * BOB_AMP
+	_open_wings(1.0, WING_ARCH, delta)
+	if _mood_time >= warning_seconds:
+		_velocity = Vector3.ZERO
+		_set_mood(Mood.CHASING)
+
+
+func _chase(delta: float) -> void:
+	if _mood_time > chase_seconds or not _minds_prey(INF):
+		_leave_quarrel()
+		return
+	var to_prey := _prey_at() - (position + BREAST)
+	if to_prey.length() <= strike_range:
+		prey.take_strike(global_position)
+		Sfx.play_at("swan_honk", global_position)
+		_leave_quarrel()
+		return
+	## Aim where the pigeon will be, not where it is.
+	var lead := minf(to_prey.length() / chase_speed, LEAD_SECONDS_MAX)
+	var aim := to_prey + prey.velocity * lead
+	_fly(aim.normalized() * chase_speed, delta)
+	_open_wings(1.0, _beat(), delta)
+
+
+func _leave_quarrel() -> void:
+	_rest_left = rest_seconds
+	_set_mood(Mood.GOING_HOME)
+
+
+## Flies to the nearest point of the circuit, lands, and turns to swim on.
+func _go_home(delta: float) -> void:
+	var nearest := 0
+	for i: int in circuit.size():
+		if circuit[i].distance_squared_to(position) < circuit[nearest].distance_squared_to(position):
+			nearest = i
+	var goal := Vector3(circuit[nearest].x, WATER_TOP, circuit[nearest].z)
+	var to_goal := goal - position
+	if to_goal.length() > 0.3:
+		_fly(to_goal.normalized() * minf(home_speed, to_goal.length() * 3.0 + 0.5), delta)
+		var flying := position.y > WATER_TOP + 0.3
+		_open_wings(1.0 if flying else 0.0, _beat() if flying else 0.0, delta)
+		return
+	_velocity = Vector3.ZERO
+	position = position.move_toward(goal, home_speed * delta)
+	_open_wings(0.0, 0.0, delta)
+	var course := _dir_at(_cum[nearest] + 0.01)
+	if _turn_to(course, delta) and _wings_open <= 0.0:
+		_arc = _cum[nearest]
+		_set_mood(Mood.CALM)
+
+
+## One tick of flight towards a wanted velocity, held over the swan's water
+## and under its ceiling.
+func _fly(wanted: Vector3, delta: float) -> void:
+	_velocity = _velocity.move_toward(wanted, chase_accel * delta)
+	position += _velocity * delta
+	position.y = clampf(position.y, WATER_TOP, ceiling)
+	var flat := Vector2(position.x, position.z) - reach_centre
+	flat = flat.limit_length(reach_towards(reach_centre + flat))
+	position.x = reach_centre.x + flat.x
+	position.z = reach_centre.y + flat.y
+	_turn_to(Vector2(_velocity.x, _velocity.z), delta)
+
+
+## Yaws the body towards a flat direction; true once it points there.
+func _turn_to(flat: Vector2, delta: float) -> bool:
+	if flat.length_squared() < 0.0001:
+		return true
+	var yaw := atan2(-flat.x, -flat.y)
+	rotation = Vector3(0.0, rotate_toward(rotation.y, yaw, turn_rate * delta), 0.0)
+	return absf(angle_difference(rotation.y, yaw)) < 0.02
+
+
+func _beat() -> float:
+	return sin(_clock * TAU * WING_BEAT_RATE) * WING_BEAT
+
+
+func _open_wings(target: float, raise: float, delta: float) -> void:
+	_wings_open = move_toward(_wings_open, target, delta / WING_OPEN_SECONDS)
+	_pose_wings(raise)
+
+
+## Both wings at `_wings_open`, lifted `raise` radians at the shoulder.
+func _pose_wings(raise: float) -> void:
+	for side: float in [1.0, -1.0]:
+		var pivot := wing_l if side > 0.0 else wing_r
+		pivot.basis = Basis(Vector3.BACK, side * raise * _wings_open) \
+				* Basis(Vector3.UP, -side * PI * 0.5 * _wings_open) \
+				* Basis.from_scale(Vector3.ONE.lerp(WING_OPEN_SCALE, _wings_open))
+		(pivot.get_child(0) as Node3D).position.z = WING_OPEN_SLIDE * _wings_open
 
 
 ## The wing-tuck idle wave: 0 at rest → 1 at the deepest fold → back, once

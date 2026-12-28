@@ -28,6 +28,7 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-301 — steady hunger: fly a few minutes with and without updrafts. Does a run still have tension, and do updrafts feel worth the detour?
 - [ ] T-244 — fly east from the stadium at 200 m, hands off: the turn-back hint comes before the edge looks bare, and the bird turns home.
 - [ ] T-234 — Lake LaVerne: skim it, try to land, waddle in from shore. Does it read as water?
+- [ ] T-337 — **eyes and ears:** skim Lake LaVerne at `230,3,-75,0`. Do the swans' hiss, chase and blow come across as funny rather than annoying, and is it fair to escape?
 - [ ] T-215, T-209 — stand in the tailgate lots at ground level; no stutter, there or anywhere.
 - [ ] T-128, T-252 — cars never pop into view, and streets stay busy while you roost on Curtiss Hall for a minute.
 
