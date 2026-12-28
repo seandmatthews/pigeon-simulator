@@ -1,6 +1,6 @@
 # T-338 — Swans on every lake, and a splat buys a truce
 
-- **Status:** doing · **Category:** gameplay · **Value (1-5):** 4 · **Risk (1-5):** 2
+- **Status:** done (the owner's feel check is open) · **Category:** gameplay · **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** T-337 (the swans' quarrel)
 - **Refs:** `AmesWorld.SWAN_HOMES`, `Swan.on_splatted`, `Poop._physics_process`
 
@@ -23,7 +23,7 @@ they go back to the water and don't bother you for like 60 seconds or something"
 - [x] A real dropping sends a chasing swan back to the water, and it ignores a pigeon beside it during the 60 s, then minds again; a near miss changes nothing — F
 - [x] The unhit mate still minds — F
 - [x] It works for a player — flown on the box: a warning at Ada Hayden with the usual controls line showing, a drop aimed with the reticle hit a swan, and a low pass over it drew nothing
-- [ ] Gates 1, 1b and 2 green on the box
+- [x] Gates 1, 1b and 2 green on the box — `1f06bbd`: 231 checks, Gate 2 58 fps, slowest second 51
 - [x] Owner playtest line
 
 ## Record

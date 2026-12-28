@@ -721,4 +721,4 @@ on the basement box (`city_nodes=7,262`, `gi=4,279`, `no_range=184`, `shadow=1,9
 | ID | Ticket | Category | Value | Risk | Status |
 | -- | ------ | -------- | ----- | ---- | ------ |
 | T-337 | [The swans defend Lake LaVerne](T-337-swans-defend-the-lake.md) | gameplay | 4 | 2 | done (the owner's feel and ears check is open) |
-| T-338 | [Swans on every lake, and a splat buys a truce](T-338-swans-every-lake-and-splat-truce.md) | gameplay | 4 | 2 | doing |
+| T-338 | [Swans on every lake, and a splat buys a truce](T-338-swans-every-lake-and-splat-truce.md) | gameplay | 4 | 2 | done (the owner's feel check is open) |
