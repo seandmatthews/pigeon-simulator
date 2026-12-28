@@ -1,6 +1,6 @@
 # T-325 — The web build ships data only the baker reads
 
-- **Status:** doing · **Category:** platform · **Value (1-5):** 5 · **Risk (1-5):** 3
+- **Status:** done · **Category:** platform · **Value (1-5):** 5 · **Risk (1-5):** 3
 - **Depends on:** T-295
 - **Refs:** performance review by Gemini Neon, 2026-12-26, of `73e297e`; held back from T-320…T-323 for the owner
 
@@ -38,3 +38,4 @@ Suite, gate, then a flight round town on the testing site with no pack/script co
   - **In-memory pack tree (Gate 1b):** `43,215,040 B` (`41.2 MB`) → **`11,110,100 B` (`10.6 MB`, -30.6 MB / -74.3% during boot)**, then released post-boot via `release_boot_layers()` leaving `< 0.1 MB` resident for `PigeonMap`.
   - **Web `index.pck` download:** raw `11,550,872 B` → **`6,579,628 B` (-4.97 MB / -43.0%)**; gzip wire `4,742,464 B` → **`3,892,625 B` (-850 KB / -17.9%)**.
   - **Live testing site boot (`city_ground`):** `61 ms → 28 ms` (-54%), zero `AmesDataPack` / script errors (the 1 pre-existing excluded-`carkit/Textures/colormap.png` engine message is unchanged).
+- **Box gate (`1222fa6`):** `GATE1 PASS · GATE1B PASS checks=229 · GATE2 PASS AUTOPLAY DONE ok=true fps=58 floor=30 fps_low=51`.
