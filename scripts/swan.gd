@@ -1,10 +1,9 @@
 class_name Swan
 extends Node3D
-## One mute swan of Lake LaVerne (T-185) — Lancelot and Elaine, the town's
-## beloveds restored (TRADITIONS §2), and they do not share their lake (T-337).
-## A calm bird swims a closed circuit the world hands it
-## (`AmesWorld.swan_circuit`, derived from the lake it must never leave — the
-## probe-pinned 27 m round in the wide south basin), bobs on its own wake as
+## One mute swan — Lancelot or Elaine of Lake LaVerne, the town's beloveds
+## restored (T-185, TRADITIONS §2), or one of Ada Hayden's (T-338) — and none
+## of them shares its lake (T-337). A calm bird swims a closed circuit the world
+## hands it (`AmesWorld.SWAN_HOMES`, a 27 m round), bobs on its own wake as
 ## it paddles, and rustles a slow wing-tuck idle on a per-bird offset clock.
 ##
 ## The rig is this script's own primitive build (the §1.2 mute-swan read at
@@ -15,7 +14,7 @@ extends Node3D
 ##
 ## (T-298) The build is three meshes, not eleven: the hull, tail, bill, knob,
 ## neck and head are baked into one vertex-coloured surface (`MeshKit.bake`),
-## each folded wing into one more, and both swans share all three with one
+## each folded wing into one more, and all the swans share the three with one
 ## material. The wing pivots stay live nodes — the gate samples their bases
 ## over time — and the pose (a pure function of the two clocks) is skipped
 ## while the camera is far past the birds' visibility range, never on a
@@ -27,8 +26,14 @@ extends Node3D
 ## leaves the water, so height, speed and the bank are all ways out. A blow
 ## goes to `Player.take_strike`; then the swan flies home and rests.
 ##
-## The swan owns NO physics body and NO area: the strike is a distance check,
-## and a dropping falls past it. Not perchable, not splat-able, not bread-able.
+## (T-338) A dropping that hits a swan drives it back to the water, where it
+## leaves the pigeon alone for `splat_truce_seconds`.
+##
+## The swan owns NO physics body and NO area: its strike and a dropping's hit
+## are distance checks. Not perchable, not bread-able.
+
+## Fired when a dropping hits the swan.
+signal splatted(swan: Swan)
 
 ## Where a swan is in its quarrel. WARNING and CHASING are the angry ones.
 enum Mood { CALM, WARNING, CHASING, GOING_HOME }
@@ -69,9 +74,13 @@ var circuit: PackedVector3Array = PackedVector3Array()
 @export var home_speed: float = 6.0 ## Flight speed back to the circuit.
 @export var strike_range: float = 0.9 ## Metres from the swan's breast to the pigeon that land a blow.
 @export var rest_seconds: float = 8.0 ## Time after a chase before the swan can be annoyed again.
+@export var splat_truce_seconds: float = 60.0 ## T-338: how long a swan hit by a dropping leaves the pigeon alone.
 @export var turn_rate: float = 5.0 ## Rad/s the body yaws while angry or going home.
 
 const BREAST := Vector3(0.0, 0.45, 0.0) ## The point that aims and strikes, over the hull's origin.
+const BACK_HEIGHT := 0.46 ## Top of the hull: where a splat sits.
+const SPLAT_RANGE := 0.9 ## Metres from the breast a falling dropping hits: half the hull plus the ball.
+const SPLAT_RANGE_WINGS := 0.5 ## Added to it with the wings spread: a swan on the wing is a wider target.
 const TERRITORY_SLACK := 2.0 ## Metres past the swan's own reach a pigeon still counts as over its water.
 const LEAD_SECONDS_MAX := 0.8 ## The furthest ahead of the pigeon the swan aims.
 
@@ -100,6 +109,7 @@ var is_angry: bool:
 var _velocity := Vector3.ZERO
 var _mood_time := 0.0 ## Seconds spent in the present mood.
 var _rest_left := 0.0
+var _truce_left := 0.0 ## Seconds left of a splatted swan's truce; runs in every mood.
 var _wings_open := 0.0 ## 0 folded .. 1 spread.
 
 ## Wake bob: cycles per second and amplitude (m) — a gentle paddle rock.
@@ -162,6 +172,7 @@ func _physics_process(delta: float) -> void:
 	if _total <= 0.0:
 		return
 	_mood_time += delta
+	_truce_left = maxf(_truce_left - delta, 0.0)
 	match mood:
 		Mood.WARNING:
 			_warn(delta)
@@ -205,11 +216,27 @@ func calm_down() -> void:
 	mood = Mood.CALM
 	_mood_time = 0.0
 	_rest_left = 0.0
+	_truce_left = 0.0
 	_velocity = Vector3.ZERO
 	_wings_open = 0.0
 	if _total > 0.0:
 		_pose_wings(0.0)
 		_pose()
+
+
+## (T-338) How near the breast a dropping has to pass to hit, in metres.
+func splat_range() -> float:
+	return SPLAT_RANGE + SPLAT_RANGE_WINGS * _wings_open
+
+
+## (T-338) A dropping hit the swan: it honks, breaks off any quarrel and flies
+## home, and the truce starts. The same call every splat target answers.
+func on_splatted(_impact_velocity: Vector3) -> void:
+	_truce_left = splat_truce_seconds
+	Sfx.play_at("swan_honk", global_position)
+	if is_angry:
+		_set_mood(Mood.GOING_HOME)
+	splatted.emit(self)
 
 
 ## How far the swan may go from `reach_centre` towards `p`: the smaller of the
@@ -233,9 +260,10 @@ func _prey_at() -> Vector3:
 
 
 ## True while the pigeon is fair game: flying, low, over the swan's water,
-## within `within` flat metres, and not still reeling from the last blow.
+## within `within` flat metres, and not still reeling from the last blow. Never
+## during a truce.
 func _minds_prey(within: float) -> bool:
-	if prey == null or not is_instance_valid(prey) or reach.is_empty() \
+	if _truce_left > 0.0 or prey == null or not is_instance_valid(prey) or reach.is_empty() \
 			or prey.is_grounded or prey.is_reeling:
 		return false
 	var at := _prey_at()
@@ -389,7 +417,7 @@ func _vis_range() -> float:
 
 ## --- the primitive rig (the §1.2 mute-swan read) ---------------------------
 ## (T-298) Three nodes: the baked body and the two wing shells on their
-## pivots. The meshes and the material are statics — both swans share them.
+## pivots. The meshes and the material are statics — every swan shares them.
 
 
 func _build_visual() -> void:

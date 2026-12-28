@@ -267,8 +267,8 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_duff_stores) ## T-310 — South Duff's two big stores stand as one landmark on their real outlines: the east-edge rule kept exactly them, solid on the outline and bare a metre off the front, the doors open onto pavement, only plain words drawn, every mast, pole and cart sign in a lot or on an apron on bare ground clear of streets and buildings, and no parked car under any of them.
 	await _run_scenario(_scenario_parking_boot_speedup) ## T-294 — the parking guards decide what the whole-list walks decided (curb marking, street, rail, the chain) and the derivation fits its boot budget; lot-car shapes ride the server.
 	await _run_scenario(_scenario_ames_economy_pins) ## T-183 — the economy scale: the M2 favor pins diff-proven across the build, the favor benches live at their pack-derived positions with the share loop closing, the reach gate at the spend targets.
-	await _run_scenario(_scenario_laverne_swans) ## T-185 — the LaVerne shore read + the two ambient swans: exactly 2, always in the water, the yield law, the shore polish, the dims re-pin.
-	await _run_scenario(_scenario_swans_defend_the_lake) ## T-337 — the swans' quarrel through the real Main: warning, chase over water only, one blow, home again; and the three ways out.
+	await _run_scenario(_scenario_laverne_swans) ## T-185 — the LaVerne shore read + its two swans: always in the water, the yield law, the shore polish, the dims re-pin.
+	await _run_scenario(_scenario_swans_defend_the_lake) ## T-337 — the swans' quarrel through the real Main: warning, chase over water only, one blow, home again; the three ways out; T-338 — every lake has swans, and a dropping buys a minute's truce.
 	await _run_scenario(_scenario_central_campus_layout) ## T-187 — the lawn slab + the crossing axes + the fountain at its data position + the campus sit benches, all re-derived from the committed lawn layer.
 	await _run_scenario(_scenario_marston_hero_dims) ## T-190 — the Marston Water Tower hero: the 1:1 slot swap, the 51.2 m survey pin + photo-11 proportions, the white-steel palette pin, the east-facing seal medallion, the live seams.
 	await _run_scenario(_scenario_tailgate_lots) ## T-191 — the stall lines on the stadium lots, recounted from the pack.
@@ -10800,12 +10800,13 @@ func _next_phase_frame(group: int, want_green: bool, drive_s: float,
 ## (T-185) The lake cluster's R3 ticket, machine-checked on the resident Ames
 ## world. Arms, every expectation re-derived from the COMMITTED PACK (the
 ## no-self-test rule — never through the world's own constants):
-## 1. THE SWANS: exactly TWO (`Lancelot`, `Elaine`), each the bird rig
+## 1. THE SWANS: LaVerne's pair (`Lancelot`, `Elaine`), each the bird rig
 ##    (`swan.gd`/`swan.tscn` — NOT the T-138 people rig: no PeopleRig, no
 ##    AnimationPlayer, no citizen class) and structurally yield-ing: no
-##    PhysicsBody3D and no Area3D anywhere in the bird, no splat/eat hooks —
-##    not perchable, not splat-able, not bread-able. (Their quarrel with the
-##    pigeon is `swans_defend_the_lake`; nobody disturbs them here.)
+##    PhysicsBody3D and no Area3D anywhere in the bird, no eat hook — not
+##    perchable, not bread-able. (Their quarrel with the pigeon, the splats
+##    and the other lakes' swans are `swans_defend_the_lake`; nobody disturbs
+##    them here.)
 ## 2. THE CIRCUIT: the world's closed loop is IN-POLYGON at every point
 ##    (in the water, Swan Island excluded) with a ≥ 2.0 m shore clearance,
 ##    and its span ≤ 122 m (the AC bar; the probe-measured 54 m pins the
@@ -10838,9 +10839,7 @@ func _scenario_laverne_swans() -> void:
 		return
 
 	# --- 1. exactly two, the bird rig, yields to everything ----------------
-	var swans: Array[Swan] = city.swans
-	if swans.size() != 2:
-		bad.append("swans=%d != exactly 2" % swans.size())
+	var swans: Array[Swan] = city.swans.slice(0, 2)
 	var names := {}
 	for swan: Swan in swans:
 		names[swan.name] = true
@@ -10859,8 +10858,8 @@ func _scenario_laverne_swans() -> void:
 				bad.append("%s carries an AnimationPlayer — the bird rig is not the people rig" % swan.name)
 				break
 			stack.append_array(child.get_children())
-		if swan.has_method("on_splatted") or swan.has_method("eat"):
-			bad.append("%s carries a splat/eat hook" % swan.name)
+		if swan.has_method("eat"):
+			bad.append("%s carries an eat hook" % swan.name)
 	for want: String in ["Lancelot", "Elaine"]:
 		if not names.has(want):
 			bad.append("swan %s missing" % want)
@@ -11025,7 +11024,7 @@ func _scenario_laverne_swans() -> void:
 
 
 ## (T-337) The swans defend Lake LaVerne, driven through the real Main scene, so
-## its wiring (prey, hunger, hint, restart) is what is tested. The pigeon hangs
+## its wiring (prey, hunger, droppings, restart) is what is tested. The pigeon hangs
 ## still where a leg puts it (its physics off), so each leg is one question:
 ##  A. THE TERRITORY — every direction's reach ends over water, outside the
 ##     circuit, measured against the pack's own rings.
@@ -11034,12 +11033,17 @@ func _scenario_laverne_swans() -> void:
 ##  C. THE QUARREL — low over the water: a warning first (hiss, still on the
 ##     water), at least `warning_seconds` long; then a blow, which throws the
 ##     pigeon up and away, costs exactly `strike_cost` and spares it a second
-##     blow; the hint line says so while it lasts; the swan flies home, folds
-##     its wings and swims on. No swan is ever off the water or over the ceiling.
+##     blow; the swan flies home, folds its wings and swims on. No swan is ever off the water or over the ceiling.
 ##  D. THE CHASE STAYS ON THE WATER — a pigeon hanging just past the bank, in
 ##     every direction, draws no swan ashore.
 ##  E. THE LIMITS — a blow leaves `strike_floor`, a pigeon that keeps its
 ##     cruise is faster than a swan, and restart calms the birds.
+##  F. THE SPLAT (T-338) — a real dropping from the pigeon that misses a chasing
+##     swan changes nothing; one that hits sends it home to the water, where
+##     it ignores the pigeon beside it for the truce, a minute long; then it
+##     minds again. Its mate, not hit, still does. A calm swan can be hit too.
+##  G. EVERY LAKE (T-338) — each lake in the pack has swans, whose rounds and
+##     territories lie in that lake; and one far from LaVerne warns as well.
 func _scenario_swans_defend_the_lake() -> void:
 	const S := "swans_defend_the_lake"
 	Game.save_path = SIM_SAVE_PATH
@@ -11051,8 +11055,10 @@ func _scenario_swans_defend_the_lake() -> void:
 	await _wait_frames(4)
 	var pigeon: Player = main_game.player
 	var world := main_game.city as AmesWorld
-	var swans: Array[Swan] = world.swans
+	var swans: Array[Swan] = world.swans.slice(0, 2) ## LaVerne's pair.
 	var swan: Swan = swans[0]
+	var any_angry := func() -> bool:
+		return world.swans.any(func(bird: Swan) -> bool: return bird.is_angry)
 	pigeon.set_physics_process(false)
 	Game.hunger.locked = false
 
@@ -11077,12 +11083,12 @@ func _scenario_swans_defend_the_lake() -> void:
 				Vector3.UP, swan.rotation.y) * Vector3(1.0, 0.0, 1.0) + Vector3.UP * height)
 	pigeon.global_position = beside.call(swan.ceiling + 1.0)
 	await _wait_frames(60)
-	if world.swans_angry():
+	if any_angry.call():
 		bad.append("a pigeon above the ceiling annoyed a swan")
 	pigeon.global_position = beside.call(1.0)
 	pigeon.state = Player.State.GROUND
 	await _wait_frames(30)
-	if world.swans_angry():
+	if any_angry.call():
 		bad.append("a grounded pigeon annoyed a swan")
 	pigeon.state = Player.State.AIR
 	var toward := Vector2(swan.position.x, swan.position.z) - swan.reach_centre
@@ -11102,7 +11108,7 @@ func _scenario_swans_defend_the_lake() -> void:
 	else:
 		pigeon.global_position = world.to_global(Vector3(bank.x, 1.0, bank.y))
 		await _wait_frames(60)
-		if world.swans_angry():
+		if any_angry.call():
 			bad.append("a pigeon over the bank annoyed a swan")
 
 	# --- C: the quarrel ------------------------------------------------------
@@ -11114,7 +11120,6 @@ func _scenario_swans_defend_the_lake() -> void:
 	pigeon.velocity = Vector3.ZERO
 	Game.hunger.reset()
 	var warned_ticks := 0
-	var hinted := false
 	var strays := PackedStringArray()
 	var bar := 0.0
 	for _i: int in 420:
@@ -11128,7 +11133,6 @@ func _scenario_swans_defend_the_lake() -> void:
 			warned_ticks += 1
 			if swan.position.y > 0.15:
 				bad.append("the warning swan left the water (y %.2f)" % swan.position.y)
-		hinted = hinted or main_game.hint_label.text == MainGame.HINT_SWAN
 		if not strikes.is_empty():
 			break
 	if strikes.is_empty():
@@ -11138,8 +11142,6 @@ func _scenario_swans_defend_the_lake() -> void:
 			bad.append("no hiss before the blow")
 		if warned_ticks < int(swan.warning_seconds * 60.0) - 2:
 			bad.append("only %d ticks of warning" % warned_ticks)
-		if not hinted:
-			bad.append("the hint line never named the swans")
 		var push := Vector2(pigeon.velocity.x, pigeon.velocity.z)
 		if pigeon.velocity.y <= 0.0 or push.length() < 3.0:
 			bad.append("the blow did not throw the pigeon up and away: %s" % pigeon.velocity)
@@ -11150,7 +11152,7 @@ func _scenario_swans_defend_the_lake() -> void:
 		if not pigeon.is_reeling or pigeon.take_strike(swan.global_position):
 			bad.append("a reeling pigeon took a second blow")
 		await _wait_frames(2)
-		if world.swans_angry():
+		if any_angry.call():
 			bad.append("a swan is still angry at a reeling pigeon")
 		for _i: int in 1200:
 			if swan.mood == Swan.Mood.CALM:
@@ -11204,8 +11206,122 @@ func _scenario_swans_defend_the_lake() -> void:
 		bad.append("a swan outflies a cruising pigeon")
 	swan._set_mood(Swan.Mood.CHASING)
 	main_game.restart_run()
-	if world.swans_angry() or absf(swan.position.y) > 0.15:
+	if any_angry.call() or absf(swan.position.y) > 0.15:
 		bad.append("restart left a swan angry or in the air")
+
+	# --- F: the splat --------------------------------------------------------
+	var hits: Array[Swan] = []
+	for bird: Swan in world.swans:
+		bird.splatted.connect(func(s: Swan): hits.append(s))
+	## Drops one real dropping `aside` metres off the swan, from 3 m over it.
+	var drop_on := func(aside: float) -> void:
+		var poop: Poop = POOP_SCENE.instantiate()
+		poop.water_world = world
+		pigeon.add_child(poop)
+		poop.top_level = true
+		poop.global_position = swan.global_position + Vector3(aside, 3.0, 0.0)
+	pigeon.set_physics_process(false)
+	pigeon.state = Player.State.AIR
+	pigeon.velocity = Vector3.ZERO
+	pigeon._strike_grace_left = 0.0
+	world.calm_swans()
+	await get_tree().physics_frame
+	drop_on.call(3.0)
+	await _wait_frames(90)
+	if not hits.is_empty():
+		bad.append("a dropping 3 m wide of a swan hit it")
+	drop_on.call(0.0)
+	for _i: int in 90:
+		await get_tree().physics_frame
+		if not hits.is_empty():
+			break
+	if hits != [swan] or swan.is_angry:
+		bad.append("a dropping on a calm swan did not register (%d hits)" % hits.size())
+	hits.clear()
+	world.calm_swans()
+	## A swan in the air, chasing: the dropping lands on a wing mid-flight.
+	swan._set_mood(Swan.Mood.CHASING)
+	swan._wings_open = 1.0
+	swan.position.y = 3.0
+	pigeon.global_position = swan.global_position + Vector3(8.0, 1.0, 0.0)
+	var honks := int(Sfx.played_counts.get("swan_honk", 0))
+	drop_on.call(0.0)
+	(pigeon.get_child(-1) as Poop).global_position = swan.global_position + Vector3(0.0, 1.5, 1.1)
+	(pigeon.get_child(-1) as Poop).linear_velocity = Vector3(0.0, -12.0, 0.0)
+	for _i: int in 30:
+		await get_tree().physics_frame
+		if not hits.is_empty():
+			break
+	if hits != [swan] or swan.mood != Swan.Mood.GOING_HOME:
+		bad.append("a dropping did not send a chasing swan home (%d hits, mood %d)" % [hits.size(), swan.mood])
+	elif int(Sfx.played_counts.get("swan_honk", 0)) <= honks:
+		bad.append("a splatted swan did not honk")
+	if not is_equal_approx(swan.splat_truce_seconds, 60.0):
+		bad.append("the truce is %.0f s, want 60" % swan.splat_truce_seconds)
+	## Fifteen seconds hanging right beside it: no quarrel, and it is swimming.
+	var broke_truce := 0
+	for _i: int in 900:
+		pigeon.global_position = beside.call(2.0)
+		pigeon._strike_grace_left = 1.0 if swans[1].is_angry else 0.0
+		await get_tree().physics_frame
+		broke_truce += 1 if swan.is_angry else 0
+	if broke_truce > 0:
+		bad.append("a splatted swan was angry again for %d ticks of its truce" % broke_truce)
+	if swan.mood != Swan.Mood.CALM or absf(swan.position.y) > 0.15:
+		bad.append("a splatted swan did not go back to the water (mood %d, y %.2f)" % [swan.mood, swan.position.y])
+	if absf(swan._truce_left - 45.0) > 1.0:
+		bad.append("%.1f s of truce left after 15 s, want 45" % swan._truce_left)
+	## The mate was not hit, so it still minds.
+	world.swans[1]._rest_left = 0.0
+	pigeon._strike_grace_left = 0.0
+	pigeon.global_position = world.to_global(swans[1].position + Vector3(0.0, 3.0, 0.0))
+	await _wait_frames(3)
+	if not swans[1].is_angry:
+		bad.append("the unhit mate let the pigeon be")
+	swans[1].calm_down()
+	swan._truce_left = 0.05
+	swan._rest_left = 0.0
+	pigeon.global_position = beside.call(2.0)
+	await _wait_frames(6)
+	if not swan.is_angry:
+		bad.append("the swan did not mind the pigeon once its truce ran out")
+
+	# --- G: every lake -------------------------------------------------------
+	var lakes := 0
+	for entry: Dictionary in AmesDataPack.water():
+		if str(entry.get("kind", "")) != "lake":
+			continue
+		lakes += 1
+		var shore: Array[PackedVector2Array] = _pack_split_rings(entry.get("polygon", []))
+		var in_lake := func(p: Vector2) -> bool:
+			var over := 0
+			for ring: PackedVector2Array in shore:
+				over += 1 if _point_in_ring(p, ring) else 0
+			return over == 1
+		var residents: Array[Swan] = world.swans.filter(func(bird: Swan) -> bool:
+			return in_lake.call(bird.reach_centre))
+		if residents.size() < 2:
+			bad.append("%s has %d swans" % [entry.get("name"), residents.size()])
+			continue
+		for bird: Swan in residents:
+			var dry := 0
+			for p: Vector3 in bird.circuit:
+				dry += 0 if in_lake.call(Vector2(p.x, p.z)) else 1
+			for i: int in 360:
+				var dir := Vector2.from_angle(TAU * i / 360.0)
+				var far := bird.reach_towards(bird.reach_centre + dir)
+				dry += 0 if in_lake.call(bird.reach_centre + dir * far) else 1
+			if dry > 0:
+				bad.append("%s's round or territory touches land at %d points" % [bird.name, dry])
+		var last: Swan = residents[-1]
+		world.calm_swans()
+		pigeon._strike_grace_left = 0.0
+		pigeon.global_position = world.to_global(last.position + Vector3(4.0, 3.0, 0.0))
+		await _wait_frames(3)
+		if last.mood != Swan.Mood.WARNING:
+			bad.append("%s's %s did not warn a low pigeon" % [entry.get("name"), last.name])
+	if lakes < 2:
+		bad.append("only %d lakes in the pack to check" % lakes)
 
 	main_game.queue_free()
 	await _wait_frames(2)
@@ -14963,7 +15079,7 @@ func _find_type(root: Node, klass: String) -> Array[Node]:
 ##    set (a stale skip);
 ## C. THE LIVE BUILD — every table row's retained record is non-empty (the
 ##    hero mounted on the resident world), and the ring's non-slot heroes
-##    are live too: the two swans (T-185), the campus lawn's slab + fountain
+##    are live too: Lancelot and Elaine (T-185), the campus lawn's slab + fountain
 ##    (T-187), the tailgate lot dress (T-191), the 9-crossbuck pin set + the
 ##    coal drag (T-194);
 	## D. THE POSITION — each hero's record union AABB stands on its slot's
@@ -15106,8 +15222,9 @@ func _scenario_r3_cutover_swap_set() -> void:
 					% [row["ticket"], rec_name])
 		else:
 			record_sizes[rec_name] = (rec as Array).size()
-	if world.swans.size() != 2:
-		bad.append("R3 non-slot hero T-185: %d swans != 2" % world.swans.size())
+	for swan_name: String in ["Lancelot", "Elaine"]:
+		if world.get_node_or_null("Swans/" + swan_name) == null:
+			bad.append("R3 non-slot hero T-185: no %s" % swan_name)
 	if world.campus_slab_tris <= 0:
 		bad.append("R3 non-slot hero T-187: the lawn slab never built")
 	if world.lot_flat_tris <= 0 or world.lot_marking_xfs.is_empty():
@@ -17801,7 +17918,7 @@ func _scenario_r4_cutover_text_ledger() -> void:
 ##     (5 zones, 10 bench seats), the T-182
 ##     parking system (106 kept lots / 92 curb runs / 8,739 dressed cars —
 ##     T-241's depot yard joined),
-##     the T-185 swan pair, the T-194 rail (14 crossbuck crossings, the
+##     the swans (T-185's pair and T-338's fourteen), the T-194 rail (14 crossbuck crossings, the
 ##     32-box coal drag);
 ## R3 THE LANDMARKS (T-185..T-195, T-204) — every hero record live at its
 ##     landed part count (campanile 60 / campus row 75 / MU+Parks 92 /
@@ -17861,7 +17978,7 @@ func _scenario_r5_cutover_ledger() -> void:
 		"parking_lots": 119, ## (T-241) the depot yard. (T-302) +13 traced lots, here and in the rows below.
 		"parking_curb_runs": 92,
 		"parking_dressed": 12639, ## (T-249) the core box took 123 east-edge stalls
-		"swans": 2,
+		"swans": 16, ## (T-338) LaVerne's pair and Ada Hayden's seven.
 		"crossbuck_crossings": 14,
 		"train_boxes": 32,
 		## R3 — the landmarks (T-185..T-195, T-204).
@@ -30764,13 +30881,14 @@ const PARKING_BUDGET_MS := 250.0
 ##      anchored tick the consist is shown and its cull box sits round it,
 ##      not round the 5 km route; before the first pass it is hidden.
 ##   B. THE SWANS — three meshes a bird (a baked body, two baked shells on
-##      the live pivots), all six shared between the two swans through one
+##      the live pivots), the same three for every swan, through one
 ##      material; the baked body spans exactly what the ten primitives did.
 ##   C. THE BUTTERFLIES — eight `Butterfly` nodes with no mesh, drawing
 ##      through three shared MultiMeshes of eight instances at the parts'
 ##      former visibility range; they still move.
-##   D. THE COUNT — six swan draws and three butterfly draws where the rigs
-##      drew seventy (22 + 48): the ticket's 60% is 28.
+##   D. THE COUNT — six draws for a lake's pair of swans and three for the
+##      butterflies where the rigs drew seventy (22 + 48): the ticket's 60% is
+##      28. (T-338) The other pairs are over 300 m from each other.
 ##   Headless, nothing is ever gated as far: the harness reads these rigs.
 func _scenario_wildlife_train_trims() -> void:
 	const S := "wildlife_train_trims"
@@ -30856,13 +30974,10 @@ func _scenario_wildlife_train_trims() -> void:
 				bad.append("%s carries a mesh without exactly one surface" % part.name)
 	for a: int in swan_meshes.size():
 		for b: int in swan_meshes.size():
-			if a != b and is_same(swan_meshes[a], swan_meshes[b]) and absi(a - b) != 3:
-				bad.append("two different parts of one swan share a mesh (slots %d and %d)" % [a, b])
-	if swan_meshes.size() != 6:
-		bad.append("the two swans carry %d meshes between them, want 6" % swan_meshes.size())
-	elif not is_same(swan_meshes[0], swan_meshes[3]) or not is_same(swan_meshes[1], swan_meshes[4]) \
-			or not is_same(swan_meshes[2], swan_meshes[5]):
-		bad.append("the two swans do not share their three meshes")
+			if is_same(swan_meshes[a], swan_meshes[b]) != (a % 3 == b % 3):
+				bad.append("mesh slots %d and %d: every swan should share the same three meshes" % [a, b])
+	if swan_meshes.size() < 6 or swan_meshes.size() != world.swans.size() * 3:
+		bad.append("%d swans carry %d meshes, want 3 each" % [world.swans.size(), swan_meshes.size()])
 	for m: int in swan_materials.size():
 		if not is_same(swan_materials[0], swan_materials[m]):
 			bad.append("the swans draw through more than one material")
@@ -30917,9 +31032,9 @@ func _scenario_wildlife_train_trims() -> void:
 	if first._far_from_camera():
 		bad.append("a butterfly is gated as far from the camera on a headless run")
 	## --- D: the count ---------------------------------------------------------
-	var draws := swan_draws + bfly_draws
+	var draws := 2 * swan_draws / maxi(world.swans.size(), 1) + bfly_draws
 	if draws > 28:
-		bad.append("%d draws for the two rigs, want at most 28 (60% under the old 70)" % draws)
+		bad.append("%d draws for a pair of swans and the butterflies, want at most 28 (60% under the old 70)" % draws)
 	print("SIM DATA %s: %d route seeks (misses %d); cull box %s; swan draws %d, butterfly draws %d (were 22 + 48); swan body %s" % [
 			S, seeks, seek_misses, box, swan_draws, bfly_draws, body_aabb])
 	_check(S, bad.is_empty(), "; ".join(bad))

@@ -60,6 +60,17 @@ func _physics_process(delta: float) -> void:
 	_last_velocity = linear_velocity ## Pre-integration snapshot — the honest impact velocity.
 	if _age >= max_lifetime:
 		queue_free()
+		return
+	## (T-338) The swans have no bodies to collide with, so the drop asks the
+	## world whether this step's fall meets one.
+	if water_world != null and not _spent:
+		var swan := water_world.swan_hit_between(
+				global_position, global_position + linear_velocity * delta)
+		if swan != null:
+			_hit_point = swan.global_position + Vector3.UP * Swan.BACK_HEIGHT
+			_hit_normal = Vector3.UP
+			_has_contact = true
+			_on_body_entered(swan)
 
 
 ## Contacts are captured during the physics step (world-space point and
@@ -84,7 +95,7 @@ func _on_body_entered(body: Node) -> void:
 	## (T-234) A drop that lands ON water (the plate under the lake caught it)
 	## never leaves a splat standing on the surface — the droplet burst is the
 	## read, and the drop dissolves into the lake.
-	if water_world != null \
+	if water_world != null and not body is Swan \
 			and water_world.is_water_surface(_hit_point if _has_contact else global_position):
 		_dissolve_into_water()
 		return

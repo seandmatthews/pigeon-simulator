@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/swan.gd" id="1_swan"]
 
-; T-185: one ambient mute swan (Lancelot or Elaine — the world stages both).
+; T-185: one mute swan (the world stages a pair on each round of its lakes).
 ; The primitive rig is built in the script's _ready (rotations and scales
 ; stay in code per the scene-file convention); the world hands the bird its
 ; circuit, pace and phase before it enters the tree. No physics body on

@@ -409,8 +409,8 @@ var _hero_roof_tops: Dictionary = {}
 ## corner-dress retention law (headless runs cannot read MultiMesh instances
 ## back — the gate walks the queues that fed the exact nodes). The pale-edge
 ## and reed transform queues are world-local; `swan_circuit` is the closed
-## loop the swans swim (world-local, == pack-local — the world node IS the
-## pack frame); `swans` holds the two live birds.
+## loop the LaVerne pair swims (world-local, == pack-local — the world node IS
+## the pack frame); `swans` holds every lake's live birds, that pair first.
 var _pale_edge_xfs: Array[Transform3D] = []
 var _reed_xfs: Array[Transform3D] = []
 var swan_circuit: PackedVector3Array = PackedVector3Array()
@@ -2790,8 +2790,25 @@ const SWAN_CIRCUIT_CENTER := Vector2(230.0, -118.0)
 const SWAN_CIRCUIT_RADIUS := 27.0
 const SWAN_CIRCUIT_POINTS := 64
 const SWAN_SPEED := 0.8 ## Paddle pace (m/s) — the slow lake circuit.
-const SWAN_PHASES: Array[float] = [0.0, 0.45] ## Lancelot leads, Elaine follows.
+const SWAN_PHASES: Array[float] = [0.0, 0.45] ## One of a pair leads, the other follows.
 const SWAN_TUCK_PHASES: Array[float] = [0.0, 0.5] ## Their idles desynced.
+
+## (T-338) Every lake's swans: one pair a row, on a round of
+## SWAN_CIRCUIT_RADIUS about `centre` (pack-local). `clear` is how far from the
+## centre is known to be open water in every direction, so the build need not
+## measure it. Ada Hayden is fifty times LaVerne's size and takes seven pairs, over
+## 300 m apart, off its shores and clear of the pier and the trail bridge.
+## `swans_defend_the_lake` proves the rows against the pack.
+const SWAN_HOMES: Array[Dictionary] = [
+	{"centre": SWAN_CIRCUIT_CENTER, "clear": SWAN_CIRCUIT_RADIUS, "names": ["Lancelot", "Elaine"]},
+	{"centre": Vector2(1843.0, -4781.0), "clear": 60.0, "names": ["AdaHayden1", "AdaHayden2"]},
+	{"centre": Vector2(2139.0, -5397.0), "clear": 60.0, "names": ["AdaHayden3", "AdaHayden4"]},
+	{"centre": Vector2(1723.0, -5341.0), "clear": 60.0, "names": ["AdaHayden5", "AdaHayden6"]},
+	{"centre": Vector2(1435.0, -4725.0), "clear": 60.0, "names": ["AdaHayden7", "AdaHayden8"]},
+	{"centre": Vector2(2107.0, -4469.0), "clear": 60.0, "names": ["AdaHayden9", "AdaHayden10"]},
+	{"centre": Vector2(1779.0, -4469.0), "clear": 60.0, "names": ["AdaHayden11", "AdaHayden12"]},
+	{"centre": Vector2(2107.0, -4957.0), "clear": 60.0, "names": ["AdaHayden13", "AdaHayden14"]},
+]
 
 ## (T-337) The water the swans defend: in each circuit point's direction, how
 ## far from the circuit's centre stays over water, `SWAN_SHORE_GAP` short of
@@ -2916,68 +2933,72 @@ func _queue_reed_clump(queue: Array[Transform3D], pos: Vector2, h: int) -> void:
 				Vector3(base.x, REED_BASE_Y + height * 0.5, base.y)))
 
 
-## The swans (the finish slice): the probe-pinned circuit polyline at the
-## water top, then exactly TWO birds — Lancelot leads, Elaine follows —
-## parented under `Swans/`, each handed the circuit, the pace, its own idle
-## phase and the water it defends (T-337) before entering the tree. No
-## colliders, no bread spots, no citizen machinery.
+## The swans (the finish slice): a pair for every row of SWAN_HOMES, parented
+## under `Swans/`, each bird handed its round, the pace, its own idle phase and
+## the water it defends (T-337) before entering the tree. No colliders, no
+## bread spots, no citizen machinery.
 func _build_swans() -> void:
-	if _lake_ring().size() < 3:
-		return ## No lake in the pack — no birds (the gate fails loudly).
 	swan_circuit = PackedVector3Array()
-	for i: int in SWAN_CIRCUIT_POINTS:
-		var t := TAU * float(i) / float(SWAN_CIRCUIT_POINTS)
-		swan_circuit.append(Vector3(
-				SWAN_CIRCUIT_CENTER.x + SWAN_CIRCUIT_RADIUS * cos(t),
-				AmesBaker.WATER_Y,
-				SWAN_CIRCUIT_CENTER.y + SWAN_CIRCUIT_RADIUS * sin(t)))
-	var reach := PackedFloat32Array()
-	for i: int in SWAN_CIRCUIT_POINTS:
-		reach.append(_swan_reach(Vector2.from_angle(TAU * float(i) / float(SWAN_CIRCUIT_POINTS))))
+	swans = []
 	var root := Node3D.new()
 	root.name = "Swans"
 	add_child(root)
-	swans = []
-	var names: Array[String] = ["Lancelot", "Elaine"]
-	for b: int in names.size():
-		var swan: Swan = SWAN_SCENE.instantiate()
-		swan.name = names[b]
-		swan.circuit = swan_circuit
-		swan.speed = SWAN_SPEED
-		swan.phase = SWAN_PHASES[b]
-		swan.tuck_phase = SWAN_TUCK_PHASES[b]
-		swan.reach = reach
-		swan.reach_centre = SWAN_CIRCUIT_CENTER
-		swan.prey = _swan_prey
-		root.add_child(swan)
-		swans.append(swan)
+	for home: Dictionary in SWAN_HOMES:
+		var centre: Vector2 = home["centre"]
+		var lake := _water_body_index(centre)
+		if lake < 0:
+			continue ## No lake there in the pack — no birds (the gate fails loudly).
+		var circuit := PackedVector3Array()
+		var reach := PackedFloat32Array()
+		for i: int in SWAN_CIRCUIT_POINTS:
+			var dir := Vector2.from_angle(TAU * float(i) / float(SWAN_CIRCUIT_POINTS))
+			var p := centre + dir * SWAN_CIRCUIT_RADIUS
+			circuit.append(Vector3(p.x, AmesBaker.WATER_Y, p.y))
+			reach.append(_swan_reach(centre, dir, float(home["clear"]), lake))
+		if swan_circuit.is_empty():
+			swan_circuit = circuit
+		var names: Array = home["names"]
+		for b: int in names.size():
+			var swan: Swan = SWAN_SCENE.instantiate()
+			swan.name = names[b]
+			swan.circuit = circuit
+			swan.speed = SWAN_SPEED
+			swan.phase = SWAN_PHASES[b]
+			swan.tuck_phase = SWAN_TUCK_PHASES[b]
+			swan.reach = reach
+			swan.reach_centre = centre
+			swan.prey = _swan_prey
+			root.add_child(swan)
+			swans.append(swan)
 
 
-## (T-337) How far a swan may go from the circuit's centre in one direction.
-## Only the swans' own lake counts: College Creek runs into it, and a plain
-## "is this water" would let them follow it across the bank.
-func _swan_reach(dir: Vector2) -> float:
-	var lake := _water_body_index(SWAN_CIRCUIT_CENTER)
-	var far := SWAN_CIRCUIT_RADIUS
-	while far < SWAN_REACH_MAX and _water_body_index(SWAN_CIRCUIT_CENTER
-			+ dir * (far + SWAN_REACH_STEP + SWAN_SHORE_GAP)) == lake:
+## (T-337) How far a swan may go from `centre` in one direction, `clear` being
+## known water. Only its own `lake` counts: College Creek runs into LaVerne,
+## and a plain "is this water" would let a swan follow it across the bank.
+func _swan_reach(centre: Vector2, dir: Vector2, clear: float, lake: int) -> float:
+	var far := clear
+	while far < SWAN_REACH_MAX and _water_body_index(
+			centre + dir * (far + SWAN_REACH_STEP + SWAN_SHORE_GAP)) == lake:
 		far += SWAN_REACH_STEP
 	return far
 
 
-## (T-337) The pigeon the swans defend the lake from. Main wires it.
+## (T-337) The pigeon the swans defend their lakes from. Main wires it.
 func set_swan_prey(player: Player) -> void:
 	_swan_prey = player
 	for swan: Swan in swans:
 		swan.prey = player
 
 
-## (T-337) True while either swan is warning or chasing.
-func swans_angry() -> bool:
+## (T-338) The swan a dropping falling from `from` to `to` (world coordinates)
+## hits on the way, or null. The swans own no bodies, so the dropping asks.
+func swan_hit_between(from: Vector3, to: Vector3) -> Swan:
 	for swan: Swan in swans:
-		if swan.is_angry:
-			return true
-	return false
+		var breast := swan.global_position + Swan.BREAST
+		if Geometry3D.get_closest_point_to_segment(breast, from, to).distance_to(breast) \
+				<= swan.splat_range():
+			return swan
+	return null
 
 
 ## (T-337) Ends any quarrel: a fresh run starts with calm swans.

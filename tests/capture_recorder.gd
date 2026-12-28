@@ -1167,6 +1167,12 @@ func _ensure_connections(player: Node) -> void:
 		## (T-337) A swan's blow landed.
 		_connect_once(player, "struck",
 				func(at: Vector3): _log_event("swan_strike", {"p": _v(at)}))
+	var world: AmesWorld = player.get("water_world") if player != null else null
+	if world != null and not world.swans.is_empty() \
+			and not _connected.has("%d:splatted" % world.swans[-1].get_instance_id()):
+		for swan: Swan in world.swans: ## (T-338) A dropping hit a swan.
+			_connect_once(swan, "splatted",
+					func(s: Swan): _log_event("swan_splatted", {"p": _v(s.global_position), "swan": str(s.name)}))
 	var hunger := get_tree().root.get_node_or_null("Game/Hunger")
 	if hunger != null:
 		_connect_once(hunger, "game_over", func(): _log_event("game_over", {}))

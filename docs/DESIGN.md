@@ -72,9 +72,10 @@ inherits the bird's velocity, so aiming means leading the target. A reticle show
 | Steal bread from a visitors' tailgate / a café table | +1 / −1 |
 | Elders share bread with you | −2 per crumb |
 
-**Swans** (`swan.gd`) — Lancelot and Elaine own Lake LaVerne. Fly low over the water near one and it hisses, then
-chases; a blow knocks the pigeon about and costs hunger, but never the last of it. Climb, keep your speed or reach the
-bank to get away.
+**Swans** (`swan.gd`) — Lancelot and Elaine own Lake LaVerne; seven more pairs hold Ada Hayden Lake. Fly low over the
+water near one and it hisses, then chases; a blow knocks the pigeon about and costs hunger, but never the last of it.
+Climb, keep your speed or reach the bank to get away. Splat a swan and it goes back to the water and leaves you alone
+for 60 seconds.
 
 **Town** — people keep to the places they really gather: Welch Avenue, downtown Main,
 Central Campus, Lake LaVerne and the Memorial Union. Cars drive the real streets and park at

@@ -22,8 +22,6 @@ const HINT_UPDRAFT := "Riding the updraft — steer to take over"
 ## coach_range. A ~15 m lead is the right order for a 4 m drop at cruise:
 ## sqrt(2·4/12) ≈ 0.82 s of fall at ~20 m/s. Per-run only — reset_run() zeroes
 ## tourist_hits, so a fresh run re-teaches; nothing persists.
-## (T-337) A swan is hissing at the pigeon or chasing it.
-const HINT_SWAN := "The swans want you off their lake — climb or clear out"
 const COACH_POOP := "F poop · release ~15 m early to lead them"
 ## (T-079) How long the "landing ended the ×N combo" note stays up after a
 ## landing kills a live combo — game time, like the HUD pulses and the T-040
@@ -1029,9 +1027,6 @@ func _update_hint() -> void:
 			else (HINT_GROUND if player.is_grounded else HINT_AIR)
 	if player.is_riding_updraft:
 		want = HINT_UPDRAFT
-	var ames := city as AmesWorld
-	if ames != null and ames.swans_angry():
-		want = HINT_SWAN
 	if hint_label.text != want:
 		hint_label.text = want
 
