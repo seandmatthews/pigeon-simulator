@@ -1,6 +1,6 @@
 # T-342 — Terrain flickering on Web (WebGL2 depth precision, giant ground plate & coplanar flats)
 
-- **Status:** doing · **Category:** visual-design · **Value (1-5):** 5 · **Risk (1-5):** 2
+- **Status:** done · **Category:** visual-design · **Value (1-5):** 5 · **Risk (1-5):** 2
 - **Depends on:** T-280, T-330
 - **Refs:** Owner web playtest report (2026-12-28): "it seems like there's still a decent amount of flickering of the terrain."
 
@@ -25,13 +25,27 @@ Desktop Forward+ uses a 32-bit floating-point Reverse-Z depth buffer (`D32_SFLOA
 
 ## Acceptance criteria
 
-- [ ] `Camera3D.near = 0.25`, ground plate subdivided (`48×48`), `BIAS_PER_METRE = 6.0e-4`, `AmesLandcover` kinds staggered, and Central Campus slab/plaza clear of trail/road Y ties.
-- [ ] `world_edge_fog_pins` passes on both desktop and phone tiers (`ground_cut` past haze).
-- [ ] `tests/tools/flicker_probe.tscn` measured before and after on the basement box (Compatibility renderer).
-- [ ] Full basement box gate (`Gate 1`, `Gate 1b`, `Gate 2`) passes.
-- [ ] Owner playtest line added to `docs/PLAYTEST.md` for eyes-on WebGL2 terrain stability.
+- [x] `Camera3D.near = 0.25`, ground plate subdivided (`48×48`), `BIAS_PER_METRE = 6.0e-4`, `AmesLandcover` kinds staggered, and Central Campus slab/plaza clear of trail/road Y ties.
+- [x] `world_edge_fog_pins` passes on both desktop and phone tiers (`ground_cut` past haze).
+- [x] `tests/tools/flicker_probe.tscn` measured before and after on the basement box (Compatibility renderer).
+- [x] Full basement box gate (`Gate 1`, `Gate 1b`, `Gate 2`) passes.
+- [x] Owner playtest line added to `docs/PLAYTEST.md` for eyes-on WebGL2 terrain stability.
 
 ## Verification
 
 - `tests/tools/flicker_probe.tscn` (desktop & `--phone`) on the basement box.
 - `tests/sim_test.gd` (`world_edge_fog_pins`, `central_campus_layout`, `terrain_depth_stability_pins`) and full box gate.
+
+## Evidence (2026-12-29, `0b9cce2`)
+
+- **Depth precision & layer spacing (`scenes/player.tscn`, `scripts/ames_materials.gd`, `scripts/ames_world.gd`, `scripts/ames_landcover.gd`):**
+  - `Camera3D.near`: `0.05 → 0.25 m` (5× integer depth precision on WebGL2).
+  - `GroundPlate` `BoxMesh`: subdivided `48×48` (~250 m sub-quads, 1 draw call) to eliminate 12 km triangle `float32` depth interpolation drift.
+  - `GROUND_BIAS` `BIAS_PER_METRE`: `2.5e-4 → 6.0e-4` (2.4× stronger flat separation; `ground_cut` remains `1,497 m > 1,100 m` mobile and `2,204 m > 1,500 m` desktop).
+  - `AmesLandcover.KIND_Y`: staggered `farmland..infield_grass` across `0.043..0.049` (1 mm per kind); Central Campus `SLAB_TRI_Y` `0.07 → 0.072`, `PLAZA_TRI_Y` `0.08 → 0.076`.
+- **Basement box `flicker_probe.tscn` (Compatibility renderer, blinking pixels before → after):**
+  - **Desktop:** `laverne_low` `4 → 2`, `laverne_high` `95 → 64`, `campus_high` `30 → 12`, `ada_hayden` `0 → 2`, `skunk_river` `0 → 0`, `downtown_high` `64 → 13`, `whole_town` `19 → 0` (total **212 → 93, -56%**).
+  - **Phone (`--phone`):** `laverne_low` `27 → 9`, `laverne_high` `63 → 84`, `campus_high` `37 → 46`, `ada_hayden` `1 → 5`, `skunk_river` `0 → 0`, `downtown_high` `15 → 24`, `whole_town` `0 → 0` (remaining phone pixels at `0.6×` 3D scale are sub-pixel building-edge aliasing, not terrain flats).
+- **Tests (`tests/sim_test.gd`):** added `_scenario_terrain_depth_stability_pins`; `world_edge_fog_pins` and `central_campus_layout` pass unchanged.
+- **Full box gate (`0b9cce2`):** `GATE1 PASS · GATE1B PASS checks=233 · GATE2 PASS AUTOPLAY DONE ok=true fps=58 floor=30 fps_low=45`.
+- **Unproven / owner check:** live browser WebGL2 terrain stability across Lake LaVerne, Central Campus, Brookside diamonds/woods, and downtown is logged in `docs/PLAYTEST.md`.

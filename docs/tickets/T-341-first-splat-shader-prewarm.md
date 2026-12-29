@@ -1,6 +1,6 @@
 # T-341 — First car splat causes a massive frame drop on Web (missing shader prewarm)
 
-- **Status:** doing · **Category:** code-optimization · **Value (1-5):** 5 · **Risk (1-5):** 1
+- **Status:** done · **Category:** code-optimization · **Value (1-5):** 5 · **Risk (1-5):** 1
 - **Depends on:** T-299, T-335
 - **Refs:** Owner web playtest report (2026-12-28): "the first time you splat a car, there's a massive frame drop."
 
@@ -23,11 +23,19 @@ On WebGL2 (GL Compatibility), three graphics pipelines fire for the very first t
 
 ## Acceptance criteria
 
-- [ ] `Car._ready()` leaves `emission_enabled = true` at `emission_energy_multiplier = 0.0`, and `Car.honk()` flashes via `emission_energy_multiplier` without flipping `emission_enabled`.
-- [ ] `ShaderPrewarm` mounts `HitMarker`, `ScorePopup`, and `CarHonk` proxies with zero physics bodies or leaked group entries after stepped boot.
-- [ ] Full basement box gate (`Gate 1`, `Gate 1b`, `Gate 2`) passes.
-- [ ] Owner playtest line added to `docs/PLAYTEST.md` for eyes-on web verification of the first car splat.
+- [x] `Car._ready()` leaves `emission_enabled = true` at `emission_energy_multiplier = 0.0`, and `Car.honk()` flashes via `emission_energy_multiplier` without flipping `emission_enabled`.
+- [x] `ShaderPrewarm` mounts `HitMarker`, `ScorePopup`, and `CarHonk` proxies with zero physics bodies or leaked group entries after stepped boot.
+- [x] Full basement box gate (`Gate 1`, `Gate 1b`, `Gate 2`) passes.
+- [x] Owner playtest line added to `docs/PLAYTEST.md` for eyes-on web verification of the first car splat.
 
 ## Verification
 
 - `tests/sim_test.gd` (`shader_prewarm`, `parked_cars_sleep`) and full box gate (`python tests/tools/box.py gate <ref>`).
+
+## Evidence (2026-12-29, `16e44bd` / gated on `0b9cce2`)
+
+- **Car body emission pre-armed (`scripts/car.gd`):** `_ready()` enables `emission_enabled = true` with `emission = HONK_TINT` and `emission_energy_multiplier = 0.0`; `honk()` tweens `emission_energy_multiplier` `1.6 → 0.0` without toggling `emission_enabled` off/on (zero live shader permutation switch).
+- **Boot prewarm probes (`scripts/shader_prewarm.gd`):** added `HitMarker` (1-particle emitting `GPUParticles3D` from `scenes/hit_marker.tscn`), `ScorePopup` (outlined billboard `Label3D` at `96 px` / `28 px` outline with the popup alphabet `+0123456789 ×!STYLEVISITORCIVILIANSUPERFAN`), and `CarHonk` (`car_paint.res` with `emission_enabled = true`, `cast_shadow = ON`). Total probes: `18 → 21`, `leaked_juice=0`, `leaked_poops=0`.
+- **Tests (`tests/sim_test.gd`):** updated `shader_prewarm` and `parked_cars_sleep` to pin all three new probes and the pre-armed 0.0 rest emission contract.
+- **Full box gate (`0b9cce2`):** `GATE1 PASS · GATE1B PASS checks=233 · GATE2 PASS AUTOPLAY DONE ok=true fps=58 floor=30 fps_low=45`.
+- **Unproven / owner check:** live cold-cache browser first-splat feel is logged in `docs/PLAYTEST.md`.
