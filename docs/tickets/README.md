@@ -723,4 +723,4 @@ on the basement box (`city_nodes=7,262`, `gi=4,279`, `no_range=184`, `shadow=1,9
 | T-337 | [The swans defend Lake LaVerne](T-337-swans-defend-the-lake.md) | gameplay | 4 | 2 | done (the owner's feel and ears check is open) |
 | T-338 | [Swans on every lake, and a splat buys a truce](T-338-swans-every-lake-and-splat-truce.md) | gameplay | 4 | 2 | done (the owner's feel check is open) |
 | T-339 | [Single loading screen: mount the title overlay over the live town](T-339-single-loading-screen-title-overlay.md) | ui-ux | 4 | 2 | done (owner browser/scrim check in PLAYTEST.md) |
-| T-340 | [Updrafts are white again, not gold](T-340-white-updrafts.md) | visual-design | 3 | 1 | doing |
+| T-340 | [Updrafts are white again, not gold](T-340-white-updrafts.md) | visual-design | 3 | 1 | done (the owner's look is open) |
