@@ -49,13 +49,16 @@ extends RefCounted
 
 ## Tile edge of the ground meshes and the clump MultiMeshes (AmesBaker.CHUNK_SIZE).
 const TILE_M := 256.0
-## The ground's height: above the park lawn flats (0.04) it covers, under the
-## quarry shore (top 0.05), the river bank (0.055), the creek tops (0.06), the
-## trail tops (0.07) and every road.
+## The ground's nominal height: above the park lawn flats (0.04) it covers,
+## under the quarry shore (top 0.05), the river bank (0.055), the creek tops
+## (0.06), the trail tops (0.07) and every road. (T-342) Each landcover kind
+## takes its own 1 mm step in `KIND_Y` within [0.043, 0.049] so overlapping
+## polygons (including infield_grass inside infield) never sit coplanar.
 const GROUND_Y := 0.045
 ## The kinds as the pack indexes them (the distiller's LANDCOVER_KINDS).
 const KINDS: Array[String] = ["farmland", "prairie", "scrub", "wood", "wetland", "infield",
 	"infield_grass"]
+const KIND_Y: Array[float] = [0.043, 0.044, 0.045, 0.046, 0.047, 0.048, 0.049]
 ## Swatches per kind: the palettes' sizes, which the distiller's rolls must
 ## agree with (the T-312 sim scenario reads one against the other).
 const SWATCHES: Dictionary = {"farmland": 9, "prairie": 3, "scrub": 2, "wood": 3, "wetland": 2,
@@ -269,13 +272,14 @@ func _build_ground(ground: Dictionary, root: Node3D) -> void:
 				var u := AmesDataPack.i32_blob(str(part.get("v", "")))
 				if u.size() < 8 or u.size() % 8 != 0:
 					continue
+				var k := int(part.get("k", -1))
+				var py := KIND_Y[k] if k >= 0 and k < KIND_Y.size() else GROUND_Y
 				var n := u.size() / 2
 				var piece := PackedVector3Array()
 				piece.resize(n)
 				for j: int in n:
-					piece[j] = Vector3(ox + u[2 * j] * 0.1, GROUND_Y, oz + u[2 * j + 1] * 0.1)
+					piece[j] = Vector3(ox + u[2 * j] * 0.1, py, oz + u[2 * j + 1] * 0.1)
 				verts.append_array(piece)
-				var k := int(part.get("k", -1))
 				var list: Array = swatches.get(KINDS[k] if k >= 0 and k < KINDS.size() else "", [])
 				var c := int(part.get("c", 0))
 				var part_cols := PackedColorArray()
