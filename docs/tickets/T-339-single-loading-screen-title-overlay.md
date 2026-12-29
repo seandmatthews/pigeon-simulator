@@ -1,6 +1,6 @@
 # T-339 — Single loading screen: mount the title overlay over the live town
 
-- **Status:** doing · **Category:** ui-ux · **Value (1-5):** 4 · **Risk (1-5):** 2
+- **Status:** done · **Category:** ui-ux · **Value (1-5):** 4 · **Risk (1-5):** 2
 - **Depends on:** T-129, T-131, T-230, T-324
 - **Refs:** Owner request (2026-12-28): eliminate the second identical web loading screen between pressing Fly and entering Ames.
 
@@ -29,10 +29,10 @@ Returning to **Main Menu** from Pause or Game Over also tears down `main.tscn` a
 
 ## Acceptance criteria
 
-- [ ] `run/main_scene` is `res://scenes/main.tscn` and stepped game boot opens the title overlay over the live 3D Ames town with `get_tree().paused == true`, HUD/touch hidden, `PauseMenu` locked, and ambience not yet started.
-- [ ] Pressing **Fly** dismisses the title overlay into active flight without changing scenes or invoking a second web loader; returning to **Menu** resets the run in place and re-opens the title overlay with updated high score and stopped ambience.
-- [ ] Web shell shows one continuous 0→100% progress bar (`0–45%` download, `45–100%` world boot) and calls `pigeonReady()` once without `pigeonLoading()` on Fly.
-- [ ] Instanced-`Main` test rigs bypass the title overlay; pilot harness (`pilot.py` + `CaptureRecorder`) boots to `"Menu"`, handles `Space` to enter `"Main"`, and passes the full basement box gate (`Gate 1`, `Gate 1b`, `Gate 2`).
+- [x] `run/main_scene` is `res://scenes/main.tscn` and stepped game boot opens the title overlay over the live 3D Ames town with `get_tree().paused == true`, HUD/touch hidden, `PauseMenu` locked, and ambience not yet started.
+- [x] Pressing **Fly** dismisses the title overlay into active flight without changing scenes or invoking a second web loader; returning to **Menu** resets the run in place and re-opens the title overlay with updated high score and stopped ambience.
+- [x] Web shell shows one continuous 0→100% progress bar (`0–45%` download, `45–100%` world boot) and calls `pigeonReady()` once without `pigeonLoading()` on Fly.
+- [x] Instanced-`Main` test rigs bypass the title overlay; pilot harness (`pilot.py` + `CaptureRecorder`) boots to `"Menu"`, handles `Space` to enter `"Main"`, and passes the full basement box gate (`Gate 1`, `Gate 1b`, `Gate 2`).
 
 ## Verification
 
@@ -40,3 +40,15 @@ Returning to **Main Menu** from Pause or Game Over also tears down `main.tscn` a
 - Full basement box gate (`python tests/tools/box.py gate ames/campaign`).
 - Pilot harness smoke (`pilot.py start` → `send Space` → `wait --scene Main` → `stop`).
 - Owner playtest check in `docs/PLAYTEST.md` for the single-loader web feel and title scrim legibility over Ames.
+
+## Evidence (2026-12-29, `1294067`, `0e89c91`)
+
+- **Entry & title overlay (`project.godot`, `scenes/main.tscn`, `scripts/main.gd`, `scripts/menu.gd`, `scripts/pause_menu.gd`, `scripts/touch_controls.gd`):**
+  - `run/main_scene="res://scenes/main.tscn"`. `TitleLayer` (`CanvasLayer`, `layer = 15`, `PROCESS_MODE_ALWAYS`) hosts `scenes/menu.tscn` with `overlay_mode = true` and translucent navy scrim `Color(0.16, 0.22, 0.33, 0.62)`.
+  - Stepped boot keeps gameplay HUD/touch hidden, paints the completed 3D Ames town + title overlay on the final warm frame, resets hunger to 100%, pauses the tree (`get_tree().paused = true`), locks `PauseMenu`, and defers `Sfx.start_ambience()` until `start_from_title()` (triggered by **Fly** / `Space` / pad `Start`), then calls `window.pigeonReady()` once.
+  - `_to_menu()` stops ambience, calls `restart_run()` (reusing the standing Ames world via T-033), refreshes the title high score, and re-opens the paused title overlay with zero scene reload.
+  - Instanced-`Main` test rigs (`_boot_is_stepped() == false`) bypass the title overlay; standalone `scenes/menu.tscn` keeps opaque navy for unit tests.
+- **Web shell (`tools/web-shell/index.html`):** maps WASM/PCK download to `0–45%` (`"downloading the city…"`) and stepped world boot to `45–100%` (`"warming up the city…"`), fading `#status` out once over the live town + title overlay.
+- **Pilot harness (`tests/capture_recorder.gd`, `tests/tools/pilot.py`):** defaults `--scene res://scenes/main.tscn`, reports `"Boot"` → `"Menu"` → `"Main"`, waits past `"Boot"` in `pilot.py start`, and dispatches `key` commands while paused on the title overlay. Live box smoke verified `"scene":"Menu"` (`"hunger":100.0`) → `Space` → `"scene":"Main"`.
+- **Full box gate (`0e89c91`):** `GATE1 PASS · GATE1B PASS checks=232 · GATE2 PASS AUTOPLAY DONE ok=true fps=58 floor=30 fps_low=50`.
+- **Unproven / owner check:** live browser visual feel of the single loader bar and title scrim legibility over Ames is logged in `docs/PLAYTEST.md` (and awaits a web deploy when requested).
