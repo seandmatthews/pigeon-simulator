@@ -433,6 +433,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_terrain_depth_stability_pins) ## T-342 — WebGL2 terrain depth stability: near plane >= 0.25, subdivided ground plate, staggered landcover kind heights, and non-coplanar campus slab/plaza.
 	await _run_scenario(_scenario_roof_flicker_stability_pins) ## T-343 — roof-top depth stability: MATTE_CODE cornice/parapet top-face bias, FACADE_CODE per-roof seed bias, alpha-flagged Dress/DowntownFabric cornices, and distinct multi-part q seeds.
 	await _run_scenario(_scenario_continue_after_victory) ## T-344 — victory screen's "Keep playing (Esc)" resumes the run in place, never re-triggers victory, and still allows later starvation and clean restart.
+	await _run_scenario(_scenario_updraft_despawn_cue) ## T-345 — updraft columns telegraph despawn via despawn_warn (0 -> 1 over WARN_SECONDS, 1 while fading, 0 on newborns) without breaking 12-column strength conservation.
 	await _run_scenario(_scenario_streamed_chunks_unload) ## T-328 — the web build drops far chunks and takes them back unchanged.
 	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
 	await _run_scenario(_scenario_ames_window_budget) ## T-228 — progressive chunk streaming: spawn-ring boot, flight-approach mounts, SHA-256 refusal, desktop resident unchanged.
@@ -29583,6 +29584,54 @@ func _scenario_continue_after_victory() -> void:
 	Game.hunger.player = null
 	Game.reset_run()
 	get_tree().paused = false
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-345) Updraft despawn visual cue: despawn_warn stays 0.0 early in life,
+## ramps smoothly 0 -> 1 over WARN_SECONDS before natural handover, holds 1.0 on
+## the fading twin, resets to 0.0 on the newborn, and keeps strength_sum == 12.
+func _scenario_updraft_despawn_cue() -> void:
+	const S := "updraft_despawn_cue"
+	var bad := PackedStringArray()
+	var rig := await _updraft_rig()
+	var world: AmesWorld = rig[0]
+	var ups: AmesUpdrafts = rig[1]
+	if ups == null:
+		_check(S, false, "world built no updraft system")
+		world.queue_free()
+		return
+	if not AmesUpdrafts.stream_shader().code.contains("despawn_warn"):
+		bad.append("STREAM_SHADER missing despawn_warn uniform")
+	var pos := world.spawn_point + Vector3(180.0, 0.0, 0.0)
+	ups.stage(0, pos.x, pos.z)
+	ups.step(0.016, world.spawn_point)
+	var col: AmesUpdrafts.Column = ups._slots[0]["col"]
+	var mat := col.stream.material_override as ShaderMaterial
+	var w_fresh := float(mat.get_shader_parameter("despawn_warn"))
+	if w_fresh > 0.01:
+		bad.append("fresh column despawn_warn=%.3f want 0.0" % w_fresh)
+	col.age = col.lifetime - AmesUpdrafts.WARN_SECONDS * 0.5
+	ups.step(0.016, world.spawn_point)
+	var w_mid := float(mat.get_shader_parameter("despawn_warn"))
+	if w_mid < 0.45 or w_mid > 0.55:
+		bad.append("mid-warning despawn_warn=%.3f want ~0.5" % w_mid)
+	col.age = col.lifetime - 0.005
+	ups.step(0.016, world.spawn_point)
+	var dying: AmesUpdrafts.Column = ups._slots[0]["out"]
+	var newborn: AmesUpdrafts.Column = ups._slots[0]["col"]
+	if dying == null or newborn == null:
+		bad.append("handover did not spawn dying/newborn pair")
+	else:
+		var w_die := float((dying.stream.material_override as ShaderMaterial).get_shader_parameter("despawn_warn"))
+		var w_new := float((newborn.stream.material_override as ShaderMaterial).get_shader_parameter("despawn_warn"))
+		if w_die < 0.99:
+			bad.append("dying twin despawn_warn=%.3f want 1.0" % w_die)
+		if w_new > 0.01:
+			bad.append("newborn despawn_warn=%.3f want 0.0" % w_new)
+	if absf(ups.strength_sum() - float(AmesUpdrafts.ACTIVE_SLOTS)) > 0.001:
+		bad.append("strength_sum=%.4f != %d" % [ups.strength_sum(), AmesUpdrafts.ACTIVE_SLOTS])
+	world.free()
+	print("SIM DATA %s: fresh=%.2f mid=%.2f" % [S, w_fresh, w_mid])
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 

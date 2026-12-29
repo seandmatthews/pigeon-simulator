@@ -79,4 +79,5 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-342 — web build (desktop & phone): fly across Lake LaVerne, Central Campus, Brookside diamonds/woods, and downtown at low and high altitude; terrain flats, water, and roads hold steady without shimmering or poking through.
 - [ ] T-343 — web & desktop: fly over Main Street / 5th Street (`2900,60,-260,0`), Campustown parapets, and State Gym/Beyer (`-220,50,-280,90`); flat roof tops and cornices hold crisp without flickering at close or far range.
 - [ ] T-344 — reach 100 favor to win, then click "Keep playing (Esc)" (or press Esc) after the brief lockout; verify you resume flying with your score/favor intact, victory never pops up a second time, and starving later shows the normal end screen.
+- [ ] T-345 — watch an updraft column in its final 10 seconds before despawn: confirm the sputtering/thinning cool-mist telegraph is easy to read from afar while fresh updrafts stay crisp white.
 - [ ] T-328 — on an iPhone: fly across town and back for ten minutes. Does the page ever reload itself, and is the town whole when you turn round?

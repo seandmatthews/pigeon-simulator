@@ -50,6 +50,9 @@ const TOP_TAPER := 0.2
 ## strength pair always sums to exactly 1.0 and the twelve slots' sum is
 ## twelve at every tick.
 const FADE_SECONDS := 3.0
+## (T-345) Seconds before natural despawn over which the column's streamers
+## sputter, narrow and dim as a telegraph that the thermal is dying.
+const WARN_SECONDS := 10.0
 
 ## --- tuned lifecycle (§2) ----------------------------------------------------
 
@@ -128,6 +131,7 @@ uniform float seed_phase = 0.0;
 uniform float column_top = 200.0;
 uniform float rise_speed = 8.0;
 uniform float life_strength = 1.0;
+uniform float despawn_warn = 0.0;
 uniform vec3 core_tint : source_color = vec3(1.0, 1.0, 1.0);
 uniform vec3 rim_tint : source_color = vec3(0.80, 0.90, 1.0);
 
@@ -156,6 +160,16 @@ void vertex() {
 		v_alpha = 0.0;
 	} else {
 		float far_off = smoothstep(200.0, 1000.0, cam_dist);
+		float warn = clamp(despawn_warn, 0.0, 1.0);
+		float warn_pulse = 1.0;
+		if (warn > 0.001) {
+			// Fixed-frequency harmonics avoid TIME * varying_freq strobe jumps:
+			// a ~1.6 Hz pulse plus a per-streamer 3.2 Hz sputter as despawn nears.
+			float p1 = 0.5 + 0.5 * sin(TIME * 10.0 + seed_phase * 6.2831853);
+			float p2 = 0.5 + 0.5 * sin(TIME * 20.0 + phase * 25.13274);
+			float sputter = mix(p1, p1 * p2, warn);
+			warn_pulse = mix(1.0, 0.22 + 0.78 * sputter, warn);
+		}
 		vec3 at;
 		vec3 along;
 		float width;
@@ -163,8 +177,8 @@ void vertex() {
 		if (v_shaft > 0.5) {
 			at = origin + vec3(0.0, UV.y * column_top, 0.0);
 			along = vec3(0.0, 1.0, 0.0);
-			width = 52.0;
-			alpha = mix(0.30, 0.50, far_off);
+			width = 52.0 * mix(1.0, 0.65, warn);
+			alpha = mix(0.30, 0.50, far_off) * mix(1.0, 0.30, warn);
 		} else {
 			// The streamer slides up its own helix and starts again below the ground,
 			// both ends faded, so a restart is never seen.
@@ -175,7 +189,7 @@ void vertex() {
 			float radius = mix(11.0, 19.0, fract(phase * 7.3)) * mix(1.0, 1.4, far_off);
 			at = origin + vec3(cos(angle) * radius, h, sin(angle) * radius);
 			along = normalize(vec3(-sin(angle) * radius * TURN, 1.0, cos(angle) * radius * TURN));
-			width = clamp(length(cam - at) * MIN_ANGLE, 3.0, 13.0);
+			width = clamp(length(cam - at) * MIN_ANGLE, 3.0, 13.0) * mix(1.0, 0.60, warn);
 			alpha = 0.9 * sin(UV.y * 3.14159265) * smoothstep(0.0, 10.0, h);
 		}
 		vec3 to_cam = cam - at;
@@ -185,7 +199,7 @@ void vertex() {
 		VERTEX = world_pos - origin; // The node only ever moves: model space is world space from its origin.
 		float h_share = (at.y - origin.y) / column_top;
 		v_alpha = alpha * (1.0 - smoothstep(0.75, 1.0, h_share))
-				* strip_fade
+				* strip_fade * warn_pulse
 				* smoothstep(5.0, 14.0, length(to_cam));
 	}
 }
@@ -193,7 +207,8 @@ void vertex() {
 void fragment() {
 	float off_middle = abs(UV.x - 0.5) * 2.0;
 	float soft = 1.0 - smoothstep(mix(0.35, 0.0, v_shaft), 1.0, off_middle);
-	ALBEDO = mix(core_tint, rim_tint, mix(off_middle, 0.55, v_shaft));
+	vec3 base_col = mix(core_tint, rim_tint, mix(off_middle, 0.55, v_shaft));
+	ALBEDO = mix(base_col, vec3(0.62, 0.68, 0.76), clamp(despawn_warn, 0.0, 1.0) * 0.45);
 	ALPHA = v_alpha * soft;
 }
 " % [RANGE_FADE_SPAN, RANGE_FADE_EARLY]
@@ -213,7 +228,9 @@ class Column:
 	var strength := 1.0 ## Life strength 0..1 — drives lift and stream alike.
 	var s0 := 1.0 ## Strength at the tick death started (the fade-out's start).
 	var die_age := 0.0 ## Seconds since death started (the dying twin's clock).
+	var warn := 0.0 ## (T-345) Despawn warning 0..1 over the last WARN_SECONDS (1.0 while dying).
 	var written_strength := -1.0 ## Last value written into the stream customs.
+	var written_warn := -1.0 ## Last despawn_warn written into the stream material.
 	var birth_serial := -1 ## Global birth order — the fade probe's identity.
 	var pool_idx := -1 ## The stream/area pool slot this column holds.
 	var area: Area3D = null
@@ -937,7 +954,9 @@ func _birth(col: Column) -> void:
 	var mat := col.stream.material_override as ShaderMaterial
 	mat.set_shader_parameter("seed_phase",
 			fposmod(_rng.randf() + float(_stream_serial) * 0.38197, 1.0))
+	col.warn = _column_warn(col)
 	mat.set_shader_parameter("life_strength", col.strength)
+	mat.set_shader_parameter("despawn_warn", col.warn)
 	_stream_serial += 1
 	var phases := PackedFloat32Array()
 	phases.resize(_stream_instances)
@@ -953,12 +972,20 @@ func _birth(col: Column) -> void:
 				phases[k], 1.0 if k == 0 else 0.0, 0.0, 1.0))
 
 
-## Writes a column's fade state — the strength uniform per node (the
-## phases ride the instance transforms, written once at birth).
+## (T-345) Despawn warning ramp 0..1 over the column's final WARN_SECONDS.
+static func _column_warn(col: Column) -> float:
+	if col.lifetime <= 0.0:
+		return 0.0
+	return clampf((col.age - (col.lifetime - WARN_SECONDS)) / WARN_SECONDS, 0.0, 1.0)
+
+
+## Writes a column's fade and despawn-warning state — uniform writes per node.
 func _write_stream(col: Column) -> void:
-	(col.stream.material_override as ShaderMaterial).set_shader_parameter(
-			"life_strength", col.strength)
+	var mat := col.stream.material_override as ShaderMaterial
+	mat.set_shader_parameter("life_strength", col.strength)
+	mat.set_shader_parameter("despawn_warn", col.warn)
 	col.written_strength = col.strength
+	col.written_warn = col.warn
 
 
 ## Strength update for one slot: solo columns fade in from birth (boot
@@ -973,15 +1000,19 @@ func _update_strengths(slot_i: int) -> void:
 		return
 	if dying != null:
 		dying.strength = maxf(dying.s0 * (1.0 - dying.die_age / FADE_SECONDS), 0.0)
+		dying.warn = 1.0
 		col.strength = 1.0 - dying.strength
 	elif col.born_faded:
 		col.strength = 1.0
 	else:
 		col.strength = clampf(col.age / FADE_SECONDS, 0.0, 1.0)
-	if col.stream != null and absf(col.strength - col.written_strength) > 0.002:
+	col.warn = _column_warn(col)
+	if col.stream != null and (absf(col.strength - col.written_strength) > 0.002 \
+			or absf(col.warn - col.written_warn) > 0.01):
 		_write_stream(col)
 	if dying != null and dying.stream != null \
-			and absf(dying.strength - dying.written_strength) > 0.002:
+			and (absf(dying.strength - dying.written_strength) > 0.002 \
+					or absf(dying.warn - dying.written_warn) > 0.01):
 		_write_stream(dying)
 
 
