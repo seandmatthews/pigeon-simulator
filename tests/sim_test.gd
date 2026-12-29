@@ -430,6 +430,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_off_world_return_beat) ## T-087 — after its bare-harness sibling: owns one instanced Main in its own space.
 	await _run_scenario(_scenario_edge_cue_engages_before_seam) ## T-244 — instanced-Main like its sibling: the cue rectangle law + the fly-out-before-the-seam behavior on all four axes.
 	await _run_scenario(_scenario_world_edge_fog_pins) ## T-330 — the haze is complete before the town stops being drawn or loaded.
+	await _run_scenario(_scenario_terrain_depth_stability_pins) ## T-342 — WebGL2 terrain depth stability: near plane >= 0.25, subdivided ground plate, staggered landcover kind heights, and non-coplanar campus slab/plaza.
 	await _run_scenario(_scenario_streamed_chunks_unload) ## T-328 — the web build drops far chunks and takes them back unchanged.
 	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
 	await _run_scenario(_scenario_ames_window_budget) ## T-228 — progressive chunk streaming: spawn-ring boot, flight-approach mounts, SHA-256 refusal, desktop resident unchanged.
@@ -29432,6 +29433,43 @@ func _scenario_world_edge_fog_pins() -> void:
 	_check("world_edge_fog_pins", bad.is_empty(), "; ".join(bad))
 
 
+## (T-342) WebGL2 terrain depth stability: pins the 24-bit integer depth
+## defenses — camera near >= 0.25 m (5x precision over 0.05 m), subdivided
+## ground plate mesh (no 12 km perspective interpolation drift), strictly
+## distinct `AmesLandcover.KIND_Y` heights inside (LAWN_Y, CREEK_Y), and
+## Central Campus slab/plaza clear of trail/road Y ties.
+func _scenario_terrain_depth_stability_pins() -> void:
+	const S := "terrain_depth_stability_pins"
+	var bad := PackedStringArray()
+	var main_res: MainGame = MAIN_SCENE.instantiate()
+	var cam := main_res.get_node("Player/ChaseCamera/SpringArm3D/Camera3D") as Camera3D
+	if cam == null or cam.near < 0.249:
+		bad.append("camera near=%.3f want >= 0.25" % (cam.near if cam != null else -1.0))
+	main_res.free()
+	var plate_node := (_city as AmesWorld).find_child("GroundPlate", true, false) as MeshInstance3D
+	var plate_box := plate_node.mesh as BoxMesh if plate_node != null else null
+	if plate_box == null or plate_box.subdivide_width < 32 or plate_box.subdivide_depth < 32:
+		bad.append("GroundPlate not subdivided (%s)" % str(
+				Vector2i(plate_box.subdivide_width, plate_box.subdivide_depth) if plate_box != null else Vector2i.ZERO))
+	if AmesLandcover.KIND_Y.size() != AmesLandcover.KINDS.size():
+		bad.append("AmesLandcover.KIND_Y size %d != KINDS %d" % [
+				AmesLandcover.KIND_Y.size(), AmesLandcover.KINDS.size()])
+	else:
+		for i: int in AmesLandcover.KIND_Y.size():
+			var y := AmesLandcover.KIND_Y[i]
+			if y <= AmesBaker.LAWN_Y or y >= AmesBaker.CREEK_Y:
+				bad.append("KIND_Y[%d]=%.4f outside (%.2f, %.2f)" % [i, y, AmesBaker.LAWN_Y, AmesBaker.CREEK_Y])
+			if i > 0 and y <= AmesLandcover.KIND_Y[i - 1]:
+				bad.append("KIND_Y not strictly increasing at %d (%.4f <= %.4f)" % [
+						i, y, AmesLandcover.KIND_Y[i - 1]])
+	if is_equal_approx(AmesWorld.SLAB_TRI_Y, AmesBaker.TRAIL_Y + 0.01) \
+			or is_equal_approx(AmesWorld.PLAZA_TRI_Y, AmesBaker.RIBBON_Y) \
+			or AmesWorld.PLAZA_TRI_Y <= AmesWorld.SLAB_TRI_Y:
+		bad.append("campus slab/plaza Y collision: slab=%.3f plaza=%.3f" % [
+				AmesWorld.SLAB_TRI_Y, AmesWorld.PLAZA_TRI_Y])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
 ## (T-328) A streamed world drops the town it has left behind and takes it back.
 ## A bird flies from the campus to downtown, up to Ada Hayden and home, on phone
 ## settings. At every step nothing inside the haze is missing and the number of
@@ -31200,8 +31238,8 @@ func _scenario_shader_prewarm() -> void:
 	const S := "shader_prewarm"
 	var bad := PackedStringArray()
 	var want_probes: Array[String] = [
-		"SplatBurst", "FeatherPoof", "DustPuff",
-		"PoopBall", "PoopSplat", "SplashRing",
+		"SplatBurst", "FeatherPoof", "DustPuff", "HitMarker",
+		"PoopBall", "PoopSplat", "ScorePopup", "CarHonk", "SplashRing",
 		"UpdraftStream", "SignLit", "SignUnlit", "SignLabel",
 		"AmesFacade", "AmesGround", "AmesPlate", "AmesWater",
 		"AmesFoliage", "AmesLandmark", "AmesMatte", "AmesMatteTwoSided",
@@ -31222,10 +31260,18 @@ func _scenario_shader_prewarm() -> void:
 	elif not is_same((updraft_node.material_override as ShaderMaterial).shader,
 			AmesUpdrafts.stream_shader()):
 		bad.append("UpdraftStream probe does not share AmesUpdrafts.stream_shader()")
-	for pname: String in ["SplatBurst", "FeatherPoof", "DustPuff"]:
+	for pname: String in ["SplatBurst", "FeatherPoof", "DustPuff", "HitMarker"]:
 		var gp := rig.get_node_or_null(pname) as GPUParticles3D
 		if gp == null or gp.process_material == null or gp.draw_pass_1 == null or not gp.emitting:
 			bad.append("%s particle probe incomplete" % pname)
+	var popup_probe := rig.get_node_or_null("ScorePopup") as Label3D
+	if popup_probe == null or popup_probe.font_size != 96 or popup_probe.outline_size != 28 \
+			or popup_probe.billboard != BaseMaterial3D.BILLBOARD_ENABLED:
+		bad.append("ScorePopup probe does not match score_popup.tscn Label3D")
+	var car_probe := rig.get_node_or_null("CarHonk") as MeshInstance3D
+	var car_mat := car_probe.material_override as StandardMaterial3D if car_probe != null else null
+	if car_mat == null or not car_mat.emission_enabled:
+		bad.append("CarHonk probe missing emission-enabled StandardMaterial3D")
 	## (T-335) Verify AmesMaterials probes share the exact cached ShaderMaterials.
 	var fac_node := rig.get_node_or_null("AmesFacade") as MultiMeshInstance3D
 	if fac_node == null or fac_node.multimesh == null or not fac_node.multimesh.use_custom_data \
@@ -32887,14 +32933,16 @@ func _scenario_parked_cars_sleep() -> void:
 		var sleeper := parked_cars[0]
 		var honks_before := spawner.honk_count
 		var car_honks_before := sleeper.honk_count
-		sleeper.on_splatted(Vector3.DOWN)
 		var mat := (sleeper.get_node("Visual/Body") as MeshInstance3D).material_override as StandardMaterial3D
+		if mat == null or not mat.emission_enabled or mat.emission_energy_multiplier > 0.001:
+			bad.append("car body should pre-arm emission_enabled at 0.0 energy (T-341)")
+		sleeper.on_splatted(Vector3.DOWN)
 		if spawner.honk_count != honks_before + 1 or sleeper.honk_count != car_honks_before + 1:
 			bad.append("splat on sleeping parked car missed honk relay (%d->%d, car %d->%d)" % [
 					honks_before, spawner.honk_count, car_honks_before, sleeper.honk_count])
 		if not sleeper.splatted_once:
 			bad.append("splat on sleeping parked car did not set splatted_once")
-		if mat == null or not mat.emission_enabled:
+		if mat == null or not mat.emission_enabled or mat.emission_energy_multiplier <= 0.0:
 			bad.append("splat on sleeping parked car did not light honk flash")
 		if sleeper.is_physics_processing():
 			bad.append("splat woke sleeping parked car physics")

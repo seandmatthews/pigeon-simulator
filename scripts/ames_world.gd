@@ -3879,8 +3879,14 @@ func _build_ground_plate() -> void:
 	## (T-330) The drawn slab runs on past the seam until the haze has it, so its
 	## edge is never seen, whatever the height or heading.
 	var slab := MeshInstance3D.new()
+	slab.name = "GroundPlate"
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(size.x + HAZE_END * 2.0, PLATE_THICKNESS, size.z + HAZE_END * 2.0)
+	## (T-342) Subdivide into ~250 m quads (still 1 draw call) so float32
+	## clip.z/w interpolation across a 12 km triangle never drifts past thin
+	## chunk layers sitting 4-20 mm above the plate on WebGL2 24-bit depth.
+	mesh.subdivide_width = 48
+	mesh.subdivide_depth = 48
 	var seed_ground: Color = AmesBaker.DISTRICT_GROUND["residential"]
 	mesh.material = AmesMaterials.plate(seed_ground)
 	slab.mesh = mesh
@@ -4731,8 +4737,11 @@ const COLOR_CAMPUS_PATH := Color(0.788, 0.765, 0.706) ## #C9C3B4.
 ## polygon's south tip), and the ribbon boxes stack their top (center 0.075
 ## + half thickness) between the slab and the road paint (top 0.09), so
 ## paths paint over the lawn and UNDER the roads they cross.
-const SLAB_TRI_Y := 0.07
-const PLAZA_TRI_Y := 0.08
+## (T-342) Slab sits at 0.072 (above 0.070 trail box tops), plaza at 0.076
+## (below 0.080 street ribbons and 0.085 campus path-ribbon tops) so none of
+## the three layers share a coplanar Y.
+const SLAB_TRI_Y := 0.072
+const PLAZA_TRI_Y := 0.076
 const RIBBON_CENTER_Y := 0.075
 
 

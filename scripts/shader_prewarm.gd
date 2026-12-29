@@ -13,7 +13,10 @@ extends Node3D
 const SPLAT_BURST_SCENE: PackedScene = preload("res://scenes/splat_burst.tscn")
 const FEATHER_POOF_SCENE: PackedScene = preload("res://scenes/feather_poof.tscn")
 const DUST_PUFF_SCENE: PackedScene = preload("res://scenes/dust_puff.tscn")
+const HIT_MARKER_SCENE: PackedScene = preload("res://scenes/hit_marker.tscn")
+const SCORE_POPUP_SCENE: PackedScene = preload("res://scenes/score_popup.tscn")
 const POOP_SCENE: PackedScene = preload("res://scenes/poop.tscn")
+const CAR_PAINT_MESH: ArrayMesh = preload("res://assets/generated/models/cars/car_paint.res")
 
 ## Probe names mounted by this rig — read by Gate 1b (`shader_prewarm`).
 var probe_names: PackedStringArray = PackedStringArray()
@@ -34,7 +37,10 @@ func _build_probes() -> void:
 	_add_particle_probe("SplatBurst", SPLAT_BURST_SCENE)
 	_add_particle_probe("FeatherPoof", FEATHER_POOF_SCENE)
 	_add_particle_probe("DustPuff", DUST_PUFF_SCENE)
+	_add_particle_probe("HitMarker", HIT_MARKER_SCENE)
 	_add_poop_probes()
+	_add_score_popup_probe()
+	_add_car_honk_probe()
 	_add_quad_probe("SplashRing", SplashRing.make_material(0.42))
 	_add_updraft_probe()
 	_add_sign_probes()
@@ -78,6 +84,50 @@ func _add_poop_probes() -> void:
 		_add_mesh_probe("PoopBall", ball_mesh)
 	if splat_mesh != null:
 		_add_mesh_probe("PoopSplat", splat_mesh)
+
+
+## (T-341) Prewarms the ScorePopup Label3D shader (billboard + shaded + thick
+## outline) and rasterizes its 96 px glyph atlas during boot so the first
+## scored splat does not stall WebGL2.
+func _add_score_popup_probe() -> void:
+	var proto := SCORE_POPUP_SCENE.instantiate()
+	var src := proto.get_node_or_null("Text") as Label3D
+	var label := Label3D.new()
+	label.name = "ScorePopup"
+	label.text = "+0123456789 ×!STYLEVISITORCIVILIANSUPERFAN"
+	if src != null:
+		label.font = src.font
+		label.font_size = src.font_size
+		label.outline_size = src.outline_size
+		label.pixel_size = src.pixel_size
+		label.billboard = src.billboard
+		label.shaded = src.shaded
+		label.modulate = src.modulate
+		label.outline_modulate = src.outline_modulate
+	proto.free()
+	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(label)
+	probe_names.append("ScorePopup")
+
+
+## (T-341) Prewarms the lit + emission Car paint StandardMaterial3D permutation
+## (shadow-casting, matching Car/Visual/Body) so the first car honk/splat never
+## compiles a new WebGL2 shader mid-flight.
+func _add_car_honk_probe() -> void:
+	var base_mat := CAR_PAINT_MESH.surface_get_material(0) as StandardMaterial3D
+	if base_mat == null:
+		return
+	var mat := base_mat.duplicate() as StandardMaterial3D
+	mat.emission_enabled = true
+	mat.emission = Car.HONK_TINT
+	mat.emission_energy_multiplier = 0.0
+	var inst := MeshInstance3D.new()
+	inst.name = "CarHonk"
+	inst.mesh = CAR_PAINT_MESH
+	inst.material_override = mat
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	add_child(inst)
+	probe_names.append("CarHonk")
 
 
 ## One 1-instance MultiMesh using the exact shared `AmesUpdrafts.stream_shader()`

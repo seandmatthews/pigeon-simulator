@@ -413,6 +413,12 @@ func _ready() -> void:
 	# scene (hidden by default); civilians keep the palette draw, flags down.
 	var mat: StandardMaterial3D = _body_mesh.mesh.surface_get_material(0).duplicate()
 	mat.albedo_color = body_color
+	## (T-341) Arm emission at 0.0 energy from boot so `honk()` animates a
+	## uniform instead of toggling `emission_enabled` (which forces a WebGL2
+	## shader permutation recompile stall on the first car splat).
+	mat.emission_enabled = true
+	mat.emission = HONK_TINT
+	mat.emission_energy_multiplier = 0.0
 	_body_mesh.material_override = mat
 	_seat_blinkers() ## (T-162) The lenses sit on the paint body — derived from the mesh.
 	_face_wheels_outboard() ## (T-256) The right pair faces its hub end outboard.
@@ -1424,7 +1430,6 @@ func honk() -> void:
 	mat.emission_energy_multiplier = 1.6
 	_honk_tween = create_tween()
 	_honk_tween.tween_property(mat, "emission_energy_multiplier", 0.0, honk_flash_seconds)
-	_honk_tween.tween_callback(func() -> void: mat.emission_enabled = false)
 
 
 ## Teleport-staged onto a fresh route (spawner, T-134): the same node, a new

@@ -26,15 +26,15 @@ vec3 authored(vec3 c, bool is_srgb) {
 }
 "
 
-## Pushes a flat layer back in depth by how LOW it lies in the stack, so 1 cm
-## of stacking always wins by several depth steps however far away the camera
-## is. It cannot hide anything: whatever stands on the ground is above y 0, and a
-## ray that reached the ground cannot meet it again further on. But it also pulls
-## the far clip in for these layers: with near 0.05 the lowest one is cut off at
-## 1 / (1 / far + 3.5e-4) metres, which must stay past the haze (T-331).
+## Pushes a flat layer back in depth by how LOW it lies in the stack, so even
+## thin stacking wins by many integer depth steps on WebGL2's 24-bit depth
+## buffer however far away the camera is. It cannot hide anything: whatever
+## stands on the ground is above y 0, and a ray that reached the ground cannot
+## meet it again further on. With near 0.25 (T-342) the lowest layer is cut off
+## past 1,497 m on phones and 2,204 m on desktop, well behind the haze.
 const GROUND_BIAS := "
 const float STACK_TOP = 0.14; // The highest flat (tie stripes), metres.
-const float BIAS_PER_METRE = 2.5e-4;
+const float BIAS_PER_METRE = 6.0e-4;
 // `is_gl` is OUTPUT_IS_SRGB: the web renderer's depth runs over twice the range.
 vec4 stacked(mat4 projection, vec4 view_pos, float world_y, bool is_gl) {
 	vec4 clip = projection * view_pos;
