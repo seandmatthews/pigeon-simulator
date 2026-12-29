@@ -73,11 +73,16 @@ func _ready() -> void:
 	_forced = force_show or OS.get_environment("PIGEON_TOUCH") == "1"
 	if OS.get_environment("PIGEON_TOUCH") == "1":
 		Input.emulate_touch_from_mouse = true ## The desktop try-it recipe: a real mouse drives the layer.
-	visible = _forced or DisplayServer.is_touchscreen_available()
+	visible = should_show()
 	_build_visuals()
 	_layout()
 	get_viewport().size_changed.connect(_layout)
 	stick_base.gui_input.connect(_on_stick_gui_input)
+
+
+## True when touch controls belong on screen (touchscreen device or debug force).
+func should_show() -> bool:
+	return _forced or DisplayServer.is_touchscreen_available()
 
 
 func _exit_tree() -> void:

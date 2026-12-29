@@ -389,11 +389,13 @@ func _pilot_step() -> void:
 				continue
 			var frames := int(cmd.get("frames", 1))
 			if cmd.has("key") or cmd.has("action"):
-				if get_tree().paused:
+				if get_tree().paused and not (cmd.has("key") and _menu_accepting_keys()):
 					## Frozen: defer, don't drop. A press made now lands on a
 					## tick the player never processes (is_action_just_pressed
 					## keys off the press tick) and expires unheard — park it
-					## for the first running tick instead.
+					## for the first running tick instead. (T-339) Key events
+					## while Main's title overlay is open still dispatch right
+					## away because TitleLayer runs PROCESS_MODE_ALWAYS.
 					_pending_presses.append(cmd)
 					_log_event("pilot_press_deferred", {"cmd": cmd})
 					continue
@@ -1008,6 +1010,25 @@ func _notification(what: int) -> void:
 			_events_file.flush()
 
 
+## (T-339) True while Main's in-scene title overlay is open and listening for
+## menu keys (`Space` to fly) on a paused tree.
+func _menu_accepting_keys() -> bool:
+	var scene := get_tree().current_scene
+	return scene != null and bool(scene.get("title_open"))
+
+
+## (T-339) Scene name reported to the pilot stream: Main reports "Boot" while
+## stepped boot runs, "Menu" while the title overlay is up, and "Main" in flight.
+func _reported_scene_name(scene: Node) -> String:
+	if scene == null:
+		return ""
+	if bool(scene.get("title_open")):
+		return "Menu"
+	if bool(scene.get("boot_in_progress")):
+		return "Boot"
+	return String(scene.name)
+
+
 ## One JSONL line of world state. Positions are absolute; consumers compute
 ## distances themselves so nothing here depends on what the player is near.
 func _snapshot() -> Dictionary:
@@ -1018,7 +1039,7 @@ func _snapshot() -> Dictionary:
 	var out := {
 		"t_ms": Time.get_ticks_msec(),
 		"frame": _frame,
-		"scene": String(tree.current_scene.name) if tree.current_scene != null else "",
+		"scene": _reported_scene_name(tree.current_scene),
 	}
 	if player != null:
 		var yaw_wrapped := wrapf(player.rotation.y, -PI, PI)

@@ -90,6 +90,10 @@ const HOME_NOTE_SECONDS := 2.5 ## (T-087, folded from T-100) Game-time seconds t
 ## between the slices). Exposed so a rig CAN force the sync-per-phase behavior
 ## without editing the boot code.
 @export var boot_paint_frames: int = 1
+## (T-339) Show the title overlay over the live 3D town once stepped boot
+## finishes (one continuous loading screen instead of a second load on Fly).
+## Ignored on sync instanced-Main rigs (`_boot_is_stepped() == false`).
+@export var show_title_on_boot: bool = true
 
 @export_group("Compatibility light") ## Light levels for the web renderer while the sun casts shadows; every other case uses the pair in main.tscn. Check with tests/tools/colour_check.tscn.
 @export_range(0.0, 1.15) var compat_sun_energy: float = 0.18
@@ -183,8 +187,12 @@ signal boot_finished
 ## alpha is driven by `_process` from `return_fade_peak`/`return_fade_seconds`;
 ## the scene only carries the at-rest transparent warm tone.
 @onready var return_fade: ColorRect = %ReturnFade
+@onready var hud_layer: CanvasLayer = $HUD
+@onready var touch_controls: TouchControls = $TouchControls
 @onready var pause_menu: PauseMenu = $PauseMenu
 @onready var game_over_screen: GameOverScreen = $GameOverScreen
+@onready var title_layer: CanvasLayer = $TitleLayer
+@onready var title_menu: Control = %TitleMenu
 @onready var player: Player = $Player
 @onready var city: City = $City
 @onready var bread_spawner: BreadSpawner = $BreadSpawner
@@ -229,6 +237,8 @@ var _combo_note_left: float = 0.0 ## (T-079) Game-time seconds left before the l
 var _favor_note_left: float = 0.0 ## (T-114) Game-time seconds left before the favor delta note clears back to the rest text; 0 = at rest.
 var _favor_tint_shown: Color = FAVOR_REST_COLOR ## (T-114) The tint last written — the T-055 write-only-on-change guard for the color half.
 var boot_failed: bool = false ## True when the spawn area could not be loaded; the run never starts.
+var boot_in_progress: bool = false ## (T-339) True while `_boot_stepped()` is running (CaptureRecorder reports "Boot").
+var title_open: bool = false ## (T-339) True while the title overlay is open over the live paused town.
 var _run_ended: bool = false ## (T-115) The FIRST ending to fire owns the run — starvation and victory both latch once, so this only guards the same-frame double fire.
 var _edge_hinting: bool = false ## (T-023) True while the edge hint owns the hint line — re-evaluated every _process frame, so grounding (including the guard's teleport-then-drop) self-clears it and hands the label back to the steady-state writers (`_update_hint`, and `_on_grounding_changed`'s edge write) instead of the writers fighting.
 ## (T-111) The crumb the bread globe last drew — the flash memory: re-aiming
@@ -295,7 +305,10 @@ func _ready() -> void:
 	## Windrow node, which is already on its way out).
 	pigeon_map.player = player
 	pigeon_map.city = city
-	Sfx.start_ambience() ## The looping city bed under everything (T-012).
+	title_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	title_layer.visible = false
+	title_menu.close()
+	title_menu.play_requested.connect(start_from_title)
 	pause_menu.restart_requested.connect(restart_run)
 	pause_menu.menu_requested.connect(_to_menu)
 	pause_menu.quit_requested.connect(_quit)
@@ -306,8 +319,11 @@ func _ready() -> void:
 	## so THIS decides when the world comes up — one synchronous burst on the
 	## rig path, ordered slices on the game path (see `_boot_is_stepped`).
 	if _boot_is_stepped():
+		if not show_title_on_boot:
+			Sfx.start_ambience()
 		_boot_stepped()
 		return
+	Sfx.start_ambience() ## The looping city bed under everything (T-012).
 	_boot_sync()
 
 
@@ -375,12 +391,16 @@ func _boot_sync() -> void:
 ## paint hands a first WARM frame to the player before the boot ends.
 func _boot_stepped() -> void:
 	var t0 := Time.get_ticks_msec()
+	boot_in_progress = true
 	boot_gaps.clear()
 	boot_total_ms = 0
 	_apply_web_diet() ## (T-129, leg 3) Web-only overrides, before any phase runs.
 	_apply_mobile_diet() ## Mobile performance tier (no-op on desktop).
 	player.process_mode = Node.PROCESS_MODE_DISABLED ## The pigeon hangs frozen while the world builds under it.
 	_hold_recycle_scans(true)
+	if show_title_on_boot:
+		_set_gameplay_ui_visible(false)
+		pause_menu.locked = true
 	## (T-324) Keep the half-built 3D town hidden behind the HTML loader while
 	## intermediate phases yield to paint the loading bar, so WebGL2 does not
 	## re-render the town + shadow map 20+ times before boot finishes.
@@ -484,6 +504,13 @@ func _boot_stepped() -> void:
 	## so WebGL2 uploads and renders the full scene behind the loader with zero
 	## first-second flight hitch.
 	_set_boot_world_hidden(false)
+	if show_title_on_boot:
+		## (T-339) Paint the title overlay over the live 3D town on the warm
+		## frame so the single HTML loader fades directly onto the interactive
+		## title screen with zero second loading screen.
+		title_open = true
+		title_layer.visible = true
+		title_menu.open()
 	await _boot_paint("warm") ## The first warm frame: a fully built world on screen.
 	if not is_inside_tree():
 		_stop_shader_prewarm()
@@ -492,6 +519,9 @@ func _boot_stepped() -> void:
 	_finish_boot()
 	_hold_recycle_scans(false)
 	player.process_mode = Node.PROCESS_MODE_INHERIT ## The world stands under it — the pigeon flies.
+	boot_in_progress = false
+	if show_title_on_boot:
+		get_tree().paused = true ## Hold bird, hunger, traffic and governor until Fly.
 	boot_total_ms = Time.get_ticks_msec() - t0
 	var phases_ms := 0
 	for entry: Dictionary in boot_trace:
@@ -505,6 +535,42 @@ func _boot_stepped() -> void:
 		AmesDataPack.release_boot_layers() ## (T-325) Free boot-only pack RAM on web.
 	boot_finished.emit()
 	_signal_web_ready() ## (T-129, leg 2) The web shell fades its loader from here.
+
+
+## (T-339) Shows or hides gameplay HUD + TouchControls (suppressed during boot
+## and while the title overlay is up).
+func _set_gameplay_ui_visible(shown: bool) -> void:
+	hud_layer.visible = shown
+	touch_controls.visible = shown and touch_controls.should_show()
+
+
+## (T-339) Opens the title overlay over the live paused town: hides HUD/touch,
+## locks Esc pause, refreshes high score, and pauses gameplay/governor.
+func _open_title_overlay() -> void:
+	title_open = true
+	pause_menu.locked = true
+	_set_gameplay_ui_visible(false)
+	title_layer.visible = true
+	title_menu.open()
+	get_tree().paused = true
+
+
+## (T-339) Dismisses the title overlay straight into flight: zero scene swap,
+## zero second loading screen, ambience starts inside the player's Fly gesture.
+func start_from_title() -> void:
+	if not title_open:
+		return
+	title_open = false
+	title_menu.close()
+	title_layer.visible = false
+	pause_menu.locked = false
+	Game.hunger.reset()
+	_on_hunger_changed(Game.hunger.value, Game.hunger.max_value)
+	_set_gameplay_ui_visible(true)
+	_gov_elapsed = 0.0
+	_gov_frames = 0
+	get_tree().paused = false
+	Sfx.start_ambience()
 
 
 ## (T-324) Hides or reveals the 3D world and spawner subtrees while the stepped
@@ -564,6 +630,8 @@ func _stop_shader_prewarm() -> void:
 
 func _exit_tree() -> void:
 	_stop_shader_prewarm()
+	if title_open and get_tree() != null:
+		get_tree().paused = false
 
 
 ## (T-129, T-324) Let the engine paint one full frame between phases — and
@@ -629,6 +697,7 @@ func _place_pigeon_on_corridor() -> void:
 ## from _ready's last lines, byte-as-today (T-042/T-023's never-stale notes).
 func _finish_boot() -> void:
 	_place_pigeon_on_corridor()
+	Game.hunger.reset()
 	_on_hunger_changed(Game.hunger.value, Game.hunger.max_value)
 
 
@@ -793,7 +862,11 @@ func _signal_web_progress(frac: float) -> void:
 ## The town could not be loaded, so there is nothing safe to fly over. The world
 ## stays frozen and the loader page says so, with a button that reloads it.
 func _abort_boot() -> void:
+	boot_in_progress = false
 	boot_failed = true
+	title_open = false
+	title_layer.visible = false
+	title_menu.close()
 	get_tree().paused = true
 	print("BOOT failed: the spawn area did not load")
 	if OS.has_feature("web"):
@@ -1378,12 +1451,12 @@ func restart_run() -> void:
 	_on_hunger_changed(Game.hunger.value, Game.hunger.max_value)
 
 
-## Back to the title screen — the other half of the menu.tscn ↔ main.tscn flow.
+## Back to the title screen — (T-339) in-place reset + title overlay over the
+## standing Ames town (zero scene reload, zero second loading screen on Fly).
 func _to_menu() -> void:
 	Sfx.stop_ambience() ## The title screen isn't the city (T-012).
-	Game.reset_run()
-	get_tree().paused = false
-	get_tree().change_scene_to_file(MENU_SCENE_PATH)
+	restart_run()
+	_open_title_overlay()
 
 
 func _quit() -> void:

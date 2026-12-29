@@ -10,7 +10,7 @@ default to muted audio and high-score persistence OFF so a fleet of agents
 never wrecks the real record or the ears of the person at the keyboard.
 
 Usage:
-  pilot.py start  --session <id> [--scene res://scenes/menu.tscn]
+  pilot.py start  --session <id> [--scene res://scenes/main.tscn]
                   [--images 0.2|off] [--sound] [--persist] [--pos X,Y] [--size WxH]
                   [--time-scale 0.1] [--shown] [--gl] [--headless] [--local]
   pilot.py fetch  --session <id> [--last 12]    (box sessions: pull frame PNGs here)
@@ -199,7 +199,7 @@ def cascade_pos() -> tuple:
     return (40 + off, 40 + off)
 
 
-def boot_session(sid: str, shown: bool, scene: str = "res://scenes/menu.tscn",
+def boot_session(sid: str, shown: bool, scene: str = "res://scenes/main.tscn",
                  images: str = "0.2", sound: bool = False, persist: bool = False,
                  pos: str = "", size: str = "", time_scale=None,
                  announce: bool = True, gl: bool = False,
@@ -317,6 +317,25 @@ def boot_session(sid: str, shown: bool, scene: str = "res://scenes/menu.tscn",
     else:
         stop_force(proc.pid)
         sys.exit("pilot: timed out waiting for the session claim (started.json)")
+    # (T-339) Main boots straight into the stepped Ames world and opens the
+    # title overlay ("Menu") when ready. Wait until "Boot" finishes so an
+    # immediate `send Space` hits the live title overlay instead of racing boot.
+    if scene == "res://scenes/main.tscn":
+        ready_deadline = time.time() + 45
+        while time.time() < ready_deadline:
+            if proc.poll() is not None:
+                tail = tail_lines(d / "godot.log", 25)
+                print("\n".join(tail), file=sys.stderr)
+                sys.exit(f"pilot: game exited during boot (code {proc.poll()}) — log tail above")
+            lines = tail_lines(d / "state.jsonl", 1)
+            if lines:
+                try:
+                    sc = json.loads(lines[-1]).get("scene", "")
+                except Exception:
+                    sc = ""
+                if sc and sc != "Boot":
+                    break
+            time.sleep(0.25)
     return proc, d, pos
 
 
@@ -894,7 +913,7 @@ def main():
 
     s = sub.add_parser("start", help="launch a game instance (on the box, unless --local)")
     sess(s)
-    s.add_argument("--scene", default="res://scenes/menu.tscn")
+    s.add_argument("--scene", default="res://scenes/main.tscn")
     s.add_argument("--images", default="0.2", help="seconds between frame PNGs, or 'off'")
     s.add_argument("--sound", action="store_true", help="don't mute audio")
     s.add_argument("--persist", action="store_true", help="allow user:// high-score writes")

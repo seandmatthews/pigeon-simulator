@@ -11,7 +11,17 @@ extends Control
 ## shell's own loader is that feedback — the note stands down there, so the
 ## press never paints the same words on the same navy twice.
 
+## (T-339) Emitted in overlay mode when Fly / Space / pad Start is pressed so
+## Main dismisses the title overlay straight into flight without reloading.
+signal play_requested
+
 const MAIN_SCENE_PATH := "res://scenes/main.tscn"
+## (T-339) Translucent navy scrim when mounted over the live 3D Ames town.
+const OVERLAY_BG_COLOR := Color(0.16, 0.22, 0.33, 0.62)
+
+## (T-339) True when mounted inside Main's TitleLayer over the live 3D town.
+## False keeps standalone scenes/menu.tscn behavior for unit tests and legacy paths.
+@export var overlay_mode: bool = false
 
 ## (T-197) The survey's photograph credits, summarized for the credits screen —
 ## every one of the 81 CC-licensed survey photographs across the ten cluster
@@ -44,8 +54,7 @@ var _handing_off: bool = false ## One run handoff per press — guards the await
 func _ready() -> void:
 	## The record was loaded by the Game autoload at boot; a beaten-and-quit
 	## session shows it here (T-009 persistence made visible).
-	high_score_label.text = "High score: %d" % Game.high_score \
-			if Game.high_score > 0 else "No high score yet — go be a menace"
+	refresh_high_score()
 	%SettingsPanel.closed.connect(_close_settings) ## (T-122)
 	## (T-197) The credits screen: the ODbL attribution obligation lands here
 	## (ODBL-NOTE.md — from this ticket on the screen is the surfacing point).
@@ -55,8 +64,38 @@ func _ready() -> void:
 	## (T-126) The Q hint is a desktop affordance — strip it on the web.
 	if Game.is_web():
 		$Footer.text = $Footer.text.replace(" · Q quit", "")
+	if overlay_mode:
+		$Background.color = OVERLAY_BG_COLOR
+		return
 	%FlyButton.grab_focus()
 	_fade_web_loader() ## (T-129) The title's own half of the two-sided web contract.
+
+
+## Refreshes the persisted high-score line (initial boot and every return to menu).
+func refresh_high_score() -> void:
+	high_score_label.text = "High score: %d" % Game.high_score \
+			if Game.high_score > 0 else "No high score yet — go be a menace"
+
+
+## (T-339) Opens the title overlay over the live town: refreshes the high score,
+## clears any sub-panel, re-arms the Fly press, and focuses FlyButton.
+func open() -> void:
+	_handing_off = false
+	%SettingsPanel.visible = false
+	%CreditsPanel.visible = false
+	warmup_note.visible = false
+	_show_title_layer(true)
+	refresh_high_score()
+	visible = true
+	%FlyButton.grab_focus()
+
+
+## (T-339) Closes the title overlay without touching the underlying scene.
+func close() -> void:
+	%SettingsPanel.visible = false
+	%CreditsPanel.visible = false
+	_show_title_layer(true)
+	visible = false
 
 
 ## (T-129, leg 2) The web export shell's loader covered the whole engine boot;
@@ -72,13 +111,19 @@ func _fade_web_loader() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if overlay_mode and not is_visible_in_tree():
+		return
 	if _overlay_open():
 		return ## (T-230) A panel is modal: no Space / pad Start / Q behind it (Esc stays inert — T-097).
 	if event.is_action_pressed("flap"):
+		if overlay_mode:
+			get_viewport().set_input_as_handled()
 		_start_run()
 	elif event is InputEventJoypadButton and event.is_action_pressed("pause"):
 		## (T-127) Pad Start is the Fly button. The joypad gate keeps the
 		## keyboard's Esc (the same `pause` action) inert here — T-097.
+		if overlay_mode:
+			get_viewport().set_input_as_handled()
 		_start_run()
 	elif event.is_action_pressed("quit") and not Game.is_web(): ## (T-126) Gated on web.
 		get_tree().quit()
@@ -174,6 +219,9 @@ func _start_run() -> void:
 	if _handing_off:
 		return
 	_handing_off = true
+	if overlay_mode:
+		play_requested.emit()
+		return
 	if _web_loader_covers_handoff():
 		JavaScriptBridge.eval("window.pigeonLoading && window.pigeonLoading();", true)
 	else:

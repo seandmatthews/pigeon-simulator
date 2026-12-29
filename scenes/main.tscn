@@ -1,4 +1,4 @@
-[gd_scene load_steps=24 format=3]
+[gd_scene load_steps=25 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/bread_spawner.gd" id="3_spawner"]
@@ -17,6 +17,7 @@
 [ext_resource type="PackedScene" path="res://scenes/settings_panel.tscn" id="16_settings"]
 [ext_resource type="StyleBox" path="res://assets/ui/panel_style.tres" id="17_panel"]
 [ext_resource type="Script" path="res://scripts/pigeon_map.gd" id="18_map"]
+[ext_resource type="PackedScene" path="res://scenes/menu.tscn" id="19_menu"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat_main"]
 sky_top_color = Color(0.29, 0.56, 0.87, 1)
@@ -466,6 +467,15 @@ theme_override_font_sizes/font_size = 14
 theme_override_colors/font_color = Color(1, 1, 1, 0.6)
 text = "Ames, every run — race your best"
 horizontal_alignment = 1
+
+[node name="TitleLayer" type="CanvasLayer" parent="."]
+process_mode = 3
+layer = 15
+visible = false
+
+[node name="TitleMenu" parent="TitleLayer" instance=ExtResource("19_menu")]
+unique_name_in_owner = true
+overlay_mode = true
 
 [connection signal="pressed" from="PauseMenu/Center/PausePanel/Box/ResumeButton" to="PauseMenu" method="toggle"]
 [connection signal="pressed" from="PauseMenu/Center/PausePanel/Box/RestartButton" to="PauseMenu" method="_request_restart"]

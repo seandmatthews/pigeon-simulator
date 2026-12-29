@@ -184,7 +184,7 @@ $GODOT_HEAD_INCLUDE
 					</g>
 				</svg>
 				<div id="loader-title">PIGEON SIMULATOR</div>
-				<div id="loader-sub">warming up the city…</div>
+				<div id="loader-sub">downloading the city…</div>
 				<div id="loader-tip"></div>
 			</div>
 			<progress id="status-progress"></progress>
@@ -236,7 +236,12 @@ const engine = new Engine(GODOT_CONFIG);
 	const statusOverlay = document.getElementById('status');
 	const statusProgress = document.getElementById('status-progress');
 	const statusNotice = document.getElementById('status-notice');
+	const loaderSub = document.getElementById('loader-sub');
 	const loaderTip = document.getElementById('loader-tip');
+	/* (T-339) One continuous 0..100% progress bar: download maps to
+	   0..DOWNLOAD_SHARE and stepped Ames world boot maps to DOWNLOAD_SHARE..100,
+	   fading out once directly over the live 3D town + title overlay. */
+	const DOWNLOAD_SHARE = 45;
 
 	/* (T-129) The rotating tone-safe tip line. The ticket's two lead; the rest
 	   keep the voice — a pigeon's town, nobody's enemy. */
@@ -287,8 +292,9 @@ const engine = new Engine(GODOT_CONFIG);
 
 	window.pigeonLoading = function () {
 		statusOverlay.classList.remove('pigeon-ready');
+		loaderSub.textContent = 'warming up the city\u2026';
 		statusProgress.style.display = 'block';
-		statusProgress.value = 0;
+		statusProgress.value = DOWNLOAD_SHARE;
 		statusProgress.max = 100;
 		startTips();
 	};
@@ -311,11 +317,14 @@ const engine = new Engine(GODOT_CONFIG);
 		retry.focus();
 	};
 
-	/* (T-225) Stepped-boot warm-up progress (0..1) from Main._boot_stepped(). */
+	/* (T-225, T-339) Stepped-boot warm-up progress (0..1) from Main._boot_stepped(),
+	   mapped onto the DOWNLOAD_SHARE..100 tail of the single continuous loader bar. */
 	window.pigeonBootProgress = function (frac) {
+		const clamped = Math.max(0, Math.min(1, Number(frac) || 0));
+		loaderSub.textContent = 'warming up the city\u2026';
 		statusProgress.style.display = 'block';
 		statusProgress.max = 100;
-		statusProgress.value = Math.max(0, Math.min(100, Math.round(Number(frac) * 100)));
+		statusProgress.value = Math.round(DOWNLOAD_SHARE + (100 - DOWNLOAD_SHARE) * clamped);
 	};
 
 	let initializing = true;
@@ -326,10 +335,13 @@ const engine = new Engine(GODOT_CONFIG);
 			return;
 		}
 		if (mode === 'hidden') {
-			/* (T-129) The engine is UP — but "up" is not "warm". The loader
-			   stays (tips rotating) until window.pigeonReady() fires from the
-			   game; only the download progress bar yields the stage. */
-			statusProgress.style.display = 'none';
+			/* (T-129, T-339) The engine is UP — keep the bar visible at
+			   DOWNLOAD_SHARE and switch copy to world warm-up until
+			   Main._boot_stepped() finishes and fires window.pigeonReady(). */
+			loaderSub.textContent = 'warming up the city\u2026';
+			statusProgress.style.display = 'block';
+			statusProgress.max = 100;
+			statusProgress.value = DOWNLOAD_SHARE;
 			startTips();
 			return;
 		}
@@ -401,11 +413,14 @@ const engine = new Engine(GODOT_CONFIG);
 		}
 	} else {
 		setStatusMode('progress');
+		statusProgress.max = 100;
+		statusProgress.value = 0;
 		engine.startGame({
 			'onProgress': function (current, total) {
 				if (current > 0 && total > 0) {
-					statusProgress.value = current;
-					statusProgress.max = total;
+					statusProgress.max = 100;
+					statusProgress.value = Math.min(DOWNLOAD_SHARE,
+						Math.round((current / total) * DOWNLOAD_SHARE));
 				} else {
 					statusProgress.removeAttribute('value');
 					statusProgress.removeAttribute('max');

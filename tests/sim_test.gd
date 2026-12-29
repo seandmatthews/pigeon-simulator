@@ -414,6 +414,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_web_quit_gated) ## T-126 — both branches of the quit seam through the real scenes.
 	await _run_scenario(_scenario_stepped_boot_pins) ## T-129 — the stepped city boot: ordered slices, ms trace, the sync rig defaults, the web diet.
 	await _run_scenario(_scenario_web_handoff_single_screen) ## T-131 — the web handoff shows ONE warming screen: the shell covers it, the note stands down.
+	await _run_scenario(_scenario_single_loading_screen_title_overlay) ## T-339 — main.tscn boots directly into stepped Ames with the title overlay over the live paused town, Fly enters flight without reload, Menu resets in place.
 	await _run_scenario(_scenario_web_bird_bytes) ## T-229 — the bird's whole download law: the player pigeon ≤ 1.5 MiB, every earlier model gone.
 	await _run_scenario(_scenario_pilot_time_scale) ## T-132 — the pilot's --time-scale slows the world, not the frames; flagless boots stay 1.0.
 	await _run_scenario(_scenario_pilot_frame_step) ## T-140 — pause/step/resume + deferred presses, driven through a real recorder in session mode.
@@ -22429,7 +22430,11 @@ func _scenario_stepped_boot_pins() -> void:
 					== stepped.car_spawner.target_moving \
 							+ stepped.car_spawner.target_parked
 	## The corridor is seed-independent (the committed bake's own spawn), so
-	## the pigeon grounds on the rebuilt world's corridor.
+	## the pigeon grounds on the rebuilt world's corridor. (T-339) Stepped game
+	## boot now lands on the paused title overlay over the live town; dismiss it
+	## through `start_from_title()` so the player grounds and flies.
+	var title_on_boot_ok: bool = stepped.title_open and get_tree().paused
+	stepped.start_from_title()
 	stepped.player.reset_flight(stepped.city.to_local(stepped.city.spawn_point))
 	var grounded := false
 	for _i in 240: ## 4 s budget — the short spawn drop plus settle.
@@ -22437,12 +22442,14 @@ func _scenario_stepped_boot_pins() -> void:
 		if stepped.player.is_grounded:
 			grounded = true
 			break
-	var handoff_ok: bool = grounded \
+	var handoff_ok: bool = title_on_boot_ok and not stepped.title_open \
+			and not get_tree().paused and grounded \
 			and stepped.player.process_mode == Node.PROCESS_MODE_INHERIT \
 			and stepped.player.global_position.distance_to(stepped.city.spawn_point) < 2.0
 	stepped.free()
 	Game.hunger.player = null
 	Game.reset_run()
+	get_tree().paused = false
 	## The rig mount — the harness's ordinary instanced pattern — boots SYNC.
 	var rig: MainGame = MAIN_SCENE.instantiate()
 	rig.position = Vector3(-7500.0, 0.0, 7500.0)
@@ -22466,6 +22473,7 @@ func _scenario_stepped_boot_pins() -> void:
 	var desktop_steps: int = Engine.max_physics_steps_per_frame
 	Game.web_override = 0 ## Desktop branch: a stepped game boot must move NOTHING.
 	var diet_off: MainGame = MAIN_SCENE.instantiate()
+	diet_off.show_title_on_boot = false
 	diet_off.position = Vector3(0.0, 0.0, -7500.0)
 	get_tree().root.add_child(diet_off)
 	await _wait_frames(60) ## The diet decision lands in the first stepped frame.
@@ -22477,6 +22485,7 @@ func _scenario_stepped_boot_pins() -> void:
 	Game.reset_run()
 	Game.web_override = 1 ## Web branch: the diet applies, before the first phase.
 	var diet_on: MainGame = MAIN_SCENE.instantiate()
+	diet_on.show_title_on_boot = false
 	diet_on.position = Vector3(7500.0, 0.0, -7500.0)
 	get_tree().root.add_child(diet_on)
 	await _wait_frames(60)
@@ -22540,6 +22549,129 @@ func _scenario_web_handoff_single_screen() -> void:
 			"desktop: covers=%s (want false) note_rest_hidden=%s | web: covers=%s (want true) note_rest_hidden=%s" % [
 					desktop_covers, desktop_note_hidden,
 					web_covers, web_note_hidden])
+
+
+## (T-339) Single loading screen via in-scene title overlay:
+## 1. Project entry scene is `res://scenes/main.tscn`.
+## 2. Stepped game-path boot opens the title overlay over the live paused 3D
+##    town (HUD & touch controls hidden, PauseMenu locked, Esc inert, ambience
+##    not started yet so Settings -> Muted works before audio plays).
+## 3. Pressing Fly dismisses the overlay straight into flight (no scene change,
+##    ambience started, tree unpaused, HUD visible, PauseMenu unlocked).
+## 4. Returning to Menu (`_to_menu`) resets the run in place (reusing the
+##    standing world), stops ambience, refreshes the high-score label, and
+##    re-opens the paused title overlay; Fly re-enters flight cleanly.
+## 5. Sync instanced-Main rigs bypass the title overlay completely.
+## 6. The web shell maps download + boot onto one continuous 0..100% bar.
+func _scenario_single_loading_screen_title_overlay() -> void:
+	const S := "single_loading_screen_title_overlay"
+	var bad: PackedStringArray = PackedStringArray()
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	Sfx.stop_ambience()
+
+	var main_scene_setting: String = str(ProjectSettings.get_setting("application/run/main_scene"))
+	if main_scene_setting != "res://scenes/main.tscn":
+		bad.append("run/main_scene=%s want res://scenes/main.tscn" % main_scene_setting)
+
+	var stepped: MainGame = MAIN_SCENE.instantiate()
+	stepped.position = Vector3(-7500.0, 0.0, -7500.0)
+	var booted := [false]
+	stepped.boot_finished.connect(func() -> void: booted[0] = true)
+	get_tree().root.add_child(stepped)
+	for _i in 900:
+		await get_tree().process_frame
+		if booted[0]:
+			break
+	if not booted[0]:
+		bad.append("stepped Main did not finish boot")
+	if not stepped.title_open or not stepped.title_layer.visible or not stepped.title_menu.visible:
+		bad.append("title overlay not open after stepped boot")
+	if not get_tree().paused:
+		bad.append("tree not paused while title overlay is open")
+	if stepped.hud_layer.visible or stepped.touch_controls.visible:
+		bad.append("HUD/TouchControls visible behind title overlay")
+	if not stepped.pause_menu.locked:
+		bad.append("PauseMenu not locked while title overlay is open")
+	if Sfx.ambience_playing:
+		bad.append("ambience started before Fly was pressed")
+	var bg_col: Color = (stepped.title_menu.get_node("Background") as ColorRect).color
+	if bg_col.a >= 0.99:
+		bad.append("overlay title background alpha=%.2f is opaque (hides 3D town)" % bg_col.a)
+
+	## Esc must stay inert while title overlay is open (T-097).
+	var esc := InputEventAction.new()
+	esc.action = "pause"
+	esc.pressed = true
+	stepped.title_menu._unhandled_input(esc)
+	stepped.pause_menu._unhandled_input(esc)
+	if not stepped.title_open or stepped.pause_menu.is_open:
+		bad.append("Esc altered title/pause state while title overlay was open")
+
+	## Press Fly through the real button: enters flight in place, zero reload.
+	var city_id := stepped.city.get_instance_id()
+	(stepped.title_menu.get_node("%FlyButton") as Button).pressed.emit()
+	if stepped.title_open or stepped.title_layer.visible or stepped.title_menu.visible:
+		bad.append("Fly did not close title overlay")
+	if get_tree().paused:
+		bad.append("tree stayed paused after Fly")
+	if not stepped.hud_layer.visible:
+		bad.append("HUD stayed hidden after Fly")
+	if stepped.pause_menu.locked:
+		bad.append("PauseMenu stayed locked after Fly")
+	if not Sfx.ambience_playing:
+		bad.append("ambience did not start on Fly")
+
+	## Score points, return to Menu in place: world stands, ambience stops,
+	## high score refreshes, title overlay re-opens paused.
+	var prev_high := Game.high_score
+	Game.add_tourist_hit(Vector3.ZERO)
+	var new_high := Game.high_score
+	stepped._to_menu()
+	if not stepped.title_open or not stepped.title_layer.visible or not get_tree().paused:
+		bad.append("_to_menu did not re-open paused title overlay")
+	if Sfx.ambience_playing:
+		bad.append("_to_menu did not stop ambience")
+	if Game.score != 0 or stepped.hud_layer.visible:
+		bad.append("_to_menu did not reset run score (%d) or hide HUD" % Game.score)
+	if stepped.city.get_instance_id() != city_id:
+		bad.append("_to_menu replaced city instead of reusing standing town")
+	var hs_text := (stepped.title_menu.get_node("%HighScoreLabel") as Label).text
+	if new_high > 0 and not hs_text.contains(str(new_high)):
+		bad.append("_to_menu title high score '%s' missing %d" % [hs_text, new_high])
+
+	## Re-entering flight via Fly works a second time cleanly.
+	(stepped.title_menu.get_node("%FlyButton") as Button).pressed.emit()
+	if stepped.title_open or get_tree().paused or not Sfx.ambience_playing:
+		bad.append("second Fly from title overlay failed to resume flight")
+
+	get_tree().root.remove_child(stepped)
+	stepped.free()
+	Sfx.stop_ambience()
+	Game.hunger.player = null
+	Game.high_score = prev_high
+	Game.reset_run()
+	get_tree().paused = false
+
+	## Sync instanced-Main rig bypasses the title overlay.
+	var rig: MainGame = MAIN_SCENE.instantiate()
+	rig.position = Vector3(-7500.0, 0.0, 7500.0)
+	add_child(rig)
+	await _wait_frames(2)
+	if rig.title_open or rig.title_layer.visible or get_tree().paused or not rig.hud_layer.visible:
+		bad.append("sync instanced-Main rig did not bypass title overlay")
+	rig.free()
+	Sfx.stop_ambience()
+	Game.hunger.player = null
+	Game.reset_run()
+	get_tree().paused = false
+
+	## Web shell single continuous progress bar contract.
+	var shell := FileAccess.get_file_as_string("res://tools/web-shell/index.html")
+	if not shell.contains("DOWNLOAD_SHARE") or not shell.contains("downloading the city"):
+		bad.append("tools/web-shell/index.html missing continuous DOWNLOAD_SHARE progress bar")
+
+	_check(S, bad.is_empty(), "; ".join(bad))
 
 
 ## --- scenario (T-132 agent slow-mo) ------------------------------------------

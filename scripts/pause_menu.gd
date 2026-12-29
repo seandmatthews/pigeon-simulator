@@ -36,8 +36,9 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
-		toggle()
-		get_viewport().set_input_as_handled()
+		if not locked:
+			toggle()
+			get_viewport().set_input_as_handled()
 		return
 	if not is_open:
 		return
