@@ -107,7 +107,7 @@ const MOBILE_STREAM_INSTANCES := 8
 ## Pool of stream nodes / areas: one per slot plus the handover twin.
 const STREAM_POOL := 24
 
-## The column's look (T-329): warm streamers winding up around the axis, along
+## The column's look (T-329): white streamers winding up around the axis, along
 ## the path the bird itself rides, inside one soft shaft of light. One draw per
 ## column: every instance is the same strip, and the shader bends it. Instance 0
 ## is the shaft, the rest are streamers.
@@ -128,8 +128,8 @@ uniform float seed_phase = 0.0;
 uniform float column_top = 200.0;
 uniform float rise_speed = 8.0;
 uniform float life_strength = 1.0;
-uniform vec3 core_tint : source_color = vec3(1.0, 0.97, 0.74);
-uniform vec3 rim_tint : source_color = vec3(1.0, 0.70, 0.16);
+uniform vec3 core_tint : source_color = vec3(1.0, 1.0, 1.0);
+uniform vec3 rim_tint : source_color = vec3(0.80, 0.90, 1.0);
 
 const float STREAMER_LENGTH = 80.0; // Metres of height one streamer spans.
 const float TURN = 0.114; // Radians per metre climbed: one lap in 55 m, as the ride flies it.
