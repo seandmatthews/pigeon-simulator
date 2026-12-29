@@ -312,6 +312,7 @@ func _ready() -> void:
 	pause_menu.restart_requested.connect(restart_run)
 	pause_menu.menu_requested.connect(_to_menu)
 	pause_menu.quit_requested.connect(_quit)
+	game_over_screen.continue_requested.connect(continue_after_victory)
 	game_over_screen.restart_requested.connect(restart_run)
 	game_over_screen.menu_requested.connect(_to_menu)
 	## (T-129) The boot: main.tscn's City holds its generate and its spawners
@@ -1397,6 +1398,19 @@ func _on_favor_maxed() -> void:
 	game_over_screen.open_victory(Game.score, Game.high_score,
 			Game.tourist_hits, Game.car_hits, Game.favor, Game.record_beaten,
 			_compose_class_split()) ## (T-151) The split lands before the Favor total.
+
+
+## (T-344) Dismisses the victory screen and resumes the same run in place:
+## score, favor, hits, hunger and flight state stand untouched, PauseMenu
+## unlocks, and `_run_ended` clears so a later starvation still ends the run
+## cleanly. `Game.favor_maxed_emitted` remains latched so victory fires once.
+func continue_after_victory() -> void:
+	if not game_over_screen.is_open or not Game.favor_maxed_emitted:
+		return
+	game_over_screen.close()
+	get_tree().paused = false
+	pause_menu.locked = false
+	_run_ended = false
 
 
 ## In-place fresh run (T-010): zeroes the autoload state, regenerates the SAME

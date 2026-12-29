@@ -16,6 +16,7 @@ extends CanvasLayer
 ## ends. The screen therefore opens deaf: nothing answers for `input_lockout`
 ## seconds, and flap only counts as "fly again" once it has been seen released.
 
+signal continue_requested
 signal restart_requested
 signal menu_requested
 
@@ -42,11 +43,13 @@ const STARVED_DIM := Color(0.12, 0.02, 0.02, 0.7)
 ## Direct child (no unique name — PauseMenu's sibling `Dim` would collide on
 ## the shared one).
 @onready var dim_rect: ColorRect = $Dim
+@onready var continue_button: Button = %ContinueButton
 @onready var again_button: Button = %AgainButton
 @onready var menu_button: Button = %MenuButton
 
 var is_open: bool = false
 
+var _is_victory: bool = false
 var _lockout_left: float = 0.0 ## Seconds until the screen answers at all.
 var _flap_armed: bool = false ## True once flap was seen released after the lockout.
 
@@ -74,6 +77,7 @@ func _process(delta: float) -> void:
 
 
 func _set_buttons_enabled(enabled: bool) -> void:
+	continue_button.disabled = not enabled
 	again_button.disabled = not enabled
 	menu_button.disabled = not enabled
 
@@ -103,6 +107,7 @@ func open_victory(score: int, high_score: int, tourist_hits: int, car_hits: int,
 func _open(score: int, high_score: int, tourist_hits: int, car_hits: int,
 		beaten: bool, victory: bool, favor: int, class_split: String = "") -> void:
 	is_open = true
+	_is_victory = victory
 	visible = true
 	get_tree().paused = true
 	Sfx.play_ending("stinger_win" if victory else "stinger_lose") ## (T-123) The ending finally sounds.
@@ -111,6 +116,7 @@ func _open(score: int, high_score: int, tourist_hits: int, car_hits: int,
 	title_label.text = VICTORY_TITLE if victory else STARVED_TITLE
 	dim_rect.color = victory_dim if victory else STARVED_DIM
 	victory_note.visible = victory
+	continue_button.visible = victory
 	if victory:
 		breakdown_label.text = "Tourists splatted: %d    Cars splatted: %d%s    Favor: %d" % [
 				tourist_hits, car_hits, class_split, favor]
@@ -127,6 +133,7 @@ func _open(score: int, high_score: int, tourist_hits: int, car_hits: int,
 ## Closes the screen; the caller owns the pause state (restart_run unpauses).
 func close() -> void:
 	is_open = false
+	_is_victory = false
 	visible = false
 	set_process(false)
 
@@ -134,7 +141,11 @@ func close() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_open or _lockout_left > 0.0:
 		return
-	if (_flap_armed and event.is_action_pressed("flap")) \
+	if _is_victory and (event.is_action_pressed("pause") \
+			or event.is_action_pressed("ui_cancel")):
+		get_viewport().set_input_as_handled()
+		continue_requested.emit()
+	elif (_flap_armed and event.is_action_pressed("flap")) \
 			or event.is_action_pressed("restart"):
 		restart_requested.emit()
 		get_viewport().set_input_as_handled()
@@ -144,6 +155,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Button plumbing — the .tscn connections land here.
+func _on_continue_pressed() -> void:
+	if _is_victory:
+		continue_requested.emit()
+
+
 func _on_again_pressed() -> void:
 	restart_requested.emit()
 

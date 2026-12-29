@@ -432,6 +432,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_world_edge_fog_pins) ## T-330 — the haze is complete before the town stops being drawn or loaded.
 	await _run_scenario(_scenario_terrain_depth_stability_pins) ## T-342 — WebGL2 terrain depth stability: near plane >= 0.25, subdivided ground plate, staggered landcover kind heights, and non-coplanar campus slab/plaza.
 	await _run_scenario(_scenario_roof_flicker_stability_pins) ## T-343 — roof-top depth stability: MATTE_CODE cornice/parapet top-face bias, FACADE_CODE per-roof seed bias, alpha-flagged Dress/DowntownFabric cornices, and distinct multi-part q seeds.
+	await _run_scenario(_scenario_continue_after_victory) ## T-344 — victory screen's "Keep playing (Esc)" resumes the run in place, never re-triggers victory, and still allows later starvation and clean restart.
 	await _run_scenario(_scenario_streamed_chunks_unload) ## T-328 — the web build drops far chunks and takes them back unchanged.
 	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
 	await _run_scenario(_scenario_ames_window_budget) ## T-228 — progressive chunk streaming: spawn-ring boot, flight-approach mounts, SHA-256 refusal, desktop resident unchanged.
@@ -29504,6 +29505,84 @@ func _scenario_roof_flicker_stability_pins() -> void:
 		bad.append("multi-part q wing seeds did not separate (%.3f, %.3f, %.3f)" % [s0, s1, s2])
 	print("SIM DATA %s: cornice_a=%.2f q_seeds=(%.3f,%.3f,%.3f)" % [
 			S, AmesWorld.FABRIC_CORNICE_COLOR.a, s0, s1, s2])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-344) Keep playing after winning: victory shows ContinueButton, Esc / button
+## after lockout resumes the exact run (score/favor/hits/hunger intact, unpaused,
+## PauseMenu unlocked), re-hitting favor_max does not re-open victory, and later
+## starvation opens STARVED! with ContinueButton hidden.
+func _scenario_continue_after_victory() -> void:
+	const S := "continue_after_victory"
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var bad := PackedStringArray()
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(6500.0, 0.0, 6500.0)
+	add_child(main_game)
+	var hover: Vector3 = main_game.city.to_local(main_game.city.spawn_point) \
+			+ Vector3(0.0, 60.0, 0.0)
+	main_game.player.reset_flight(hover)
+	await _wait_frames(4)
+	var screen: GameOverScreen = main_game.game_over_screen
+	var pause_menu: PauseMenu = main_game.get_node("PauseMenu")
+	Game.add_tourist_hit(Vector3.ZERO)
+	var score_at_win := Game.score
+	Game.favor = Game.favor_max - Game.favor_visitor_car_splat
+	Game.splat_favor(CitizenClass.Kind.VISITOR, true)
+	if not screen.is_open or not get_tree().paused:
+		bad.append("victory did not open paused score screen")
+	if not screen.continue_button.visible or not screen.continue_button.disabled:
+		bad.append("ContinueButton visible=%s disabled=%s inside lockout" % [
+				str(screen.continue_button.visible), str(screen.continue_button.disabled)])
+	## Pressing Esc inside lockout must NOT dismiss the celebration.
+	var esc_down := InputEventAction.new()
+	esc_down.action = "pause"
+	esc_down.pressed = true
+	Input.parse_input_event(esc_down)
+	await get_tree().process_frame
+	if not screen.is_open:
+		bad.append("Esc inside lockout dismissed victory screen")
+	var lockout_frames := ceili(screen.input_lockout * 60.0) + 4
+	for _i in lockout_frames:
+		await get_tree().process_frame
+	if screen.continue_button.disabled:
+		bad.append("ContinueButton stayed disabled after lockout")
+	## Pressing Esc after lockout resumes the run without opening PauseMenu.
+	Input.parse_input_event(esc_down)
+	await get_tree().process_frame
+	if screen.is_open or get_tree().paused or pause_menu.is_open or pause_menu.locked:
+		bad.append("Esc after lockout did not resume cleanly (open=%s paused=%s pmenu=%s locked=%s)" % [
+				str(screen.is_open), str(get_tree().paused),
+				str(pause_menu.is_open), str(pause_menu.locked)])
+	if Game.score != score_at_win or Game.favor != Game.favor_max or Game.tourist_hits != 1:
+		bad.append("continued run lost state (score=%d favor=%d hits=%d)" % [
+				Game.score, Game.favor, Game.tourist_hits])
+	## Further scoring works and re-hitting favor_max does NOT re-trigger victory.
+	Game.add_car_hit(Vector3.ZERO)
+	Game.add_favor(-10)
+	Game.add_favor(20)
+	if screen.is_open or get_tree().paused or Game.score <= score_at_win:
+		bad.append("post-victory play broke (open=%s score=%d)" % [str(screen.is_open), Game.score])
+	## Starving later still ends the run in STARVED! with ContinueButton hidden.
+	Game.hunger.game_over.emit()
+	if not screen.is_open or screen.title_label.text != GameOverScreen.STARVED_TITLE \
+			or screen.continue_button.visible:
+		bad.append("later starvation failed (open=%s title='%s' cont_vis=%s)" % [
+				str(screen.is_open), screen.title_label.text, str(screen.continue_button.visible)])
+	for _i in lockout_frames:
+		await get_tree().process_frame
+	Input.parse_input_event(esc_down)
+	await get_tree().process_frame
+	if not screen.is_open:
+		bad.append("Esc resumed from STARVED! screen")
+	main_game.restart_run()
+	if screen.is_open or get_tree().paused or Game.favor_maxed_emitted:
+		bad.append("restart after continued run did not re-arm cleanly")
+	main_game.free()
+	Game.hunger.player = null
+	Game.reset_run()
+	get_tree().paused = false
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 
