@@ -21,3 +21,23 @@
 
 # Shell scripts must stay LF everywhere — CRLF breaks bash (deploy script)
 *.sh text eol=lf
+
+# The Ames data pack must survive checkout BYTE-identically — the T-171
+# gate re-runs tools/ames_distill.py and compares bytes against this file
+# (the distiller writes LF; autocrlf=true would otherwise check it out CRLF)
+data/ames/ames_core.json text eol=lf
+
+# The Ames chunk bake must survive checkout BYTE-identically — the T-172
+# determinism gate compares SHA-256s of these files against the committed
+# manifest (the bake writes LF; autocrlf=true would otherwise break the hash
+# on the next checkout)
+data/ames/chunks/*.json text eol=lf
+
+# The Ames pack's binary runtime cache (T-295) is generated too: Godot writes
+# it on the box (tools/bake_pack_cache.gd) and it must survive checkout
+# byte-identical - the Gate 1b row pack_cache compares its bytes.
+data/ames/ames_core.bin binary
+
+# Baked by tools/bake_chunk_records.tscn; the Gate 1b row
+# streamed_world_matches compares its bytes.
+data/ames/chunk_records.bin binary

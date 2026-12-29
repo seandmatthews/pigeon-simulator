@@ -40,6 +40,20 @@ and license as metadata.
 | assets/third-party/quaternius/base_character.glb | "Universal Base Characters Kit" by Quaternius — https://quaternius.itch.io/universal-base-characters (rigged character with the Universal Animation Library clips; imported LIVE via `tools/import_people_rig.gd` — skeleton, per-part skinned meshes and the six whitelisted clips ship; the banned death/hit clips are removed at import and exist nowhere in the packed game). See LICENSE.txt in the same folder. | CC0 |
 | assets/third-party/kenney/carkit/sedan.glb + Textures/colormap.png | "Car Kit" (3.1) by Kenney — https://kenney.nl/assets/car-kit (sedan variant + shared colormap; LICENSE.txt alongside) | CC0 |
 
+**The player pigeon** is the project's own work: `tools/build_pigeon.py`
+builds `assets/models/pigeon/pigeon.glb` (mesh, plumage texture, rig and clips)
+in Blender from code alone. It reads no input asset, so no third-party license
+applies.
+
+## Fonts (T-197)
+
+One bundled typeface for the in-world signs (`scripts/sign_text.gd`). Its
+full license text ships beside it at `assets/fonts/OFL.txt`.
+
+| Asset | Source | License |
+| ----- | ------ | ------- |
+| assets/fonts/oswald_variable.ttf | "Oswald" by The Oswald Project Authors — https://github.com/googlefonts/OswaldFont (variable weight axis; shipped as downloaded from the google/fonts repo) | SIL Open Font License 1.1 |
+
 ## Generated in-house (T-123)
 
 Synthesized from scratch by `tools/gen_sfx.py` (sines + shaped noise, no
@@ -48,10 +62,12 @@ restrictions at all.
 
 | Asset | What |
 | ----- | ---- |
-| assets/generated/coo_idle.wav | Grounded idle coo (two soft hoots) |
-| assets/generated/coo_waddle.wav | Waddling coo (single hoot) |
-| assets/generated/coo_smug.wav | Post-splat smug coo (rising three hoots) |
-| assets/generated/splat_2.wav | Splat variant (wet, low thump) |
-| assets/generated/splat_3.wav | Splat variant (sharp, bright) |
-| assets/generated/stinger_win.wav | Victory stinger (major arpeggio) |
-| assets/generated/stinger_lose.wav | Starvation sting (descending minor) |
+| assets/generated/coo_idle.ogg | Grounded idle coo (two soft hoots) |
+| assets/generated/coo_waddle.ogg | Waddling coo (single hoot) |
+| assets/generated/coo_smug.ogg | Post-splat smug coo (rising three hoots) |
+| assets/generated/splat_2.ogg | Splat variant (wet, low thump) |
+| assets/generated/splat_3.ogg | Splat variant (sharp, bright) |
+| assets/generated/stinger_win.ogg | Victory stinger (major arpeggio) |
+| assets/generated/stinger_lose.ogg | Starvation sting (descending minor) |
+| assets/generated/swan_hiss.ogg | Swan's warning hiss |
+| assets/generated/swan_honk.ogg | Swan's honk as its blow lands |

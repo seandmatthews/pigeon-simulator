@@ -1,314 +1,170 @@
 # AGENTS.md
 
-Guidance for AI agents (and humans) working in this repo. Read this before making
-changes, and follow [`VERIFICATION.md`](VERIFICATION.md) before calling any change done.
+Instructions for working in this repo. [`VERIFICATION.md`](VERIFICATION.md) says how to
+prove a change works.
 
-## What this project is
+**This file and VERIFICATION.md hold instructions, not history.** Measurements, dates,
+rationale and "what landed" go in the ticket; how a check works goes in a comment beside
+the check. Edit these two files only when an instruction changes, and replace text rather
+than append to it. Keep each under 200 lines. This overrides any prompt that says to log
+a feature here.
 
-**Pigeon Simulator** — a third-person 3D flight game in Godot. You are a pigeon in a
-city: eat bread to survive, and earn points by pooping on tourists and their cars.
-Design rationale lives in [`docs/DESIGN.md`](docs/DESIGN.md); work is tracked in
-[`docs/tickets/`](docs/tickets/README.md).
+## The project
 
-## Stack & tooling
+Pigeon Simulator: a third-person flight game in Godot 4.7, set in a true-scale Ames, Iowa.
+Eat bread to survive, poop on visitors and their cars, win the town's favor.
 
-- **Engine:** Godot 4.7, standard build (no .NET). Language is GDScript 2.0 — no C#, no GDExtension.
-- **Editor binary:** `~/bin/Godot_v4.7.2-stable_win64.exe` (the `_console.exe` variant is
-  better for terminal/headless runs). Not on PATH by default.
-- **Version control:** git. Never commit `.godot/`. Do commit the `*.import` and `*.uid`
-  files Godot generates next to assets and scripts.
-- **Addons/plugins:** don't add any without agreeing with the user first.
+- Design: [`docs/DESIGN.md`](docs/DESIGN.md) · Phases: [`docs/ROADMAP.md`](docs/ROADMAP.md)
+- Work: [`docs/tickets/`](docs/tickets/README.md) · Owner playtests: [`docs/PLAYTEST.md`](docs/PLAYTEST.md)
+- `ames/campaign` is the integration branch; `main` is what production deploys from.
 
-## Layout
+## Three hard rules
+
+### 1. Godot runs on the basement box, never on this desktop
+
+No window, no hidden session, no headless process, no editor. The local Godot binary and
+the godot-mcp editor bridge belong to the owner. Go through the door, from the checkout
+root in Git Bash:
+
+| Command | Does |
+| ------- | ---- |
+| `python tests/tools/box.py sync` | ships the working tree (uncommitted edits included) to `~/lanes/<checkout>/` and imports it |
+| `python tests/tools/box.py godot -- <args>` | syncs, then runs Godot there; `--no-sync` before `--` skips the sync |
+| `python tests/tools/box.py run -- <command>` | runs anything else in the lane |
+| `python tests/tools/box.py pull <path> [local]` | copies one file back |
+| `python tests/tools/box.py gate <ref>` | runs all gates on a **pushed** ref |
+
+- If the box is unreachable, say so and stop. A local run is never the fallback.
+- `--local` on `pilot.py` is the owner's opt-in; pass it only when asked for that session.
+- `run` with a POSIX path such as `/tmp/x` needs `MSYS_NO_PATHCONV=1` in front.
+- The box is shared: stop your sessions, clean up your lanes, and never touch its
+  `user://` data. Rendered runs take a GPU lock, so a leaked session blocks Gate 2.
+
+### 2. Agents never make the game audible
+
+Runs from source boot silent; exported builds boot with sound.
+
+- Never pass `--sound` or set `PIGEON_SOUND=1`. Leave the existing mute guards in place.
+- Before starting a run on the hosted build, tick Settings → Muted on the title screen,
+  and untick it when you finish.
+- Verify audio through `Sfx.played_counts`, bus flags and stream state. Anything that
+  needs ears is an owner playtest line.
+
+### 3. Protect the repo and the owner's accounts
+
+- Never commit `.godot/`, `.env.deploy*`, `addons/godot_mcp/` or `.zcode/`. Do commit
+  generated `*.import` and `*.uid` files.
+- The GitHub repo is public. Check an asset's license allows redistribution before
+  committing it, and log it in `assets/CREDITS.md`.
+- No new addons without the owner's agreement.
+
+## Where things are
 
 ```
-project.godot   engine config: input actions, physics layer names, main scene
-scenes/         .tscn files, snake_case, one gameplay entity per scene
-scripts/        .gd files, snake_case
-tests/          headless sim harness (VERIFICATION.md Gate 1b)
-assets/         art / audio / fonts; third-party credits in assets/CREDITS.md
-tools/          owner ops scripts (web deploy: tools/deploy-web.sh)
-docs/           DESIGN.md and tickets/
+scenes/ scripts/     one scene + script per gameplay entity, snake_case
+scripts/game.gd      autoload: score, combo, favor, hunger, settings
+scripts/main.gd      wires player, world and HUD; restart and win/lose flow
+scripts/ames_world.gd   the world at runtime: loads chunks, mounts landmarks
+scripts/ames_baker.gd   offline: data pack -> chunks
+data/ames/           ames_core.json (data pack) and chunks/ (bake output)
+tests/               sim harness, autoplay, capture recorder; tests/tools/ has the box + pilot CLIs
+tools/               distill, bake, deploy, gate runner
+docs/references/     research and ticket evidence
 ```
+
+**World data is generated; never hand-edit `data/ames/`.** Change the generator, then run
+`python -I tools/ames_distill.py` (survey → pack) and/or `--headless --path . --script
+tools/bake_ames_chunks.gd` through `box.py godot` (pack → chunks). The bake writes in the
+lane: tar `data/ames/chunks` there with `run`, `pull` the archive, unpack it here. After a
+re-distill also `--script tools/bake_pack_cache.gd` the same way (pack → `ames_core.bin` and
+web `ames_runtime.bin`) and `pull` both files. After any chunk bake, or a
+change to a hero building's roof, run `res://tools/bake_chunk_records.tscn` through `box.py
+godot` and `pull` `data/ames/chunk_records.bin`: web placement reads it.
+
+`city.gd` / `city.tscn` are the retired procedural city. `AmesWorld extends City` still
+uses them as its interface; add nothing new there.
 
 ## Conventions
 
-### GDScript
-- **Tabs** for indentation. snake_case for files, functions and variables; PascalCase
-  for node names inside scenes.
-- Static typing wherever the language allows (`var speed: float`, `-> void`, typed signals).
-- Use `##` docstrings on scripts and non-obvious functions.
-- Node access: `@onready var label := %StatsLabel` with "unique name in owner" set on the
-  target node. Avoid `get_node("A/B/C")` chains into other nodes' subtrees.
-- Prefer composition (child nodes + signals) over deep inheritance.
-- Game-wide state (score, hunger, settings) belongs in autoload singletons under
-  `scripts/` — add one only when a ticket calls for it; don't stash globals on `Main`.
+**GDScript** — tabs; snake_case files, functions and variables; PascalCase node names;
+static types everywhere the language allows; `##` docs on scripts and non-obvious
+functions. Reach nodes with `@onready var x := %UniqueName`, not paths into other
+subtrees. Prefer child nodes and signals to inheritance. Game-wide state goes in the
+existing autoloads; add another only if a ticket calls for it.
 
-### Input
-- All input actions are declared in `project.godot` under `[input]` and referenced by
-  name only (`Input.is_action_pressed("flap")`). Never use raw keycodes in scripts.
-- Current actions: `flap` (Space), `poop` (F), `pitch_up`/`pitch_down` (W/S),
-  `turn_left`/`turn_right` (A/D), `boost` (Shift), `pause` (Esc).
-- Adding or changing an action requires updating the controls tables in `README.md`
-  and `VERIFICATION.md` in the same change.
+**Comments** say what the code does and why it must be so. Ticket history stays in the ticket.
 
-### Physics
-- Use the named collision layers from `project.godot` and set **layer and mask**
-  deliberately on every physics body:
-  1 `world` · 2 `player` · 3 `npc` · 4 `vehicle` · 5 `pickup` · 6 `projectile`
+**Input** — declare actions in `project.godot` and refer to them by name, never by
+keycode. A new or changed action also updates the controls table in `README.md`.
 
-### Scenes
-- New entity → new scene + its script (`scenes/tourist.tscn` + `scripts/tourist.gd`).
-- Keep `.tscn` files hand-editable: translation-only transforms are fine in the file;
-  do rotations in `_ready()`/scripts (the Sun in `main.gd` shows the pattern) so
-  scene files stay free of hand-computed basis matrices.
+**Physics** — set layer *and* mask deliberately on every body: 1 `world`, 2 `player`,
+3 `npc`, 4 `vehicle`, 5 `pickup`, 6 `projectile`, 7 `flora` (solid to the bird only),
+8 `water` and 9 `updraft` (triggers only the bird sees).
 
-## Agent play: godot-mcp (eyes-on verification)
+**Scenes** — keep `.tscn` files hand-editable: translations only; do rotations in `_ready()`.
 
-An MCP server lets agents launch the game, inject input, and capture screenshots.
-Wiring lives in `.zcode/config.json` (`godot` → `http://127.0.0.1:9090/mcp`), the
-editor-side pieces in `addons/godot_mcp/` (editor plugin + the `MCPRuntimeProbe`
-autoload — the probe no-ops outside debug sessions, leave both in place).
+**Meshes and colors** — wind triangles clockwise seen from outside (Godot's front face).
+Shader and instance colors are linear; authored hex values are sRGB, so convert them.
 
-- **Shared server first.** The server is shared with the cozy-carnival suite and
-  lives in that sibling checkout — this repo deliberately names no foreign path
-  (the suite was renamed once already). If port 9090 isn't answering, start it
-  before opening the editor:
-  `cmd //c .zcode/tools/serve-godot-mcp.cmd` (run it in the background; it
-  resolves the suite — `GODOT_MCP_REPO` env var or sibling probe — and keeps the
-  suite's identity-checked shared server. If the suite's packaged launcher dies
-  silently, as it does as of 2026-10-12, the wrapper falls back to a direct
-  `python -m` start that the suite's port checker still classifies as OURS).
-  Idempotent. Editor bridge: `ws://127.0.0.1:9080`.
-- **One editor per bridge.** Open this project's editor
-  (`~/bin/Godot_v4.7.2-stable_win64.exe --path . --editor`) and preflight with
-  `godot_get_server_info` before any runtime tool — if `bridge_connected` is false,
-  the tool is talking to nobody (or another project).
-- **A fresh MCP session has only core+inspection.** Enable what the session needs
-  once: `godot_enable_toolset` with category `runtime`, `input`, `testing` (and
-  `editor` for editor screenshots).
-- **Play loop:** `godot_runtime_play_scene` (e.g. `res://scenes/menu.tscn`) →
-  `godot_runtime_capture_game_screenshot` → input → screenshot → … →
-  `godot_runtime_stop_scene`.
-- **Input must be press+release pairs.** A lone `pressed=true` may never complete
-  (the focused button waits for release). Use `godot_input_play_sequence` with a
-  down event and an up event ~120 ms apart; confirm delivery via
-  `godot_input_get_stats` (`injected` count). This is how the title screen's Space
-  shortcut was proven to start a run.
-- **Gameplay input is action events, not raw keys.** The movement bindings use
-  *physical* keycodes, which synthesized `{"type":"key"}` events don't carry —
-  a raw W press moves nothing. Use `{"type":"action","action":"pitch_up"}`-style
-  events for in-game driving; raw keys only reach menus (Space works either way).
-- **Known defects (2026-09-17, from the cozy-carnival suite):** screenshots can wedge
-  after game events — capture first, and restart the play session if one times out;
-  `monitor_property` sampling pauses the SceneTree and drops injected input — arm it
-  while idle and never interleave with input. Bridge acting up: run
-  `../cozy-carnival/tools/port-doctor.cmd`; ports are identity-checked, a SQUAT is a
-  foreign process, not our server.
-- **More defects (2026-10-12 session, 3 runs / 120 injected events):** any capture
-  wedges while the SceneTree is *paused* — the game-over screen pauses the tree
-  (`game_over_screen.gd`), so death screenshots time out every time. Grab the
-  window at the OS level instead:
-  `powershell -File ../cozy-carnival/tools/window-shot.ps1 "Pigeon Simulator (DEBUG)" out.png`.
-  After the menu→main scene swap, `godot_runtime_get_game_scene_tree` and
-  `is_playing`'s scene field can serve stale data (they kept reporting
-  `menu.tscn` mid-run) — trust screenshots over them.
+**Tests** — assert behavior and invariants. Pin an exact count only when that number is
+itself the requirement.
 
-Without the bridge (headless CI), `tests/` Gate 1b still works — the MCP path is
-for the eyes-on human-judgement gate (feel, look, sound).
+## Playing the game: the pilot harness
 
-## Agent play: pilot harness (standalone, multi-instance)
+Sessions run on the box, are isolated by id, and can overlap.
 
-For gameplay verification — and always when more than one agent needs to play at
-the same time — use the standalone pilot harness instead of the editor bridge
-(editor play sessions freeze during real gameplay, and the bridge is one-editor-
-only). Sessions are isolated by id, need no ports, and scale with CPU/GPU only:
+If you have the `pigeon_*` tools (`tests/tools/pilot_mcp.py`), use those: one call presses, advances
+the frozen world, and returns readings and a picture. Otherwise, or for anything they lack:
 
 ```bash
-python tests/tools/pilot.py start --session <your-unique-id>   # boots menu.tscn, hidden off-screen (T-170)
-python tests/tools/pilot.py wait  --session <id> --scene Menu  # Menu → Main after Space
+python tests/tools/pilot.py start --session <unique-id>      # syncs, boots the title screen
 python tests/tools/pilot.py send  --session <id> '{"key":"Space","frames":2}'
+python tests/tools/pilot.py wait  --session <id> --scene Main
 python tests/tools/pilot.py send  --session <id> '{"action":"flap","frames":7}'
-python tests/tools/pilot.py send  --session <id> '{"dev":"hunger_lock"}'    # dev verbs: freeze the
-python tests/tools/pilot.py send  --session <id> '{"dev":"hunger_refill"}'  #   survival clock (refill to max),
-python tests/tools/pilot.py send  --session <id> '{"dev":"hunger_unlock"}'  #   then resume the drain
-python tests/tools/pilot.py send  --session <id> '{"dev":"freeze_traffic","on":true}'  # verb pack: hold every car,
-python tests/tools/pilot.py send  --session <id> '{"dev":"spawn_car"}'      #   spawn one NEAR the pigeon (ack names node + p),
-python tests/tools/pilot.py send  --session <id> '{"dev":"teleport","x":<p.x>,"y":<p.y+1.6>,"z":<p.z>}'  #   hop onto THAT car (read p off the ack),
-python tests/tools/pilot.py send  --session <id> '{"dev":"car_blinker","side":"left","on":true}'  #   force ITS lights (the ack's car must equal the spawn node),
-python tests/tools/pilot.py send  --session <id> '{"dev":"teleport","x":<p.x>,"y":<p.y+9.0>,"z":<p.z-9.0>,"yaw_deg":180}'  #   pose overhead, then `shot`
-python tests/tools/pilot.py send  --session <id> '{"dev":"call","node":"Game.hunger","method":"eat","args":[10.0]}'  # call verb: ONE method on ONE node (see the fence below)
-python tests/tools/pilot.py state --session <id>               # last world-state JSONL line
-python tests/tools/pilot.py events --session <id> --tail 20    # what happened
-python tests/tools/pilot.py shot  --session <id>               # OS grab of that window
-python tests/tools/pilot.py stop  --session <id>               # graceful quit
-python tests/tools/pilot.py list / clean                       # fleet overview / sweep dead dirs
+python tests/tools/pilot.py state --session <id>             # world state; `events --tail 20` for events
+python tests/tools/pilot.py shot  --session <id>             # PNG lands in .captures/session_<id>/
+python tests/tools/pilot.py fetch --session <id> --last 12   # newest frame PNGs
+python tests/tools/pilot.py stop  --session <id>             # always
 ```
 
-- **One session id per agent, unique while you live.** Your channel is
-  `.captures/session_<id>/` (state/events JSONL + frame PNGs + the command
-  queue); nobody else's commands can reach your instance. `start` refuses an id
-  owned by a live process — pick a fresh one rather than reusing.
-- **Session defaults are safe for fleets:** muted audio, high-score persistence
-  OFF (`--sound` / `--persist` to opt in), frame PNGs every 0.2 s (`--images
-  off|N`; they run 10–20 MB/s per session, so `clean` once reviewed). The title
-  screen to run transition is `{"key":"Space"}` — real key events reach menus,
-  action commands (`flap`, `poop`, …) only reach gameplay.
-- **Sessions never steal the desktop (T-170).** The default launch hides the
-  window: the recorder flags it no-activate, moves it fully off-screen and
-  re-lights it unactivated a moment after boot (a sub-second blip at the
-  cascade corner before the hide is unavoidable — the engine shows the window
-  before autoloads run; a `pilot_window_hidden` event acks the resolved
-  position). The window keeps its taskbar button but never appears on screen
-  and never takes focus. Nothing an agent needs cares: frame PNGs, `shot`
-  (PrintWindow, fresh off-screen) and channel input all work unfocused. Eyes-on
-  sessions opt back in with `--shown` (visible cascade window, focusable); a
-  visible window at a specific spot is `--shown --pos=X,Y` (argparse needs the
-  `=` form for negative coordinates).
-  `python tests/tools/pilot.py focuscheck` re-proves the whole contract on
-  Windows (boots a hidden + a `--shown` session, checks placement/foreground/
-  ack/capture/input, stops both, exit 0/1).
-- **`--time-scale 0.1` slows the world, not the frames (T-132).** Sets
-  `Engine.time_scale` (clamped to [0.01, 1.0], default off): every delta,
-  timer and tween runs scaled, so your seconds-per-decision latency buys 10×
-  the game time at 0.1× — line up dives instead of recovering from them. The
-  flight model per game-second is unchanged. Three slow-mo realities the
-  dogfood paid for: the PNG stream timer is a *scaled* Timer (a "0.5 s" stream
-  delivers every 0.5 game-seconds — 5 wall-s at 0.1×; game-time sampling
-  density is unchanged, and `shot` is an instant unscaled eye); command
-  `frames` are wall ticks, so at 0.1× a `{"frames":600}` hold takes 10 wall-s
-  and a fat queue of steering holds executes minutes of stale geometry — pace
-  one batch at a time; and the hunger clock runs on game time, so a session at
-  0.1× has ~60 wall-min per run before starvation. Working presets: 0.1 for
-  precision maneuvers, 0.02 for near-turn-based staging.
-- **Command files are consumed-and-deleted** by the game oldest-first; queue
-  several in one file by passing multiple JSON lines. `state`'s `scene` field
-  drives `wait` (`Menu`, `Main`).
-- **Dev verbs — `{"dev":...}` lines (T-167).** `hunger_lock` freezes the whole
-  survival clock (drain and flap heat — the bar and the HUD just sit), so an
-  investigation session stops dying at the ≈3.7-min starvation ceiling and the
-  0.1× ~60 wall-min budget; `hunger_refill` refills to max (prevention, not
-  revive — it does NOT clear an already-fired game over); `hunger_unlock`
-  resumes the drain. Each success acks a `pilot_dev` event with the verb and
-  the resulting bar; unknown dev verbs log `pilot_dev_unknown`; debug builds
-  only — a release export refuses every verb (`pilot_dev_refused`). The verbs
-  flow while the tree is PAUSED (the recorder is PROCESS_MODE_ALWAYS). This
-  family is the discovery surface for further verbs — they extend
-  `CaptureRecorder._execute_dev`, never bypass it.
-- **Dev verb pack — the starter staging verbs (T-168).** `freeze_traffic`
-  (`{"on":true|false}`) holds EVERY car: route progress, honk clocks and the
-  blinker machine stop, transforms stay put for screenshots, and the
-  spawner's spawn cadence is gated — `on:false` resumes exactly where
-  everything stopped (no re-pathing, no teleports). `spawn_car` stages ONE
-  car near the pigeon through the spawner's own parked spawn path (it joins
-  the managed fleet — cleanup, crosswalk yield, quotas — never an orphan;
-  parked, so it stays put while you stage): the nearest blocks' nearest free
-  curb spot, typically single-digit metres from the pigeon (the round-1
-  review — no spawn band, no sightline gate; a dev spawn is meant to be
-  seen and used). `car_blinker`
-  (`"side":"left"|"right"`, `"on":true|false`) forces the NEAREST car's
-  amber pair solid-lit — the T-162 blinkers ARE the car's lights — and
-  hands control back on `on:false`; it targets whatever car is nearest the
-  pigeon, staged or fleet. `teleport` (`"x"`,`"y"`,`"z"` world coords,
-  optional `"yaw_deg"`) calls `Player.reset_flight`, so the pigeon arrives
-  with zeroed velocity in a hover-friendly glide. Every verb acks a
-  `pilot_dev` event with a machine-checkable payload (`spawn_car`'s node
-  path and fleet size, `teleport`'s resolved position, `car_blinker`'s
-  car/side/on, `freeze_traffic`'s on); refusals (`no_player`, `no_spawner`,
-  `no_car`, `bad_side`, `no_spot`) log `pilot_dev_refused` with the reason.
-  `car_blinker` forces the car NEAREST the pigeon at the moment it fires, so
-  to dress the car `spawn_car` just made, hop onto it first: the spawn ack's
-  `p` is the position — teleport there, THEN blink, and confirm the blink
-  ack's `car` equals the spawn ack's `node` (the round-1 review: blinking
-  from afar forced a nearer fleet car three runs out of three).
-  `car_blinker` `on:false` releases the car THIS SESSION FORCED — remembered
-  at force time, not whatever is nearest later (a stray release refuses with
-  `no_forced` when nothing is forced) — and a forced tell dies with the
-  car's re-staging (recycle re-route and re-park clear it), so T-134/T-162
-  blinker observations stay clean. The owner's staging flow is the lines
-  above in order: freeze, spawn, hop onto the spawn, blink, pose overhead,
-  `shot`.
-- **The call verb — one-hop RPC (T-169).** `{"dev":"call","node":"Game.hunger","method":"eat","args":[10.0]}`
-  invokes ONE method on ONE resolvable node and acks `pilot_call_result`
-  `{node, method, result}` (errors ack `pilot_call_error` `{node, method,
-  error}` — the session continues either way; results are events you read
-  with `pilot.py events`, not values you get back). `node` is an autoload
-  name (`Game`), a dotted path from one (`Game.hunger` — child nodes and
-  node-holding script properties resolve), or a `/root/...` path; no
-  wildcards, no search. Args pass as raw JSON (float/string/bool/null/
-  array/dict) with THE one coercion rule: an array of 2–4 numbers becomes a
-  Vector2/3/4 only when the method's declared parameter type demands it.
-  The channel delivers every JSON number as a float and typed int
-  parameters accept it (the engine converts — `set_blinker_forced [1]`
-  works), as String converts into NodePath/StringName/Color parameters.
-  Arity refuses pre-call in BOTH directions — over the declared total and
-  under the required count (get_method_list's `default_args`; the
-  defaulted tail still fills: `reset_flight [pos]` works) — and unknown
-  node/method/type-mismatch and denylisted aims refuse pre-call too;
-  returns serialize as arrays for math types, `str()` with the type named
-  for everything else. **Read the fence before reaching for it:** this
-  is a remote procedure call, NOT a scripting console — no expression
-  evaluation, no chaining on results (a returned object comes back as inert
-  text), no property writes, no global functions, and the denylist covers
-  Object's whole enumerable WRITE/DISPATCH family, not a point list:
-  everything that dispatches by name (`call`, `callv`, `call_deferred`,
-  `call_thread_safe`, `call_deferred_thread_group`, `propagate_call`,
-  `emit_signal`), everything that writes by property name or path (`set`,
-  `set_deferred`, `set_indexed`, `set_thread_safe`,
-  `set_deferred_thread_group`), the destructive `set_script` (strips a
-  class from a live node), and the teardown `free` / `queue_free` /
-  `_pilot_step` — plus anything resolving inside the CaptureRecorder.
-  Review rounds made the family explicit: round 1 — a
-  `{"method":"call","args":["queue_free"]}` wrap freed the live Game
-  autoload and `propagate_call` on /root reached the recorder itself;
-  round 2 — the `*-thread-safe`/`set_indexed` siblings wrote hunger and
-  dispatched methods past the six, and a null `set_script` stripped a
-  car's script out of the managed fleet. Deliberately NOT denied:
-  `notification`/`notify_*` (int codes, no callable payload — not
-  arbitrary dispatch), `rpc`/`rpc_id`/`rpc_config` (inert here — the
-  engine refuses unconfigured RPCs and this game configures none), and
-  the fixed-purpose config setters (`set_name`, `set_process`, `set_meta`,
-  …) — ordinary one-hop methods. Debug builds only (release refuses
-  behind the `_dev_allowed()` gate); flows while the tree is paused like
-  every dev verb. Loosening any of that is a future owner ticket argued
-  against this written line.
-- **`shot` vs frame PNGs:** `shot` grabs the OS window by its
-  `Pigeon pilot <id>` title (works even with `--images off`); the frame stream
-  is the in-process viewport. Review with `tests/review/summarize.py
-  .captures/session_<id>` and `contact_sheet.py` — both take the session dir.
-- Launch only through `pilot.py` (it warms `.godot/` imports before a fleet and
-  owns the liveness checks); `stop` when done so the desktop doesn't fill with
-  pigeons.
+- Menus react to `key`, gameplay to `action`. Lines in one `send` start on the same tick.
+- `start --images off` saves the box's disk; `--time-scale 0.1` runs in slow motion.
+- For turn-based play send `{"pause":true}`, then queue actions **in the same send** as
+  `{"step":30}`; `{"resume":true}` leaves. Keys sent while paused wait for the next step.
+- The recorder's own `t_ms` is engine time, not wall time. Yaw 0 faces north (−Z).
 
-## Ticket workflow
+Staging verbs, debug builds only. Each logs a `pilot_dev` event, or a refusal with a reason:
 
-- Backlog: `docs/tickets/` — index in `docs/tickets/README.md`, one file per ticket,
-  IDs like `T-004`.
-- Statuses: `todo` → `doing` → `done` (or `blocked`, with a note in the file). Update
-  the status in both the ticket file and the index table.
-- One ticket per change-set; reference the ID in commit messages,
-  e.g. `feat(flight): stall behavior (T-001)`.
-- A ticket is **done** when: all acceptance criteria are checked off, the
-  [`VERIFICATION.md`](VERIFICATION.md) gates pass, and the ticket's status/checkboxes
-  are updated in the same commit.
+| Verb | Effect |
+| ---- | ------ |
+| `{"dev":"hunger_lock"}` / `hunger_unlock` / `hunger_refill` | stop, resume or refill the hunger clock |
+| `{"dev":"teleport","x":0,"y":30,"z":0,"yaw_deg":180}` | move the bird, velocity zeroed |
+| `{"dev":"freeze_traffic","on":true}` | hold every car |
+| `{"dev":"spawn_car"}` | park a car near the bird; the event gives its position |
+| `{"dev":"car_blinker","side":"left","on":true}` | force the nearest car's blinker |
+| `{"dev":"call","node":"Game.hunger","method":"eat","args":[10.0]}` | call one method on one node; the result comes back as a `pilot_call_result` event |
 
-### The ticket loop
+`call` is deliberately fenced: no property writes, no chaining, no dispatch or teardown
+methods. Don't loosen it without an owner ticket. The rules are documented in
+`tests/capture_recorder.gd`, where new verbs also belong (`_execute_dev`).
 
-Work one ticket at a time, in the build order from the backlog index:
+## Tickets
 
-1. Flip the ticket to `doing` in its file and the index table.
-2. Implement it (conventions above).
-3. **Extend `VERIFICATION.md` in the same change-set.** Every feature, input or
-   mechanic that lands gets a matching verification entry: an automated scenario in
-   the sim harness (`tests/`, Gate 1b) where one is possible, otherwise a Gate 3
-   playtest line. Never ship a feature without a way to re-verify it later.
-4. Run the gates from `VERIFICATION.md` and fix until green. Machine-verified
-   acceptance criteria get checked off; anything needing human judgement (feel,
-   look, sound) is recorded in the ticket as a pending human playtest note.
-5. Record tuned values in the ticket, flip it to `done`, commit (one commit per
-   ticket, ID in the message) — then pick the next ticket.
+One file per ticket in `docs/tickets/`, indexed in its `README.md`. Statuses: `proposed`,
+`doing`, `done`, `blocked`, `superseded`. Keep the file and the index row in step.
 
-## Commit style
+1. Set the ticket to `doing`.
+2. Implement it, with a sim scenario in `tests/sim_test.gd` for anything a machine can check.
+3. Run the gates in `VERIFICATION.md` until green.
+4. In the ticket: tick every criterion you proved, note tuned values and evidence. Say
+   plainly what is unproven. A criterion that no longer applies is struck out with a
+   reason, not left blank.
+5. If the owner must judge something, add one line to `docs/PLAYTEST.md`.
+6. Set it to `done` and commit.
 
-Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`) with the ticket ID in
-parentheses. Small, focused commits; never mix a gameplay change with .godot cache junk.
+**A ticket with unexplained empty boxes is not done.** One ticket per commit.
+
+## Commits
+
+Conventional Commits with the ticket ID: `feat(flight): stall behavior (T-001)`. Small and
+focused; the subject line fits in 72 characters and details go in the body.

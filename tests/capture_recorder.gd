@@ -267,13 +267,20 @@ func _physics_process(_delta: float) -> void:
 	## this node processes through pause (ALWAYS), so the countdown runs even
 	## while the tree is frozen and the re-pause lands on the tick the window
 	## ends. One tick of the window is the tick the step command itself ran in.
+	var step_ended := false
 	if _step_active and _step_frames_left > 0:
 		_step_frames_left -= 1
 		if _step_frames_left <= 0:
 			_step_active = false
+			step_ended = true
 			get_tree().paused = true
 	_frame += 1
 	_state_file.store_line(JSON.stringify(_snapshot()))
+	if step_ended:
+		## The state goes out before the event, so whoever waits on the event
+		## (`pilot.py act`) reads the tick the step ended on.
+		_state_file.flush()
+		_log_event("pilot_step_done", {})
 	if _frame % 30 == 0:
 		_state_file.flush()
 		_events_file.flush()
@@ -382,11 +389,13 @@ func _pilot_step() -> void:
 				continue
 			var frames := int(cmd.get("frames", 1))
 			if cmd.has("key") or cmd.has("action"):
-				if get_tree().paused:
+				if get_tree().paused and not (cmd.has("key") and _menu_accepting_keys()):
 					## Frozen: defer, don't drop. A press made now lands on a
 					## tick the player never processes (is_action_just_pressed
 					## keys off the press tick) and expires unheard — park it
-					## for the first running tick instead.
+					## for the first running tick instead. (T-339) Key events
+					## while Main's title overlay is open still dispatch right
+					## away because TitleLayer runs PROCESS_MODE_ALWAYS.
 					_pending_presses.append(cmd)
 					_log_event("pilot_press_deferred", {"cmd": cmd})
 					continue
@@ -1001,6 +1010,25 @@ func _notification(what: int) -> void:
 			_events_file.flush()
 
 
+## (T-339) True while Main's in-scene title overlay is open and listening for
+## menu keys (`Space` to fly) on a paused tree.
+func _menu_accepting_keys() -> bool:
+	var scene := get_tree().current_scene
+	return scene != null and scene.get("title_open") == true
+
+
+## (T-339) Scene name reported to the pilot stream: Main reports "Boot" while
+## stepped boot runs, "Menu" while the title overlay is up, and "Main" in flight.
+func _reported_scene_name(scene: Node) -> String:
+	if scene == null:
+		return ""
+	if scene.get("title_open") == true:
+		return "Menu"
+	if scene.get("boot_in_progress") == true:
+		return "Boot"
+	return String(scene.name)
+
+
 ## One JSONL line of world state. Positions are absolute; consumers compute
 ## distances themselves so nothing here depends on what the player is near.
 func _snapshot() -> Dictionary:
@@ -1011,7 +1039,7 @@ func _snapshot() -> Dictionary:
 	var out := {
 		"t_ms": Time.get_ticks_msec(),
 		"frame": _frame,
-		"scene": String(tree.current_scene.name) if tree.current_scene != null else "",
+		"scene": _reported_scene_name(tree.current_scene),
 	}
 	if player != null:
 		var yaw_wrapped := wrapf(player.rotation.y, -PI, PI)
@@ -1027,10 +1055,15 @@ func _snapshot() -> Dictionary:
 		}
 		out["poops"] = _collect_poops(player)
 		out["off_world_resets"] = player.get("off_world_resets") ## (T-095) Guard-fire count in the state stream.
+		out["splashes"] = player.get("splashes") ## (T-234) Water touches in the state stream — the pilot repro's counter read.
+		out["updraft"] = snappedf(player.get("updraft_lift"), 0.01) ## (T-262) The column strength the bird stands in — the pilot lift checks read it.
+		out["riding"] = player.get("is_riding_updraft") ## (T-318) The updraft autopilot is flying.
 	if hunger_node != null:
 		out["hunger"] = snappedf(hunger_node.get("value"), 0.01)
 	if game != null:
 		out["score"] = game.get("score")
+		out["favor"] = game.get("favor") ## (T-182) The exploit-probe read: the
+			## live splat grind's favor movement, state-line-visible.
 		out["streak"] = game.get("_streak")
 	var buzz: Array = []
 	out["tourists"] = _collect_tourists(_spawner("TouristSpawner"), buzz)
@@ -1148,6 +1181,19 @@ func _ensure_connections(player: Node) -> void:
 		## logged nothing.
 		_connect_once(player, "off_world_reset",
 				func(from: Vector3): _log_event("off_world_reset", {"p": _v(from)}))
+		## (T-234) The water touch — the splash-and-bounce fired. The pilot
+		## repro reads these off `events` beside the state's `grounded` line.
+		_connect_once(player, "splashed",
+				func(at: Vector3): _log_event("splash", {"p": _v(at)}))
+		## (T-337) A swan's blow landed.
+		_connect_once(player, "struck",
+				func(at: Vector3): _log_event("swan_strike", {"p": _v(at)}))
+	var world: AmesWorld = player.get("water_world") if player != null else null
+	if world != null and not world.swans.is_empty() \
+			and not _connected.has("%d:splatted" % world.swans[-1].get_instance_id()):
+		for swan: Swan in world.swans: ## (T-338) A dropping hit a swan.
+			_connect_once(swan, "splatted",
+					func(s: Swan): _log_event("swan_splatted", {"p": _v(s.global_position), "swan": str(s.name)}))
 	var hunger := get_tree().root.get_node_or_null("Game/Hunger")
 	if hunger != null:
 		_connect_once(hunger, "game_over", func(): _log_event("game_over", {}))

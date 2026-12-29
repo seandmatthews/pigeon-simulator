@@ -1,0 +1,191 @@
+{
+	"aabb": {
+		"max": [
+			1196.829,
+			8.828,
+			-1818.743
+		],
+		"min": [
+			1182.311,
+			0.0,
+			-1840.657
+		]
+	},
+	"ballast_quads": [],
+	"chunk": [
+		4,
+		-8
+	],
+	"colors": {
+		"ballast_quads": [
+			0.545,
+			0.522,
+			0.471
+		],
+		"creek_quads": [
+			0.275,
+			0.4,
+			0.388
+		],
+		"dress": [
+			0.612,
+			0.612,
+			0.58
+		],
+		"ground_quads": [
+			0.486,
+			0.612,
+			0.345
+		],
+		"lane_quads": [
+			0.78,
+			0.7,
+			0.353
+		],
+		"lawn_tris": [
+			0.498,
+			0.671,
+			0.333
+		],
+		"ribbons": [
+			0.471,
+			0.475,
+			0.486
+		],
+		"roofs": [
+			0.549,
+			0.533,
+			0.51
+		],
+		"shore_quads": [
+			0.498,
+			0.671,
+			0.333
+		],
+		"tie_quads": [
+			0.29,
+			0.267,
+			0.227
+		],
+		"trail_quads": [
+			0.725,
+			0.663,
+			0.518
+		],
+		"water_tris": [
+			0.122,
+			0.251,
+			0.361
+		]
+	},
+	"counts": {
+		"ballast_quads": 0,
+		"creek_quads": 0,
+		"crossings": 0,
+		"dress": 0,
+		"ground_quads": 0,
+		"lane_quads": 0,
+		"lawn_tris": 0,
+		"massing": 1,
+		"occluders": 1,
+		"placeholders": 0,
+		"ribbons": 0,
+		"roofs": 1,
+		"shore_quads": 0,
+		"tie_quads": 0,
+		"trail_quads": 0,
+		"trees": 0,
+		"water_tris": 0
+	},
+	"creek_quads": [],
+	"crossings": [],
+	"dress": [],
+	"ground_quads": [],
+	"lane_quads": [],
+	"lawn_tris": [],
+	"massing": [
+		{
+			"a": false,
+			"c": [
+				0.929,
+				0.918,
+				0.886
+			],
+			"d": "residential",
+			"id": "way/1089111016",
+			"p": [
+				1189.57,
+				3.2,
+				-1829.7
+			],
+			"q": [
+				[
+					1189.57,
+					-1829.7,
+					9.99,
+					19.4
+				]
+			],
+			"r": -0.196,
+			"s": [
+				13.6,
+				6.4,
+				20.9
+			],
+			"st": 2,
+			"v": "gable_lo"
+		}
+	],
+	"occluders": [
+		[
+			1186.557,
+			-1840.186,
+			1196.356,
+			-1838.244,
+			1192.583,
+			-1819.214,
+			1182.784,
+			-1821.156
+		]
+	],
+	"placeholders": [],
+	"ribbons": [],
+	"roofs": [
+		{
+			"a": "z",
+			"c": [
+				0.549,
+				0.533,
+				0.51
+			],
+			"id": "way/1089111016",
+			"p": [
+				1189.57,
+				6.4,
+				-1829.7
+			],
+			"r": -0.196,
+			"s": [
+				20.2,
+				10.79,
+				2.428
+			]
+		}
+	],
+	"schema": "ames_chunks/v7",
+	"shore_quads": [],
+	"tie_quads": [],
+	"tile": {
+		"max": [
+			1280.0,
+			-1792.0
+		],
+		"min": [
+			1024.0,
+			-2048.0
+		]
+	},
+	"trail_quads": [],
+	"trees": [],
+	"water_tris": []
+}

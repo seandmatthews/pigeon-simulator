@@ -19,10 +19,11 @@ extends CharacterBody3D
 ## honks once through the etiquette gate (T-166: only near the player, under
 ## the fleet cadence cap) and either commits through a protocol denial whose
 ## node box is actually clear, or steers one careful lateral pass around
-## whatever holds it — a pigeon/tourist body at one cycle, a car-blocker
-## queue from the third (T-134's stagger) — never blind: the pass arms only
-## across a verified shoulder (the oncoming gate and the parked gate), with
-## the aim clamped inside the asphalt. Amber corner
+## what holds it — a pigeon/tourist body (a CAR blocker never arms a pass:
+## cars are solid to each other and a crossing arc would wedge, T-178
+## round 2; the blocked car waits for the ladder and the queue to drain) —
+## never blind: the pass arms only across a verified shoulder (the oncoming
+## gate and the parked gate), with the aim clamped inside the asphalt. Amber corner
 ## blinkers arm `blinker_lead` before the route's next turn and flash at
 ## `blinker_hz` — the splat-planning tell (T-134 §5). Either mode takes a poop
 ## splat through the duck-typed `on_splatted` convention (T-006): the car
@@ -39,6 +40,25 @@ signal route_exhausted(car: Car)
 ## Fired on every splat this car takes — the spawner relays it into the Game
 ## autoload's score table (T-009).
 signal splatted(car: Car)
+
+## (T-178 round 2) Fired when the car has broken against CAR blockers too
+## many times in a row — the solid-fleet world's wedged-car tell: a pass
+## arc (or any physical contact the front zone cannot see) can pin a car
+## with no logic escape, and the owning spawner answers by re-staging the
+## car onto a clear lane point (the reviewer-proven recycle escape,
+## automated).
+signal stuck(car: Car)
+
+## (T-183 round 1) Fired once when the car's origin drops below the ground
+## plate's bottom — the off-world net the player's T-042 guard has and the
+## fleet lacked: the plate is a 1.0 m box with nothing beneath it, so a car
+## staged inside a massing footprint (the churn-replacement defect the T-183
+## review session and the round-1 review both measured live) is depenetrated
+## DOWNWARD through the plate and free-falls below the world — unreachable,
+## and for PARKED cars frozen mid-fall (the physics tick early-returns before
+## gravity ever runs). The spawner answers with the like-for-like swap, so
+## the fleet count and the favor farm's restock stay intact.
+signal fell_out(car: Car)
 
 ## PARKED sits at the curb · TRAFFIC drives its route.
 enum Mode { PARKED, TRAFFIC }
@@ -104,47 +124,66 @@ const STOP_MARGIN := 0.3
 
 @export_group("Pass")
 @export var pass_lookahead: float = 25.0 ## (T-166) Corridor length (m) ahead of the pass origin the shoulder gates scan — ≈ 4 s at cruise 6 m/s.
-@export var box_clear_radius: float = 7.0 ## (T-166) The force-commit's node-box occupancy radius (m) ≈ the box half-diagonal (±5 m both axes): any other fleet car this close holds the break's force-commit arm.
+@export var box_clear_radius: float = 7.0 ## (T-166) The force-commit's node-box occupancy radius (m) ≈ the box half-diagonal (±5 m both axes): any other fleet car this close holds the break's force-commit arm. (T-179) A FLOOR now — the Ames entries' junction stamp (the widest arm's half-width × √2, `_entry_box_radius`) raises it over the real junction extent.
 
 ## (T-166) The fleet-wide patience-honk cadence floor (s), on the fixed physics
 ## clock (`TrafficControl.now` — deterministic under `--fixed-fps 60`): a
 ## patience honk may sound only this long after the previous fleet-wide one.
 ## Near honks set the clock; far honks (already silent) do not.
 const HONK_MIN_FLEET_INTERVAL := 3.0
-## (T-166) The pass aim's ABSOLUTE lane-local lateral bounds (m) — the asphalt
-## clamp. Derived from the street constants (city.gd `road_width` 10.0 →
-## half-width 5.0; `lane_center_off` 1.5 → the lane line sits 1.5 m right of
-## the road centerline; own half-width 0.95; the 0.4 m margin the
-## `pass_clearance` arithmetic already carries): the asphalt's right edge sits
-## 3.5 m right of the lane line (pass center bound 3.5 − 0.95 − 0.4 = 2.15),
-## the left edge 6.5 m left (6.5 − 0.95 − 0.4 = 5.15). No pass aim can leave
-## the asphalt from the clamp alone, whatever the origin's own lane-local
-## offset.
-const PASS_ASPHALT_LEFT := -5.15
-const PASS_ASPHALT_RIGHT := 2.15
-## (T-166) The corridor gates' lateral band (m, lane-local): THIS road's
-## asphalt, from the lane line — the left edge at −(5.0 + 1.5), the right at
-## (5.0 − 1.5). A pass corridor reads only cars ON this road; the raw
-## along-axis projection alone reaches cars on PARALLEL STREETS tens of
-## metres sideways (the census caught a wedge held 47 s by an opposing car
-## 68 m away and a parked car 10 m off-road, both through the unbounded
-## projection), so each gate checks the band as well as the corridor length.
-const PASS_CORRIDOR_LEFT := -6.5
-const PASS_CORRIDOR_RIGHT := 3.5
+## (T-166, re-derived per leg by T-179) The pass aim's ABSOLUTE lane-local
+## lateral bounds (m) — the asphalt clamp — and the corridor gates' band are
+## DERIVED from the leg's real lane geometry now (the Ames stop entries'
+## `lane_off` / `half_width` stamps, T-179): for a street of half-width W
+## whose lane line rides L off the centerline, the asphalt spans lane-local
+## [−(W + L), +(W − L)], so the corridor gates read exactly that band and
+## the aim clamp shrinks it by `PASS_EDGE_MARGIN` (own half-width 0.95 plus
+## the 0.4 m margin the `pass_clearance` arithmetic already carries) on each
+## side. The retired Windrow grid street (W 5.0, L 1.5) reproduces the landed
+## T-166 constants exactly — corridor [−6.5, +3.5], clamp [−5.15, +2.15] —
+## through the same derivation off the seam constants below (the fixed
+## constant pairs are gone: a per-leg bound cannot be a constant). On the
+## resident graph the bounds grow with the street: Lincoln Way's 20 m asphalt
+## reads a [−16.5, +3.5] corridor (the oncoming lane center at lane-local
+## −13.0 is INSIDE it — the gate checks the real opposing lane, which the
+## fixed Windrow band stopped 6.5 m short of), a residential street reads
+## [−7.5, +3.5]. No pass aim can leave the asphalt from the clamp alone,
+## whatever the origin's own lane-local offset.
+## (T-179) The clamp's margin inside the asphalt (m): the car's own
+## half-width 0.95 plus the 0.4 m aim margin. The clamp bound is the
+## corridor bound pulled in by this on each side.
+const PASS_EDGE_MARGIN := 1.35
+## (T-179) The Windrow-seam fallback lane geometry (m) — the retired grid
+## street's constants (`city.gd road_width` 10.0, `traffic_lane_offset`
+## 3.5 → lane line 1.5 off the centerline), from which the T-166 constant
+## pairs were derived. Entries without the `lane_off`/`half_width` stamps
+## (the grid seam) read these.
+const SEAM_LANE_OFF := 1.5
+const SEAM_HALF_WIDTH := 5.0
 
 ## Route lane waypoints (global coords) — the current route's corner points and
 ## leg leads, dealt and extended by the spawner. Empty (or PARKED mode) means
 ## stand still.
 var path: PackedVector3Array = PackedVector3Array()
 ## The route's stop entries, one per intersection node still ahead on the
-## route, in path order: {node: Vector2i, pos: Vector3 (node, global),
-## dir: int (approach travel dir), turn: int (−1/0/+1), line: Vector3 (stop
+## route, in path order: {node: int (the route system's node id — a grid
+## encoding on the Windrow seam, an AmesTrafficGraph node on Ames),
+## pos: Vector3 (node, global), dir: int (grid compass index), axis: Vector3
+## (flat unit approach axis — present on both systems since T-178, the
+## protocol's direction read), turn: int (−1/0/+1), line: Vector3 (stop
 ## line center, global), corner: Vector3 (turn waypoint, global),
-## bands: Array[Rect2] (the node's padded crosswalk bands, global),
-## registered: bool, committed: bool}. The car resolves them front to back.
+## bands: Array[Rect2] (the node's padded crosswalk bands, global — empty on
+## the Ames graph until real crosswalks land), cruise: float (the leg's speed
+## class cruise, Ames only), edge: int (the arriving directed edge, Ames
+## only), registered: bool, committed: bool}. The car resolves them front to
+## back.
 var stops: Array[Dictionary] = []
 var waypoint_index: int = 0
-var mode: Mode = Mode.TRAFFIC
+var mode: Mode = Mode.TRAFFIC:
+	set(value):
+		mode = value
+		if is_node_ready():
+			_sync_mode_physics()
 ## Global center of the block the car is currently driving beside — refreshed
 ## from the route's leg geometry at every waypoint adoption (a route car's
 ## block assignment CHANGES AS IT DRIVES; the recycle scan groups cars by it).
@@ -152,9 +191,11 @@ var block_center: Vector3 = Vector3.ZERO
 ## Block-assignment changes taken while driving — the routes evidence the
 ## `traffic_routes_multi_block` scenario counts.
 var block_changes: int = 0
-## The grid node this route ends on — the extension deals the next route from
-## here. Spawner-owned bookkeeping the car carries.
-var route_end_node := Vector2i.ZERO
+## The node this route ends on — the extension deals the next route from
+## here. Spawner-owned bookkeeping the car carries: a grid-route id on the
+## Windrow seam, a `AmesTrafficGraph` node id on the resident Ames world
+## (T-178).
+var route_end_node: int = 0
 ## The four-way-stop ledger — assigned by the spawner before _ready (the
 ## `bread_spawner` service precedent). Null skips the protocol entirely: the
 ## car just follows its path (every bare-rig scenario and the harness escape
@@ -227,6 +268,20 @@ var blinker_forced: int = 0
 ## one; set only by the `freeze_traffic` pilot verb (and the suite's restore).
 static var traffic_frozen: bool = false
 
+## (T-183 round 1) The off-world net's line: any car origin below this is out
+## of the world. The plate's bottom sits at y −1.0 (the bake's stacked flats
+## end at its y-0 top face) and nothing legitimate lives beneath it — a car
+## that slips below the plate settles into a drive-under-the-world
+## equilibrium ≈ −2.8 (the route steer pulls up toward the y-0 waypoints, the
+## glue vy pulls down), so the net line must sit ABOVE that equilibrium: 0.5 m
+## under the plate's bottom face. The player's own T-042 guard uses −5.0
+## below "any floor"; the fleet's floor is THE plate.
+const OFF_WORLD_Y := -1.5
+
+## (T-183 round 1) The `fell_out` latch — the signal fires once per car; the
+## spawner's like-for-like swap is the only handler and must never double-book.
+var _fell_out_emitted: bool = false
+
 ## (T-162) Corner seeds for `_seat_blinkers`, car-local, in the BlinkFL/FR/RL/
 ## RR order — hovering above the hood/deck top at each corner station (front is
 ## −z), so the closest paint triangle is the surface the lens seats on. Tuning
@@ -271,23 +326,72 @@ var _pass_side := 1
 ## Pass progress watch: the best travel so far and how long since it grew.
 var _pass_best := 0.0
 var _pass_stall := 0.0
-## Consecutive patience breaks against a plain CAR queue (T-134's stagger,
-## re-landed with T-166's gates): a car-blocker pass may not arm before the
-## third cycle, so adjacent queue cars' passes stay staggered — two
-## same-direction passes arming in one window crossed mid-arc at 1.12 m in
-## the T-166 census (the round-1 defect signature); the pigeon/tourist/
-## parked/wedge classes pass at one cycle exactly as the ticket keeps them.
-var _car_block_cycles := 0
 ## The wedge watchdog: last frame's flat position and how long the car has
 ## commanded real speed without actually moving (a curb/slab grind the zone
 ## can never see — blocker INF, target cruise, zero displacement).
 var _prev_pos := Vector3.ZERO
 var _stalled := 0.0
+## (T-178 round 2) The no-progress break counter — the wedged-car tell in
+## the solid-fleet world: a pass arc can wedge a car against ANOTHER CAR
+## (side contact the front zone misses) or against a BUILDING corner
+## collider (invisible to the zone's mask entirely), and the crawl that
+## follows defeats the pass's stall watchdog by advancing `traveled`
+## millimetres at a time. Every patience break with no genuine travel
+## behind it counts; `STUCK_BREAKS` in a row fires `stuck` and the owning
+## spawner re-stages the car (the reviewer-proven recycle escape). Any
+## accumulated travel over 1 m resets it.
+var _no_progress_breaks := 0
+var _progress_accum := 0.0
+const STUCK_BREAKS := 3
 ## Post-turn blinker hold: the side just driven and the seconds left on it.
 var _blinker_side: int = 0
 var _blinker_hold: float = 0.0
 ## Flash clock (s) — the square wave runs off it at `blinker_hz`.
 var _flash_clock: float = 0.0
+
+## Decision batching (the per-tick scan throttle): the expensive scans — the
+## front-zone overlap query (`_blocker_distance`), the crosswalk band sweep
+## and the block-center refresh — run once every SCAN_INTERVAL-th physics
+## tick (10 Hz decisions, visually identical at town scale) and cache their
+## results below; the cheap motion integration (steering, the exact-brake
+## stop-line profile, the ladder poll, the blinker machine) keeps its full
+## 60 Hz rate off the cached values. `_scan_phase` is staggered by instance
+## id in `_ready`, so the 26-car fleet's scan ticks spread across the interval
+## instead of spiking one shared tick. Safety-relevant O(1) reads (the brake
+## profile's along-line distance, the wedge watchdog) never join the batch.
+const SCAN_INTERVAL := 6
+var _scan_phase := 0
+## Forward distance to the nearest front-zone body (m, INF when clear) —
+## `_blocker_distance()` sampled at the scan tick.
+var _cached_blocker_dist := INF
+## The active stop entry's crosswalk occupancy at the scan tick — the
+## pedestrian-priority read (`_crosswalk_blocked` against `_current_entry()`).
+var _cached_crosswalk_blocked := false
+## The pass's no-overlap fleet gap (m, INF when not passing) —
+## `_nearest_car_gap(_pass_target)` sampled at the scan tick.
+var _cached_pass_gap := INF
+
+## (T-327) Parked-car sleep: settled parked cars turn off `_physics_process`,
+## `FrontZone.monitoring` and `collision_mask` (keeping `collision_layer = 8`
+## so the player, poop projectiles, moving cars and their FrontZones still
+## collide with and detect them). Two settle ticks stay active after every
+## placement/re-park so the T-183 `OFF_WORLD_Y` off-world net still runs.
+const TRAFFIC_COLLISION_MASK := 9
+const PARKED_SETTLE_TICKS := 2
+var _parked_settle_ticks: int = 0
+
+## (T-264) Far-car physics LOD: unobstructed cars beyond this flat distance from
+## the player throttle `move_and_slide()` to every 3rd tick (20 Hz) and advance
+## kinematically on skipped ticks. Near cars and bare-rig tests (`player == null`)
+## stay full 60 Hz.
+const FAR_LOD_DIST := 110.0
+const FAR_LOD_DIST_MOBILE := 75.0
+const FAR_LOD_PHYSICS_INTERVAL := 3
+var _far_lod_tick: int = 0
+var _blink_left_shown: bool = false
+var _blink_right_shown: bool = false
+var _blink_initialized: bool = false
+static var _blinker_seats_cache: Dictionary = {}
 
 @onready var _body_mesh: MeshInstance3D = $Visual/Body
 @onready var _flag_pole: MeshInstance3D = $Visual/FlagPole
@@ -298,6 +402,8 @@ var _flash_clock: float = 0.0
 @onready var _blink_fr: MeshInstance3D = $Visual/BlinkFR
 @onready var _blink_rl: MeshInstance3D = $Visual/BlinkRL
 @onready var _blink_rr: MeshInstance3D = $Visual/BlinkRR
+@onready var _wheel_fr: MeshInstance3D = $Visual/WheelFR
+@onready var _wheel_rr: MeshInstance3D = $Visual/WheelRR
 
 
 func _ready() -> void:
@@ -307,8 +413,15 @@ func _ready() -> void:
 	# scene (hidden by default); civilians keep the palette draw, flags down.
 	var mat: StandardMaterial3D = _body_mesh.mesh.surface_get_material(0).duplicate()
 	mat.albedo_color = body_color
+	## (T-341) Arm emission at 0.0 energy from boot so `honk()` animates a
+	## uniform instead of toggling `emission_enabled` (which forces a WebGL2
+	## shader permutation recompile stall on the first car splat).
+	mat.emission_enabled = true
+	mat.emission = HONK_TINT
+	mat.emission_energy_multiplier = 0.0
 	_body_mesh.material_override = mat
 	_seat_blinkers() ## (T-162) The lenses sit on the paint body — derived from the mesh.
+	_face_wheels_outboard() ## (T-256) The right pair faces its hub end outboard.
 	match citizen_class:
 		CitizenClass.Kind.VISITOR:
 			_show_flag(CitizenClass.VISITOR_BLACK \
@@ -320,7 +433,28 @@ func _ready() -> void:
 			pass ## CIVILIAN — exactly the pre-T-113 look: no flag.
 	if has_cooler:
 		_cooler.visible = true ## (T-114) The visitor's tailgate rides along — visual only.
+	var vis_range := 220.0 if Game.is_mobile() else 350.0
+	for mi: Node in $Visual.find_children("*", "GeometryInstance3D", true, false):
+		(mi as GeometryInstance3D).visibility_range_end = vis_range
+	_scan_phase = get_instance_id() % SCAN_INTERVAL ## Decision-batch stagger.
+	_far_lod_tick = get_instance_id() % FAR_LOD_PHYSICS_INTERVAL
 	_fleet.append(self)
+	_sync_mode_physics()
+
+
+## (T-327) Syncs physics tick, FrontZone monitoring and collision mask with
+## `mode`. Always wakes parked cars for PARKED_SETTLE_TICKS so re-parking an
+## already-parked car re-runs the T-183 OFF_WORLD_Y check before sleeping.
+func _sync_mode_physics() -> void:
+	if mode == Mode.PARKED:
+		_front_zone.monitoring = false
+		_parked_settle_ticks = 0
+		collision_mask = TRAFFIC_COLLISION_MASK
+		set_physics_process(true)
+	else:
+		_front_zone.monitoring = true
+		collision_mask = TRAFFIC_COLLISION_MASK
+		set_physics_process(true)
 
 
 ## Flat distance to the nearest OTHER living car (m), INF when alone — the
@@ -352,12 +486,40 @@ func _show_flag(banner_color: Color) -> void:
 	_flag_banner.visible = true
 
 
+## (T-256) The ONE wheel mesh is the pack's right-hand wheel, modelled with
+## its node at the tire's outer face and its HUB on the mesh's −x end (the
+## +x cap is all dark tire). The left pair sits at Kenney's own −x seat
+## mounted identity, so its hub end reads outboard; the right pair at the +x
+## seat mounted unrotated shows the dark inboard cap — the kerb flank read as
+## black arches (round 0 seated the pair 0.38 m inboard; the round-1
+## origin-only fix x 0.697 held the mirrored tire span but stayed
+## back-to-front). Yaw the right pair 180° about Y in its own Kenney seat:
+## the tire span is unchanged (0.317…0.760, the mirror of the left pair — the
+## `car_wheels_seated` law holds), the winding stays valid (a rotation, not a
+## mirror), and the hub end faces outboard exactly like the left pair's.
+func _face_wheels_outboard() -> void:
+	var yaw := Basis(Vector3.UP, PI)
+	_wheel_fr.basis = _wheel_fr.basis * yaw
+	_wheel_rr.basis = _wheel_rr.basis * yaw
+
+
 func _physics_process(delta: float) -> void:
 	if traffic_frozen:
 		return ## (T-168) The dev freeze: route progress, honk clocks and the
 			## blinker state machine all hold; transforms stay put for staging.
+	## (T-183 round 1) The off-world net, BEFORE the parked early-return — a
+	## fallen PARKED car freezes mid-fall otherwise (no gravity ever runs for
+	## it), so the lost-car tell must ride the tick every mode reads.
+	if not _fell_out_emitted and global_position.y < OFF_WORLD_Y:
+		_fell_out_emitted = true
+		fell_out.emit(self)
+		return
 	if mode == Mode.PARKED:
-		return ## Parked cars just sit at the curb.
+		_parked_settle_ticks += 1
+		if _parked_settle_ticks >= PARKED_SETTLE_TICKS:
+			collision_mask = 0
+			set_physics_process(false)
+		return ## Settled parked cars stop ticking until re-parked or routed.
 	_drive(delta)
 	_update_blinker(delta)
 
@@ -373,22 +535,63 @@ func _physics_process(delta: float) -> void:
 ## past it. Every hold feeds the patience clock.
 func _drive(delta: float) -> void:
 	var hspeed := Vector2(velocity.x, velocity.z).length()
-	_refresh_block()
+	## The decision-batched scans (see SCAN_INTERVAL): block refresh, front-zone
+	## overlap distance, crosswalk occupancy, pass fleet gap — cached for the
+	## next SCAN_INTERVAL − 1 ticks of cheap motion integration.
+	_scan_phase += 1
+	if _scan_phase >= SCAN_INTERVAL:
+		_scan_phase = 0
+		_refresh_block()
+		_cached_blocker_dist = _blocker_distance()
+		var scan_entry := _current_entry()
+		## (T-264) Crosswalk sweep only matters near/at the stop line — skip the
+		## ~124-dot-product band scan while mid-block far from the corner.
+		if not scan_entry.is_empty() and (bool(scan_entry.get("registered", false))
+				or bool(scan_entry.get("committed", false))
+				or _entry_along(scan_entry) < 25.0):
+			_cached_crosswalk_blocked = _crosswalk_blocked(scan_entry)
+		else:
+			_cached_crosswalk_blocked = false
+		_cached_pass_gap = _nearest_car_gap(_pass_target) if _passing else INF
 	## The wedge watchdog measures LAST frame's displacement (cheap, honest).
 	var moved := Vector2(global_position.x - _prev_pos.x,
 			global_position.z - _prev_pos.z).length()
 	_prev_pos = global_position
+	## (T-178 round 2) Genuine travel resets the no-progress break counter —
+	## a creeping wedge advances `traveled` millimetres at a time and would
+	## otherwise sit under the stall watchdogs forever.
+	_progress_accum += moved
+	if _progress_accum > 1.0:
+		_progress_accum = 0.0
+		_no_progress_breaks = 0
 	var entry := _current_entry()
 	## The previous frame's motion may have carried us past the active node —
 	## release before anything else reads the entry.
 	entry = _advance_past_entry(entry)
+	## (T-178 round 2) A nose beyond the line's registration window can never
+	## resolve its entry: the brake cap reads 0 past the line
+	## (`maxf(0, along − STOP_MARGIN)`) and the [−3, +1] m window excludes
+	## registration, so the car would hold forever, invisible to the ladder —
+	## the round-2 review's corridor lock (cars staged or rebased inside the
+	## stop-line window). The placement now refuses such candidates; this
+	## self-heal releases any entry a car still finds itself past, exactly
+	## like the past-the-node release above: the ledger entry releases, the
+	## stop index advances, the car moves on.
+	if not entry.is_empty() and traffic != null \
+			and _entry_along(entry) < -3.0:
+		_finish_entry(entry)
+		entry = _current_entry()
+	## (T-178) The leg's cruise: the current stop entry's `cruise` (the speed
+	## class of the street being driven — Lincoln Way faster, residential
+	## calm), falling back to the car's own `cruise_speed` on the Windrow seam.
+	var cruise := _leg_cruise()
 	## The careful pass overrides the zone cap outright: the pass IS the exit
 	## from a zone the ordinary cap can never open (a stopped car has no
 	## lateral velocity, so the blocker stays parked in its front zone at
 	## exactly the follow gap forever). It steers a near-field offset waypoint
 	## at `corner_speed` instead.
 	var target_speed := corner_speed if _passing \
-			else minf(cruise_speed * pace, _gap_speed())
+			else minf(cruise * pace, _gap_speed(cruise))
 	var held := false
 	## The pass overrides the protocol outright, not just the zone cap: a car
 	## breaking a hold must never be re-pinned by the very entry it is
@@ -407,8 +610,18 @@ func _drive(delta: float) -> void:
 		_stalled += delta
 	else:
 		_stalled = 0.0
-	if held or target_speed < cruise_speed * pace * 0.5 or _stalled > 1.0:
-		_patience += delta
+	if held or target_speed < cruise * pace * 0.5 or _stalled > 1.0:
+		## (T-180) A red-light hold alone never feeds the clock: the signal
+		## guarantees progress, and a break would run the red. Every OTHER
+		## hold (the ladder on green, a crosswalk body, a physical blocker, a
+		## wedge) accumulates exactly as before — a red that also holds for a
+		## pigeon in the band keeps the pedestrian-priority hold's patience
+		## frozen until the green, then it runs its own clock.
+		var red_hold := held and entry != null and not entry.is_empty() \
+				and entry.has("signal_group") \
+				and traffic.signal_red_for_group(int(entry["signal_group"]))
+		if not red_hold:
+			_patience += delta
 		## (T-166) One accumulated clock; the threshold reads the CURRENT hold
 		## class each frame — `held` (a registered ladder denial or a crosswalk
 		## hold, from `_protocol_speed`) expires at `protocol_patience_seconds`,
@@ -456,7 +669,7 @@ func _drive(delta: float) -> void:
 			# the next break tries the other shoulder).
 			aiming = _pass_aim - global_position
 			aiming.y = 0.0
-			if _nearest_car_gap(_pass_target) < 2.6:
+			if _cached_pass_gap < 2.6:
 				target_speed = 0.0
 		_face(aiming / maxf(aiming.length(), 0.001), delta)
 		# Corners are taken wide and slow: the cap applies while closing on the
@@ -477,7 +690,23 @@ func _drive(delta: float) -> void:
 	velocity.x = fwd.x * hspeed
 	velocity.z = fwd.z * hspeed
 	velocity.y = -2.0 ## Stay glued to the asphalt.
-	move_and_slide()
+	var use_far_lod := false
+	if player != null and is_instance_valid(player) and not _passing \
+			and _cached_blocker_dist == INF:
+		var dx := global_position.x - player.global_position.x
+		var dz := global_position.z - player.global_position.z
+		var lod_r := FAR_LOD_DIST_MOBILE if Game.is_mobile() else FAR_LOD_DIST
+		if dx * dx + dz * dz > lod_r * lod_r:
+			use_far_lod = true
+	if use_far_lod:
+		_far_lod_tick = (_far_lod_tick + 1) % FAR_LOD_PHYSICS_INTERVAL
+		if _far_lod_tick == 0:
+			move_and_slide()
+		elif hspeed > 0.01:
+			global_position.x += velocity.x * delta
+			global_position.z += velocity.z * delta
+	else:
+		move_and_slide()
 	_update_pass(delta)
 	_apply_blinker_meshes()
 
@@ -487,13 +716,22 @@ func _current_entry() -> Dictionary:
 	return stops[_stop_index] if _stop_index < stops.size() else {}
 
 
+## The active stop entry's approach axis: the entry's stored `axis` (flat,
+## unit, global — the Ames graph entries carry the real street direction,
+## T-178) with the grid compass as the Windrow-seam fallback.
+func _entry_axis(entry: Dictionary) -> Vector3:
+	if entry.has("axis"):
+		return entry["axis"]
+	return City.ROUTE_DIR_VECS[int(entry.get("dir", 0))]
+
+
 ## Releases and steps past the active entry once the body is clearly through
 ## its node (center 1 m past along the approach axis) — the committed
 ## movement frees the box exactly here.
 func _advance_past_entry(entry: Dictionary) -> Dictionary:
 	if entry.is_empty():
 		return entry
-	var a := City.ROUTE_DIR_VECS[entry.dir]
+	var a := _entry_axis(entry)
 	var past := Vector3(global_position - entry.pos).dot(a)
 	if past > 1.0:
 		_finish_entry(entry)
@@ -501,21 +739,37 @@ func _advance_past_entry(entry: Dictionary) -> Dictionary:
 	return entry
 
 
+## The signed nose-to-line distance for one entry (m, > 0 while the nose is
+## before the line) — the brake profile's and the registration window's read,
+## shared with the past-line self-heal in `_drive`.
+func _entry_along(entry: Dictionary) -> float:
+	var a := _entry_axis(entry)
+	var nose := global_position + _flat_forward() * HALF_LENGTH
+	var to_line := Vector3(entry.line - nose)
+	to_line.y = 0.0
+	return to_line.dot(a)
+
+
 ## The protocol's speed cap for one frame against `entry` (null-safe).
 ## Returns (capped target speed, held-now) as a Vector2 pair.
 func _protocol_speed(entry: Dictionary, hspeed: float, target_speed: float) -> Vector2:
 	if entry.is_empty() or traffic == null:
 		return Vector2(target_speed, false)
-	var a := City.ROUTE_DIR_VECS[entry.dir]
-	var nose := global_position + _flat_forward() * HALF_LENGTH
-	var to_line := Vector3(entry.line - nose)
-	to_line.y = 0.0
-	var along := to_line.dot(a) ## > 0 while the nose is before the line.
+	var a := _entry_axis(entry)
+	var along := _entry_along(entry) ## > 0 while the nose is before the line.
 	if not entry.committed:
 		if entry.registered:
+			## (T-180) Signal control: at a signalized corner the phase gate
+			## fronts the ladder — a red parks the car at its line (held).
+			## The hold deliberately does not feed the patience clock (the
+			## `_drive` accumulation reads `signal_red_hold` below): the light
+			## guarantees progress, and the force-commit break would run it.
+			if entry.has("signal_group") \
+					and traffic.signal_red_for_group(int(entry["signal_group"])):
+				return Vector2(0.0, true)
 			## Stopped at the line: hold until the ladder (and the crosswalk)
 			## both say go, then commit and roll.
-			if _crosswalk_blocked(entry):
+			if _cached_crosswalk_blocked:
 				return Vector2(0.0, true)
 			if traffic.request_go(self):
 				traffic.commit(self)
@@ -539,18 +793,22 @@ func _protocol_speed(entry: Dictionary, hspeed: float, target_speed: float) -> V
 		var cap := sqrt(2.0 * brake_decel * maxf(0.0, along - STOP_MARGIN))
 		if hspeed <= full_stop_speed and along <= 1.0 and along >= -3.0:
 			entry.registered = true
-			traffic.register_arrival(self, entry.node, entry.dir, entry.turn)
+			_cached_crosswalk_blocked = _crosswalk_blocked(entry)
+			traffic.register_arrival(self, entry.node, _entry_axis(entry), entry.turn)
 		return Vector2(minf(target_speed, cap), cap <= 0.0)
 	## Committed and rolling the box: a late-entering body re-holds the car
 	## before its nose crosses the bar; past the bar the box is ours.
-	if along > 0.0 and _crosswalk_blocked(entry):
+	if along > 0.0 and _cached_crosswalk_blocked:
 		return Vector2(0.0, true)
 	return Vector2(target_speed, false)
 
 
 ## True while any watched body (player or tourist) stands in the node's padded
 ## crosswalk bands — the pedestrian-priority hold. A cheap rect-overlap point
-## test; no raycasts.
+## test; no raycasts. (T-180) The Ames entries carry ORIENTED band records
+## `{center: Vector2, axis: Vector2, half_along, half_across}` (global XZ —
+## real streets run at arbitrary angles, which an axis-aligned Rect2 cannot
+## span); the Windrow seam's axis-aligned Rect2s duck-type alongside.
 func _crosswalk_blocked(entry: Dictionary) -> bool:
 	if traffic == null or entry.is_empty():
 		return false
@@ -559,9 +817,18 @@ func _crosswalk_blocked(entry: Dictionary) -> bool:
 			continue
 		var p := body.global_position
 		var flat := Vector2(p.x, p.z)
-		for band: Rect2 in entry.bands:
-			if band.has_point(flat):
-				return true
+		for band: Variant in entry.bands:
+			if band is Rect2:
+				if (band as Rect2).has_point(flat):
+					return true
+			elif band is Dictionary:
+				var b := band as Dictionary
+				var rel := flat - (b["center"] as Vector2)
+				var axis := (b["axis"] as Vector2)
+				if absf(rel.dot(axis)) <= float(b["half_along"]) \
+						and absf(rel.dot(Vector2(-axis.y, axis.x))) \
+								<= float(b["half_across"]):
+					return true
 	return false
 
 
@@ -577,14 +844,14 @@ func _crosswalk_blocked(entry: Dictionary) -> bool:
 ##      HEAD-TO-HEAD FACE-OFFS — wrong-side cars (pass-overshoot U-turns)
 ##      nose-to-nose with oncoming traffic, each the other's only blocker,
 ##      a stand-off no ladder, box check or parked rule can dissolve. The
-##      gates make the car pass what §1 wanted all along: not a blind swerve
-##      into oncoming, but a verified-clear overtake (T-134 round 1's
-##      mid-arc crossing happened precisely because those passes were
-##      UNGATED). Car-blocker passes additionally stagger to the third
-##      patience cycle (T-134's `_car_block_cycles`, re-landed here): two
-##      same-direction passes that arm inside one window cross mid-arc, and
-##      the stagger is what keeps adjacent queue breaks out of each other's
-##      arcs while the gates keep every pass on a verified shoulder.
+##      gates made the car pass what §1 wanted all along: not a blind swerve
+##      into oncoming, but a verified-clear overtake. (T-178 round 2
+##      supersedes the car pass entirely on the resident world: cars are
+##      SOLID to each other now, a crossing arc wedges instead of ghosting,
+##      and the directed-lane graph cannot produce the face-offs — one-way
+##      lanes, no U-turns in deals, forward-snapped recycles — so a car
+##      blocker waits for the ladder and the queue to drain. T-179
+##      re-derives the etiquette for real lanes.)
 ##   2. A protocol denial with nothing physical ahead force-commits through
 ##      (the liveness guarantee that no ladder cycle can deadlock the city) —
 ##      but ONLY when the node box is actually clear (`_box_clear`, geometric:
@@ -595,15 +862,16 @@ func _crosswalk_blocked(entry: Dictionary) -> bool:
 ##      the occupant's own breaks. The three-mutual-right-yield cycle (all
 ##      waiting, box empty) still force-commits, at protocol patience,
 ##      exactly as `TrafficControl`'s liveness note documents.
-##   3. A pigeon/tourist body, a parked car, a driving car, or a wedge grind
-##      gets one careful lateral pass at corner speed — but only across a
-##      VERIFIED shoulder: the oncoming gate denies the left while an
-##      opposing car sits in the corridor, the parked gate denies the right
-##      while a parked car occupies the band, the alternated shoulder is
-##      tried first and a denied one falls to the other, and the aim is
-##      clamped so the pass center can never leave the asphalt. Both
-##      shoulders denied arms no pass this cycle — the gated honk, the clock
-##      re-arms, the next cycle re-checks.
+##   3. A pigeon/tourist body or a wedge grind gets one careful lateral pass
+##      at corner speed — but only across a VERIFIED shoulder: the oncoming
+##      gate denies the left while an opposing car sits in the corridor, the
+##      parked gate denies the right while a parked car occupies the band,
+##      the alternated shoulder is tried first and a denied one falls to the
+##      other, and the aim is clamped so the pass center can never leave the
+##      asphalt. A car blocker (parked or driving) arms NO pass since the
+##      round-2 gate above — the car waits. Both shoulders denied arms no
+##      pass this cycle — the gated honk, the clock re-arms, the next cycle
+##      re-checks.
 func _break_hold(entry: Dictionary) -> void:
 	_play_patience_honk()
 	_patience = 0.0
@@ -611,25 +879,45 @@ func _break_hold(entry: Dictionary) -> void:
 	if entry != null and traffic != null and entry.has("registered") \
 			and entry.registered and not entry.committed \
 			and _blocker_distance() == INF:
-		if not _box_clear(entry.pos, box_clear_radius):
+		if not _box_clear(entry.pos, _entry_box_radius(entry)):
 			## Occupied box: the break does nothing but the gated honk and
 			## re-arms (T-166 §4) — the occupant is mid-movement and clears
 			## in seconds, and liveness chains through the occupant's own
 			## breaks. Falling through to a wedge pass here would drive the
-			## registered car THROUGH the box it must respect.
+			## registered car THROUGH the box it must respect. (T-179) The
+			## radius reads the entry's junction stamp — a real junction is
+			## as wide as its widest street, not the Windrow ±5 m grid box.
 			return
-		traffic.force_commit(self, entry.node, entry.dir, entry.turn)
+		traffic.force_commit(self, entry.node, _entry_axis(entry), entry.turn)
 		entry.committed = true
 		return
 	var blocker := _nearest_blocker()
+	## (T-178 round 2) A CAR blocker — parked or driving — never arms a pass:
+	## cars are SOLID to each other now (car.tscn mask 9, the round-1
+	## fused-pile fix), and a pass whose arc crosses its blocker's body can
+	## no longer ghost through — it wedges at contact, re-arms, wedges again,
+	## and the standing tangle locks the corridor (the round-2 review's
+	## total gridlock: 14 moving at t=12 s, 0 from t=154 s, the only escape
+	## the player-anchored recycle). On the directed-lane graph a blocked car
+	## simply WAITS: the head of the queue rolls when its junction box
+	## clears, and the ladder + follow-gap logic drain the line behind it —
+	## the Windrow head-to-head standoffs the pass existed for cannot arise
+	## (one-way lanes, no U-turns in deals, forward-snapped recycles). The
+	## passes that remain are the GHOST-safe ones: pigeon/tourist bodies
+	## (the car's mask never included the player/npc layers) and the
+	## no-body curb-grind wedge (blocker null), where contact is physically
+	## impossible. (T-179) The GATE ITSELF lands here — the round-2 record
+	## described it, but the code below still armed a pass for every blocker
+	## class (only the clearance differed), and the calm-port staged probes
+	## measured a mover swinging around its parked blocker on the resident
+	## graph. The stuck escape above stays the car-blocker liveness path.
+	_no_progress_breaks += 1
+	if _no_progress_breaks >= STUCK_BREAKS:
+		_no_progress_breaks = 0
+		_progress_accum = 0.0
+		stuck.emit(self)
 	if blocker is Car:
-		_car_block_cycles += 1
-		if _car_block_cycles < 3:
-			return ## A queue pass staggers to the third cycle — the two
-				## same-direction passes that arm inside one window cross
-				## mid-arc (round 1: 1.11 m; T-166 census: 1.12 m).
-	else:
-		_car_block_cycles = 0
+		return
 	_pass_origin = global_position
 	var axis := _leg_axis()
 	var first_clear := _shoulder_clear(_pass_side, axis)
@@ -647,15 +935,21 @@ func _break_hold(entry: Dictionary) -> void:
 	var left := Vector3(fwd.z, 0.0, -fwd.x) * float(
 			_pass_side if first_clear else -_pass_side)
 	var aim := global_position + fwd * 6.0 + left * clearance
-	## Asphalt clamp (T-166 §2): the aim's lane-local lateral offset may never
-	## leave [PASS_ASPHALT_LEFT, PASS_ASPHALT_RIGHT] — corrected along the
-	## leg's right axis, so even a yawed origin (whose `fwd * 6.0` term leaks
-	## lateral offset) cannot swing the aim off the asphalt.
+	## Asphalt clamp (T-166 §2, bounds re-derived per leg by T-179): the aim's
+	## lane-local lateral offset may never leave the leg's asphalt minus the
+	## PASS_EDGE_MARGIN — the corridor bounds pulled in by own half-width 0.95
+	## and the 0.4 m aim margin — corrected along the leg's right axis, so
+	## even a yawed origin (whose `fwd * 6.0` term leaks lateral offset)
+	## cannot swing the aim off the asphalt. The Windrow seam reproduces the
+	## landed [−5.15, +2.15] constants exactly.
+	var corridor := _pass_corridor()
+	var clamp_left := corridor.x + PASS_EDGE_MARGIN
+	var clamp_right := corridor.y - PASS_EDGE_MARGIN
 	var lat := _lane_local(aim, axis)
-	if lat > PASS_ASPHALT_RIGHT:
-		aim += _lane_right(axis) * (PASS_ASPHALT_RIGHT - lat)
-	elif lat < PASS_ASPHALT_LEFT:
-		aim += _lane_right(axis) * (PASS_ASPHALT_LEFT - lat)
+	if lat > clamp_right:
+		aim += _lane_right(axis) * (clamp_right - lat)
+	elif lat < clamp_left:
+		aim += _lane_right(axis) * (clamp_left - lat)
 	_pass_aim = aim
 
 
@@ -690,7 +984,7 @@ func _play_patience_honk() -> void:
 func _leg_axis() -> Vector3:
 	var entry := _current_entry()
 	if not entry.is_empty():
-		return City.ROUTE_DIR_VECS[entry.dir]
+		return _entry_axis(entry)
 	if waypoint_index < path.size():
 		var to := path[waypoint_index] - global_position
 		to.y = 0.0
@@ -704,6 +998,51 @@ func _lane_right(axis: Vector3) -> Vector3:
 	return Vector3(-axis.z, 0.0, axis.x)
 
 
+## (T-179) The current leg's lane offset (m off the centerline) — the
+## `_leg_cruise` precedent: the active stop entry's `lane_off` stamp (the
+## spawner reads it off the arriving directed edge's run), falling back past
+## the last entry to ITS stamp, and to the Windrow-seam constant when no
+## entry carries one.
+func _leg_lane_off() -> float:
+	if _stop_index < stops.size():
+		if stops[_stop_index].has("lane_off"):
+			return float(stops[_stop_index]["lane_off"])
+	elif not stops.is_empty() and stops[stops.size() - 1].has("lane_off"):
+		return float(stops[stops.size() - 1]["lane_off"])
+	return SEAM_LANE_OFF
+
+
+## (T-179) The current leg's street half-width (m) — the same stamp read as
+## `_leg_lane_off`, Windrow-seam fallback included.
+func _leg_half_width() -> float:
+	if _stop_index < stops.size():
+		if stops[_stop_index].has("half_width"):
+			return float(stops[_stop_index]["half_width"])
+	elif not stops.is_empty() and stops[stops.size() - 1].has("half_width"):
+		return float(stops[stops.size() - 1]["half_width"])
+	return SEAM_HALF_WIDTH
+
+
+## (T-179) The pass corridor's lane-local lateral bounds for the CURRENT leg
+## (m) — Vector2(left, right): the leg's actual asphalt edges seen from the
+## lane line, [−(W + L), +(W − L)] for street half-width W and lane offset L.
+## The Windrow seam reads (−6.5, +3.5) — the landed T-166 constants; Lincoln
+## Way's 20 m asphalt reads (−16.5, +3.5), so the oncoming gate checks the
+## REAL opposing lane (lane-local −2·L ≈ −13.0) instead of stopping 6.5 m
+## short of it.
+func _pass_corridor() -> Vector2:
+	return Vector2(-(_leg_half_width() + _leg_lane_off()),
+			_leg_half_width() - _leg_lane_off())
+
+
+## (T-179) The force-commit's node-box occupancy radius for one entry (m):
+## the entry's junction stamp — the widest arm's half-width × √2, the box's
+## half-diagonal over the REAL junction extent — held above the
+## `box_clear_radius` export floor (the Windrow ±5 m grid box's 7.0).
+func _entry_box_radius(entry: Dictionary) -> float:
+	return maxf(box_clear_radius, float(entry.get("box_radius", 0.0)))
+
+
 ## (T-166 §2) A point's signed lateral offset (m) off the car's current lane
 ## line — the line through the pass origin parallel to the leg axis, right
 ## positive. Legs are grid-axis-aligned, so the offset is one flat projection.
@@ -713,17 +1052,24 @@ func _lane_local(p: Vector3, axis: Vector3) -> float:
 	return rel.dot(_lane_right(axis))
 
 
-## (T-166 §2) The shoulder check for one pass side against the lane line
-## through `_pass_origin`. Side −1 is the LEFT shoulder — the oncoming gate:
-## denied while any fleet car with an opposing heading (flat forward dot
-## < −0.5) sits ahead of the origin within `pass_lookahead` at lane-local
-## lateral < −0.5 (at/over the centerline) — a verified-clear oncoming lane
-## is exactly when a real overtake crosses. Side +1 is the RIGHT shoulder —
-## the parked gate: denied while any PARKED-mode fleet car sits ahead within
-## `pass_lookahead` at lane-local lateral > +1.0 (the parked band). The
-## in-pass 2.6 m proximity brake stays as the floor's last line either way.
+## (T-166 §2, corridor bounds re-derived per leg by T-179) The shoulder gate
+## for one pass side against the lane line through `_pass_origin`. The side
+## pairs with the aim it clears (the `_break_hold` multiplier): side +1 is a
+## LEFTWARD aim across the LEFT shoulder — the oncoming gate denies while any
+## fleet car with an opposing heading (flat forward dot < −0.5) sits ahead of
+## the origin within `pass_lookahead` at lane-local lateral < −0.5 (at/over
+## the centerline) — a verified-clear oncoming lane is exactly when a real
+## overtake crosses, and the corridor band is the leg's REAL asphalt
+## ([−(W + L), +(W − L)]): on Lincoln Way the opposing lane rides lane-local
+## −13.0, well past the retired Windrow band's −6.5 edge. Side −1 is a
+## RIGHTWARD aim across the RIGHT shoulder — the parked gate denies while any
+## PARKED-mode fleet car sits ahead within `pass_lookahead` at lane-local
+## lateral > +1.0 (the parked band — the graph's curb spots sit +2.45 off the
+## lane line on every unclamped width). The in-pass 2.6 m proximity brake
+## stays as the floor's last line either way.
 func _shoulder_clear(side: int, axis: Vector3) -> bool:
 	var right := _lane_right(axis)
+	var corridor := _pass_corridor()
 	for other in _fleet:
 		if other == null or other == self or not is_instance_valid(other):
 			continue
@@ -737,14 +1083,13 @@ func _shoulder_clear(side: int, axis: Vector3) -> bool:
 			## LEFT shoulder — the oncoming gate: an opposing car on THIS
 			## road's left half (at/over the centerline, out to the far
 			## asphalt edge) inside the corridor denies the pass.
-			if lat >= PASS_CORRIDOR_LEFT and lat < -0.5 \
+			if lat >= corridor.x and lat < -0.5 \
 					and other._flat_forward().dot(axis) < -0.5:
 				return false
-		elif other.mode == Mode.PARKED and lat > 1.0 \
-				and lat <= PASS_CORRIDOR_RIGHT:
+		elif other.mode == Mode.PARKED and lat > 1.0 and lat <= corridor.y:
 			## RIGHT shoulder — the parked gate: a parked car in THIS road's
-			## band (the row occupies lane-local +1.0..+3.4) inside the
-			## corridor denies the pass.
+			## band (the row occupies lane-local +1.0..+corridor.y) inside
+			## the corridor denies the pass.
 			return false
 	return true
 
@@ -779,13 +1124,12 @@ func _update_pass(_delta: float) -> void:
 		_pass_stall = 0.0
 	else:
 		_pass_stall += _delta
-	var blocker_d := _blocker_distance()
+	var blocker_d := _cached_blocker_dist ## Scan-batched read.
 	var behind := blocker_d == INF or blocker_d < 0.5
 	if (traveled > 6.0 and behind) or traveled > 20.0 or _pass_stall > 2.0:
 		_passing = false
 		_pass_stall = 0.0
 		_patience = 0.0
-		_car_block_cycles = 0
 
 
 ## Waypoint-adoption bookkeeping (T-134): ask the spawner for a fresh route
@@ -858,13 +1202,19 @@ func _apply_blinker_meshes() -> void:
 
 
 ## One lamp pass: `side`'s pair takes `lit`, the other pair goes dark.
+## (T-264) Dirty-checked so steady-state driving skips 4 RenderingServer writes/tick.
 func _set_blinker_lamps(side: int, lit: bool) -> void:
 	var left := lit and side < 0
 	var right := lit and side > 0
-	_blink_fl.visible = left
-	_blink_rl.visible = left
-	_blink_fr.visible = right
-	_blink_rr.visible = right
+	if not _blink_initialized or left != _blink_left_shown:
+		_blink_fl.visible = left
+		_blink_rl.visible = left
+		_blink_left_shown = left
+	if not _blink_initialized or right != _blink_right_shown:
+		_blink_fr.visible = right
+		_blink_rr.visible = right
+		_blink_right_shown = right
+	_blink_initialized = true
 
 
 ## (T-168) The `car_blinker` dev verb's entry (CaptureRecorder dispatches it;
@@ -898,11 +1248,19 @@ func _seat_blinkers() -> void:
 	if lens == null:
 		push_warning("Car: BlinkFL mesh is not a BoxMesh — blinker seat derivation skipped")
 		return
+	var nodes: Array[MeshInstance3D] = [_blink_fl, _blink_fr, _blink_rl, _blink_rr]
+	var cache_key := "%s:%s" % [str(_body_mesh.mesh.get_rid()), str(lens.size)]
+	if _blinker_seats_cache.has(cache_key):
+		var cached: Array = _blinker_seats_cache[cache_key]
+		for i in nodes.size():
+			if cached[i] != null:
+				nodes[i].position = cached[i]
+		return
 	var arrays := _body_mesh.mesh.surface_get_arrays(0)
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var nodes: Array[MeshInstance3D] = [_blink_fl, _blink_fr, _blink_rl, _blink_rr]
 	var half_height := lens.size.y * 0.5
+	var derived: Array = [null, null, null, null]
 	for i in nodes.size():
 		var seed_point := BLINKER_SEEDS[i]
 		var hit := Vector3.ZERO
@@ -923,7 +1281,10 @@ func _seat_blinkers() -> void:
 			continue
 		if normal.dot(seed_point - hit) < 0.0:
 			normal = -normal
-		nodes[i].position = hit + normal * (half_height - BLINKER_SINK)
+		var pos := hit + normal * (half_height - BLINKER_SINK)
+		nodes[i].position = pos
+		derived[i] = pos
+	_blinker_seats_cache[cache_key] = derived
 
 
 ## Closest point on the triangle abc to p (Ericson, Real-Time Collision
@@ -970,13 +1331,28 @@ func _flat_forward() -> Vector3:
 	return fwd.normalized()
 
 
+## The CURRENT leg's cruise speed (m/s, before pace): the active stop entry's
+## `cruise` — the speed class of the street this leg rides (T-178) — falling
+## back past the last entry to its leg's cruise, and to the car's own
+## `cruise_speed` when no entry carries one (the Windrow seam, byte-identical).
+func _leg_cruise() -> float:
+	if _stop_index < stops.size():
+		if stops[_stop_index].has("cruise"):
+			return float(stops[_stop_index]["cruise"])
+	elif not stops.is_empty() and stops[stops.size() - 1].has("cruise"):
+		return float(stops[stops.size() - 1]["cruise"])
+	return cruise_speed
+
+
 ## Speed cap from the nearest body in the front zone: zero at the follow gap,
 ## rising with `follow_gain` per metre until cruise. No blocker → cruise.
-func _gap_speed() -> float:
-	var d := _blocker_distance()
+## Reads the scan-batched `_cached_blocker_dist` (the physics overlap query
+## behind `_blocker_distance` is the fleet's hottest per-tick scan).
+func _gap_speed(cruise: float) -> float:
+	var d := _cached_blocker_dist
 	if d == INF:
-		return cruise_speed * pace
-	return clampf((d - follow_gap) * follow_gain, 0.0, cruise_speed * pace)
+		return cruise * pace
+	return clampf((d - follow_gap) * follow_gain, 0.0, cruise * pace)
 
 
 ## Forward distance to the nearest player·npc·vehicle in the front zone (m),
@@ -1054,7 +1430,6 @@ func honk() -> void:
 	mat.emission_energy_multiplier = 1.6
 	_honk_tween = create_tween()
 	_honk_tween.tween_property(mat, "emission_energy_multiplier", 0.0, honk_flash_seconds)
-	_honk_tween.tween_callback(func() -> void: mat.emission_enabled = false)
 
 
 ## Teleport-staged onto a fresh route (spawner, T-134): the same node, a new
@@ -1064,7 +1439,7 @@ func honk() -> void:
 ## blinker, patience, pass.
 func start_route(pos: Vector3, new_path: PackedVector3Array,
 		new_stops: Array[Dictionary], new_block: Vector3,
-		block_centers: PackedVector3Array, new_end: Vector2i) -> void:
+		block_centers: PackedVector3Array, new_end: int) -> void:
 	mode = Mode.TRAFFIC
 	_release_crumb()
 	global_position = pos
@@ -1089,9 +1464,16 @@ func start_route(pos: Vector3, new_path: PackedVector3Array,
 	_pass_side = 1
 	_pass_best = 0.0
 	_pass_stall = 0.0
-	_car_block_cycles = 0
+	_no_progress_breaks = 0
+	_progress_accum = 0.0
 	_stalled = 0.0
 	_prev_pos = pos
+	## Decision-batch caches die with the old life too: a re-staged car must
+	## not carry the previous street position's blocker distance or crosswalk
+	## read into its first ticks on the new route (the next scan refreshes).
+	_cached_blocker_dist = INF
+	_cached_crosswalk_blocked = false
+	_cached_pass_gap = INF
 	velocity = Vector3.ZERO
 	if traffic != null:
 		traffic.release(self)
@@ -1099,18 +1481,23 @@ func start_route(pos: Vector3, new_path: PackedVector3Array,
 
 
 ## The extension deal (spawner): append the next route's waypoints and stop
-## entries onto the live drive, update the end node's provisional straight
-## entry with the real turn (so the blinker can arm for it), and carry the new
-## end node. No teleport, no stop — the car rolls from one route into the next.
+## entries onto the live drive, update the OLD end node's provisional straight
+## entry with the real turn from the dealt route's first leg (so the blinker
+## can arm for the imminent turn), and carry the new end node. No teleport, no
+## stop — the car rolls from one route into the next. (T-178) The patch now
+## targets the entry the comment always named — the OLD end node's provisional,
+## still unresolved at extension time (the car adopts one waypoint before the
+## end); the previous new-end match landed on the fresh deal's own last entry,
+## which is provisional in its own right and carried the wrong turn until its
+## own extension.
 func extend_route(path_tail: PackedVector3Array, new_stops: Array[Dictionary],
-		turn_at_end: int, new_end: Vector2i) -> void:
+		turn_at_end: int, new_end: int) -> void:
 	path.append_array(path_tail)
 	stops.append_array(new_stops)
+	var old_end := route_end_node
 	route_end_node = new_end
-	## The end node's provisional straight entry gets the real turn from the
-	## dealt route's first leg — the blinker can arm for it.
 	for i in range(_stop_index, stops.size()):
-		if stops[i].node == new_end:
+		if stops[i].node == old_end:
 			stops[i].turn = turn_at_end
 			break
 

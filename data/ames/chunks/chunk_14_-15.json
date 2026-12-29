@@ -1,0 +1,167 @@
+{
+	"aabb": {
+		"max": [
+			4003.25,
+			0.04,
+			-3573.28
+		],
+		"min": [
+			3407.27,
+			0.04,
+			-4197.85
+		]
+	},
+	"ballast_quads": [],
+	"chunk": [
+		14,
+		-15
+	],
+	"colors": {
+		"ballast_quads": [
+			0.545,
+			0.522,
+			0.471
+		],
+		"creek_quads": [
+			0.275,
+			0.4,
+			0.388
+		],
+		"dress": [
+			0.612,
+			0.612,
+			0.58
+		],
+		"ground_quads": [
+			0.486,
+			0.612,
+			0.345
+		],
+		"lane_quads": [
+			0.78,
+			0.7,
+			0.353
+		],
+		"lawn_tris": [
+			0.498,
+			0.671,
+			0.333
+		],
+		"ribbons": [
+			0.471,
+			0.475,
+			0.486
+		],
+		"roofs": [
+			0.549,
+			0.533,
+			0.51
+		],
+		"shore_quads": [
+			0.498,
+			0.671,
+			0.333
+		],
+		"tie_quads": [
+			0.29,
+			0.267,
+			0.227
+		],
+		"trail_quads": [
+			0.725,
+			0.663,
+			0.518
+		],
+		"water_tris": [
+			0.122,
+			0.251,
+			0.361
+		]
+	},
+	"counts": {
+		"ballast_quads": 0,
+		"creek_quads": 0,
+		"crossings": 0,
+		"dress": 0,
+		"ground_quads": 0,
+		"lane_quads": 0,
+		"lawn_tris": 3,
+		"massing": 0,
+		"occluders": 0,
+		"placeholders": 0,
+		"ribbons": 0,
+		"roofs": 0,
+		"shore_quads": 0,
+		"tie_quads": 0,
+		"trail_quads": 0,
+		"trees": 0,
+		"water_tris": 0
+	},
+	"creek_quads": [],
+	"crossings": [],
+	"dress": [],
+	"ground_quads": [],
+	"lane_quads": [],
+	"lawn_tris": [
+		{
+			"v": [
+				3407.27,
+				0.04,
+				-4197.85,
+				4003.25,
+				0.04,
+				-3573.28,
+				3860.58,
+				0.04,
+				-3720.26
+			]
+		},
+		{
+			"v": [
+				3844.99,
+				0.04,
+				-3725.91,
+				3645.18,
+				0.04,
+				-3731.56,
+				3641.29,
+				0.04,
+				-3851.16
+			]
+		},
+		{
+			"v": [
+				3844.99,
+				0.04,
+				-3725.91,
+				3641.29,
+				0.04,
+				-3851.16,
+				3648.03,
+				0.04,
+				-3899.25
+			]
+		}
+	],
+	"massing": [],
+	"occluders": [],
+	"placeholders": [],
+	"ribbons": [],
+	"roofs": [],
+	"schema": "ames_chunks/v7",
+	"shore_quads": [],
+	"tie_quads": [],
+	"tile": {
+		"max": [
+			3840.0,
+			-3584.0
+		],
+		"min": [
+			3584.0,
+			-3840.0
+		]
+	},
+	"trail_quads": [],
+	"trees": [],
+	"water_tris": []
+}

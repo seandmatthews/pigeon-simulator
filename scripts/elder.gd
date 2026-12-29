@@ -120,12 +120,27 @@ var cardigan_color: Color = CARDIGAN_PALETTE[0]
 var bread_spawner: BreadSpawner
 ## (T-137) The city the routes read — the spawner assigns it before _ready.
 var city: City
+## Spawner-injected player reference for distance LOD (null in bare rigs).
+var player: Player = null
 ## (T-137) The seat this elder occupies — an index into `City.elder_spots`.
-## −1 = seatless (a bare rig elder never migrates).
+## −1 = seatless (a bare rig elder never migrates). (T-181) The zone locals
+## stay seatless on the RING law (no block grid to migrate across on Ames);
+## (T-183) their favor seat is `zone_bench` below — the trust/share machinery
+## keys on `_has_favor_seat()`, so the Windrow shuffle stays ring-owned while
+## the zone benches carry the economy.
 var current_seat: int = -1
+## (T-183) The favor bench this elder holds within its `zone_id` zone — the
+## index into `Zone.benches` the ElderSpawner seated it at. −1 = no favor
+## seat: the zone walkers and every bench outside the spawner's
+## `FAVOR_ZONE_IDS` law stay favor-dark (trust accrues and shares only while
+## SEATED on a favor seat — ring or zone, the same T-114 loop).
+var zone_bench: int = -1
 ## (T-137) The seat this elder departed from on its current migration — the
 ## `elder_relocated` event's `from` half.
 var departed_seat: int = -1
+## (T-181) The pedestrian zone that owns this local ("" on the seat law) —
+## tests and the pilot read the zone crowd through it.
+var zone_id: String = ""
 
 ## Shares so far this run — the spawner relays and the autoplay DONE line reports it.
 var share_count: int = 0
@@ -134,6 +149,7 @@ var _trust: float = 0.0
 var _cooldown_left: float = 0.0
 var _state: State = State.SEATED
 var _dest_seat: int = -1
+var _zone_loop: bool = false ## (T-181) A zone route wraps instead of arriving.
 var _route := PackedVector3Array() ## Global waypoints; `_route_cross[i]` marks the leg ARRIVING at i a road crossing.
 var _route_cross: Array[bool] = []
 var _wp: int = 0
@@ -148,8 +164,15 @@ var _seat_yaw: float = 0.0
 var _phase: float = 0.0
 var _sink: float = 0.0 ## (T-138) The eased seated sink (SEAT_SINK when seated).
 var _slide: float = 0.0 ## (T-163) The eased seated fore-aft slide (SEAT_SLIDE when seated).
+const SIM_LOD_DIST_DESKTOP := 140.0
+const SIM_LOD_DIST_MOBILE := 90.0
+
+static var _shared_cardigan_mats: Dictionary = {} ## (T-336) Shared StandardMaterial3D by [base_mat, Color].
+
 var _stall_left: float = 0.5
 var _stall_pos := Vector3.ZERO
+var _lod_settled_ticks: int = 0
+var _present_player: Player = null
 
 @onready var _zone: Area3D = $PresenceZone
 @onready var _zone_shape: CollisionShape3D = $PresenceZone/Shape
@@ -178,19 +201,45 @@ func _ready() -> void:
 	_visual.adopt(_cane)
 	_cane.rotation.z = -0.08
 	_visual.rotation.x = HUNCH_SEATED
-	## Per-elder cardigan material: the palette tint, without touching the
-	## shared scene material (the tourist's pattern).
-	var mat: StandardMaterial3D = _torso.mesh.surface_get_material(0).duplicate()
-	mat.albedo_color = cardigan_color
+	## (T-336) Shared cardigan material by palette color — zero per-elder copy.
+	var mat := _shared_cardigan_mat(_torso.mesh.surface_get_material(0), cardigan_color)
 	_torso.material_override = mat
 	_arm_near.material_override = mat
 	_arm_far.material_override = mat
+	_zone.body_entered.connect(_on_presence_body_entered)
+	_zone.body_exited.connect(_on_presence_body_exited)
+
+
+static func _shared_cardigan_mat(base: Material, color: Color) -> StandardMaterial3D:
+	var key := [base, color]
+	if _shared_cardigan_mats.has(key):
+		return _shared_cardigan_mats[key] as StandardMaterial3D
+	var mat := base.duplicate() as StandardMaterial3D
+	mat.albedo_color = color
+	_shared_cardigan_mats[key] = mat
+	return mat
+
+
+func _on_presence_body_entered(body: Node3D) -> void:
+	if body is Player:
+		_present_player = body as Player
+
+
+func _on_presence_body_exited(body: Node3D) -> void:
+	if body == _present_player:
+		_present_player = null
 
 
 func _physics_process(delta: float) -> void:
 	_cooldown_left = maxf(_cooldown_left - delta, 0.0)
-	var present := _pigeon_present()
-	if _state == State.SEATED:
+	var far := _is_far()
+	var present := false if far else _pigeon_present()
+	## (T-181, T-183) Trust accrues ONLY on a favor SEAT — the ring seat (the
+	## T-137 machinery) or a zone bench that joined the economy (the T-183
+	## re-home). The zone walkers stay favor-dark; the benches of the
+	## ElderSpawner's FAVOR_ZONE_IDS run the T-114 loop exactly as the retired
+	## plaza ring did.
+	if _state == State.SEATED and _has_favor_seat():
 		## (T-137) Trust accrues ONLY while seated — the walk pauses accrual
 		## and decay alike (the existing bank/decay rules cover walk-aways).
 		if present:
@@ -205,27 +254,52 @@ func _physics_process(delta: float) -> void:
 				_share()
 		else:
 			_trust = maxf(_trust - trust_decay * delta, 0.0)
+	var settled := _lod_settled_ticks >= 4 and (
+			(_state == State.SEATED and is_equal_approx(_sink, SEAT_SINK)
+					and is_equal_approx(_slide, SEAT_SLIDE))
+			or _state == State.WALKING)
 	match _state:
 		State.RISING:
 			_rising_tick(delta)
 		State.WALKING:
-			_walking_tick(delta)
+			_walking_tick(delta, far and settled)
 		State.CURB_WAIT:
 			_curb_tick(delta)
 		State.ARRIVING:
 			_arriving_tick(delta)
 		_:
 			pass ## SEATED — the trust block above is the whole tick.
-	_animate(delta)
+	if far and settled:
+		_visual.set_anim_active(false)
+	else:
+		_visual.set_anim_active(true)
+		_animate(delta)
+		if _state == State.SEATED:
+			if is_equal_approx(_sink, SEAT_SINK) and is_equal_approx(_slide, SEAT_SLIDE):
+				_lod_settled_ticks = mini(_lod_settled_ticks + 1, 4)
+		elif _state == State.WALKING:
+			_lod_settled_ticks = mini(_lod_settled_ticks + 1, 4)
+		else:
+			_lod_settled_ticks = 0
+
+
+func _is_far() -> bool:
+	if player == null or not is_instance_valid(player):
+		return false
+	var dx := global_position.x - player.global_position.x
+	var dz := global_position.z - player.global_position.z
+	var lim := SIM_LOD_DIST_MOBILE if Game.is_mobile() else SIM_LOD_DIST_DESKTOP
+	return dx * dx + dz * dz > lim * lim
 
 
 ## A GROUNDED pigeon inside the PresenceZone — the same land-and-peck rule
 ## the bread crumbs use (T-005): a fly-through is not company.
+## (T-336) Signal-tracked player reference instead of 60 Hz overlap polling.
 func _pigeon_present() -> bool:
-	for body in _zone.get_overlapping_bodies():
-		if body is Player and body.is_grounded:
-			return true
-	return false
+	if _present_player == null or not is_instance_valid(_present_player):
+		_present_player = null
+		return false
+	return _present_player.is_grounded
 
 
 ## Trust paid off: toss `crumbs_per_share` ordinary crumbs to the pavement in
@@ -274,6 +348,7 @@ func begin_migration(dest_seat: int) -> void:
 		return
 	if dest_seat < 0 or dest_seat >= city.elder_spots.size():
 		return ## Defensive: an out-of-range seat (never with the shipped city).
+	_zone_loop = false ## (T-181) A migration always arrives; the zone wrap is off.
 	departed_seat = current_seat
 	current_seat = dest_seat
 	_dest_seat = dest_seat
@@ -288,6 +363,68 @@ func begin_migration(dest_seat: int) -> void:
 	_cross_committed = false
 	velocity = Vector3.ZERO
 	_state = State.RISING
+
+
+## --- the zone stroll (T-181) ------------------------------------------------
+
+
+## True when this elder holds a seat the favor economy runs on: a Windrow
+## ring seat (`current_seat`, the T-137 migration machinery) or a zone bench
+## that joined the economy (`zone_bench` — the T-183 re-home). The gate the
+## trust/share tick reads; walkers and non-favor benches hold neither and
+## stay dark.
+func _has_favor_seat() -> bool:
+	return current_seat >= 0 or zone_bench >= 0
+
+
+## (T-181) Zone mode, seated: byte-exact placement onto a zone bench's seat
+## line (`zone.benches`, the `elder_spots` transform convention — the spawner
+## passes the GLOBAL transform), straight into SEATED. The sink/slide ease in
+## through `_animate` — the T-141 sit composite with the T-163 contact law,
+## on the new benches exactly as on the retired plaza ring. `current_seat`
+## stays −1 (no ring seat, no migration); (T-183) when the spawner has set
+## `zone_bench` the bench runs the T-114 trust/share loop in place — shares
+## toss from the bench, never migrate (the shuffle stays ring-owned).
+func zone_seat(xf: Transform3D) -> void:
+	global_transform = xf
+	velocity = Vector3.ZERO
+	_state = State.SEATED
+
+
+## (T-181) Zone mode, walking: follow the zone route (global waypoints, the
+## same `_route`/`_route_cross` machinery the migration shuffle walks — curb
+## waits included, though no zone route crosses a road yet) and WRAP at the
+## end — zone locals stroll closed loops, the walk never arrives (there is
+## no reserved bench to settle onto; the seated locals are placed seated).
+## `cross_flags` MUST ride the route's waypoint-indexed convention (size ==
+## route.size(), `_route_cross[i]` = the leg arriving at waypoint i — the
+## zone spawner converts the zone data's leg-indexed flags; the rv2 review
+## froze every zone walker on the unconverted feed).
+func zone_walk(route: PackedVector3Array, cross_flags: Array[bool]) -> void:
+	if route.size() < 2:
+		return
+	_route = route
+	_route_cross = cross_flags.duplicate()
+	_zone_loop = true
+	_wp = 0
+	_cross_committed = false
+	_stall_left = stall_skip_seconds
+	_stall_pos = global_position
+	velocity = Vector3.ZERO
+	_state = State.WALKING
+
+
+## The route's end, shared by the migration arrival and the zone wrap: a zone
+## loop wraps to its first waypoint (the stroll never ends); a migration
+## arrives onto its reserved bench.
+func _route_end() -> void:
+	if _zone_loop:
+		_wp = 0
+		_cross_committed = false
+		_stall_left = stall_skip_seconds
+		_stall_pos = global_position
+	else:
+		_begin_arrival()
 
 
 ## Builds the shuffle route as GLOBAL waypoints: origin bench stand point →
@@ -502,12 +639,17 @@ func _rising_tick(delta: float) -> void:
 
 
 ## WALKING: follow the route legs at `walk_speed`; before each crossing leg
-## the CURB_WAIT gate holds until the road is clear.
-func _walking_tick(delta: float) -> void:
+## the CURB_WAIT gate holds until the road is clear. The crossing read is
+## bounds-guarded (T-181 round 2): `_route_cross` is waypoint-indexed and
+## correctly sized for both feeders (the migration route and the zone
+## walk's converted flags), but a malformed feeder must degrade to "no
+## crossing leg" — never abort the tick, which would freeze the walker
+## forever short of its route end.
+func _walking_tick(delta: float, far: bool = false) -> void:
 	if _wp >= _route.size():
-		_begin_arrival()
+		_route_end()
 		return
-	if _route_cross[_wp] and not _cross_committed:
+	if _wp < _route_cross.size() and _route_cross[_wp] and not _cross_committed:
 		if _road_blocked():
 			_state = State.CURB_WAIT
 			return
@@ -520,7 +662,7 @@ func _walking_tick(delta: float) -> void:
 		_stall_left = stall_skip_seconds
 		_stall_pos = global_position
 		if _wp >= _route.size():
-			_begin_arrival()
+			_route_end()
 		return
 	## Progress watchdog: an RNG edge bench can sit anywhere along the lane -
 	## when the shuffle stops making ground for `stall_skip_seconds`, it skips
@@ -534,7 +676,7 @@ func _walking_tick(delta: float) -> void:
 			_wp += 1
 			_cross_committed = false
 			if _wp >= _route.size():
-				_begin_arrival()
+				_route_end()
 			return
 	else:
 		_stall_left = stall_skip_seconds
@@ -542,8 +684,12 @@ func _walking_tick(delta: float) -> void:
 	var dir := to / to.length()
 	velocity.x = dir.x * walk_speed
 	velocity.z = dir.z * walk_speed
-	velocity.y = -2.0 ## Stay glued to the slab or the road.
 	_face(dir, delta, walk_turn_rate)
+	if far:
+		global_position.x += velocity.x * delta
+		global_position.z += velocity.z * delta
+		return
+	velocity.y = -2.0 ## Stay glued to the slab or the road.
 	move_and_slide()
 
 

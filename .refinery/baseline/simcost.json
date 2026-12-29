@@ -1,0 +1,7 @@
+{
+  "spawn_ms": {
+    "value": 13.81,
+    "capturedAt": "2026-11-20T01:05:00Z",
+    "capturedBy": "climb 20261120003705 accept: pristine held-out probe measured 13.81ms at the replay tree (bar 14.05 = calibration 15.61 - 10%) - the original accept refused on a NaN bar bug in the seed gate, fixed and re-verdicted before this human merge"
+  }
+}

@@ -7,7 +7,7 @@ extends Node3D
 ## rig tucks in closer, lower and lazier while grounded.
 
 @export_group("Follow")
-@export var position_rate: float = 12.0 ## 1/s exponential follow of the pigeon's position.
+@export var position_rate: float = 45.6 ## 1/s exponential follow of the pigeon's position. (T-254 r1: the follow lag is a METRE and had to scale with the rig — an unscaled 12/s left ~4.5 physics ticks of travel between the bird and a 1.14-1.28 m arm, reading the bird at 50-74% of its legacy screen size in flight. The 12/s rig trailed 2.14 m at the 28.8 m/s dive; the measured trail follows v·dt·e/(1−e) with e = exp(−rate·dt) in the 60 Hz loop, and 45.6 makes the new trail exactly the legacy trail × the rig factor 0.1973 (0.42 m — the same fraction of a 1.14-1.28 m arm the old trail was of 5.8-6.5). The measured cross-check lives in tests/tools/screen_share_probe.gd: the flight-dive share lands within the criterion's 10% band against the legacy rig.)
 @export var yaw_rate_air: float = 4.5 ## 1/s rig yaw damping while airborne.
 @export var yaw_rate_ground: float = 2.0 ## Lazier rig yaw while grounded.
 @export var pitch_rate: float = 3.5 ## 1/s rig pitch damping.
@@ -16,11 +16,11 @@ extends Node3D
 
 @export_group("Framing")
 @export var base_pitch_deg: float = -18.0 ## Rest rig pitch: negative pitches the arm up so the camera sits above, looking slightly down.
-@export var pivot_height_air: float = 1.4 ## Rig height above the pigeon in flight.
-@export var pivot_height_ground: float = 0.6 ## Rig height above the pigeon while grounded.
-@export var arm_length_air: float = 6.5
-@export var arm_length_air_fast: float = 5.8 ## Airborne arm length at the kick's saturation speed (fov_speed): the rig pulls in with speed so the bird reads bigger exactly when landing judgement happens at pace (T-044).
-@export var arm_length_ground: float = 3.5
+@export var pivot_height_air: float = 0.276 ## Rig height above the pigeon in flight. (T-254: every rig metre scaled by the bird's size factor 0.44/2.23 — the on-screen share the framing law keeps is size/distance, so the rig must shrink exactly as the bird does.)
+@export var pivot_height_ground: float = 0.118 ## Rig height above the pigeon while grounded (T-254 size factor).
+@export var arm_length_air: float = 1.283
+@export var arm_length_air_fast: float = 1.144 ## Airborne arm length at the kick's saturation speed (fov_speed): the rig pulls in with speed so the bird reads bigger exactly when landing judgement happens at pace (T-044). (T-254 size factor.)
+@export var arm_length_ground: float = 0.691
 @export var framing_rate: float = 4.0 ## 1/s damping of arm length and pivot height.
 
 @export_group("Speed feel")
@@ -31,14 +31,14 @@ extends Node3D
 @export var fov_rate: float = 4.0 ## 1/s FOV damping.
 
 @export_group("Shake") ## T-013: tiny and cozy — landings and your own splat hits, never nauseating.
-@export var shake_max_offset: float = 0.18 ## Lens offset (m) at full trauma.
-@export var shake_max_roll: float = 0.03 ## Lens roll (rad) at full trauma.
+@export var shake_max_offset: float = 0.036 ## Lens offset (m) at full trauma (T-254: scaled with the rig, so the felt jolt — offset over camera distance — is unchanged).
+@export var shake_max_roll: float = 0.03 ## Lens roll (rad) at full trauma — angular, unscaled.
 @export var shake_decay: float = 1.4 ## Trauma fractions shed per second — a hit's tick lasts ~0.2 s.
 @export var shake_rate: float = 24.0 ## How fast the shake pattern wanders (noise units/s).
 
 var _yaw: float = 0.0
 var _pitch: float = 0.0
-var _pivot_height: float = 1.4
+var _pivot_height: float = 0.276
 var _trauma: float = 0.0 ## 0..1; the shake strength is trauma² so small hits stay tiny.
 var _shake_clock: float = 0.0
 ## Fixed-seed noise: the shake pattern is identical run to run, so a sim

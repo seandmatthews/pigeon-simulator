@@ -1,0 +1,66 @@
+# Gate 2 A/B, 2026-12-04 — temporary FELLDEBUG prints in scripts/car_spawner.gd (not committed)
+# print in _on_car_fell_out (car name, Time.get_ticks_msec) and in _populate (fleet size, pending fell-out swaps)
+# Command: Godot --path . --audio-driver Dummy res://tests/autoplay.tscn   (both runs: AUTOPLAY DONE ok=true ... restart=true)
+
+## Run A — committed tree d9c8375 (T-230 stashed): 0 SCRIPT ERROR
+FELLDEBUG populate cars=0 pending=0 t=4328
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14669 t=4466
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14679 t=96237
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14664 t=100893
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14672 t=100906
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14813 t=101414
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14842 t=101420
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14665 t=101931
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14677 t=101943
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14682 t=102456
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14843 t=102459
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14844 t=102462
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14846 t=102464
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14674 t=102973
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14686 t=102977
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14668 t=103491
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14689 t=103498
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14836 t=103501
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14841 t=103503
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14852 t=103507
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14851 t=103997
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14854 t=104009
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14856 t=104011
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14857 t=104013
+FELLDEBUG populate cars=26 pending=0 t=104299
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14875 t=104517
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14894 t=104528
+
+## Run B — same + the T-230 change: 1 SCRIPT ERROR
+FELLDEBUG populate cars=0 pending=0 t=4356
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14669 t=4489
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14688 t=100418
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14679 t=100921
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14680 t=100933
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14683 t=100935
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14672 t=101458
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14842 t=101462
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14676 t=101959
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14844 t=101968
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14663 t=102485
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14668 t=102490
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14670 t=102492
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14689 t=102496
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14848 t=102501
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14684 t=102995
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14853 t=102999
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14673 t=103525
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14843 t=103538
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14847 t=103541
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14851 t=103544
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14855 t=103548
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14664 t=104036
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14686 t=104040
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14857 t=104044
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14859 t=104048
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14861 t=104051
+FELLDEBUG populate cars=26 pending=1 t=104337
+FELLDEBUG swap sees freed=1 of 1 t=104518
+SCRIPT ERROR: Trying to assign invalid previously freed instance.
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14877 t=104544
+FELLDEBUG on_car_fell_out valid=true name=@CharacterBody3D@14896 t=104553

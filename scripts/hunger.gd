@@ -22,13 +22,18 @@ signal game_over
 @export var start_value: float = 100.0 ## Value after spawn or reset().
 
 @export_group("Drain")
-## Gliding/idle drain per second. A pure glide from full lasts
-## max_value / drain_per_second ≈ 3.7 min; the design's "~3 min of lazy
-## flying" is a flap-glide mix (see the ticket for the tuned mix).
-@export var drain_per_second: float = 0.45
-@export var flap_drain_multiplier: float = 2.0 ## Drain scale while flap heat is up — climbing costs.
+## Gliding drain per second, the same in still air and inside an updraft. A
+## pure glide from full lasts max_value / drain_per_second ≈ 7.4 min.
+@export var drain_per_second: float = 0.225
+## Drain scale while flap heat is up: 0.99/s. Height is what costs hunger, so
+## an updraft pays by saving flaps, not by slowing the clock.
+@export var flap_drain_multiplier: float = 4.4
 @export var flap_heat_seconds: float = 0.7 ## Window after a flap impulse that still counts as "flapping".
 @export var grounded_drain_multiplier: float = 0.6 ## Drain scale while resting on the ground.
+
+@export_group("Swan strike") ## T-337
+@export var strike_cost: float = 8.0 ## Bar units a swan's blow knocks out: about 35 s of gliding.
+@export var strike_floor: float = 5.0 ## A blow never takes the bar below this. Starvation ends a run; a swan does not.
 
 ## The pigeon whose effort drives the drain — Main wires this via
 ## `player_path`; the sim harness assigns it directly.
@@ -105,6 +110,13 @@ func _physics_process(delta: float) -> void:
 ## Restores a chunk of hunger — wired to the bread service's crumb_eaten.
 func eat(amount: float) -> void:
 	value = value + amount
+
+
+## (T-337) A swan's blow — wired to the player's `struck`.
+func lose_to_strike(_at: Vector3) -> void:
+	if locked:
+		return
+	value = minf(value, maxf(value - strike_cost, strike_floor))
 
 
 ## Fresh run state for restarts and the sim harness: refills the bar, clears

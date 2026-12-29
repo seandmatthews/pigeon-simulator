@@ -5,7 +5,15 @@
 ##   tools/deploy-web.sh              # build → upload → publish → verify
 ##   tools/deploy-web.sh --first      # ALSO apply the NixOS Caddy vhost first
 ##                                    # (one-time, drift-guarded — see below)
-##   SKIP_BUILD=1 tools/deploy-web.sh # redeploy the existing build/web
+##   SKIP_BUILD=1 tools/deploy-web.sh # publish the existing build/web; stops if
+##                                    # it is incomplete, never builds
+##
+##   DEPLOY_UNCHECKED=1 tools/deploy-web.sh
+##                                    # production without the checks below
+##
+## Production takes only `main`, as pushed, with a full gate pass on record for
+## the same content (run `python tests/tools/box.py gate main`). A testing deploy
+## (DEPLOY_PATH ending in /testing) takes anything and says what it is.
 ##
 ## Credentials live in the untracked .env.deploy at the repo root (never commit
 ## it): DEPLOY_HOST, DEPLOY_USER, DEPLOY_PASSWORD (the sudo credential for the
@@ -123,24 +131,94 @@ check_dns() {
 	DEPLOY_RESOLVED_IP="${games%%$'\n'*}"
 }
 
+# --- what is being deployed: production needs main, pushed, and a gate pass. ---
+# The gate runner (tools/gate-box.sh) records each full run as "<utc> <result>
+# <commit> <tree>" on the same box. The tree is what counts: a merge that changes
+# nothing keeps its pass. The newest record for a tree wins.
+check_source() {
+	local sha tree branch dirty="" bad="" verdict
+	sha="$(git rev-parse HEAD)" && tree="$(git rev-parse 'HEAD^{tree}')" \
+		|| fail "this is not a git checkout, so what it would deploy is unknown"
+	branch="$(git rev-parse --abbrev-ref HEAD)"
+	[ -z "$(git status --porcelain)" ] || dirty=" with uncommitted changes"
+	log "Source: $branch at ${sha:0:12}$dirty"
+	[ "$SKIP_BUILD" = "0" ] || log "note: SKIP_BUILD publishes the build that is already there; the source is not proof of what it holds"
+	case "${DEPLOY_PATH%/}" in */testing) return 0 ;; esac
+
+	[ "$branch" = "main" ] || bad+=$'\n'"  - the branch is $branch, not main"
+	[ -z "$dirty" ] || bad+=$'\n'"  - the checkout has uncommitted changes"
+	if ! git fetch --quiet origin main 2>/dev/null; then
+		bad+=$'\n'"  - origin/main could not be fetched to compare with"
+	elif [ "$sha" != "$(git rev-parse FETCH_HEAD)" ]; then
+		bad+=$'\n'"  - this commit is not what origin/main holds"
+	fi
+	verdict="$(ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "cat ~/gate-runs/results.log" 2>/dev/null \
+		| awk -v t="$tree" '$4 == t { v = $2 } END { print v }' || true)"
+	[ "$verdict" = "PASS" ] || bad+=$'\n'"  - no gate pass is on record for this commit (${verdict:-never gated}): python tests/tools/box.py gate main"
+
+	[ -n "$bad" ] || { log "Source OK: main, pushed, gates passed"; return 0; }
+	if [ "${DEPLOY_UNCHECKED:-0}" = "1" ]; then
+		log "WARNING: deploying to production anyway (DEPLOY_UNCHECKED=1):$bad"
+	else
+		fail "not deploying to production:$bad"$'\n'"  DEPLOY_UNCHECKED=1 deploys anyway."
+	fi
+}
+
+# --- a build is publishable when the page, the engine, the game and the town's
+# streamed chunks are all there. ----------------------------------------------
+check_build() {
+	local f
+	for f in index.html index.js index.wasm index.pck; do
+		[ -s "$REPO_ROOT/build/web/$f" ] || fail "build/web/$f is missing or empty${1:-}"
+	done
+	[ -n "$(ls -A "$REPO_ROOT/build/web/chunks" 2>/dev/null)" ] \
+		|| fail "build/web/chunks is missing or empty${1:-}"
+}
+
 # --- build: headless Godot export (the exporter refuses to create build/web). ---
 build_web() {
 	mkdir -p build/web
 	[ -x "$GODOT_BIN" ] || fail "Godot binary not executable: $GODOT_BIN (override with GODOT_BIN=...)"
+	local tpl="${WEB_CUSTOM_TEMPLATE:-}"
+	if [ -z "$tpl" ] && [ -f "$REPO_ROOT/build/web-template/web_nothreads_release.zip" ]; then
+		tpl="$REPO_ROOT/build/web-template/web_nothreads_release.zip"
+	fi
+	local presets="$REPO_ROOT/export_presets.cfg"
+	local presets_bak=""
+	if [ -n "$tpl" ]; then
+		[ -f "$tpl" ] || fail "WEB_CUSTOM_TEMPLATE not found: $tpl"
+		log "Using custom Web release template: $tpl"
+		presets_bak="$WORK/export_presets.cfg.bak"
+		cp "$presets" "$presets_bak"
+		python - "$presets" "$tpl" <<'PY'
+import sys
+p, tpl = sys.argv[1], sys.argv[2]
+txt = open(p, "r", encoding="utf-8").read()
+out = txt.replace('custom_template/release=""', f'custom_template/release="{tpl}"', 1)
+open(p, "w", encoding="utf-8").write(out)
+PY
+	fi
 	log "Exporting web build (Godot headless, ~40 s)"
+	local rc=0
 	if ! "$GODOT_BIN" --headless --path "$REPO_ROOT" --export-release "Web" \
 		build/web/index.html >"$WORK/export.log" 2>&1; then
+		rc=1
+	fi
+	if [ -n "$presets_bak" ] && [ -f "$presets_bak" ]; then
+		cp "$presets_bak" "$presets"
+	fi
+	if [ "$rc" -ne 0 ]; then
 		tail -20 "$WORK/export.log" >&2
 		fail "web export failed — full log at $WORK/export.log"
 	fi
-	local f
-	for f in index.html index.js index.wasm index.pck; do
-		[ -f "build/web/$f" ] || fail "export output missing build/web/$f"
-	done
 	if grep -q SharedArrayBuffer build/web/index.wasm 2>/dev/null; then
 		fail "index.wasm references SharedArrayBuffer — export preset thread support must stay OFF (iOS Safari)"
 	fi
-	log "Build OK: $(du -sh build/web | cut -f1)"
+	# (T-228) The town's chunks sit beside index.html and stream in as the bird flies.
+	python -I "$REPO_ROOT/tools/stage_web_chunks.py" "$REPO_ROOT/data/ames/chunks" build/web/chunks >&2 \
+		|| fail "could not stage the map chunks"
+	check_build " after the export"
+	log "Build OK: $(du -sh build/web | cut -f1) (incl. $(ls build/web/chunks | wc -l) streamed chunks)"
 }
 
 # --- upload: tar pipe into a sean-owned staging dir (no sudo on this leg). ---
@@ -160,7 +238,13 @@ publish() {
 	cat >"$WORK/publish.sh" <<EOF
 set -eu
 mkdir -p '$DEPLOY_PATH'
-rsync -a --delete --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r '$staging/' '$DEPLOY_PATH/'
+# Chunks are named by content. Keep the ones earlier builds used for 30 days, so
+# a page that was open or cached before this deploy can still load its town.
+# Pruning first is safe: rsync puts back any this build needs.
+[ ! -d '$DEPLOY_PATH/chunks' ] || find '$DEPLOY_PATH/chunks' -type f -mtime +30 -delete
+# The testing site lives in testing/ inside the production folder: a production
+# deploy must never treat it as a leftover.
+rsync -a --delete --filter='protect /chunks/*' --filter='protect /testing/' --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r '$staging/' '$DEPLOY_PATH/'
 # backstop: the world must traverse dirs and read files (caddy user), whatever
 # the rsync version does with --chmod on unchanged files
 find '$DEPLOY_PATH' -type d -exec chmod 755 {} +
@@ -217,14 +301,21 @@ EOF
 }
 
 # --- verify: the handoff's curl pair, with a first-deploy cert grace. -------
-# When the DNS guard had to fall back to 1.1.1.1 (stale local negative cache),
-# curl here would fail the same way — so verify pins to the guard-resolved IP.
+# The machine's own route goes first: inside the home network the public IP
+# reaches the router, not the site, and only the hosts file knows the way. When
+# the DNS guard had to fall back to 1.1.1.1 (stale local negative cache) that
+# route finds nothing, so the guard-resolved IP is the second try.
+fetch_public() {
+	curl -fsS --max-time 20 "$@" "$PUBLIC_URL/" 2>/dev/null && return 0
+	[ -n "${DEPLOY_RESOLVED_IP:-}" ] || return 1
+	curl -fsS --max-time 20 --resolve "$DEPLOY_DOMAIN:443:$DEPLOY_RESOLVED_IP" "$@" "$PUBLIC_URL/" 2>/dev/null
+}
+
 verify() {
 	log "Verifying $PUBLIC_URL/"
-	local head try attempts="${VERIFY_ATTEMPTS:-5}" pin=()
-	[ -n "${DEPLOY_RESOLVED_IP:-}" ] && pin=(--resolve "$DEPLOY_DOMAIN:443:$DEPLOY_RESOLVED_IP")
+	local head body try attempts="${VERIFY_ATTEMPTS:-5}"
 	for try in $(seq 1 "$attempts"); do
-		head="$(curl -fsSI --max-time 20 "${pin[@]}" "$PUBLIC_URL/" 2>/dev/null | head -1 | tr -d '\r' || true)"
+		head="$(fetch_public -I | head -1 | tr -d '\r' || true)"
 		if printf '%s' "$head" | grep -qE 'HTTP/.* 200'; then
 			# T-211 fix: capture-then-grep — a bare `curl | grep -q` early-exits on
 			# match and SIGPIPE-kills curl, and under `set -o pipefail` the whole
@@ -232,9 +323,9 @@ verify() {
 			# matches (the new box's path raced it every time; the old box's was
 			# fast enough to hide the bomb). printf is instant, so its pipe cannot
 			# SIGPIPE.
-			body="$(curl -fsS --max-time 20 "${pin[@]}" "$PUBLIC_URL/" 2>/dev/null || true)"
+			body="$(fetch_public || true)"
 			if printf '%s' "$body" | grep -qi '<html'; then
-				log "VERIFY OK: $head, HTML body served${DEPLOY_RESOLVED_IP:+ (pinned to $DEPLOY_RESOLVED_IP)}"
+				log "VERIFY OK: $head, HTML body served"
 				return 0
 			fi
 			log "HTTP 200 but the body lacked <html> (attempt $try/$attempts) — a shell read can race the publish; retrying"
@@ -253,14 +344,25 @@ verify() {
 FIRST=0
 [ "${1:-}" = "--first" ] && FIRST=1
 
-for t in ssh scp tar curl; do
+for t in git ssh scp tar curl python; do
 	command -v "$t" >/dev/null 2>&1 || fail "missing local tool: $t"
 done
 
+# Every path below is relative to the checkout this script belongs to.
+cd "$REPO_ROOT"
+
+# SKIP_BUILD is a promise not to start Godot on this machine, so a missing build
+# is an error here and never a reason to export one.
+SKIP_BUILD="${SKIP_BUILD:-0}"
+if [ "$SKIP_BUILD" != "0" ]; then
+	check_build " — SKIP_BUILD is set, so nothing was built or published"
+fi
+
+check_source
 check_dns
 
-if [ "${SKIP_BUILD:-0}" = "1" ] && [ -f build/web/index.html ]; then
-	log "SKIP_BUILD=1 — reusing the existing build/web"
+if [ "$SKIP_BUILD" != "0" ]; then
+	log "SKIP_BUILD is set — publishing the existing build/web"
 else
 	build_web
 fi

@@ -17,9 +17,24 @@ extends Node3D
 ## run out spills its deficit to the next class down — overflow is a safety
 ## net, never a live path at the shipped values (the table supply is the
 ## awning count, ≥ 66 at every probed seed vs the 36-table quota).
+## (T-176 round 1) Ames broke that promise from below: its 6 café TABLE spots
+## can never cover the 36-table quota, and the un-capped spill re-added the
+## 30-crumb shortfall to GROUND on every top-up — +30 crumbs per
+## respawn_interval forever. The fill is now capped by the FLEET deficit
+## (`_fleet_deficit`), so the live total converges to the budget and can never
+## grow past it on either world (the cap is a no-op wherever the classes can
+## actually reach their quotas — the `ames_bread_spawner` Gate 1b row holds
+## the bound across top-up cycles). Since T-176 the spawner also seeds the
+## city's `boot_bread_spots` first (Ames: the ground spots nearest the spawn,
+## so real bread exists within reach at boot; Windrow: empty, byte-green).
 ## T-020's hand-placed elder loaves stay outside the class math: they occupy
 ## no spot, join `_crumbs` as today, and merely shrink the spawned budget they
-## always shrank.
+## always shrank. (T-222) The lunch benches' crumbs join the same family: the
+## spawner seeds `crumbs_per_bench` FREE hand-placed crumbs in front of every
+## `city.lunch_bench_crumb_spots` bench at populate and refills each eaten
+## slot in place after `refill_seconds` — nobody's bread (`favor_delta` 0),
+## never a spot, so the spawned budget shrinks one for one and the fleet
+## never exceeds `target_count`.
 
 ## Relayed from each crumb's eaten signal — Main wires this into Hunger.eat.
 signal crumb_eaten(amount: float)
@@ -53,6 +68,14 @@ const TERMINAL_CLASS := City.BreadKind.ROOF
 ## ground class takes the remainder (7.5% at the defaults).
 @export var roof_share: float = 0.025
 
+## (T-222) Free crumbs kept alive per lunch bench (the ticket's standing
+## default: 2, back 25 s after eaten). Hand-placed and free — see the header.
+@export var crumbs_per_bench: int = 2
+## (T-222) Seconds of GAME time an eaten bench crumb stays gone before its
+## slot respawns it in place (while a sitter is there — the sitters are the
+## static batched crowd, so the timer is the only gate).
+@export var refill_seconds: float = 25.0
+
 ## The city to seed crumbs onto — Main wires `city_path`; tests assign directly.
 var city: City
 
@@ -63,6 +86,30 @@ var _crumbs: Array[BreadCrumb] = []
 var _occupied: Dictionary = {} ## City.bread_spots index -> the crumb sitting on it.
 var _rng := RandomNumberGenerator.new()
 var _respawn_timer: float = 0.0
+
+## (T-222) One slot per bench crumb: the hand-placed world position, the
+## living crumb (null while it is eaten and its timer runs) and the slot's
+## respawn time on the bench clock.
+var _bench_slots: Array[Dictionary] = []
+## (T-222) The dead-slot count — the bench shares' reserved budget, read by
+## `_budget()` on every top-up tick. Maintained at the two transitions (an
+## eaten bench crumb books it, the slot's respawn clears it); the populate
+## wipe resets it with the slots.
+var _bench_slots_dead: int = 0
+## (T-222) GAME seconds since the last populate — the bench refill timers run
+## on it, so Engine.time_scale slows the wait with the world.
+var _bench_clock: float = 0.0
+
+## (T-296) The city's spot indices by bread kind, ascending, and the spot
+## count they were partitioned from — see `_index_spots`.
+var _spots_of_kind: Array[PackedInt32Array] = [
+	PackedInt32Array(), PackedInt32Array(), PackedInt32Array(),
+]
+var _spots_seen := -1
+## (T-296) The top-up's cost, counted where it is spent — the harness's read:
+## how many free lists were built, and over how many indices they walked.
+var free_list_builds: int = 0
+var free_indices_visited: int = 0
 
 
 func _ready() -> void:
@@ -92,6 +139,8 @@ func _physics_process(delta: float) -> void:
 	if _respawn_timer >= respawn_interval:
 		_respawn_timer = 0.0
 		_top_up()
+	_bench_clock += delta
+	_refill_bench_slots()
 
 
 ## Living crumbs — the autoplay pilot homes in on the nearest of these.
@@ -123,7 +172,10 @@ func nearest_crumb(pos: Vector3) -> BreadCrumb:
 ## seeded Fisher–Yates shuffle applied PER CLASS in the fixed TABLE, GROUND,
 ## ROOF order, each quota taken off its shuffled class list — a class whose
 ## free spots run out spills its deficit to the next class down, ROOF caps at
-## its quota.
+## its quota. The fills walk the class's FREE indices, so a spot seeded before
+## the class loop (the boot ring below) is never double-placed; on a city with
+## no boot ring the free list is the whole class list and the seeded shuffle
+## consumes the identical stream it always did (Windrow byte-green).
 ## (T-114) One carve-out: hand-placed crumbs carrying a favor delta (the
 ## visitor cars' tailgate crumbs) survive the wipe — they are owned by living
 ## parked cars, whose own populate re-anchored them earlier in the same
@@ -142,16 +194,36 @@ func _populate() -> void:
 			crumb.queue_free()
 	_crumbs = survivors
 	_occupied.clear()
+	_bench_slots.clear() ## (T-222) bench slots rebuild with the wipe below.
+	_bench_slots_dead = 0
+	_bench_clock = 0.0
 	if city == null:
 		return
 	_rng.seed = city.seed_value
+	## The city's boot ring (T-176): guaranteed-at-boot crumbs near the spawn
+	## — `City.boot_bread_spots` names spot indices (Ames: the ground spots
+	## nearest the spawn; Windrow: empty, so nothing changes). Seeded first,
+	## in index order, as ordinary spot crumbs — the class fills below then
+	## split the REMAINING budget under the fleet-deficit cap.
+	for spot_index: int in city.boot_bread_spots:
+		if spot_index >= 0 and spot_index < city.bread_spots.size() \
+				and not _occupied.has(spot_index):
+			_spawn_at(spot_index)
+	_seed_bench_crumbs() ## (T-222) BEFORE the class fills, so the quotas and
+	## the fleet deficit read the bench crumbs as the hand-placed stock they
+	## are — the spawned budget shrinks one for one and the fills converge to
+	## target − bench crumbs (on a bench-less world the seed is a no-op, so
+	## the seeded spread stays byte-identical there).
 	var quotas := _quotas()
 	var spill := 0
 	for order_i in FILL_ORDER.size():
 		var class_i: int = FILL_ORDER[order_i]
-		var picks := _class_indices(class_i)
+		var picks := _free_class_indices(class_i)
 		_shuffle(picks)
-		spill = _fill_class(class_i, quotas[order_i], 0, spill, picks, false)
+		## Every class's list is built and shuffled here whatever its fill
+		## comes to — the seeded stream is the spread.
+		spill = _fill_class(class_i, quotas[order_i], spill,
+				func() -> Array[int]: return picks, false)
 
 
 ## Replaces eaten crumbs — every `respawn_interval`, back to the class quotas:
@@ -160,16 +232,74 @@ func _populate() -> void:
 ## free spots run out spills its deficit to the next class down; ROOF is
 ## terminal and caps at its quota — spill never raises roof-class live crumbs
 ## above it, and a deficit past ROOF is dropped.
+## (T-176 round 1) The fill is capped by the FLEET deficit (the budget's
+## unfilled total, recomputed per class as the pass proceeds), so a class
+## whose quota exceeds its own supply — on Ames: 6 café TABLE spots against
+## the 36-table quota — hands its shortfall DOWN ONCE and never re-derives it
+## every tick. The un-capped tree re-added the 30-crumb table shortfall to
+## GROUND on every top-up (measured live: 40 → 70 → 100 → … exactly
+## 40 + 30·n, the ground class filling toward all 8,682 spots in ~24 min),
+## a path this file's own header promises is "never a live path at the
+## shipped values" — on Windrow the awning supply (≥ 66 at every probed
+## seed) hides the path; the cap makes the promise structural. The live
+## total now converges to the budget (Ames steady state 6 tables + 34
+## ground at the shipped knobs) and `ames_bread_spawner` holds it there
+## across top-up cycles.
+## (T-296) A full fleet returns before it builds anything: with no fleet
+## deficit every class's fill is capped to zero, so the pass would only scan
+## the spot list three times to spawn nothing — which it did every five
+## seconds of every flight. Past that, a class whose fill comes to nothing
+## never builds its free list at all (`_fill_class` asks for it lazily), and
+## the list is that class's own pre-partitioned indices.
 func _top_up() -> void:
 	if city == null:
 		return
+	if _fleet_deficit() <= 0:
+		return
 	var quotas := _quotas()
-	var live := _live_per_class()
 	var spill := 0
 	for order_i in FILL_ORDER.size():
 		var class_i: int = FILL_ORDER[order_i]
-		var picks := _free_class_indices(class_i)
-		spill = _fill_class(class_i, quotas[order_i], live[class_i], spill, picks, true)
+		spill = _fill_class(class_i, quotas[order_i], spill,
+				func() -> Array[int]: return _free_class_indices(class_i), true)
+
+
+## The spawned budget over the CURRENT crumbs: `target_count` minus the live
+## hand-placed crumbs (T-020 elder loaves stay outside the class math; T-114
+## tailgate crumbs join them) minus the bench slots' RESERVED share (T-222 —
+## see `_bench_slots_dead`). The per-class quotas (`_quotas`) and the fleet
+## deficit (`_fleet_deficit`) both derive from it. Crumbs already queued for
+## deletion (a car released its crumb this frame) are dead for accounting —
+## never counted.
+func _budget() -> int:
+	var hand_placed := 0
+	for crumb in _crumbs:
+		if is_instance_valid(crumb) and not crumb.is_queued_for_deletion() \
+				and crumb.spot_index < 0:
+			hand_placed += 1
+	return maxi(target_count - hand_placed - _bench_slots_dead, 0)
+
+
+## (T-222) The bench slots whose crumb is dead while the slot waits out its
+## refill timer. Their budget share stays RESERVED: the class fills never
+## backfill the hole a returning bench crumb will re-occupy, so the in-place
+## refill can never push the fleet past `target_count` — the live fleet dips
+## to target − dead slots while an eaten bench crumb waits (its share sits
+## empty on purpose) and pops back to target exactly at the respawn. Without
+## the reservation a top-up during the wait consumes the share with a spot
+## crumb and the respawn overflows the fleet (the first gate run measured 41).
+## A MAINTAINED COUNT, not a per-read scan: `_budget()` runs on every class
+## fill of every top-up tick, and the entry-hardware margin is 1 fps — the
+## count moves at the only two transitions (an eaten crumb books it, the
+## slot's respawn clears it; the populate wipe resets it).
+
+
+## The whole fleet's unfilled total: budget minus live SPOT crumbs (hand-placed
+## crumbs belong to no class and no quota). The cap every class fill respects —
+## the invariant is the fleet total, never a single class's quota.
+func _fleet_deficit() -> int:
+	var live := _live_per_class()
+	return maxi(_budget() - (live[0] + live[1] + live[2]), 0)
 
 
 ## The per-class spawned quotas over the CURRENT budget: `target_count` minus
@@ -178,16 +308,9 @@ func _top_up() -> void:
 ## round to integers; the ground class takes the exact remainder, so the
 ## quotas always sum to the budget. At the shipped target 40 with no elders
 ## and no visitor cars: 36 tables / 3 ground / 1 roof; in the real main scene
-## the 6 tailgate crumbs hold the budget at 34 → 31 / 2 / 1. Crumbs already
-## queued for deletion (a car released its crumb this frame) are dead for
-## accounting — never counted.
+## the 6 tailgate crumbs hold the budget at 34 → 31 / 2 / 1.
 func _quotas() -> Array[int]:
-	var hand_placed := 0
-	for crumb in _crumbs:
-		if is_instance_valid(crumb) and not crumb.is_queued_for_deletion() \
-				and crumb.spot_index < 0:
-			hand_placed += 1
-	var budget := maxi(target_count - hand_placed, 0)
+	var budget := _budget()
 	var table := roundi(table_share * budget)
 	var roof := roundi(roof_share * budget)
 	return [table, budget - table - roof, roof] ## FILL_ORDER: TABLE, GROUND, ROOF.
@@ -199,35 +322,68 @@ func _quotas() -> Array[int]:
 ## (`_populate` — the shuffle already made the choice), true draws uniformly
 ## through `_rng` (`_top_up`). The terminal ROOF class absorbs no spill (its
 ## `want` is its own quota's deficit only), so anything past it is dropped.
-func _fill_class(class_i: int, quota: int, live: int, spill: int, picks: Array[int],
+## (T-176 round 1) `want` — the class's own quota deficit plus whatever spill
+## reached it — is capped by the FLEET deficit read at fill time, so a class
+## that cannot reach its quota spills its shortfall downward but no fill ever
+## pushes the fleet total past the budget. On Windrow the cap is a no-op at
+## every probed seed (the awning count covers the table quota, so class wants
+## never exceed the fleet deficit except in the fleet-already-short states the
+## old tree over-filled); the first populate's spread is byte-identical there
+## (same shuffled list contents, same RNG consumption).
+## (T-296) `picks` is a callable that builds the class's free list, and it
+## runs only when the class has something to fill: a class capped to nothing
+## returns without touching the spot list.
+func _fill_class(class_i: int, quota: int, spill: int, picks: Callable,
 		draw_random: bool) -> int:
-	var want := maxi(quota - live, 0)
-	if class_i != TERMINAL_CLASS:
-		want += maxi(spill, 0)
-	while want > 0 and not picks.is_empty():
-		var pick := _rng.randi_range(0, picks.size() - 1) if draw_random else 0
-		_spawn_at(picks[pick])
-		picks.remove_at(pick)
+	var live := _live_per_class()
+	var want := mini(maxi(quota - live[class_i], 0) + maxi(spill, 0),
+			_fleet_deficit())
+	if want <= 0:
+		return 0
+	var free: Array[int] = picks.call()
+	while want > 0 and not free.is_empty():
+		var pick := _rng.randi_range(0, free.size() - 1) if draw_random else 0
+		_spawn_at(free[pick])
+		free.remove_at(pick)
 		want -= 1
 	return want
+
+
+## (T-296) The city's spot indices by bread kind, ascending — the partition
+## every class list reads. Built the first time the spots are read and again
+## whenever the spot list's length moves (a rebuild appends in the same
+## order from the same bake, so an equal length is the same list).
+func _index_spots() -> void:
+	if _spots_seen == city.bread_spots.size():
+		return
+	for kind: int in _spots_of_kind.size():
+		_spots_of_kind[kind] = PackedInt32Array()
+	for i: int in city.bread_spots.size():
+		var kind := city.bread_spot_kinds[i]
+		if kind >= 0 and kind < _spots_of_kind.size():
+			_spots_of_kind[kind].append(i)
+	_spots_seen = city.bread_spots.size()
 
 
 ## The indices of every spot of one kind — ascending order, so the seeded
 ## shuffle that follows is the only randomness.
 func _class_indices(kind: int) -> Array[int]:
+	_index_spots()
 	var picks: Array[int] = []
-	for i in city.bread_spots.size():
-		if city.bread_spot_kinds[i] == kind:
-			picks.append(i)
+	picks.assign(_spots_of_kind[kind])
 	return picks
 
 
-## The FREE indices of one kind — the `_top_up` draw pool.
+## The FREE indices of one kind — the `_top_up` draw pool: that kind's own
+## indices minus the occupied ones, ascending.
 func _free_class_indices(kind: int) -> Array[int]:
+	_index_spots()
+	free_list_builds += 1
+	free_indices_visited += _spots_of_kind[kind].size()
 	var picks: Array[int] = []
-	for i in city.bread_spots.size():
-		if city.bread_spot_kinds[i] == kind and not _occupied.has(i):
-			picks.append(i)
+	for i: int in _spots_of_kind[kind].size():
+		if not _occupied.has(_spots_of_kind[kind][i]):
+			picks.append(_spots_of_kind[kind][i])
 	return picks
 
 
@@ -266,6 +422,43 @@ func drop_crumb(global_pos: Vector3, favor_delta: int = 0) -> BreadCrumb:
 	return crumb
 
 
+## (T-222) Seeds the lunch benches' crumb slots: `crumbs_per_bench` FREE
+## hand-placed crumbs per bench at the world's own pack-local crumb spots
+## (`spot_index` −1, `favor_delta` 0 — nobody's bread, eating one books no
+## favor). They are NOT spot crumbs: no spot is occupied, no class quota
+## spends them — they join `_crumbs` as hand-placed stock, so `_budget()`
+## shrinks the spawned budget one for one and the fleet never exceeds
+## `target_count` (the ticket's displacement decision: fewer useless crumbs
+## 2 km away, by construction). Bench-less worlds seed nothing.
+func _seed_bench_crumbs() -> void:
+	for bench_spots: PackedVector3Array in city.lunch_bench_crumb_spots:
+		var take: int = mini(crumbs_per_bench, bench_spots.size())
+		for k: int in take:
+			var pos: Vector3 = city.to_global(bench_spots[k])
+			_bench_slots.append({
+				"pos": pos,
+				"crumb": drop_crumb(pos),
+				"due": 0.0,
+				"dead_booked": false,
+			})
+
+
+## (T-222) Respawns every due bench crumb in place — an eaten one comes back
+## at its own spot after `refill_seconds` of game time (the slot clock
+## accumulates `_physics_process` deltas, so Engine.time_scale slows the wait
+## with the world) while a sitter is there; the sitters are the static
+## batched crowd — always there — so the timer is the only gate. Nothing
+## ticks per frame beyond this scan of the ≤ 2 × bench slots.
+func _refill_bench_slots() -> void:
+	for slot: Dictionary in _bench_slots:
+		if is_instance_valid(slot.crumb) or _bench_clock < float(slot.due):
+			continue
+		slot.crumb = drop_crumb(slot.pos)
+		if bool(slot.get("dead_booked")): ## Only an EATEN slot booked a share
+			slot.dead_booked = false ## (a silently freed crumb never did).
+			_bench_slots_dead -= 1 ## The reserved share is occupied again.
+
+
 ## (T-114) Forgets a hand-placed crumb its owner is about to free (a car
 ## releasing its tailgate bread): erases it from `_crumbs` WITHOUT the eaten
 ## bookkeeping — the crumb is gone, not eaten, so `living_crumbs()` never
@@ -296,6 +489,16 @@ func _spawn_at(spot_index: int) -> void:
 func _on_crumb_eaten(amount: float, crumb: BreadCrumb) -> void:
 	_crumbs.erase(crumb)
 	_occupied.erase(crumb.spot_index)
+	## (T-222) A bench crumb's slot schedules its in-place return and books
+	## its reserved budget share until the respawn; a spot crumb matches no
+	## slot and its index simply frees for the class fills.
+	for slot: Dictionary in _bench_slots:
+		if slot.crumb == crumb:
+			slot.crumb = null
+			slot.due = _bench_clock + refill_seconds
+			slot.dead_booked = true
+			_bench_slots_dead += 1
+			break
 	eaten_count += 1
 	crumb_eaten.emit(amount)
 	if crumb.favor_delta != 0: ## (T-114) Owned bread books its theft; bare bread stays silent.

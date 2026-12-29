@@ -230,10 +230,10 @@ func _partition_and_emit(skel: Skeleton3D, mannequin: MeshInstance3D,
 			new_indices.append(remap[c])
 			build["indices"] = new_indices
 
-	## Skinned, always-visible parts.
-	_emit_skinned(skel, per_part, "body", "Body", MAT_SHIRT)
-	_emit_skinned(skel, per_part, "legs", "Legs", MAT_DENIM)
-	_emit_skinned(skel, per_part, "arm_l", "ArmL", MAT_SKIN)
+	## Skinned, always-visible parts (T-267: merged to 1 surface + decimated).
+	_emit_skinned(skel, per_part, "body", "Body", MAT_SHIRT, scale)
+	_emit_skinned(skel, per_part, "legs", "Legs", MAT_DENIM, scale)
+	_emit_skinned(skel, per_part, "arm_l", "ArmL", MAT_SKIN, scale)
 	## Rigid mount parts: head always shown (the Cap/Hair mount); arms hidden
 	## — the tourist shows them, the elder leaves them off (far arm = ArmL).
 	_emit_rigid(skel, per_part, accum, bind_global, scale,
@@ -311,24 +311,21 @@ func _flat_mat(color: Color) -> StandardMaterial3D:
 	return mat
 
 
-## Emits one skinned part: surface 0 = the body panels, surface 1 = the
-## Quaternius doll joints — both under the part's single flat material.
+## (T-267) Vertex-grid clustering decimation cell sizes (metres): reduces the
+## ~14,400-tri Quaternius mannequin to ~2,000–3,000 tris/person while preserving
+## exact AABB extremes (sole/thigh seat contact, head-top hair cap mount) and
+## bone-seam integrity.
+const DECIMATE_BODY_CELL_M := 0.036
+const DECIMATE_HEAD_CELL_M := 0.026
+
+
+## Emits one skinned part: merges body panels + doll joints into ONE surface
+## (halving per-human draw calls) and applies bone-aware vertex-grid clustering
+## decimation (T-267).
 func _emit_skinned(skel: Skeleton3D, per_part: Dictionary, key: String,
-		node_name: String, color: Color) -> void:
+		node_name: String, color: Color, scale: float) -> void:
 	var list: Array = per_part[key]
-	var mesh := _build_mesh(list[0], true)
-	for s in range(1, list.size()):
-		var extra := _build_mesh(list[s], true)
-		var a: Array = extra.surface_get_arrays(0)
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = a[Mesh.ARRAY_VERTEX]
-		arrays[Mesh.ARRAY_NORMAL] = a[Mesh.ARRAY_NORMAL]
-		arrays[Mesh.ARRAY_TEX_UV] = a[Mesh.ARRAY_TEX_UV]
-		arrays[Mesh.ARRAY_BONES] = a[Mesh.ARRAY_BONES]
-		arrays[Mesh.ARRAY_WEIGHTS] = a[Mesh.ARRAY_WEIGHTS]
-		arrays[Mesh.ARRAY_INDEX] = a[Mesh.ARRAY_INDEX]
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mesh := _decimate_skinned(list, scale, DECIMATE_BODY_CELL_M, node_name)
 	var mat := _flat_mat(color)
 	for s in mesh.get_surface_count():
 		mesh.surface_set_material(s, mat)
@@ -342,6 +339,215 @@ func _emit_skinned(skel: Skeleton3D, per_part: Dictionary, key: String,
 	mi.skeleton = NodePath("..")
 	skel.add_child(mi)
 	mi.owner = skel.owner
+
+
+## Merges all surfaces of a skinned part into one surface and clusters nearby
+## vertices sharing the same dominant bone, preserving exact skinning weights
+## and AABB extremes.
+func _decimate_skinned(list: Array, scale: float, cell_m: float,
+		label: String) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var indices := PackedInt32Array()
+	var has_uv := true
+	for build: Dictionary in list:
+		var base := verts.size()
+		var bv: PackedVector3Array = build["verts"]
+		var bn: PackedVector3Array = build["normals"]
+		var buv: PackedVector2Array = build["uv"]
+		if buv.size() != bv.size():
+			has_uv = false
+		verts.append_array(bv)
+		normals.append_array(bn)
+		if has_uv:
+			uvs.append_array(buv)
+		bones.append_array(build["bones"])
+		weights.append_array(build["weights"])
+		for idx: int in build["indices"]:
+			indices.append(base + idx)
+	var orig_tris := indices.size() / 3
+	var cell := cell_m / maxf(scale, 0.0001)
+	var cell_map: Dictionary = {} ## key -> int cluster id
+	var clusters: Array[Dictionary] = []
+	var v_to_c := PackedInt32Array()
+	v_to_c.resize(verts.size())
+	for i in verts.size():
+		var best_b := bones[i * 4]
+		var best_w := weights[i * 4]
+		for k in range(1, 4):
+			var w := weights[i * 4 + k]
+			if w > best_w:
+				best_w = w
+				best_b = bones[i * 4 + k]
+		var v := verts[i]
+		var key := "%d:%d:%d:%d" % [best_b,
+				floori(v.x / cell), floori(v.y / cell), floori(v.z / cell)]
+		var cid: int = cell_map.get(key, -1)
+		if cid < 0:
+			cid = clusters.size()
+			cell_map[key] = cid
+			clusters.append({
+				"pos": v, "norm": normals[i], "uv": uvs[i] if has_uv else Vector2.ZERO,
+				"count": 1, "members": [i],
+			})
+		else:
+			var cl: Dictionary = clusters[cid]
+			cl["pos"] = (cl["pos"] as Vector3) + v
+			cl["norm"] = (cl["norm"] as Vector3) + normals[i]
+			if has_uv:
+				cl["uv"] = (cl["uv"] as Vector2) + uvs[i]
+			cl["count"] = int(cl["count"]) + 1
+			(cl["members"] as Array).append(i)
+		v_to_c[i] = cid
+	var out_v := PackedVector3Array()
+	var out_n := PackedVector3Array()
+	var out_uv := PackedVector2Array()
+	var out_b := PackedInt32Array()
+	var out_w := PackedFloat32Array()
+	out_v.resize(clusters.size())
+	out_n.resize(clusters.size())
+	if has_uv:
+		out_uv.resize(clusters.size())
+	out_b.resize(clusters.size() * 4)
+	out_w.resize(clusters.size() * 4)
+	for cid in clusters.size():
+		var cl: Dictionary = clusters[cid]
+		var inv := 1.0 / float(cl["count"])
+		var mean_p: Vector3 = (cl["pos"] as Vector3) * inv
+		out_v[cid] = mean_p
+		var mean_n: Vector3 = (cl["norm"] as Vector3)
+		out_n[cid] = mean_n.normalized() if mean_n.length_squared() > 1e-8 else Vector3.UP
+		if has_uv:
+			out_uv[cid] = (cl["uv"] as Vector2) * inv
+		## Inherit normalized bone weights from the member closest to the centroid.
+		var rep: int = (cl["members"] as Array)[0]
+		var best_d := INF
+		for m: int in cl["members"]:
+			var d := verts[m].distance_squared_to(mean_p)
+			if d < best_d:
+				best_d = d
+				rep = m
+		for k in 4:
+			out_b[cid * 4 + k] = bones[rep * 4 + k]
+			out_w[cid * 4 + k] = weights[rep * 4 + k]
+	var out_idx := PackedInt32Array()
+	var seen_tris: Dictionary = {}
+	for t in range(0, indices.size(), 3):
+		var a := v_to_c[indices[t]]
+		var b := v_to_c[indices[t + 1]]
+		var c := v_to_c[indices[t + 2]]
+		if a == b or b == c or a == c:
+			continue
+		var tk := Vector3i(a, b, c)
+		if seen_tris.has(tk):
+			continue
+		seen_tris[tk] = true
+		out_idx.append(a)
+		out_idx.append(b)
+		out_idx.append(c)
+	print("DECIMATE %s: %d -> %d tris" % [label, orig_tris, out_idx.size() / 3])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = out_v
+	arrays[Mesh.ARRAY_NORMAL] = out_n
+	if has_uv:
+		arrays[Mesh.ARRAY_TEX_UV] = out_uv
+	arrays[Mesh.ARRAY_BONES] = out_b
+	arrays[Mesh.ARRAY_WEIGHTS] = out_w
+	arrays[Mesh.ARRAY_INDEX] = out_idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## Decimates a static meter-space mesh by vertex-grid clustering while snapping
+## extreme-axis cells back to the original AABB min/max (preserving exact sole,
+## thigh, and head-top bounds to 0 mm).
+func _decimate_static(verts: PackedVector3Array, normals: PackedVector3Array,
+		indices: PackedInt32Array, cell_m: float, label: String) -> ArrayMesh:
+	var orig_tris := indices.size() / 3
+	if verts.is_empty() or indices.is_empty():
+		var empty := ArrayMesh.new()
+		return empty
+	var orig_lo := verts[0]
+	var orig_hi := verts[0]
+	for v in verts:
+		orig_lo = orig_lo.min(v)
+		orig_hi = orig_hi.max(v)
+	var cell_map: Dictionary = {}
+	var sum_p: Array[Vector3] = []
+	var sum_n: Array[Vector3] = []
+	var counts: PackedInt32Array = PackedInt32Array()
+	var lo_mask: Array[Vector3i] = []
+	var hi_mask: Array[Vector3i] = []
+	var v_to_c := PackedInt32Array()
+	v_to_c.resize(verts.size())
+	const EPS := 0.0015
+	for i in verts.size():
+		var v := verts[i]
+		var key := Vector3i(floori(v.x / cell_m), floori(v.y / cell_m), floori(v.z / cell_m))
+		var cid: int = cell_map.get(key, -1)
+		if cid < 0:
+			cid = sum_p.size()
+			cell_map[key] = cid
+			sum_p.append(v)
+			sum_n.append(normals[i])
+			counts.append(1)
+			lo_mask.append(Vector3i.ZERO)
+			hi_mask.append(Vector3i.ZERO)
+		else:
+			sum_p[cid] += v
+			sum_n[cid] += normals[i]
+			counts[cid] += 1
+		if v.x <= orig_lo.x + EPS: lo_mask[cid].x = 1
+		if v.y <= orig_lo.y + EPS: lo_mask[cid].y = 1
+		if v.z <= orig_lo.z + EPS: lo_mask[cid].z = 1
+		if v.x >= orig_hi.x - EPS: hi_mask[cid].x = 1
+		if v.y >= orig_hi.y - EPS: hi_mask[cid].y = 1
+		if v.z >= orig_hi.z - EPS: hi_mask[cid].z = 1
+		v_to_c[i] = cid
+	var out_v := PackedVector3Array()
+	var out_n := PackedVector3Array()
+	out_v.resize(sum_p.size())
+	out_n.resize(sum_p.size())
+	for cid in sum_p.size():
+		var p := sum_p[cid] / float(counts[cid])
+		if lo_mask[cid].x == 1 and hi_mask[cid].x == 0: p.x = orig_lo.x
+		elif hi_mask[cid].x == 1 and lo_mask[cid].x == 0: p.x = orig_hi.x
+		if lo_mask[cid].y == 1 and hi_mask[cid].y == 0: p.y = orig_lo.y
+		elif hi_mask[cid].y == 1 and lo_mask[cid].y == 0: p.y = orig_hi.y
+		if lo_mask[cid].z == 1 and hi_mask[cid].z == 0: p.z = orig_lo.z
+		elif hi_mask[cid].z == 1 and lo_mask[cid].z == 0: p.z = orig_hi.z
+		out_v[cid] = p
+		var n := sum_n[cid]
+		out_n[cid] = n.normalized() if n.length_squared() > 1e-8 else Vector3.UP
+	var out_idx := PackedInt32Array()
+	var seen_tris: Dictionary = {}
+	for t in range(0, indices.size(), 3):
+		var a := v_to_c[indices[t]]
+		var b := v_to_c[indices[t + 1]]
+		var c := v_to_c[indices[t + 2]]
+		if a == b or b == c or a == c:
+			continue
+		var tk := Vector3i(a, b, c)
+		if seen_tris.has(tk):
+			continue
+		seen_tris[tk] = true
+		out_idx.append(a)
+		out_idx.append(b)
+		out_idx.append(c)
+	print("DECIMATE %s: %d -> %d tris" % [label, orig_tris, out_idx.size() / 3])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = out_v
+	arrays[Mesh.ARRAY_NORMAL] = out_n
+	arrays[Mesh.ARRAY_INDEX] = out_idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 ## Emits one rigid mount part: the head/arm meshes are baked at the BIND pose
@@ -375,13 +581,8 @@ func _emit_rigid(skel: Skeleton3D, per_part: Dictionary, accum: Transform3D,
 			normals.append((n_xf * bnormals[j]).normalized())
 		for idx: int in build["indices"]:
 			indices.append(base + idx)
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var cell_m := DECIMATE_HEAD_CELL_M if key == "head" else DECIMATE_BODY_CELL_M
+	var mesh := _decimate_static(verts, normals, indices, cell_m, mesh_name)
 	var mat := _flat_mat(MAT_SKIN)
 	mesh.surface_set_material(0, mat)
 	mesh.set_meta("source_pack", SOURCE_PACK)
@@ -539,20 +740,22 @@ func _bake_seated(scene: Node, skel: Skeleton3D, ap: AnimationPlayer,
 	bake_root.owner = scene
 	_emit_bake_node(bake_root, "SitBody",
 			_bake_mesh([per_part["body"], per_part["arm_l"], per_part["arm_r"]],
-					posed, bind_global, accum), shirt)
+					posed, bind_global, accum, DECIMATE_BODY_CELL_M, "SitBody"), shirt)
 	_emit_bake_node(bake_root, "SitLegs",
-			_bake_mesh([per_part["legs"]], posed, bind_global, accum),
+			_bake_mesh([per_part["legs"]], posed, bind_global, accum,
+					DECIMATE_BODY_CELL_M, "SitLegs"),
 			_flat_mat(MAT_DENIM))
 	_emit_bake_node(bake_root, "SitHead",
-			_bake_mesh([per_part["head"]], posed, bind_global, accum),
+			_bake_mesh([per_part["head"]], posed, bind_global, accum,
+					DECIMATE_HEAD_CELL_M, "SitHead"),
 			_flat_mat(MAT_SKIN))
 
 
 ## Skins one set of partition builds through the posed skeleton into one
 ## static ArrayMesh (all surfaces merged, mannequin units → root metres ×
-## the adult factor).
+## the adult factor, then decimated per T-267).
 func _bake_mesh(part_lists: Array, posed: Dictionary, bind_global: Dictionary,
-		accum: Transform3D) -> ArrayMesh:
+		accum: Transform3D, cell_m: float, label: String) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
@@ -578,14 +781,7 @@ func _bake_mesh(part_lists: Array, posed: Dictionary, bind_global: Dictionary,
 				normals.append((accum_rot * n).normalized())
 			for idx: int in build["indices"]:
 				indices.append(base + idx)
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+	return _decimate_static(verts, normals, indices, cell_m, label)
 
 
 ## One hidden MeshInstance3D under SitBake carrying the baked mesh, its

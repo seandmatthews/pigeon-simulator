@@ -1,0 +1,181 @@
+{
+	"aabb": {
+		"max": [
+			2468.4,
+			14.0,
+			2239.8
+		],
+		"min": [
+			2402.8,
+			0.0,
+			2145.4
+		]
+	},
+	"ballast_quads": [],
+	"chunk": [
+		9,
+		8
+	],
+	"colors": {
+		"ballast_quads": [
+			0.545,
+			0.522,
+			0.471
+		],
+		"creek_quads": [
+			0.275,
+			0.4,
+			0.388
+		],
+		"dress": [
+			0.612,
+			0.612,
+			0.58
+		],
+		"ground_quads": [
+			0.486,
+			0.612,
+			0.345
+		],
+		"lane_quads": [
+			0.78,
+			0.7,
+			0.353
+		],
+		"lawn_tris": [
+			0.498,
+			0.671,
+			0.333
+		],
+		"ribbons": [
+			0.471,
+			0.475,
+			0.486
+		],
+		"roofs": [
+			0.549,
+			0.533,
+			0.51
+		],
+		"shore_quads": [
+			0.498,
+			0.671,
+			0.333
+		],
+		"tie_quads": [
+			0.29,
+			0.267,
+			0.227
+		],
+		"trail_quads": [
+			0.725,
+			0.663,
+			0.518
+		],
+		"water_tris": [
+			0.122,
+			0.251,
+			0.361
+		]
+	},
+	"counts": {
+		"ballast_quads": 0,
+		"creek_quads": 0,
+		"crossings": 0,
+		"dress": 1,
+		"ground_quads": 0,
+		"lane_quads": 0,
+		"lawn_tris": 0,
+		"massing": 1,
+		"occluders": 1,
+		"placeholders": 0,
+		"ribbons": 0,
+		"roofs": 0,
+		"shore_quads": 0,
+		"tie_quads": 0,
+		"trail_quads": 0,
+		"trees": 0,
+		"water_tris": 0
+	},
+	"creek_quads": [],
+	"crossings": [],
+	"dress": [
+		{
+			"c": [
+				0.6462,
+				0.6462,
+				0.6102
+			],
+			"id": "way/338475591",
+			"p": [
+				2435.6,
+				13.78,
+				2192.6
+			],
+			"role": "parapet",
+			"s": [
+				65.6,
+				0.4,
+				94.4
+			]
+		}
+	],
+	"ground_quads": [],
+	"lane_quads": [],
+	"lawn_tris": [],
+	"massing": [
+		{
+			"a": false,
+			"c": [
+				0.718,
+				0.718,
+				0.678
+			],
+			"d": "residential",
+			"id": "way/338475591",
+			"p": [
+				2435.6,
+				7.0,
+				2192.6
+			],
+			"s": [
+				65.0,
+				14.0,
+				93.8
+			],
+			"st": 4,
+			"v": "parapet"
+		}
+	],
+	"occluders": [
+		[
+			2403.1,
+			2145.7,
+			2468.1,
+			2145.7,
+			2468.1,
+			2239.5,
+			2403.1,
+			2239.5
+		]
+	],
+	"placeholders": [],
+	"ribbons": [],
+	"roofs": [],
+	"schema": "ames_chunks/v7",
+	"shore_quads": [],
+	"tie_quads": [],
+	"tile": {
+		"max": [
+			2560.0,
+			2304.0
+		],
+		"min": [
+			2304.0,
+			2048.0
+		]
+	},
+	"trail_quads": [],
+	"trees": [],
+	"water_tris": []
+}

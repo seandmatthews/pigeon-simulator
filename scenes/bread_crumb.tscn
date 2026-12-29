@@ -22,4 +22,6 @@ script = ExtResource("1_crumb")
 shape = SubResource("SphereShape_eat")
 
 [node name="Mesh" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+visibility_range_end = 180.0
 mesh = SubResource("BoxMesh_bread")

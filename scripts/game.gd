@@ -4,7 +4,7 @@ extends Node
 ## escalate ×1 → ×2 → ×3 …, reset by landing or by combo_window), the +50%
 ## style bonus for hits born of a fast/low dive, the high score persisted to
 ## user:// the moment a run FIRST beats it (T-073: further beats in the same
-## run only mark a dirty flag, flushed at game over or quit), the Hunger
+## run only mark a dirty flag, flushed whenever the run ends or the app closes), the Hunger
 ## clock (T-005, moved off Main) and the park elders' favor (T-114 — a
 ## per-run currency the splat handlers, the bread steals and the elder share
 ## all book through; T-115 caps it at favor_max and fires favor_maxed there,
@@ -53,6 +53,9 @@ signal favor_maxed ## (T-115) Fired once, the moment favor first reaches favor_m
 ## touch the real record.
 var save_path: String = "user://highscore.cfg"
 
+## The web build's second copy of the record — see `_save_high_score()`.
+const WEB_HIGH_SCORE_KEY := "pigeon-simulator.high_score"
+
 ## (T-122) Where settings persist — same redirect rules as `save_path`.
 var settings_path: String = "user://settings.cfg"
 
@@ -68,10 +71,17 @@ var volume_master: float = 1.0
 var volume_sfx: float = 1.0
 var volume_ambience: float = 1.0
 
-## (T-122) The settings' own Master mute. The T-101 boot policy seeds it at
-## boot; a saved settings file overrides — a stored unmute IS the standing
-## opt-in. With no file this never leaves the boot value.
+## (T-122) The settings' own Master mute. The boot policy seeds it at boot
+## (T-219: audible in an export, silent from source unless opted in); a saved
+## settings file overrides under the `audio/mute` key — the player's own choice,
+## either way. With no file (or no key) this never leaves the boot value.
 var settings_muted: bool = true
+
+## (T-219) The source-run seam behind the sound rule: -1 = ask the engine
+## (`is_source_run()`), 0/1 force "export"/"source" — the T-126 `web_override`
+## pattern, so the sim scenarios can pin BOTH boot branches from inside the
+## editor binary they run under.
+var source_run_override: int = -1
 
 ## (T-126) The web seam: every quit affordance gates on `is_web()` — a browser
 ## tab cannot close itself, so the desktop quit paths are silent no-ops on the
@@ -79,27 +89,126 @@ var settings_muted: bool = true
 ## BOTH branches through `web_override` (−1 = ask the OS; 0/1 force).
 var web_override: int = -1
 
+## Mobile performance tier seam (mirrors `web_override`): −1 = detect from the
+## OS / web shell's capability-first `window.pigeonDeviceClass`, 0 = force
+## desktop, 1 = force mobile. Sim scenarios pin both branches through it.
+var mobile_override: int = -1
+## Test seam for device pixel ratio (<= 0 = read from web shell / OS).
+var dpr_override: float = -1.0
+var _web_mobile_cached: int = -1
+var _web_dpr_cached: float = -1.0
+
+## The worlds a boot can pick (T-173): after the R1 cutover (T-177, owner fork
+## 2026-11-09 — master plan §11.2) there is ONE world — the resident Ames bake
+## (`AmesWorld`). The Windrow procedural generator was retired at the cutover
+## (no debug toggle; it survives only in git history), so "windrow" is no
+## longer a legal value: an explicit `windrow` flag or saved setting resolves
+## to the default exactly like any unknown value. Which world boots is still a
+## setting, not a scene edit — main.tscn stays byte-identical either way; Main
+## swaps the world root at `_ready` when this says "ames".
+const WORLDS: Array[String] = ["ames"]
+
+## (T-173, T-177) Which world boots — the default IS Ames since the R1
+## cutover. Persisted under the settings file's `game` section; an explicit
+## boot flag (the `--world=` user arg or the pilot's PIGEON_WORLD env — see
+## `boot_world`) beats the file, a saved file beats the default, and anything
+## else keeps "ames".
+var world: String = "ames"
+
+## (T-173) True when `boot_world` resolved an EXPLICIT flag this boot —
+## `load_settings` must not clobber it with the file's (or default) value.
+var _world_boot_forced: bool = false
+
 
 func is_web() -> bool:
 	if web_override >= 0:
 		return web_override == 1
 	return OS.has_feature("web")
 
+
+## True on mobile devices (native Android/iOS or a mobile web browser classified
+## capability-first by the web shell). Desktop browsers and desktop native runs
+## return false so desktop quality stays untouched.
+func is_mobile() -> bool:
+	if mobile_override >= 0:
+		return mobile_override == 1
+	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
+		return true
+	if OS.has_feature("web"):
+		if _web_mobile_cached < 0:
+			var cls: Variant = JavaScriptBridge.eval("window.pigeonDeviceClass || ''", true)
+			if typeof(cls) == TYPE_STRING and not String(cls).is_empty():
+				_web_mobile_cached = 1 if String(cls) == "mobile" else 0
+			else:
+				_web_mobile_cached = 1 if DisplayServer.is_touchscreen_available() else 0
+		return _web_mobile_cached == 1
+	return false
+
+
+## Reported device pixel ratio (≥ 1.0) used by the mobile 3D resolution scaler
+## so high-DPI phones (2×–3× DPR) avoid shading 3M+ pixels per frame while the
+## 2D HUD and touch controls keep native Retina sharpness.
+func device_pixel_ratio() -> float:
+	if dpr_override > 0.0:
+		return maxf(dpr_override, 1.0)
+	if OS.has_feature("web"):
+		if _web_dpr_cached <= 0.0:
+			var raw: Variant = JavaScriptBridge.eval(
+					"Number(window.pigeonDevicePixelRatio || window.devicePixelRatio) || 1", true)
+			_web_dpr_cached = maxf(float(raw) if raw != null else 1.0, 1.0)
+		return _web_dpr_cached
+	if DisplayServer.get_name() == "headless":
+		return 1.0
+	return maxf(DisplayServer.screen_get_scale(), 1.0)
+
+
+## (T-173, T-177) The boot-time world resolution, the `boot_muted`/
+## `pilot_time_scale` pattern: the pilot's PIGEON_WORLD env, then a `--world=`
+## user arg (after `--` on the CLI), then the default. Anything outside
+## `WORLDS` is no flag at all — a mistyped (or retired "windrow") value must
+## never silently mean anything but Ames, the one world since the R1 cutover.
+## Returns the resolved world and marks `_world_boot_forced` when an explicit
+## one landed.
+func boot_world(user_args: PackedStringArray) -> String:
+	var raw := OS.get_environment("PIGEON_WORLD")
+	for arg in user_args:
+		if arg.begins_with("--world="):
+			raw = arg.get_slice("=", 1)
+	if raw in WORLDS:
+		_world_boot_forced = true
+		return raw
+	return "ames"
+
 ## Play sessions launched by tests/tools/pilot.py set PIGEON_NO_PERSIST=1 so N
 ## concurrent agent-driven runs never fight over (or wipe) the real record.
 var _persistence_enabled: bool = OS.get_environment("PIGEON_NO_PERSIST") != "1"
 
-## Boot audio policy (T-101): the game starts MUTED — a normal launch or editor
-## run is silent so nobody gets ambushed by audio, and a sound-design session
-## opts in explicitly. Priority order: the pilot's PIGEON_MUTE=1 always mutes;
+## (T-219) True when this process is a run FROM SOURCE — the editor binary:
+## every editor/F5 session, every direct `godot --path .`, every pilot session,
+## gate and probe an agent launches. False in an exported game, which is the
+## only thing a player ever runs. `OS.has_feature("editor")` is a compile-time
+## fact of the binary, so no launch flag a player could pass flips it.
+func is_source_run() -> bool:
+	if source_run_override >= 0:
+		return source_run_override == 1
+	return OS.has_feature("editor")
+
+
+## Boot audio policy — the sound rule (owner, 2026-11-23; re-scopes T-101):
+## PLAYERS HEAR THE GAME, AGENTS NEVER MAKE IT AUDIBLE. An exported game boots
+## audible; a run from source boots silent unless the owner opts in for a
+## sound-design session. Priority order: the pilot's PIGEON_MUTE=1 always mutes;
 ## PIGEON_SOUND=1 or a `--sound` user arg (after `--` on the CLI, or the
-## editor's Main Run Args) opts in; anything else mutes. Applied once in _ready.
+## editor's Main Run Args) opts in; anything else follows the binary. Applied
+## once in _ready.
 func boot_muted(user_args: PackedStringArray) -> bool:
 	if OS.get_environment("PIGEON_MUTE") == "1":
 		return true
 	if OS.get_environment("PIGEON_SOUND") == "1":
 		return false
-	return not user_args.has("--sound")
+	if user_args.has("--sound"):
+		return false
+	return is_source_run()
 
 ## Agent slow-mo (T-132): the pilot's `--time-scale=<v>` user arg (or the
 ## PIGEON_TIME_SCALE env, which the arg beats) scales the whole simulation
@@ -149,7 +258,8 @@ var car_hits: int = 0
 ## Best score ever seen. The record is written to save_path the moment a run
 ## FIRST beats it (T-073) — that write keeps a crash or an Alt-F4 safe as of
 ## the first beat. Further beats in the same run only mark
-## `_high_score_dirty`, flushed at game over or on quit — so a crash mid-chain
+## `_high_score_dirty`, flushed at game over, on restart or return to menu, on
+## quit, and when a web page is hidden or closed — so a crash mid-chain
 ## keeps the record as of the first beat, not the last.
 var high_score: int = 0
 
@@ -171,6 +281,9 @@ var _high_score_dirty: bool = false
 ## counts this, never the beat count.
 var _save_count: int = 0
 
+## Keeps the page-hide callback alive: JavaScriptBridge drops one nobody holds.
+var _page_hidden_callback: JavaScriptObject
+
 ## The hunger clock (T-005), created in _ready — Main attaches the player to
 ## it; the sim harness builds its own instances directly.
 var hunger: Hunger
@@ -186,11 +299,13 @@ func _ready() -> void:
 	settings_muted = boot_muted(OS.get_cmdline_user_args())
 	AudioServer.set_bus_mute(AudioServer.get_bus_index("Master"), settings_muted)
 	apply_pilot_time_scale(OS.get_cmdline_user_args()) ## (T-132) agent slow-mo opt-in; flagless boots stay 1.0.
+	world = boot_world(OS.get_cmdline_user_args()) ## (T-173/T-177) the world setting's boot seam; default ames.
 	hunger = Hunger.new()
 	hunger.name = "Hunger"
 	add_child(hunger)
 	hunger.game_over.connect(_flush_high_score) ## (T-073) Starvation flushes the run's dirty beats.
 	load_high_score()
+	_watch_web_page()
 	load_settings() ## (T-122) A saved file overrides the boot policy; no file changes nothing.
 
 
@@ -230,7 +345,17 @@ func load_settings() -> void:
 	volume_master = clampf(float(cfg.get_value("audio", "master", 1.0)), 0.0, 1.0)
 	volume_sfx = clampf(float(cfg.get_value("audio", "sfx", 1.0)), 0.0, 1.0)
 	volume_ambience = clampf(float(cfg.get_value("audio", "ambience", 1.0)), 0.0, 1.0)
-	settings_muted = bool(cfg.get_value("audio", "muted", true))
+	## (T-219) The stored mute is the player's OWN choice, read under `mute`. The
+	## T-101-era key `muted` is deliberately NOT read: it stored the old boot
+	## DEFAULT (true), not a decision, and would pin every player who ever opened
+	## Settings to silence now that exports boot audible. No key = the boot
+	## policy stands.
+	if cfg.has_section_key("audio", "mute"):
+		settings_muted = bool(cfg.get_value("audio", "mute"))
+	if not _world_boot_forced: ## (T-173/T-177) an explicit boot flag outranks the file.
+		var saved_world := str(cfg.get_value("game", "world", "ames"))
+		if saved_world in WORLDS:
+			world = saved_world
 	apply_audio_settings()
 
 
@@ -244,7 +369,8 @@ func save_settings() -> void:
 	cfg.set_value("audio", "master", volume_master)
 	cfg.set_value("audio", "sfx", volume_sfx)
 	cfg.set_value("audio", "ambience", volume_ambience)
-	cfg.set_value("audio", "muted", settings_muted)
+	cfg.set_value("audio", "mute", settings_muted) ## (T-219) The player's own mute — see load_settings.
+	cfg.set_value("game", "world", world) ## (T-173) the world setting persists with the rest.
 	cfg.save(settings_path)
 
 
@@ -341,11 +467,12 @@ func on_grounding_changed(grounded: bool) -> void:
 
 ## Fresh-run state (restarts, the sim harness): zeroes the score, the
 ## tourist/car breakdown and the combo, refills hunger. The high score is
-## deliberately kept — it persists — and so is any not-yet-flushed beat (T-073:
-## only the per-run beat bookkeeping clears; a dirty record still flushes).
+## deliberately kept — it persists — and any beat not yet on disk is written
+## first, because the bookkeeping that remembers it is cleared here.
 ## (T-114) Favor is per-run state too — zeroed with the score — and the
 ## (T-115) victory latch re-arms with it, so a fresh run can max out again.
 func reset_run() -> void:
+	_flush_high_score()
 	score = 0
 	favor = 0
 	favor_maxed_emitted = false
@@ -353,7 +480,6 @@ func reset_run() -> void:
 	car_hits = 0
 	record_beaten = false
 	_saved_this_run = false
-	_high_score_dirty = false
 	_end_combo()
 	_release_age = 999.0
 	hunger.reset()
@@ -366,6 +492,12 @@ func load_high_score() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(save_path) == OK:
 		high_score = int(cfg.get_value("score", "high", 0))
+	if OS.has_feature("web"):
+		var stored: Variant = JavaScriptBridge.eval(
+				"(function(){try{return Number(localStorage.getItem('%s'))||0;}catch(e){return 0;}})()"
+						% WEB_HIGH_SCORE_KEY, true)
+		if stored != null:
+			high_score = maxi(high_score, int(stored))
 
 
 func _register_hit(base_points: int, pos: Vector3) -> int:
@@ -401,7 +533,8 @@ func _end_combo() -> void:
 
 
 ## (T-073) Writes the run's accumulated beats past the first-beat save — at
-## game over (hunger.game_over), at the window close request, or at teardown.
+## game over (hunger.game_over), when a run is reset, at the window close
+## request, when a web page is hidden, or at teardown.
 ## A no-op while nothing is dirty.
 func _flush_high_score() -> void:
 	if not _high_score_dirty:
@@ -415,6 +548,25 @@ func _notification(what: int) -> void:
 		_flush_high_score() ## (T-073) Alt-F4 / quit paths flush too; the dirty guard makes it a no-op when clean.
 
 
+## A closing browser tab sends no quit notification, so the page's own events
+## flush the record. `pagehide` covers closing and navigating away;
+## `visibilitychange` covers a phone switching apps and then killing the tab.
+func _watch_web_page() -> void:
+	if not OS.has_feature("web"):
+		return
+	_page_hidden_callback = JavaScriptBridge.create_callback(_on_web_page_hidden)
+	JavaScriptBridge.get_interface("window").addEventListener("pagehide", _page_hidden_callback)
+	JavaScriptBridge.get_interface("document").addEventListener(
+			"visibilitychange", _page_hidden_callback)
+
+
+func _on_web_page_hidden(_args: Array) -> void:
+	_flush_high_score()
+
+
+## On the web `user://` reaches IndexedDB asynchronously, on a later frame that
+## a closing tab never runs. localStorage is written before the call returns,
+## so the record goes there too, and load_high_score() takes the higher one.
 func _save_high_score() -> void:
 	if not _persistence_enabled:
 		return
@@ -422,3 +574,6 @@ func _save_high_score() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("score", "high", high_score)
 	cfg.save(save_path)
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("try{localStorage.setItem('%s','%d');}catch(e){}" % [
+				WEB_HIGH_SCORE_KEY, high_score], true)

@@ -1,16 +1,19 @@
 class_name PigeonVisual
 extends Node3D
 ## The pigeon presentation, driven by the player's flight state machine
-## through `drive()` every physics frame. Since T-109 the visible bird is the
-## rigged realistic Blender pigeon (`assets/models/pigeon_realistic/pigeon_realistic.glb`,
-## instanced at 2.6x with a −0.292 m drop so its feet hold the b6 ground line):
-## state changes crossfade the matching pose clip (glide/dive/waddle/stand),
-## flap impulses and crumb pecks play one-shot overlays, and the stand/waddle
-## clips carry the look-around and head-thrust micro-motion. The T-011 pose
-## engine keeps mirroring the physics state (GLIDE / DIVE / WADDLE / STAND) on
-## the retained pivots exactly as before — the wing and head joint targets stay
-## live for the sim harness, and the ROOT cosmetics still play (grounded squat,
-## waddle bob + sway, peck body lean) on top of the clips. All tunables are
+## through `drive()` every physics frame. The visible bird is the project's own
+## model (`assets/models/pigeon/pigeon.glb`), built from nothing
+## by `tools/build_pigeon.py`: 24 bones, wings of separate feathers that fold,
+## real size (standing 0.35 m), facing -Z, feet on the origin — so the scene
+## needs no scale and no turn, and the player's collider is seated on that same
+## feet line (T-254). The glb ships the six `drive()` clips under their contract
+## names: pigeon_glide/dive/waddle/stand + the one-shots pigeon_flap/pigeon_peck.
+## The flap clip starts and ends AT the glide pose and carries no Body motion
+## (T-255: the physics owns the flap's lift), so its blends bridge no pose gap.
+## A flap landing while a beat is still playing queues onto the NEXT beat
+## instead of dying inside `play()`. The wing and head pivots keep mirroring the
+## physics state for the sim harness, and the ROOT cosmetics (grounded squat,
+## waddle bob + sway, peck body lean) play on top of the clips. All tunables are
 ## @export for live tweaking.
 
 ## The base poses — which one is active follows the player's state machine.
@@ -27,13 +30,16 @@ const _FLAP_CLIP := "pigeon_flap"
 const _PECK_CLIP := "pigeon_peck"
 const _STATE_BLEND := 0.18 ## Crossfade seconds between pose clips.
 const _OVERLAY_BLEND := 0.05 ## Fast blend in/out for one-shot flap/peck.
-
+## (T-255) Blend seconds per degree of wing pose gap, for the one-shot blends
+## that follow the pose they bridge (`_OVERLAY_BLEND` floors them): the state
+## crossfade's 0.18 s spans the fold↔glide gap of roughly 70°.
+const _POSE_GAP_BLEND_PER_DEG := 0.0026
 @export_group("Waddle")
 @export var grounded_squat: float = 0.82 ## Root Y scale while grounded — readable "I'm walking now" pose.
 @export var waddle_bob_rate: float = 10.0 ## Bob cycles per second while waddling.
-@export var waddle_bob_height: float = 0.03 ## Vertical bob amplitude (m).
+@export var waddle_bob_height: float = 0.013 ## Vertical bob amplitude (m). (T-254: ×0.44 with the bird — the 0.80 m sculpt's proportion.)
 @export var waddle_sway: float = 0.1 ## Cosmetic roll amplitude of the waddle bob (rad).
-@export var head_thrust: float = 0.05 ## Forward head-thrust amplitude while waddling (m) — the pigeon head-bob.
+@export var head_thrust: float = 0.022 ## Forward head-thrust amplitude while waddling (m) — the pigeon head-bob. (T-254: ×0.44.)
 
 @export_group("Wing poses")
 @export var glide_lift: float = 0.14 ## Wing dihedral (rad above horizontal) in the glide pose.
@@ -46,17 +52,17 @@ const _OVERLAY_BLEND := 0.05 ## Fast blend in/out for one-shot flap/peck.
 @export var pose_lerp_rate: float = 9.0 ## 1/s the wing joints ease toward the pose targets.
 
 @export_group("Flap beat")
-@export var flap_beat_seconds: float = 0.32 ## Length of one wing beat — mirrors the flap pacing feel.
+@export var flap_beat_seconds: float = 0.32 ## One wing beat's pacing mirror on the pivots; the visible beat plays the clip's own length.
 @export var flap_lift_amplitude: float = 0.95 ## Wing lift swing (rad) at the middle of a beat.
 
 @export_group("Peck")
 @export var peck_seconds: float = 0.4 ## Length of the whole peck (down and back up).
 @export var peck_angle: float = 1.9 ## How far the head dives down (rad) at the peck's bottom.
 @export var peck_body_pitch: float = 0.22 ## Forward body lean (rad) at the peck's bottom.
-@export var peck_head_lunge: float = 0.06 ## Forward head lunge (m) at the peck's bottom.
+@export var peck_head_lunge: float = 0.026 ## Forward head lunge (m) at the peck's bottom. (T-254: ×0.44.)
 
 @export_group("Idle")
-@export var idle_head_bob: float = 0.012 ## Standing head-bob amplitude (m) — a pigeon never sits still.
+@export var idle_head_bob: float = 0.005 ## Standing head-bob amplitude (m) — a pigeon never sits still. (T-254: ×0.44.)
 @export var idle_head_rate: float = 2.2 ## Standing head-bob cycles per second.
 
 ## The pose currently mirrored from the flight state machine.
@@ -97,12 +103,16 @@ var _sweep: float = 0.0
 var _chord: float = 1.0
 var _flap_left: float = 0.0
 var _peck_left: float = 0.0
+var _flap_queue: int = 0 ## (T-255) Flaps that arrived mid-beat, queued onto the next one.
 var _phase: float = 0.0
 var _time: float = 0.0
 var _head_base_z: float = -0.24 ## Matches HeadPivot's scene position; re-read in _ready().
 var _anim: AnimationPlayer ## Inside the rigged sculpt instance; null-safe everywhere.
 var _pose_clip: String = "" ## The state clip currently mirrored; "" until first drive().
 var _overlaying: bool = false ## A one-shot flap/peck clip is playing over the state clip.
+var _flap_beat_elev: float = 0.0 ## (T-255) Wing span elevation (deg) at the flap clip's first frame — what its blend-in gaps against.
+var _skel: Skeleton3D ## The rig's skeleton (live pose-gap reads); null-safe everywhere.
+var _wing_bones: Array[int] = [] ## (T-255) [WingL, WingR] skeleton bone ids.
 
 
 @onready var _head: Node3D = $HeadPivot
@@ -131,7 +141,7 @@ func _ready() -> void:
 	if tip_r != null:
 		tip_r.rotation.y = -0.3
 	_head_base_z = _head.position.z
-	## The sculpt's pose clips: hold poses loop (glide/dive are static, stand
+	## The bird's pose clips: hold poses loop (glide/dive are static, stand
 	## carries the look-around, waddle the head-thrust); one-shots don't.
 	_anim = find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if _anim != null:
@@ -140,6 +150,53 @@ func _ready() -> void:
 			if _anim.has_animation(clip_name):
 				_anim.get_animation(clip_name).loop_mode = Animation.LOOP_LINEAR
 		_anim.animation_finished.connect(_on_clip_finished)
+		_read_flap_anchor()
+
+
+## (T-255) Reads the wing elevation the flap clip starts from, seeked and
+## force-updated so it needs no frames.
+func _read_flap_anchor() -> void:
+	_skel = find_child("Skeleton3D", true, false) as Skeleton3D
+	if _skel == null or not _anim.has_animation(_FLAP_CLIP):
+		return
+	for bone: String in ["WingL", "WingR"]:
+		var bi := _skel.find_bone(bone)
+		if bi >= 0:
+			_wing_bones.append(bi)
+	_anim.play(_FLAP_CLIP)
+	_anim.seek(0.0, true)
+	_skel.force_update_all_bone_transforms()
+	_flap_beat_elev = _wing_span_elevation_now()
+	_anim.stop() ## The next drive() starts the state clip.
+
+
+## (T-255) The beat's play length — what `_flap_left` runs on, so `flap_beating`
+## mirrors the visible beat.
+func _flap_beat_length() -> float:
+	if _anim != null and _anim.has_animation(_FLAP_CLIP):
+		return _anim.get_animation(_FLAP_CLIP).length
+	return flap_beat_seconds
+
+
+## (T-255) The live mean wing span elevation (deg). A wing bone's Y axis runs
+## along its span. Without a readable rig: the anchor, a zero gap.
+func _wing_span_elevation_now() -> float:
+	if _skel == null or _wing_bones.size() < 2:
+		return _flap_beat_elev
+	var e := 0.0
+	for bi in _wing_bones:
+		var span := _skel.get_bone_global_pose(bi).basis.y.normalized()
+		e += rad_to_deg(asin(clampf(span.y, -1.0, 1.0)))
+	return e / _wing_bones.size()
+
+
+## (T-255) The flap blend-in follows the wing pose gap it bridges: the
+## `_OVERLAY_BLEND` floor out of a glide, longer out of a dive or a fold. The
+## hand-back has no such law on purpose: a stretched one whips the wings when the
+## next flap lands inside it, and the beat already ends at the glide pose.
+func _flap_pose_blend() -> float:
+	var gap := absf(_wing_span_elevation_now() - _flap_beat_elev)
+	return clampf(_OVERLAY_BLEND + gap * _POSE_GAP_BLEND_PER_DEG, _OVERLAY_BLEND, _STATE_BLEND)
 
 
 ## Mirror the flight state machine (called by the player every physics frame):
@@ -230,11 +287,19 @@ func _sync_pose_clip() -> void:
 
 
 ## Plays one wing beat — the player fires this on every real flap impulse.
+## (T-255) A flap landing while a beat is still playing no longer dies inside
+## `play()` (which does not restart the current clip): it queues onto the NEXT
+## beat, so a burst shows a beat per impulse and — beats starting and ending
+## at the glide pose — the wings never slam between chained beats. At most one
+## flap queues, so the wings stop within one beat of the last press.
 func trigger_flap() -> void:
-	_flap_left = flap_beat_seconds
+	_flap_left = _flap_beat_length()
 	if _anim != null and _anim.has_animation(_FLAP_CLIP):
-		_overlaying = true
-		_anim.play(_FLAP_CLIP, _OVERLAY_BLEND)
+		if _overlaying and _anim.current_animation == _FLAP_CLIP:
+			_flap_queue = 1
+		else:
+			_overlaying = true
+			_anim.play(_FLAP_CLIP, _flap_pose_blend())
 
 
 ## Plays the peck — Main wires the bread service's crumb_eaten relay to it.
@@ -245,11 +310,24 @@ func trigger_peck() -> void:
 		_anim.play(_PECK_CLIP, _OVERLAY_BLEND)
 
 
-## A one-shot overlay burnt out — back to whichever state clip is current.
+## A one-shot overlay burnt out — a queued flap beat plays next (T-255; the
+## beat ends at the pose the next one starts at, so the chain is
+## seamless), else back to whichever state clip is current.
 func _on_clip_finished(clip_name: StringName) -> void:
-	if _overlaying and (clip_name == _FLAP_CLIP or clip_name == _PECK_CLIP):
+	if not _overlaying:
+		return
+	if clip_name == _FLAP_CLIP and _flap_queue > 0:
+		_flap_queue -= 1
+		_flap_left = _flap_beat_length() ## The queued beat carries its own clock.
+		_anim.play(_FLAP_CLIP, _flap_pose_blend())
+		return
+	if clip_name == _FLAP_CLIP or clip_name == _PECK_CLIP:
 		_overlaying = false
+		_flap_queue = 0
 		if _anim != null and _pose_clip != "":
+			## (T-255 r2) The floor blend is the gap-following answer for the
+			## flap hand-back: the beat ends AT the glide pose, so the gap it
+			## bridges is ~0°.
 			_anim.play(_pose_clip, _OVERLAY_BLEND)
 
 
@@ -265,6 +343,7 @@ func reset_pose() -> void:
 	_chord = 1.0
 	_flap_left = 0.0
 	_peck_left = 0.0
+	_flap_queue = 0 ## (T-255) A restart mid-burst leaves no queued beat behind.
 	_phase = 0.0
 	_time = 0.0
 	scale = Vector3.ONE

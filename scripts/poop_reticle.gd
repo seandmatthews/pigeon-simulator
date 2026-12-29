@@ -66,6 +66,8 @@ var _ring_mat: StandardMaterial3D ## (T-158) The Ring's own duplicated material 
 var _ring_neutral := Color(0.94, 0.9, 0.78) ## The scene albedo rgb — read off the Ring's own material in _ready, never a duplicated literal.
 var _tell_class: int = -1 ## (T-158) The CitizenClass.Kind the tell last named under the pin, or −1 neutral — the changed-value guard for both tint writes.
 var _tell_shape: SphereShape3D ## (T-158) The tell query's sphere — built once in _ready at tell_query_radius.
+var _ray_query: PhysicsRayQueryParameters3D ## Pre-allocated march ray query (avoids per-step heap churn).
+var _tell_query: PhysicsShapeQueryParameters3D ## Pre-allocated tell query.
 var _player: Player ## The prediction subject (player_path); null in bare rigs.
 
 @onready var _ring: MeshInstance3D = %Ring
@@ -107,7 +109,19 @@ func _ready() -> void:
 		tick.material_override = _mat
 	_tell_shape = SphereShape3D.new()
 	_tell_shape.radius = tell_query_radius
+	_ray_query = PhysicsRayQueryParameters3D.new()
+	_ray_query.collision_mask = world_mask
+	_tell_query = PhysicsShapeQueryParameters3D.new()
+	_tell_query.shape = _tell_shape
+	_tell_query.collision_mask = tell_body_mask
 	visible = false ## Hidden until a march finds a surface to sit on (and whenever grounded).
+
+
+## Updates the live re-march cadence (e.g. mobile performance tier drops 30 Hz
+## to 15 Hz so each march runs every 4th tick instead of every 2nd).
+func set_live_refresh_hz(hz: float) -> void:
+	live_refresh_hz = maxf(hz, 1.0)
+	_refresh_ticks = maxi(1, roundi(float(Engine.physics_ticks_per_second) / live_refresh_hz))
 
 
 ## Freeze onto `drop` — called by Main's pooped handler (mid physics step, the
@@ -156,29 +170,52 @@ func _physics_process(_delta: float) -> void:
 	_update_visuals()
 
 
+## (T-297) Rays cast by the last march — the harness's read of its cost.
+var last_march_rays: int = 0
+
+## (T-297) The world plate's underside: its top is y = 0 and it is
+## `PLATE_THICKNESS` 4 m deep (AmesWorld; duplicated here so the reticle
+## stays decoupled, the `dim_alpha` precedent). No surface on the world layer
+## lies below it, and the arc only falls — so once a step ends under this
+## line, no later step can hit anything. The plate's own side walls reach
+## down to it, which is why the line is its underside and not nearer the top.
+const FLOOR_Y := -4.0
+
+
 ## The march (the T-046 shape): exact arc points at t and t + step (no Euler
 ## accumulation — every segment endpoint lies ON the analytic arc), one world
 ## ray per step, first hit seats the reticle on the surface along its normal.
 ## No hit within the lifetime (a lob past the city edge) unpins — the honest
-## "no predicted ground" answer.
+## "no predicted ground" answer. (T-297) A lob off the world used to spend
+## its whole 12 s horizon, 120 rays, learning that; it now stops at the
+## first step that ends below the plate's underside.
 func _march(step: float) -> void:
 	var s := maxf(step, 0.005) ## A non-positive step would never advance.
 	var t := 0.0
 	var space := get_world_3d().direct_space_state
+	_ray_query.collision_mask = world_mask
+	var rays := 0
 	while t < _max_lifetime:
 		var t_next := minf(t + s, _max_lifetime)
-		var query := PhysicsRayQueryParameters3D.create(
-				_point_at(t), _point_at(t_next), world_mask)
-		var hit := space.intersect_ray(query)
+		var p_from := _point_at(t)
+		var p_next := _point_at(t_next)
+		_ray_query.from = p_from
+		_ray_query.to = p_next
+		rays += 1
+		var hit := space.intersect_ray(_ray_query)
 		if not hit.is_empty():
 			var normal: Vector3 = hit["normal"]
 			global_transform = Transform3D(_basis_from_normal(normal),
 					hit["position"] + normal * surface_lift)
 			_pinned = true
+			last_march_rays = rays
 			if _mode == Mode.LIVE: ## (T-158) The tell rides LIVE re-marches only — a seated live pin asks what stands under it; FROZEN never queries.
 				_query_tell()
 			return
+		if p_next.y < FLOOR_Y:
+			break ## Under the plate: nothing below can be hit, and it only falls.
 		t = t_next
+	last_march_rays = rays
 	_pinned = false
 	if _mode == Mode.LIVE: ## (T-158) No predicted ground, no target claim — neutral until the next seated pin.
 		_set_tell(-1)
@@ -226,11 +263,9 @@ func _update_visuals() -> void:
 ## best-of-crowd disambiguation, and refreshes only per re-march.
 func _query_tell() -> void:
 	var space := get_world_3d().direct_space_state
-	var params := PhysicsShapeQueryParameters3D.new()
-	params.shape = _tell_shape
-	params.transform = Transform3D(Basis.IDENTITY, global_position)
-	params.collision_mask = tell_body_mask
-	var hits := space.intersect_shape(params, 8)
+	_tell_query.transform = Transform3D(Basis.IDENTITY, global_position)
+	_tell_query.collision_mask = tell_body_mask
+	var hits := space.intersect_shape(_tell_query, 8)
 	var kind := -1
 	for hit in hits:
 		var collider: Object = hit["collider"]

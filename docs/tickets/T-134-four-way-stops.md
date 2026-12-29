@@ -294,6 +294,11 @@ a new ticket — record the landed values here like T-013's "Tuned values" secti
 
 ## Landed (2026-10-23, this branch — accepted by reviewer sign-off, 2026-10-23)
 
+> **(T-245, 2026-12-06)** The octagon has its word: every one of the 410 sign assemblies
+> carries a "STOP" legend — one instanced quad per sign over a baked Oswald image, caps
+> 0.25 m (a third of the face, the real R1-1's proportion), 2 cm proud of the red. The
+> post, the relief and the plaque are unchanged; the plaque is still blank.
+
 **Verification record.** Gate 1: `--import` exit 0, 120-frame headless boot exit 0 with
 zero ERROR lines. Per-script `--check-only`: `city.gd` passes clean; `car.gd`,
 `car_spawner.gd` and `traffic_control.gd` fail `--check-only` on

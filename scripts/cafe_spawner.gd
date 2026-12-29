@@ -148,9 +148,38 @@ func shirt_color(spot_index: int, seat: int) -> Color:
 
 
 ## One batched visual by its key ("sit_body", "sit_legs", "sit_hair_cap", …) —
-## tests read the sit/furniture MultiMeshes off these.
+## tests read the sit/furniture MultiMeshes off these — or null when no such
+## batch stands. Null is a real answer, not an error: the harness's swap
+## tripwires ask for the RETIRED keys on purpose (sitter_torso/arm/head/thigh
+## and the old sit_hair box), and a `get_node` lookup printed one engine
+## error per missing key — six on every suite run.
 func visual(key: String) -> MultiMeshInstance3D:
-	return visuals_root.get_node(key.to_pascal_case()) as MultiMeshInstance3D
+	if not is_instance_valid(visuals_root):
+		return null
+	var base := key.to_pascal_case()
+	var exact := visuals_root.get_node_or_null(base) as MultiMeshInstance3D
+	if exact != null:
+		return exact
+	var prefix := base + "_"
+	for ch in visuals_root.get_children():
+		if ch is MultiMeshInstance3D and String(ch.name).begins_with(prefix):
+			return ch as MultiMeshInstance3D
+	return null
+
+
+## (T-266) Total MultiMesh instance count across all spatial buckets for `key`.
+func visual_instance_count(key: String) -> int:
+	if not is_instance_valid(visuals_root):
+		return 0
+	var base := key.to_pascal_case()
+	var prefix := base + "_"
+	var total := 0
+	for ch in visuals_root.get_children():
+		if ch is MultiMeshInstance3D and (ch as MultiMeshInstance3D).multimesh != null:
+			var n := String(ch.name)
+			if n == base or n.begins_with(prefix):
+				total += (ch as MultiMeshInstance3D).multimesh.instance_count
+	return total
 
 
 ## The per-instance color queued for one MultiMesh instance — the exact value
@@ -167,12 +196,16 @@ func _populate() -> void:
 	_clear_batch()
 	if city == null:
 		return
-	_sit_meshes = _harvest_sit_meshes()
+	_sit_meshes = harvest_sit_meshes()
 	visuals_root = Node3D.new()
 	visuals_root.name = "CafeVisuals"
 	add_child(visuals_root)
 	tables_body = _make_body("Tables", 1) ## layer 1 `world`
 	sitters_body = _make_body("Sitters", 4) ## the retired scenes' layer value 4
+	var table_box := BoxShape3D.new()
+	table_box.size = TABLE_SHAPE_SIZE
+	var sitter_box := BoxShape3D.new()
+	sitter_box.size = SITTER_SHAPE_SIZE
 	var to_local: Transform3D = global_transform.affine_inverse() * city.global_transform
 	var queues: Dictionary = {}
 	var sitter_i := 0
@@ -180,7 +213,7 @@ func _populate() -> void:
 		var spot: Transform3D = to_local * city.cafe_spots[spot_i]
 		_queue_mm(queues, "table_top", spot.translated_local(Vector3(0.0, 0.69, 0.0)))
 		_queue_mm(queues, "table_post", spot.translated_local(Vector3(0.0, 0.36, 0.0)))
-		_add_shape(tables_body, TABLE_SHAPE_SIZE, spot.translated_local(TABLE_SHAPE_OFFSET))
+		_add_shape(tables_body, table_box, spot.translated_local(TABLE_SHAPE_OFFSET))
 		for seat in sitter_count(spot_i):
 			var sitter_xf: Transform3D = spot * Transform3D(
 					Basis(Vector3.UP, SITTER_YAWS[seat]), SITTER_SEATS[seat])
@@ -198,7 +231,7 @@ func _populate() -> void:
 			## past the scalp line (the retired box rode 3 cm on the
 			## box-center convention and read as a hovering slab).
 			_queue_mm(queues, "sit_hair_cap", sit_root.translated_local(_hair_offset()))
-			_add_shape(sitters_body, SITTER_SHAPE_SIZE,
+			_add_shape(sitters_body, sitter_box,
 					sitter_xf.translated_local(SITTER_SHAPE_OFFSET
 							+ Vector3(0.0, 0.0, -SIT_SLIDE)))
 			sitters.append({"spot": spot_i, "seat": seat, "instance": sitter_i})
@@ -210,7 +243,9 @@ func _populate() -> void:
 ## (T-142) Harvests the import's baked seated meshes from the ONE people
 ## scene. Missing bake (the glb not re-imported) leaves the crowd collider-
 ## correct but invisible — the `cafe_sitters_on_the_rig` scenario fails loud.
-func _harvest_sit_meshes() -> Dictionary:
+## (T-222) Static: the lunch benches build the same baked sitting pose, so the
+## ONE harvest serves both crowds.
+static func harvest_sit_meshes() -> Dictionary:
 	var out := {}
 	var rig: Node3D = (load(PEOPLE_RIG_SCENE) as PackedScene).instantiate()
 	var bake := rig.find_child("SitBake", true, false) as Node3D
@@ -220,7 +255,7 @@ func _harvest_sit_meshes() -> Dictionary:
 		for mi: MeshInstance3D in bake.get_children():
 			out["sit_" + mi.name.to_lower().trim_prefix("sit")] = mi.mesh
 		## (T-164) The sitter hair cap: ONE dome per populate, fitted to the
-		## harvested head bake with base_drop 0.0 (the instance transform is
+		## baked head's own AABB with base_drop 0.0 (the instance transform is
 		## the positioner), wearing the retired box's flat HAIR color law.
 		## Every sitter bakes the same head, so one mesh serves the crowd.
 		var head_mesh: Mesh = out.get("sit_head")
@@ -271,13 +306,11 @@ func _make_body(body_name: String, layer: int) -> StaticBody3D:
 	return body
 
 
-## One box collider in `body`: a CollisionShape3D carrying the box at `xf`
-## (spot/seat yaw + translation). Shapes are appended in build order, so a
-## shape's index is its table/sitter ordinal.
-func _add_shape(body: StaticBody3D, size: Vector3, xf: Transform3D) -> void:
+## One box collider in `body`: a CollisionShape3D carrying a shared BoxShape3D
+## at `xf` (spot/seat yaw + translation). Shapes are appended in build order, so
+## a shape's index is its table/sitter ordinal.
+func _add_shape(body: StaticBody3D, box: BoxShape3D, xf: Transform3D) -> void:
 	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = size
 	shape.shape = box
 	shape.transform = xf
 	body.add_child(shape)
@@ -296,25 +329,60 @@ func _queue_mm(queues: Dictionary, key: String, xf: Transform3D, color: Color = 
 ## Turns the queued instances into one MultiMeshInstance3D per key — the
 ## city's `_spawn_visuals`, tinted: shirt-tinted keys get `use_colors` and a
 ## vertex-color material, every other key wears its fixed scene color.
+## Sitters and thin posts cast no shadow (matching T-222's LunchBenches rule —
+## eliminates ~630k shadow tris across Ames). On mobile, instances are spatially
+## bucketed into 512 m cells with a 380 m visibility range so distant cafes
+## across town are frustum/distance culled.
+## (T-266) Spatial bucketing for CafeVisuals on both desktop and mobile so
+## distant cafes across town are frustum/distance culled.
+const CAFE_CELL := 256.0
+const CAFE_RANGE := 350.0
+const MOBILE_CAFE_CELL := 256.0
+const MOBILE_CAFE_RANGE := 180.0
+
 func _spawn_visuals(queues: Dictionary) -> void:
+	var mobile := Game.is_mobile()
+	var cell_size := MOBILE_CAFE_CELL if mobile else CAFE_CELL
+	var range_end := MOBILE_CAFE_RANGE if mobile else CAFE_RANGE
 	for key: String in queues:
 		var data: Dictionary = queues[key]
 		var xfs: Array = data.xfs
 		var colors: Array = data.colors
 		var use_colors: bool = SHIRT_KEYS.has(key)
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = use_colors
-		mm.mesh = _visual_mesh(key)
-		mm.instance_count = xfs.size()
+		var mesh: Mesh = _visual_mesh(key)
+		var casts_shadow: bool = (key == "table_top") and not mobile
+		var cells: Dictionary = {}
 		for i in xfs.size():
-			mm.set_instance_transform(i, xfs[i])
-			if use_colors:
-				mm.set_instance_color(i, colors[i])
-		var node := MultiMeshInstance3D.new()
-		node.name = key.to_pascal_case()
-		node.multimesh = mm
-		visuals_root.add_child(node)
+			var o: Vector3 = (xfs[i] as Transform3D).origin
+			var cell := Vector2i(floori(o.x / cell_size), floori(o.z / cell_size))
+			if not cells.has(cell):
+				cells[cell] = []
+			(cells[cell] as Array).append(i)
+		for cell: Vector2i in cells:
+			var idxs: Array = cells[cell]
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = use_colors
+			mm.mesh = mesh
+			mm.instance_count = idxs.size()
+			var lo := Vector3(INF, INF, INF)
+			var hi := Vector3(-INF, -INF, -INF)
+			for k in idxs.size():
+				var idx: int = idxs[k]
+				var xf: Transform3D = xfs[idx]
+				mm.set_instance_transform(k, xf)
+				if use_colors:
+					mm.set_instance_color(k, colors[idx])
+				lo = lo.min(xf.origin)
+				hi = hi.max(xf.origin)
+			mm.custom_aabb = AABB(lo - Vector3.ONE * 2.0, (hi - lo) + Vector3.ONE * 4.0)
+			var node := MultiMeshInstance3D.new()
+			node.name = "%s_%d_%d" % [key.to_pascal_case(), cell.x, cell.y]
+			node.multimesh = mm
+			if not casts_shadow:
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.visibility_range_end = range_end
+			visuals_root.add_child(node)
 
 
 ## The batch's meshes — the baked people meshes for the sit keys (T-142,

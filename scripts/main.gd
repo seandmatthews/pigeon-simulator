@@ -15,6 +15,8 @@ const HINT_GROUND := "Grounded! W/S waddle · A/D turn · Space flap off · walk
 ## the apron — the one place with no floor ahead — naming WHY the course keeps
 ## bending home, ahead of the T-042 guard's fall.
 const HINT_EDGE := "Nothing out there — turn back"
+## (T-318) Shown while the updraft autopilot flies: what is happening, and how to stop it.
+const HINT_UPDRAFT := "Riding the updraft — steer to take over"
 ## (T-060) The lead coach: shown on the same slot while the pigeon is airborne
 ## with a clean tourist-splat slate and a living tourist strolling ahead within
 ## coach_range. A ~15 m lead is the right order for a 4 m drop at cruise:
@@ -39,6 +41,11 @@ const FAVOR_LOSS_COLOR := Color(1.0, 0.32, 0.25)
 const SCORE_POPUP_SCENE: PackedScene = preload("res://scenes/score_popup.tscn")
 const HIT_MARKER_SCENE: PackedScene = preload("res://scenes/hit_marker.tscn")
 const MENU_SCENE_PATH := "res://scenes/menu.tscn"
+## (T-173, T-177) The resident Ames world root — swapped in for the scene's
+## staged Windrow City at `_ready` (`Game.world`, default "ames" since the R1
+## cutover). Every boot — game scene and instanced-Main rigs alike — plays
+## Ames now; the swap keeps main.tscn world-agnostic.
+const AMES_WORLD_SCENE: PackedScene = preload("res://scenes/ames_world.tscn")
 
 ## Hunger warning tiers (T-019): the bar is the fail state's messenger, so it
 ## changes color — and then pulses — as the clock runs down. All driven in
@@ -83,17 +90,47 @@ const HOME_NOTE_SECONDS := 2.5 ## (T-087, folded from T-100) Game-time seconds t
 ## between the slices). Exposed so a rig CAN force the sync-per-phase behavior
 ## without editing the boot code.
 @export var boot_paint_frames: int = 1
+## (T-339) Show the title overlay over the live 3D town once stepped boot
+## finishes (one continuous loading screen instead of a second load on Fly).
+## Ignored on sync instanced-Main rigs (`_boot_is_stepped() == false`).
+@export var show_title_on_boot: bool = true
+
+@export_group("Compatibility light") ## Light levels for the web renderer while the sun casts shadows; every other case uses the pair in main.tscn. Check with tests/tools/colour_check.tscn.
+@export_range(0.0, 1.15) var compat_sun_energy: float = 0.18
+@export_range(0.0, 1.0) var compat_ambient_energy: float = 0.45
 
 @export_group("Web warm-up diet") ## (T-129, leg 3) Feature-tagged web-only overrides — experiments, each kept only if its trace delta proves it. No desktop setting moves: the diet applies only when the game runs on the web build (via the T-126 `Game.is_web()` seam) AND boots stepped.
 @export var web_diet_enabled: bool = true ## Master switch for the web-only overrides below.
 @export var web_shadow_atlas_size: int = 2048 ## Directional shadow atlas halved from the engine default 4096 — cheaper first-shadow compile and fill on the Compatibility renderer.
 @export var web_max_physics_steps: int = 3 ## Caps catch-up ticks per stalled frame (engine default 8): a shader-compile stall repays its physics debt over more, shorter frames instead of compounding into a slideshow. At a sustained ≥ 20 fps this never dilates game time (3 × 20 = 60).
 
+@export_group("Mobile performance tier") ## Adaptive tier active only when `Game.is_mobile()` is true: keeps ≥30 fps on mobile WebGL2 by scaling 3D resolution independently of the crisp 2D HUD, collapsing 4-split shadows to 1-split orthogonal, and tightening far clip + fog.
+@export var mobile_diet_enabled: bool = true
+@export var mobile_shadow_atlas_size: int = 1024
+@export var mobile_shadow_distance: float = 65.0
+@export var mobile_dpr_target: float = 1.15 ## Target effective 3D pixel density relative to CSS px (scales 3D down on 2x-3x Retina phones).
+@export var mobile_min_render_scale: float = 0.55
+@export var mobile_max_render_scale: float = 0.75
+@export var mobile_camera_far: float = 2000.0 ## Well past the haze: the flat layers' depth bias cuts them off at about 1175 m.
+@export var mobile_fog_begin: float = 400.0
+@export var mobile_fog_end: float = AmesWorld.MOBILE_HAZE_END
+@export var mobile_reticle_hz: float = 15.0
+## (T-265) Dynamic 3D resolution governor on mobile: steps `scaling_3d_scale`
+## down (and sheds shadows as a last resort) if rolling FPS dips below 28,
+## and restores sharply when above 42. Inactive on desktop and fixed-fps rigs.
+@export var mobile_governor_enabled: bool = true
+@export var mobile_governor_floor_scale: float = 0.45
+@export var mobile_governor_low_fps: float = 28.0
+@export var mobile_governor_high_fps: float = 42.0
+
 ## (T-129) One entry per finished boot phase: {name: String, ms: int} — the
 ## machine-readable record behind the ms-per-phase trace line. The boot prints
 ## one `BOOT phase=<name> ms=<n>` line per phase and a `BOOT total` line at the
 ## end, on desktop AND web builds (the web numbers ride the browser console).
 var boot_trace: Array[Dictionary] = []
+## (T-324) Time spent in each `_boot_paint()` yield between phases: {after: String, ms: int}.
+var boot_gaps: Array[Dictionary] = []
+var boot_total_ms: int = 0
 
 ## (T-129, leg 3) What the last web diet actually applied, e.g.
 ## {"shadow_atlas": 2048, "msaa": 0, "max_physics_steps": 3} — empty when the
@@ -102,6 +139,9 @@ var boot_trace: Array[Dictionary] = []
 ## recorded value (plus its `BOOT web_diet:` line) is the shadow half's channel;
 ## msaa and the steps cap are read live off the engine.
 var web_diet_applied: Dictionary = {}
+
+## What the mobile performance tier applied — empty on desktop runs.
+var mobile_diet_applied: Dictionary = {}
 
 ## (T-129) Emitted after the LAST boot phase and the player handoff — the web
 ## export shell listens (via `JavaScriptBridge`) and only then fades the
@@ -139,12 +179,20 @@ signal boot_finished
 ## The "home again" note (T-087, folded from T-100) — sits under the combo
 ## strip in the left column, shown by the return beat, self-hiding.
 @onready var home_note: Label = %HomeNote
+## The pigeon's map (T-221) — the whole-town toggle (Tab, or the touch MAP
+## button). Main wires its player and world AFTER the boot's world swap, like
+## the spawners; the map reads the elder system's own tables for its parks.
+@onready var pigeon_map: PigeonMap = %PigeonMap
 ## The warm full-screen fade (T-087) that covers the guard's hard cut. Its
 ## alpha is driven by `_process` from `return_fade_peak`/`return_fade_seconds`;
 ## the scene only carries the at-rest transparent warm tone.
 @onready var return_fade: ColorRect = %ReturnFade
+@onready var hud_layer: CanvasLayer = $HUD
+@onready var touch_controls: TouchControls = $TouchControls
 @onready var pause_menu: PauseMenu = $PauseMenu
 @onready var game_over_screen: GameOverScreen = $GameOverScreen
+@onready var title_layer: CanvasLayer = $TitleLayer
+@onready var title_menu: Control = %TitleMenu
 @onready var player: Player = $Player
 @onready var city: City = $City
 @onready var bread_spawner: BreadSpawner = $BreadSpawner
@@ -188,6 +236,9 @@ var _home_note_phase: float = 0.0 ## (T-087, folded from T-100) Game-time second
 var _combo_note_left: float = 0.0 ## (T-079) Game-time seconds left before the landing note clears; 0 = at rest, empty.
 var _favor_note_left: float = 0.0 ## (T-114) Game-time seconds left before the favor delta note clears back to the rest text; 0 = at rest.
 var _favor_tint_shown: Color = FAVOR_REST_COLOR ## (T-114) The tint last written — the T-055 write-only-on-change guard for the color half.
+var boot_failed: bool = false ## True when the spawn area could not be loaded; the run never starts.
+var boot_in_progress: bool = false ## (T-339) True while `_boot_stepped()` is running (CaptureRecorder reports "Boot").
+var title_open: bool = false ## (T-339) True while the title overlay is open over the live paused town.
 var _run_ended: bool = false ## (T-115) The FIRST ending to fire owns the run — starvation and victory both latch once, so this only guards the same-frame double fire.
 var _edge_hinting: bool = false ## (T-023) True while the edge hint owns the hint line — re-evaluated every _process frame, so grounding (including the guard's teleport-then-drop) self-clears it and hands the label back to the steady-state writers (`_update_hint`, and `_on_grounding_changed`'s edge write) instead of the writers fighting.
 ## (T-111) The crumb the bread globe last drew — the flash memory: re-aiming
@@ -204,10 +255,33 @@ var _last_bread_target: BreadCrumb = null
 ## the first bread frame and across restart_run's reset, so the eat→re-aim
 ## moment (memory freed but the latch set) still counts as a change.
 var _drew_bread_target: bool = false
+## (T-297) What the bread label last showed — the word and the rounded
+## metres. `_aim_bread_pointer` writes the label only when this would change.
+var _pointer_what: String = ""
+var _pointer_metres: int = -1
+## (T-265) Mobile dynamic 3D resolution governor state.
+var _gov_active: bool = false
+var _gov_elapsed: float = 0.0
+var _gov_frames: int = 0
+var _gov_scale: float = 0.75
+var _gov_boot_scale: float = 0.75
+var _gov_low_streak: int = 0
+var _gov_high_streak: int = 0
+var _gov_shadows_shed: bool = false
+var _scene_sun_energy: float = -1.0 ## The scene file's light pair, kept by `_match_light_to_renderer`.
+var _scene_ambient_energy: float = 0.0
+## (T-299) WebGL2 shader prewarm state — mounted on the active camera across
+## the stepped boot's spawner paint frames, freed synchronously before flight.
+var shader_prewarm_done: bool = false
+var shader_prewarm_probes: int = 0
+var _shader_prewarm: ShaderPrewarm = null
 
 
 func _ready() -> void:
 	$Sun.rotation_degrees = Vector3(-50.0, -30.0, 0.0)
+	_match_light_to_renderer()
+	if Game.world == AmesWorld.WORLD_ID: ## (T-173/T-177) the world flag: always true since the cutover — one world root.
+		_swap_to_ames_world()
 	_combo_strip_rest_color = combo_strip.get_theme_color("font_color") ## (T-151) The scene's own T-019 fill — the tint the strip restores to.
 	_combo_strip_tint_shown = _combo_strip_rest_color
 	player.grounding_changed.connect(_on_grounding_changed)
@@ -222,10 +296,19 @@ func _ready() -> void:
 	car_spawner.car_splatted.connect(_on_car_splatted)
 	Game.hit_scored.connect(_on_hit_scored)
 	Game.hunger.attach_player(player)
+	player.struck.connect(Game.hunger.lose_to_strike) ## (T-337) A swan's blow costs bread.
 	Game.hunger.changed.connect(_on_hunger_changed)
 	Game.hunger.game_over.connect(_on_game_over)
 	Game.favor_maxed.connect(_on_favor_maxed) ## (T-115) The victory ending — the ceiling's own run-ender.
-	Sfx.start_ambience() ## The looping city bed under everything (T-012).
+	## (T-221) The map reads the RESIDENT world: wired here, after the swap
+	## above re-pointed `city` (the @onready `$City` grabbed the staged
+	## Windrow node, which is already on its way out).
+	pigeon_map.player = player
+	pigeon_map.city = city
+	title_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	title_layer.visible = false
+	title_menu.close()
+	title_menu.play_requested.connect(start_from_title)
 	pause_menu.restart_requested.connect(restart_run)
 	pause_menu.menu_requested.connect(_to_menu)
 	pause_menu.quit_requested.connect(_quit)
@@ -236,8 +319,11 @@ func _ready() -> void:
 	## so THIS decides when the world comes up — one synchronous burst on the
 	## rig path, ordered slices on the game path (see `_boot_is_stepped`).
 	if _boot_is_stepped():
+		if not show_title_on_boot:
+			Sfx.start_ambience()
 		_boot_stepped()
 		return
+	Sfx.start_ambience() ## The looping city bed under everything (T-012).
 	_boot_sync()
 
 
@@ -250,14 +336,46 @@ func _boot_is_stepped() -> bool:
 	return stepped_boot and get_parent() == get_tree().root
 
 
-## (T-129) The synchronous boot — the rig path, byte-as-today: the whole
-## `city.generate()` burst and every spawner populate land inside _ready
-## (scene child order, cars ahead of bread — the tailgate-crumb handover),
-## exactly where City._ready and every spawner _ready performed them before
-## T-129 held them. The one `BOOT` line keeps the trace contract on this path.
+## (T-173, T-177) The world flag's swap: the scene's staged Windrow City node
+## (which has NOT generated — main.tscn stages it with hold_generate) gives
+## its name, spot, staged-boot flag and every spawner's `city` reference to a
+## fresh AmesWorld root, then frees. Runs at the top of _ready, BEFORE any
+## boot phase: the spawners bound `$City` in their own (earlier) _ready, so
+## their references are re-pointed here, still ahead of every populate. Since
+## the T-177 cutover EVERY boot takes this branch (the default is ames; the
+## Windrow generate path is retired) — game scene and instanced-Main rigs
+## alike; the staged Windrow node exists only to be swapped away.
+func _swap_to_ames_world() -> void:
+	var windrow := city
+	windrow.name = "WindrowCity" ## Free the name before the replacement claims it.
+	var ames: AmesWorld = AMES_WORLD_SCENE.instantiate() as AmesWorld
+	ames.name = "City"
+	ames.position = windrow.position
+	ames.hold_generate = windrow.hold_generate ## The stepped-boot contract rides the swap.
+	add_child(ames)
+	city = ames
+	car_spawner.city = ames
+	bread_spawner.city = ames
+	tourist_spawner.city = ames
+	elder_spawner.city = ames
+	cafe_spawner.city = ames
+	windrow.queue_free()
+
+
+## (T-129) The synchronous boot — the rig path: the whole `city.generate()`
+## burst and every spawner populate land inside _ready (scene child order,
+## cars ahead of bread — the tailgate-crumb handover), exactly where
+## City._ready and every spawner _ready performed them before T-129 held
+## them. (T-178 round 2) The pigeon is placed on the corridor BEFORE the
+## spawners populate — the same ordering rule the stepped path follows — so
+## every band spawner anchors on the pigeon on BOTH boot paths (the round-1
+## fix's claim, now true here too). The one `BOOT` line keeps the trace
+## contract on this path.
 func _boot_sync() -> void:
 	var t0 := Time.get_ticks_msec()
+	_apply_mobile_diet() ## Active only when `Game.is_mobile()` is true; desktop untouched.
 	city.generate()
+	_place_pigeon_on_corridor()
 	_populate_staged_spawners()
 	var ms := Time.get_ticks_msec() - t0
 	boot_trace.append({"name": "sync_boot", "ms": ms})
@@ -273,33 +391,203 @@ func _boot_sync() -> void:
 ## paint hands a first WARM frame to the player before the boot ends.
 func _boot_stepped() -> void:
 	var t0 := Time.get_ticks_msec()
+	boot_in_progress = true
+	boot_gaps.clear()
+	boot_total_ms = 0
 	_apply_web_diet() ## (T-129, leg 3) Web-only overrides, before any phase runs.
+	_apply_mobile_diet() ## Mobile performance tier (no-op on desktop).
 	player.process_mode = Node.PROCESS_MODE_DISABLED ## The pigeon hangs frozen while the world builds under it.
+	_hold_recycle_scans(true)
+	if show_title_on_boot:
+		_set_gameplay_ui_visible(false)
+		pause_menu.locked = true
+	## (T-324) Keep the half-built 3D town hidden behind the HTML loader while
+	## intermediate phases yield to paint the loading bar, so WebGL2 does not
+	## re-render the town + shadow map 20+ times before boot finishes.
+	_set_boot_world_hidden(true)
 	_boot_run_phase("city_ground", func() -> void: city.generate_step_ground())
-	await _boot_paint()
-	_boot_run_phase("city_blocks", city.generate_step_blocks)
-	await _boot_paint()
-	_boot_run_phase("city_visuals", city.generate_step_finish)
-	await _boot_paint()
+	_signal_web_progress(0.05)
+	await _boot_paint("city_ground")
+	if not is_inside_tree():
+		return
+	if AmesWorld.is_streamed() and AmesChunkFetcher.is_enabled() and city is AmesWorld:
+		## (T-228) Web streaming mode: fetch & mount the spawn campus ring over
+		## HTTP; remaining chunks stream on approach as the pigeon flies.
+		var t_stream := Time.get_ticks_msec()
+		var spawn_ready: bool = await (city as AmesWorld).stream_boot_spawn_chunks(
+				func(f: float) -> void: _signal_web_progress(0.05 + 0.55 * f))
+		if not is_inside_tree():
+			return
+		if not spawn_ready:
+			_set_boot_world_hidden(false)
+			_abort_boot()
+			return
+		var ms_stream := Time.get_ticks_msec() - t_stream
+		boot_trace.append({"name": "city_blocks_0", "ms": ms_stream})
+		print("BOOT phase=city_blocks_0 ms=%d (streamed)" % ms_stream)
+		await _boot_paint("city_blocks_0")
+		if not is_inside_tree():
+			return
+	elif city.has_method("generate_step_blocks_slice"):
+		## (T-225) Sub-slice chunk construction into ~90 ms paintable batches
+		## so WASM/mobile browsers paint live loader progress instead of freezing.
+		var batch := 0
+		var more := true
+		while more:
+			var slice_name := "city_blocks_%d" % batch
+			var t_slice := Time.get_ticks_msec()
+			more = city.call("generate_step_blocks_slice", 90)
+			var ms_slice := Time.get_ticks_msec() - t_slice
+			boot_trace.append({"name": slice_name, "ms": ms_slice})
+			print("BOOT phase=%s ms=%d" % [slice_name, ms_slice])
+			batch += 1
+			var block_frac := clampf(float(batch) / 14.0, 0.0, 1.0)
+			_signal_web_progress(0.05 + 0.55 * block_frac)
+			await _boot_paint(slice_name)
+			if not is_inside_tree():
+				return
+	else:
+		_boot_run_phase("city_blocks", city.generate_step_blocks)
+		_signal_web_progress(0.60)
+		await _boot_paint("city_blocks")
+		if not is_inside_tree():
+			return
+	if city.has_method("finish_slice_count"):
+		var n_fin: int = city.call("finish_slice_count")
+		for fi in n_fin:
+			var idx := fi
+			var vis_name := "city_visuals_%d" % idx
+			_boot_run_phase(vis_name,
+					func() -> void: city.call("generate_step_finish_slice", idx))
+			_signal_web_progress(0.60 + 0.25 * float(idx + 1) / float(n_fin))
+			await _boot_paint(vis_name)
+			if not is_inside_tree():
+				return
+	else:
+		_boot_run_phase("city_visuals", city.generate_step_finish)
+		_signal_web_progress(0.85)
+		await _boot_paint("city_visuals")
+		if not is_inside_tree():
+			return
+	_place_pigeon_on_corridor() ## (T-178 round 1) The bands anchor on the pigeon, not the scene default.
+	_start_shader_prewarm() ## (T-299) Compile lazy VFX/custom shaders while the loader is still up.
 	## Spawner batches — cars first (their populate anchors the tailgate crumbs
 	## the bread batch's survivor pass must find — the load-bearing order from
 	## bread_spawner.gd's T-114 note), then tourists, bread, elders, cafes.
 	_boot_run_phase("spawn_cars", car_spawner.populate)
-	await _boot_paint()
+	_signal_web_progress(0.88)
+	await _boot_paint("spawn_cars")
+	if not is_inside_tree():
+		return
 	_boot_run_phase("spawn_tourists", tourist_spawner.populate)
-	await _boot_paint()
+	_signal_web_progress(0.91)
+	await _boot_paint("spawn_tourists")
+	if not is_inside_tree():
+		return
 	_boot_run_phase("spawn_bread", bread_spawner.populate)
-	await _boot_paint()
+	_signal_web_progress(0.94)
+	await _boot_paint("spawn_bread")
+	if not is_inside_tree():
+		return
 	_boot_run_phase("spawn_elders", elder_spawner.populate)
-	await _boot_paint()
+	_signal_web_progress(0.97)
+	await _boot_paint("spawn_elders")
+	if not is_inside_tree():
+		return
 	_boot_run_phase("spawn_cafes", cafe_spawner.populate)
-	await _boot_paint() ## The first warm frame: a fully built world on screen.
+	## (T-181) The crosswalk yield's senses re-read AFTER the zone crowd
+	## exists — the tourists populate after the cars, and the T-180 band
+	## yield must watch them (the MU corner's Lincoln Way crossing).
+	car_spawner.refresh_watched()
+	_signal_web_progress(1.0)
+	## (T-324) Reveal the completed world once right before the final warm frame
+	## so WebGL2 uploads and renders the full scene behind the loader with zero
+	## first-second flight hitch.
+	_set_boot_world_hidden(false)
+	if show_title_on_boot:
+		## (T-339) Paint the title overlay over the live 3D town on the warm
+		## frame so the single HTML loader fades directly onto the interactive
+		## title screen with zero second loading screen.
+		title_open = true
+		title_layer.visible = true
+		title_menu.open()
+	await _boot_paint("warm") ## The first warm frame: a fully built world on screen.
+	if not is_inside_tree():
+		_stop_shader_prewarm()
+		return
+	_stop_shader_prewarm()
 	_finish_boot()
+	_hold_recycle_scans(false)
 	player.process_mode = Node.PROCESS_MODE_INHERIT ## The world stands under it — the pigeon flies.
-	print("BOOT phase=total ms=%d phases=%d" % [
-			Time.get_ticks_msec() - t0, boot_trace.size()])
+	boot_in_progress = false
+	if show_title_on_boot:
+		get_tree().paused = true ## Hold bird, hunger, traffic and governor until Fly.
+	boot_total_ms = Time.get_ticks_msec() - t0
+	var phases_ms := 0
+	for entry: Dictionary in boot_trace:
+		phases_ms += int(entry["ms"])
+	var gaps_ms := 0
+	for gap: Dictionary in boot_gaps:
+		gaps_ms += int(gap["ms"])
+	print("BOOT phase=total ms=%d phases=%d phases_ms=%d gaps_ms=%d" % [
+			boot_total_ms, boot_trace.size(), phases_ms, gaps_ms])
+	if AmesDataPack.is_runtime_pack:
+		AmesDataPack.release_boot_layers() ## (T-325) Free boot-only pack RAM on web.
 	boot_finished.emit()
 	_signal_web_ready() ## (T-129, leg 2) The web shell fades its loader from here.
+
+
+## (T-339) Shows or hides gameplay HUD + TouchControls (suppressed during boot
+## and while the title overlay is up).
+func _set_gameplay_ui_visible(shown: bool) -> void:
+	hud_layer.visible = shown
+	touch_controls.visible = shown and touch_controls.should_show()
+
+
+## (T-339) Opens the title overlay over the live paused town: hides HUD/touch,
+## locks Esc pause, refreshes high score, and pauses gameplay/governor.
+func _open_title_overlay() -> void:
+	title_open = true
+	pause_menu.locked = true
+	_set_gameplay_ui_visible(false)
+	title_layer.visible = true
+	title_menu.open()
+	get_tree().paused = true
+
+
+## (T-339) Dismisses the title overlay straight into flight: zero scene swap,
+## zero second loading screen, ambience starts inside the player's Fly gesture.
+func start_from_title() -> void:
+	if not title_open:
+		return
+	title_open = false
+	title_menu.close()
+	title_layer.visible = false
+	pause_menu.locked = false
+	Game.hunger.reset()
+	_on_hunger_changed(Game.hunger.value, Game.hunger.max_value)
+	_set_gameplay_ui_visible(true)
+	_gov_elapsed = 0.0
+	_gov_frames = 0
+	get_tree().paused = false
+	Sfx.start_ambience()
+
+
+## (T-324) Hides or reveals the 3D world and spawner subtrees while the stepped
+## boot runs behind the HTML loader. Leaves `player` (and its Camera3D +
+## ShaderPrewarm child) visible so shader prewarm still renders on paint frames.
+func _set_boot_world_hidden(hidden: bool) -> void:
+	for n: Node3D in [city, car_spawner, bread_spawner, tourist_spawner,
+			elder_spawner, cafe_spawner]:
+		if n != null and is_instance_valid(n):
+			n.visible = not hidden
+
+
+## Holds the band spawners' recycle scans while the world loads, so a slow load
+## hands over the population it staged, not one the scan has already moved.
+func _hold_recycle_scans(held: bool) -> void:
+	for spawner: BandSpawner in [car_spawner, tourist_spawner]:
+		spawner.set_physics_process(not held)
 
 
 ## (T-129) One boot phase: run it, record and print its ms — the trace line the
@@ -312,38 +600,104 @@ func _boot_run_phase(phase_name: String, phase: Callable) -> void:
 	print("BOOT phase=%s ms=%d" % [phase_name, ms])
 
 
-## (T-129) Let the engine paint one full frame between phases — the whole
-## point of the stepped boot.
-func _boot_paint() -> void:
+## (T-299) Mounts the tiny ShaderPrewarm rig inside the active camera's frustum
+## during the stepped boot so GL Compatibility / WebGL2 compiles dynamic VFX
+## and custom shaders before gameplay begins.
+func _start_shader_prewarm() -> void:
+	_stop_shader_prewarm()
+	var cam: Camera3D = player.get_node_or_null("ChaseCamera/SpringArm3D/Camera3D") as Camera3D
+	if cam == null and is_inside_tree():
+		cam = get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	_shader_prewarm = ShaderPrewarm.new()
+	shader_prewarm_probes = _shader_prewarm.probe_count()
+	cam.add_child(_shader_prewarm)
+
+
+## (T-299) Synchronously removes and frees the prewarm rig once its warm frames
+## have rendered — zero leaked nodes before `boot_finished` fires.
+func _stop_shader_prewarm() -> void:
+	if _shader_prewarm != null and is_instance_valid(_shader_prewarm):
+		var parent := _shader_prewarm.get_parent()
+		if parent != null:
+			parent.remove_child(_shader_prewarm)
+		_shader_prewarm.free()
+	_shader_prewarm = null
+	if shader_prewarm_probes > 0:
+		shader_prewarm_done = true
+
+
+func _exit_tree() -> void:
+	_stop_shader_prewarm()
+	if title_open and get_tree() != null:
+		get_tree().paused = false
+
+
+## (T-129, T-324) Let the engine paint one full frame between phases — and
+## record the paint-gap duration so phases + gaps add up to `phase=total`.
+func _boot_paint(after_name: String = "") -> void:
+	var t0 := Time.get_ticks_msec()
 	for _i in boot_paint_frames:
 		await get_tree().process_frame
+	var ms := Time.get_ticks_msec() - t0
+	if not after_name.is_empty():
+		boot_gaps.append({"after": after_name, "ms": ms})
+		print("BOOT gap=%s ms=%d" % [after_name, ms])
 
 
 ## (T-129) The staged spawners' first populate, in main.tscn child order on the
 ## sync path (cars ahead of bread — the tailgate-crumb handover). Each first
 ## populate wires its `regenerated` listener, so restarts re-seed exactly as
-## always.
+## always. (T-181) The tail re-reads the crosswalk yield's senses — the zone
+## crowd exists by then and the T-180 band yield must watch it.
 func _populate_staged_spawners() -> void:
 	car_spawner.populate()
 	bread_spawner.populate()
 	tourist_spawner.populate()
 	elder_spawner.populate()
 	cafe_spawner.populate()
+	car_spawner.refresh_watched()
+
+
+## (T-178 round 1) The pigeon stands on the spawn corridor BEFORE the citizen
+## spawners populate: every band spawner anchors its placement on the pigeon's
+## position, and a populate against the scene-default transform staged the
+## whole car fleet around the world origin — 26 cars 2–91 m from the origin,
+## 99–382 m (median ~305 m) from the pigeon the boot was about to place —
+## leaving ~30 s of recycle scans to pull it in. Runs on both boot paths
+## ahead of `_populate_staged_spawners()` / the spawn phases, and idempotently
+## from `_finish_boot` (a re-reset on the already-placed pigeon is a no-op:
+## same corridor, zeroed velocity).
+func _place_pigeon_on_corridor() -> void:
+	player.respawn_point = city.to_local(city.spawn_point)
+	## (T-023, the T-244 rectangle re-pin) The edge nudge's home: the span is
+	## symmetric about the City origin and the apron (the ground collider is
+	## exactly `city_span + ground_extra * 2` wide) ends half that width out —
+	## 367 m at defaults, ~250 m beyond the 234 m city edge. The same
+	## never-stale argument applies: restart_run() regenerates the same-seed
+	## city in place, so one wiring here is enough for the run's lifetime.
+	player.home_center = city.home_center() ## (T-173) world-owned guard center: the bake bounds center on ames.
+	player.home_rect_half = city.home_rect_half() ## (T-244) world-owned rectangle law: each engage edge sits EDGE_CUE_LEAD inside the plate seam, so the cue fires before the straight edge on every axis.
+	player.water_world = city as AmesWorld ## (T-234) the water the bird reads (null past the cast on a world that carries none).
+	## (T-262) The thermal columns the bird reads, and the system's pigeon —
+	## the floor's focus follows the bird from here on (the water_world
+	## wiring's neighbour, never stale across restarts for the same reason).
+	player.updraft_world = city as AmesWorld
+	var ames_updraft_world := city as AmesWorld
+	if ames_updraft_world != null:
+		ames_updraft_world.set_stream_player(player) ## (T-228)
+		ames_updraft_world.set_swan_prey(player) ## (T-337)
+		if ames_updraft_world.updrafts != null:
+			ames_updraft_world.updrafts.player = player
+	player.reset_flight(player.respawn_point)
 
 
 ## The city-dependent tail every boot path ends with — the spawn-corridor wiring
 ## from _ready's last lines, byte-as-today (T-042/T-023's never-stale notes).
 func _finish_boot() -> void:
-	player.respawn_point = city.to_local(city.spawn_point)
-	## (T-023) The edge nudge's home: the span is symmetric about the City
-	## origin and the apron (the ground collider is exactly `city_span +
-	## ground_extra * 2` wide) ends half that width out — 367 m at defaults,
-	## ~250 m beyond the 234 m city edge. The same never-stale argument applies:
-	## restart_run() regenerates the same-seed city in place, so one wiring here
-	## is enough for the run's lifetime.
-	player.home_center = city.global_position
-	player.home_radius = city.city_span * 0.5 + city.ground_extra
-	player.reset_flight(player.respawn_point)
+	_place_pigeon_on_corridor()
+	Game.hunger.reset()
 	_on_hunger_changed(Game.hunger.value, Game.hunger.max_value)
 
 
@@ -356,6 +710,14 @@ func _apply_web_diet() -> void:
 	if not web_diet_enabled or not Game.is_web():
 		return
 	RenderingServer.directional_shadow_atlas_set_size(web_shadow_atlas_size, true)
+	if not Game.is_mobile():
+		RenderingServer.directional_soft_shadow_filter_set_quality(
+				RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
+	var sun := get_node_or_null("Sun") as DirectionalLight3D
+	if sun != null and not Game.is_mobile():
+		## Desktop web halves shadow pass count (4 splits → 2) with negligible
+		## difference inside the 100 m shadow distance.
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	Engine.max_physics_steps_per_frame = web_max_physics_steps
 	web_diet_applied = {
@@ -365,6 +727,150 @@ func _apply_web_diet() -> void:
 	}
 	print("BOOT web_diet: shadow_atlas=%d msaa=off max_physics_steps=%d" % [
 			web_shadow_atlas_size, web_max_physics_steps])
+
+
+## The scene's sun and ambient make a sunlit surface show its authored colour.
+## That holds everywhere except the web's Compatibility renderer while the sun
+## casts shadows: there the sun is a second pass added on top of the first, and
+## the same energies bleach pale walls. So that one case gets its own pair, and
+## the frame-rate governor calls this again whenever it turns shadows off or on.
+func _match_light_to_renderer() -> void:
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		return
+	var sun := get_node_or_null("Sun") as DirectionalLight3D
+	var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if sun == null or world_env == null or world_env.environment == null:
+		return
+	if _scene_sun_energy < 0.0: ## First call: keep the scene's pair to return to.
+		_scene_sun_energy = sun.light_energy
+		_scene_ambient_energy = world_env.environment.ambient_light_energy
+		world_env.environment = world_env.environment.duplicate() as Environment
+	sun.light_energy = compat_sun_energy if sun.shadow_enabled else _scene_sun_energy
+	world_env.environment.ambient_light_energy = \
+			compat_ambient_energy if sun.shadow_enabled else _scene_ambient_energy
+
+
+## Adaptive mobile performance tier: runs only when `Game.is_mobile()` is true.
+## Keeps 2D HUD and touch controls at native DPR while scaling 3D fill rate on
+## high-DPI mobile screens, collapsing directional shadows to a single 65 m
+## orthogonal pass, tightening far clip + matched fog, and halving reticle
+## raycast frequency.
+func _apply_mobile_diet() -> void:
+	if not mobile_diet_enabled or not Game.is_mobile():
+		return
+	var vp := get_viewport()
+	vp.msaa_3d = Viewport.MSAA_DISABLED
+	var dpr := Game.device_pixel_ratio()
+	var render_scale := clampf(mobile_dpr_target / dpr,
+			mobile_min_render_scale, mobile_max_render_scale)
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = render_scale
+	Engine.max_physics_steps_per_frame = web_max_physics_steps
+	RenderingServer.directional_shadow_atlas_set_size(mobile_shadow_atlas_size, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(
+			RenderingServer.SHADOW_QUALITY_HARD)
+	var sun := get_node_or_null("Sun") as DirectionalLight3D
+	if sun != null:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = mobile_shadow_distance
+	var cam := player.get_node_or_null("ChaseCamera/SpringArm3D/Camera3D") as Camera3D
+	if cam != null:
+		cam.far = mobile_camera_far
+	var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if world_env != null and world_env.environment != null:
+		## Duplicate so we never mutate the shared scene resource across runs.
+		var env := world_env.environment.duplicate() as Environment
+		env.fog_depth_begin = mobile_fog_begin
+		env.fog_depth_end = mobile_fog_end
+		world_env.environment = env
+	if poop_reticle != null:
+		poop_reticle.set_live_refresh_hz(mobile_reticle_hz)
+	mobile_diet_applied = {
+		"shadow_atlas": mobile_shadow_atlas_size,
+		"shadow_mode": DirectionalLight3D.SHADOW_ORTHOGONAL,
+		"shadow_distance": mobile_shadow_distance,
+		"render_scale": render_scale,
+		"camera_far": mobile_camera_far,
+		"fog_begin": mobile_fog_begin,
+		"fog_end": mobile_fog_end,
+		"reticle_hz": mobile_reticle_hz,
+	}
+	_gov_active = mobile_governor_enabled
+	_gov_scale = render_scale
+	_gov_boot_scale = render_scale
+	_gov_elapsed = 0.0
+	_gov_frames = 0
+	_gov_low_streak = 0
+	_gov_high_streak = 0
+	_gov_shadows_shed = false
+	print("BOOT mobile_diet: scale=%.2f (dpr=%.2f) shadow=ortho/%d/%.0fm far=%.0f fog=%.0f..%.0f" % [
+			render_scale, dpr, mobile_shadow_atlas_size, mobile_shadow_distance,
+			mobile_camera_far, mobile_fog_begin, mobile_fog_end])
+
+
+## (T-265) One 1 Hz governor step on mobile: drops 3D render scale toward
+## `mobile_governor_floor_scale` (and sheds directional shadows as a last resort
+## after two consecutive <26 fps windows) to hold a 30 fps floor, stepping back
+## up with 2-window hysteresis when headroom exceeds `mobile_governor_high_fps`.
+func step_mobile_fps_governor(avg_fps: float) -> void:
+	if not _gov_active:
+		return
+	var vp := get_viewport()
+	if avg_fps < mobile_governor_low_fps:
+		_gov_high_streak = 0
+		_gov_low_streak += 1
+		if _gov_scale > mobile_governor_floor_scale + 0.001:
+			_gov_scale = maxf(mobile_governor_floor_scale, _gov_scale - 0.05)
+			if vp != null:
+				vp.scaling_3d_scale = _gov_scale
+			_gov_low_streak = 0
+		elif avg_fps < mobile_governor_low_fps - 2.0 and _gov_low_streak >= 2 \
+				and not _gov_shadows_shed:
+			var sun := get_node_or_null("Sun") as DirectionalLight3D
+			if sun != null:
+				sun.shadow_enabled = false
+				_match_light_to_renderer()
+			_gov_shadows_shed = true
+			_gov_low_streak = 0
+	elif avg_fps > mobile_governor_high_fps:
+		_gov_low_streak = 0
+		_gov_high_streak += 1
+		if _gov_high_streak >= 2:
+			_gov_high_streak = 0
+			if _gov_shadows_shed:
+				var sun := get_node_or_null("Sun") as DirectionalLight3D
+				if sun != null:
+					sun.shadow_enabled = true
+					_match_light_to_renderer()
+				_gov_shadows_shed = false
+			elif _gov_scale < _gov_boot_scale - 0.001:
+				_gov_scale = minf(_gov_boot_scale, _gov_scale + 0.05)
+				if vp != null:
+					vp.scaling_3d_scale = _gov_scale
+	else:
+		_gov_low_streak = 0
+		_gov_high_streak = 0
+
+
+## (T-225) Feed sliced-boot progress (0..1) to the web shell progress bar.
+func _signal_web_progress(frac: float) -> void:
+	if not OS.has_feature("web"):
+		return
+	JavaScriptBridge.eval("window.pigeonBootProgress && window.pigeonBootProgress(%.3f);" % clampf(frac, 0.0, 1.0), true)
+
+
+## The town could not be loaded, so there is nothing safe to fly over. The world
+## stays frozen and the loader page says so, with a button that reloads it.
+func _abort_boot() -> void:
+	boot_in_progress = false
+	boot_failed = true
+	title_open = false
+	title_layer.visible = false
+	title_menu.close()
+	get_tree().paused = true
+	print("BOOT failed: the spawn area did not load")
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.pigeonFailed && window.pigeonFailed();", true)
 
 
 ## (T-129, leg 2) Tell the web export shell the game is warm: the loader holds
@@ -429,6 +935,16 @@ func _process(delta: float) -> void:
 		if _favor_note_left <= 0.0:
 			_favor_note_left = 0.0
 			_show_favor(Game.favor, 0) ## Back to the rest text, no tint.
+	if _gov_active and delta > 0.0 and delta < 0.25 \
+			and player.process_mode != Node.PROCESS_MODE_DISABLED \
+			and not get_tree().paused:
+		_gov_elapsed += delta
+		_gov_frames += 1
+		if _gov_elapsed >= 1.0:
+			var avg_fps := float(_gov_frames) / _gov_elapsed
+			_gov_elapsed = 0.0
+			_gov_frames = 0
+			step_mobile_fps_governor(avg_fps)
 
 
 ## The HUD pulse (T-013): a combo escalation bumps the score line up a size —
@@ -453,11 +969,17 @@ func _pulse_score(combo: int) -> void:
 
 
 ## The bread pointer (T-037), on the T-111 bread globe: one HUD slot under the
-## hint block, two modes, no minimap. Inside the city ring the slot aims the
+## hint block, two modes, no minimap. Inside the town the slot aims the
 ## globe's segment at the nearest living crumb and counts the metres down
-## ("bread 23 m"); beyond half the city span the ring is lost and the same
-## slot aims home instead ("city 141 m", horizontal distance to
-## city.spawn_point). The segment carries the target's direction RELATIVE TO
+## ("bread 23 m"); past the town's edge the same slot aims home instead
+## ("city 141 m", horizontal distance to city.spawn_point). The edge is the
+## WORLD's — `City.is_off_city()`, the `home_center()` / `home_rect_half()`
+## convention (T-260): half the city span on the base world, the T-244 engage
+## rectangle on Ames, so from Ames's spawn to its farthest corner the slot
+## points at crumbs. Until T-260 this method tested half the city span
+## itself, a 117 m circle about a pack origin that sits on the Ames map's
+## west edge — "city" from nearly the whole town. The segment carries the
+## target's direction RELATIVE TO
 ## THE PIGEON'S OWN ORIENTATION — steer along it and you intersect the bread —
 ## so vertical (the T-098 climb cue's job) and stern (the T-058 suffix's job)
 ## are the same geometric fact as the bearing, and the readout text is the
@@ -469,9 +991,7 @@ func _pulse_score(combo: int) -> void:
 ## back over its flash_seconds of game time.
 func _update_bread_pointer() -> void:
 	var pigeon_pos := player.global_position
-	var off_centre := pigeon_pos - city.global_position
-	off_centre.y = 0.0
-	if off_centre.length() > city.city_span * 0.5:
+	if city.is_off_city(pigeon_pos): ## (T-260) The world's own edge: the base circle, Ames's T-244 rectangle.
 		var home := city.spawn_point
 		var flat_home := Vector2(home.x - pigeon_pos.x, home.z - pigeon_pos.z)
 		bread_globe.visible = true
@@ -503,13 +1023,19 @@ func _update_bread_pointer() -> void:
 ## has no honest direction — normalized() would be a NaN — so the last drawn
 ## direction is kept instead. The widget reads no camera: behind-lens and
 ## degenerate-unprojection hazards do not exist for a pigeon-frame instrument.
+## (T-297) The label is written only when what it would say changes — the
+## rounded metres and the word — not every frame.
 func _aim_bread_pointer(target: Vector3, what: String, distance: float) -> void:
 	bread_pointer.visible = true
 	bread_globe.visible = true
 	var to_target := target - player.global_position
 	if to_target.length_squared() < 0.0001:
 		return ## Zero-delta: keep the last drawn direction — never a NaN.
-	bread_pointer.text = "%s %d m" % [what, roundi(distance)]
+	var metres := roundi(distance)
+	if what != _pointer_what or metres != _pointer_metres:
+		_pointer_what = what
+		_pointer_metres = metres
+		bread_pointer.text = "%s %d m" % [what, metres]
 	bread_globe.aim(player.global_transform.basis.inverse() * to_target.normalized())
 
 
@@ -531,20 +1057,20 @@ func _update_poop_ready() -> void:
 		poop_ready_label.modulate.a = want_alpha
 
 
-## The edge-of-world hint (T-023): while the nudge is wired (`home_radius > 0`)
-## and the pigeon is airborne past the apron radius — the flat horizontal
-## distance the nudge itself reads — the hint line names WHY the course keeps
-## bending home instead of letting the pigeon discover the void by falling.
-## Back inside (or grounded — which includes the T-042 guard's teleport, whose
-## drop lands on the corridor well inside the radius) the normal air/ground
-## hint returns. The `_edge_hinting` flag coordinates the two writers: the
-## grounding handler leaves the line alone while the edge hint owns it, and
-## every write here is edge-triggered, so idle frames touch nothing. The
-## T-087 beat's `%ReturnFade`/`%HomeNote` are separate UI — untouched here.
+## The edge-of-world hint (T-023, the T-244 rectangle re-pin): while the cue
+## is wired (a non-zero `home_rect_half`) and the pigeon is airborne past the
+## engage rectangle — the same shared edge test (`past_home_edge()`) the nudge
+## itself reads, so the hint names WHY the course keeps bending home exactly
+## where it starts bending, on every axis, before the plate's straight seam —
+## instead of letting the pigeon discover the void by falling. Back inside (or
+## grounded — which includes the T-042 guard's teleport, whose drop lands on
+## the corridor well inside the rectangle) the normal air/ground hint returns.
+## The `_edge_hinting` flag coordinates the two writers: the grounding handler
+## leaves the line alone while the edge hint owns it, and every write here is
+## edge-triggered, so idle frames touch nothing. The T-087 beat's
+## `%ReturnFade`/`%HomeNote` are separate UI — untouched here.
 func _update_edge_hint() -> void:
-	var past_edge := player.home_radius > 0.0 and not player.is_grounded \
-			and Vector2(player.global_position.x - player.home_center.x,
-					player.global_position.z - player.home_center.z).length() > player.home_radius
+	var past_edge := not player.is_grounded and player.past_home_edge()
 	if past_edge == _edge_hinting:
 		return ## Idle frame — no write.
 	_edge_hinting = past_edge
@@ -572,27 +1098,24 @@ func _update_hint() -> void:
 			and _tourist_ahead_within(coach_range)
 	var want := COACH_POOP if eligible \
 			else (HINT_GROUND if player.is_grounded else HINT_AIR)
+	if player.is_riding_updraft:
+		want = HINT_UPDRAFT
 	if hint_label.text != want:
 		hint_label.text = want
 
 
 ## True while some living tourist stands within `range_m` (flat) of the pigeon
 ## AND ahead-ish of its nose — the flat forward vector dotted with the flat
-## pigeon→tourist offset stays positive. A scan over the tourist spawner's
-## living set, the same API the splat scenarios and the autoplay's lead pilot
-## read; the dot test keeps the lesson pointed where the player is heading.
+## pigeon→tourist offset stays positive. The dot test keeps the lesson pointed
+## where the player is heading. (T-297) The scan is `TouristSpawner.any_living_ahead`'s
+## one allocation-free pass; it used to go through `living_tourists()`, which
+## builds two arrays a call, sixty times a second until the first splat.
 func _tourist_ahead_within(range_m: float) -> bool:
 	var flat_fwd := -player.transform.basis.z
 	flat_fwd.y = 0.0
 	if flat_fwd.length_squared() < 0.0001:
 		return false
-	flat_fwd = flat_fwd.normalized()
-	for tourist in tourist_spawner.living_tourists():
-		var to_tourist := tourist.global_position - player.global_position
-		to_tourist.y = 0.0
-		if to_tourist.length() <= range_m and flat_fwd.dot(to_tourist) > 0.0:
-			return true
-	return false
+	return tourist_spawner.any_living_ahead(player.global_position, flat_fwd.normalized(), range_m)
 
 
 ## The hunger bar mirrors Game.hunger.changed — the number stays on the stats
@@ -601,7 +1124,7 @@ func _tourist_ahead_within(range_m: float) -> bool:
 ## only when the rounded percent OR the warning tier changes — a tier boundary
 ## can cross while the rounded percent stands still (50.4% → percent 50,
 ## tier 0; 49.98% → percent 50, tier 1) — so the setter's per-drain-tick
-## emissions for a bar creeping 0.45%/s leave the Control untouched between
+## emissions for a bar creeping 0.225%/s leave the Control untouched between
 ## real changes. Entering a tier paints its rest color and rewinds the pulse
 ## phase (entering a quiet tier leaves the bar parked there — never stranded
 ## mid-flash), while the _process pulse owns the animation between ticks. The
@@ -877,9 +1400,10 @@ func _on_favor_maxed() -> void:
 
 
 ## In-place fresh run (T-010): zeroes the autoload state, regenerates the SAME
-## M1 seed city (the `regenerated` signal re-seeds every spawner, so the layout
-## — and the score comparability — matches the old city street for street),
-## clears transient effects and drops the pigeon back on the spawn corridor.
+## world (on Ames the generate call takes the T-033 same-seed fast path — the
+## committed bake stands untouched, `regenerated` still re-seeds every spawner,
+## so the layout — and the score comparability — is the world it was), clears
+## transient effects and drops the pigeon back on the spawn corridor.
 ## Deliberately not a scene reload: this exact path is what the score screen's
 ## restart and the autoplay pilot drive, headless-safe.
 func restart_run() -> void:
@@ -918,17 +1442,21 @@ func restart_run() -> void:
 	_last_bread_target = null ## (T-111) A fresh run's first bread acquisition is flash-less: the
 	_drew_bread_target = false ## flash memory empties and any running flash dies with the globe below.
 	bread_globe.clear()
+	pigeon_map.close() ## (T-221) A fresh run starts with the map down — the next Tab re-opens it on the new world.
 	city.generate(city.seed_value)
+	var ames := city as AmesWorld
+	if ames != null:
+		ames.calm_swans() ## (T-337)
 	player.reset_flight(city.to_local(city.spawn_point))
 	_on_hunger_changed(Game.hunger.value, Game.hunger.max_value)
 
 
-## Back to the title screen — the other half of the menu.tscn ↔ main.tscn flow.
+## Back to the title screen — (T-339) in-place reset + title overlay over the
+## standing Ames town (zero scene reload, zero second loading screen on Fly).
 func _to_menu() -> void:
 	Sfx.stop_ambience() ## The title screen isn't the city (T-012).
-	Game.reset_run()
-	get_tree().paused = false
-	get_tree().change_scene_to_file(MENU_SCENE_PATH)
+	restart_run()
+	_open_title_overlay()
 
 
 func _quit() -> void:
