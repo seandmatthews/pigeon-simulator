@@ -1014,7 +1014,7 @@ func _notification(what: int) -> void:
 ## menu keys (`Space` to fly) on a paused tree.
 func _menu_accepting_keys() -> bool:
 	var scene := get_tree().current_scene
-	return scene != null and bool(scene.get("title_open"))
+	return scene != null and scene.get("title_open") == true
 
 
 ## (T-339) Scene name reported to the pilot stream: Main reports "Boot" while
@@ -1022,9 +1022,9 @@ func _menu_accepting_keys() -> bool:
 func _reported_scene_name(scene: Node) -> String:
 	if scene == null:
 		return ""
-	if bool(scene.get("title_open")):
+	if scene.get("title_open") == true:
 		return "Menu"
-	if bool(scene.get("boot_in_progress")):
+	if scene.get("boot_in_progress") == true:
 		return "Boot"
 	return String(scene.name)
 
