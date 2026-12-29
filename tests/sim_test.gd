@@ -431,6 +431,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_edge_cue_engages_before_seam) ## T-244 — instanced-Main like its sibling: the cue rectangle law + the fly-out-before-the-seam behavior on all four axes.
 	await _run_scenario(_scenario_world_edge_fog_pins) ## T-330 — the haze is complete before the town stops being drawn or loaded.
 	await _run_scenario(_scenario_terrain_depth_stability_pins) ## T-342 — WebGL2 terrain depth stability: near plane >= 0.25, subdivided ground plate, staggered landcover kind heights, and non-coplanar campus slab/plaza.
+	await _run_scenario(_scenario_roof_flicker_stability_pins) ## T-343 — roof-top depth stability: MATTE_CODE cornice/parapet top-face bias, FACADE_CODE per-roof seed bias, alpha-flagged Dress/DowntownFabric cornices, and distinct multi-part q seeds.
 	await _run_scenario(_scenario_streamed_chunks_unload) ## T-328 — the web build drops far chunks and takes them back unchanged.
 	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
 	await _run_scenario(_scenario_ames_window_budget) ## T-228 — progressive chunk streaming: spawn-ring boot, flight-approach mounts, SHA-256 refusal, desktop resident unchanged.
@@ -29467,6 +29468,42 @@ func _scenario_terrain_depth_stability_pins() -> void:
 			or AmesWorld.PLAZA_TRI_Y <= AmesWorld.SLAB_TRI_Y:
 		bad.append("campus slab/plaza Y collision: slab=%.3f plaza=%.3f" % [
 				AmesWorld.SLAB_TRI_Y, AmesWorld.PLAZA_TRI_Y])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-343) Roof-top depth stability pins: verifies MATTE_CODE top-face cornice
+## bias, desktop + mobile FACADE_CODE roof seed bias, DowntownFabric/Cornices
+## and Dress cornice/parapet alpha flagging, and distinct multi-part `q` seeds.
+func _scenario_roof_flicker_stability_pins() -> void:
+	const S := "roof_flicker_stability_pins"
+	var bad := PackedStringArray()
+	var matte_code := AmesMaterials.matte().shader.code
+	if not matte_code.contains("COLOR.a < 0.5 && NORMAL.y > 0.5") \
+			or not matte_code.contains("6.0e-6") or not matte_code.contains("8.0e-6"):
+		bad.append("MATTE_CODE missing T-343 cornice/parapet top-face depth bias")
+	for mobile: bool in [false, true]:
+		var fcode := AmesMaterials.facade_for(mobile).shader.code
+		if not fcode.contains("(0.2 + 0.8 * seed) * 3.0e-6"):
+			bad.append("facade_for(%s) missing T-343 per-roof seed depth bias" % str(mobile))
+	var world := _city as AmesWorld
+	var cornices := world.get_node_or_null("DowntownFabric/Cornices") as MultiMeshInstance3D
+	if cornices == null or cornices.multimesh == null or cornices.multimesh.instance_count == 0:
+		bad.append("DowntownFabric/Cornices missing or empty")
+	if AmesWorld.FABRIC_CORNICE_COLOR.a > 0.01:
+		bad.append("FABRIC_CORNICE_COLOR alpha=%.2f want 0.0" % AmesWorld.FABRIC_CORNICE_COLOR.a)
+	for role: String in ["cornice", "parapet"]:
+		if not is_equal_approx(AmesWorld._dress_alpha_for_role(role), 0.25):
+			bad.append("dress alpha for %s = %.2f want 0.25" % [role, AmesWorld._dress_alpha_for_role(role)])
+	for role: String in ["chimney", "screen", "penthouse", "porch_deck", "porch_canopy"]:
+		if not is_equal_approx(AmesWorld._dress_alpha_for_role(role), 1.0):
+			bad.append("dress alpha for %s = %.2f want 1.0" % [role, AmesWorld._dress_alpha_for_role(role)])
+	var s0 := AmesWorld._massing_part_seed(0.42, 0)
+	var s1 := AmesWorld._massing_part_seed(0.42, 1)
+	var s2 := AmesWorld._massing_part_seed(0.42, 2)
+	if not is_equal_approx(s0, 0.42) or absf(s0 - s1) < 0.05 or absf(s1 - s2) < 0.05:
+		bad.append("multi-part q wing seeds did not separate (%.3f, %.3f, %.3f)" % [s0, s1, s2])
+	print("SIM DATA %s: cornice_a=%.2f q_seeds=(%.3f,%.3f,%.3f)" % [
+			S, AmesWorld.FABRIC_CORNICE_COLOR.a, s0, s1, s2])
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 

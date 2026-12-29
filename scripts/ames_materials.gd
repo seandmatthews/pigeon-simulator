@@ -48,6 +48,16 @@ shader_type spatial;
 " + AUTHORED + "
 void vertex() {
 	COLOR.rgb = authored(COLOR.rgb, OUTPUT_IS_SRGB);
+	vec4 clip = PROJECTION_MATRIX * (VIEW_MATRIX * (MODEL_MATRIX * vec4(VERTEX, 1.0)));
+	// (T-343) Cornice/parapet slabs sit flush or 2 cm under flat roofs; push
+	// only their horizontal top face back in reverse-Z depth (flagged via
+	// COLOR.a < 0.5: 0.0 DowntownFabric, 0.25 baked Dress) so they never poke
+	// through roofs on 24-bit WebGL2 while vertical bands stay exact.
+	if (COLOR.a < 0.5 && NORMAL.y > 0.5) {
+		float bias = COLOR.a < 0.125 ? 6.0e-6 : 8.0e-6;
+		clip.z -= bias * (OUTPUT_IS_SRGB ? 1.0 : 0.5) * clip.w;
+	}
+	POSITION = clip;
 }
 void fragment() {
 	ALBEDO = COLOR.rgb;
@@ -173,6 +183,13 @@ void vertex() {
 	roof_color = roofs[pair - (pair / 8) * 8];
 	seed = INSTANCE_CUSTOM.w;
 	wall_color = COLOR.rgb * (0.97 + 0.06 * seed);
+	vec4 clip = PROJECTION_MATRIX * (VIEW_MATRIX * (MODEL_MATRIX * vec4(VERTEX, 1.0)));
+	// (T-343) Deterministic per-building/wing roof depth separation in reverse-Z
+	// so overlapping same-height wings never Z-fight while beating cornices.
+	if (is_roof > 0.5) {
+		clip.z -= (0.2 + 0.8 * seed) * 3.0e-6 * (OUTPUT_IS_SRGB ? 1.0 : 0.5) * clip.w;
+	}
+	POSITION = clip;
 }
 
 void fragment() {
@@ -366,6 +383,13 @@ void vertex() {
 	roof_color = roofs[pair - (pair / 8) * 8];
 	seed = INSTANCE_CUSTOM.w;
 	wall_color = COLOR.rgb * (0.97 + 0.06 * seed);
+	vec4 clip = PROJECTION_MATRIX * (VIEW_MATRIX * (MODEL_MATRIX * vec4(VERTEX, 1.0)));
+	// (T-343) Deterministic per-building/wing roof depth separation in reverse-Z
+	// so overlapping same-height wings never Z-fight while beating cornices.
+	if (is_roof > 0.5) {
+		clip.z -= (0.2 + 0.8 * seed) * 3.0e-6 * (OUTPUT_IS_SRGB ? 1.0 : 0.5) * clip.w;
+	}
+	POSITION = clip;
 }
 
 void fragment() {

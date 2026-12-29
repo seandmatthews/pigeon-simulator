@@ -183,9 +183,9 @@ static func build(kit: LandmarkKit) -> void:
 	for z: float in [3.0, 7.0, 11.0]:
 		kit.beam(Vector3(W + 2.3, 0.0, z), Vector3(W + 2.3, 3.2, z), 0.1, METAL)
 		kit.drum(Vector3(W + 2.3, 2.3, z), 2.2, 0.0, 0.9, UMBRELLA, UMBRELLA, 8, false)
-	## The back-door porch on the west face, with its canopy.
+	## The back-door porch on the west face, with its canopy (4 cm below porch top to avoid Z-fighting, T-343).
 	kit.box(Vector3(-1.1, 0.0, 16.15), Vector3(2.5, 4.5, 3.9), BRICK)
-	kit.box(Vector3(-2.9, 4.2, 16.15), Vector3(2.0, 0.3, 4.4), CANOPY, 0.0, false)
+	kit.box(Vector3(-2.9, 4.16, 16.15), Vector3(2.0, 0.3, 4.4), CANOPY, 0.0, false)
 	## Rooftop units.
 	for unit: Array in [[33.5, 21.5, 5.0, 3.0, 0.8, 2.4], [41.0, 21.5, 16.0, 2.4, 0.6, 2.4],
 			[8.0, 20.7, 24.0, 3.2, 0.7, 2.2]]:
