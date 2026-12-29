@@ -74,6 +74,6 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-129, T-131, T-339 — open the URL: one continuous 0→100% loader fades directly onto the translucent title overlay over live Ames; clicking Fly starts flight immediately with zero second loading screen, and Menu → Fly is instant too.
 - [ ] T-219 — **ears:** ambience and flaps play from the first run, and Muted survives a reload.
 - [ ] T-126 — on a phone and in a browser, no dead Quit button anywhere.
-- [ ] T-299 — cold-cache browser session: first flap, poop, splat, water skim and updraft approach run without a shader-compile freeze.
+- [ ] T-299, T-341 — cold-cache browser session: first flap, poop, car/tourist splat (with hit marker + score popup + car honk flash), water skim and updraft approach run without a shader-compile freeze.
 - [ ] T-300 — **ears + browser:** verify the 7 `.ogg`-converted SFX (`coo_*`, `splat_2/3`, `stinger_*`) sound clean and the trimmed Web WASM template (`~/godot-build/out/web_nothreads_release.zip`) boots and plays cleanly on iOS Safari, touch buttons included.
 - [ ] T-328 — on an iPhone: fly across town and back for ten minutes. Does the page ever reload itself, and is the town whole when you turn round?

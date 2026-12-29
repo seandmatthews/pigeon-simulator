@@ -31200,8 +31200,8 @@ func _scenario_shader_prewarm() -> void:
 	const S := "shader_prewarm"
 	var bad := PackedStringArray()
 	var want_probes: Array[String] = [
-		"SplatBurst", "FeatherPoof", "DustPuff",
-		"PoopBall", "PoopSplat", "SplashRing",
+		"SplatBurst", "FeatherPoof", "DustPuff", "HitMarker",
+		"PoopBall", "PoopSplat", "ScorePopup", "CarHonk", "SplashRing",
 		"UpdraftStream", "SignLit", "SignUnlit", "SignLabel",
 		"AmesFacade", "AmesGround", "AmesPlate", "AmesWater",
 		"AmesFoliage", "AmesLandmark", "AmesMatte", "AmesMatteTwoSided",
@@ -31222,10 +31222,18 @@ func _scenario_shader_prewarm() -> void:
 	elif not is_same((updraft_node.material_override as ShaderMaterial).shader,
 			AmesUpdrafts.stream_shader()):
 		bad.append("UpdraftStream probe does not share AmesUpdrafts.stream_shader()")
-	for pname: String in ["SplatBurst", "FeatherPoof", "DustPuff"]:
+	for pname: String in ["SplatBurst", "FeatherPoof", "DustPuff", "HitMarker"]:
 		var gp := rig.get_node_or_null(pname) as GPUParticles3D
 		if gp == null or gp.process_material == null or gp.draw_pass_1 == null or not gp.emitting:
 			bad.append("%s particle probe incomplete" % pname)
+	var popup_probe := rig.get_node_or_null("ScorePopup") as Label3D
+	if popup_probe == null or popup_probe.font_size != 96 or popup_probe.outline_size != 28 \
+			or popup_probe.billboard != BaseMaterial3D.BILLBOARD_ENABLED:
+		bad.append("ScorePopup probe does not match score_popup.tscn Label3D")
+	var car_probe := rig.get_node_or_null("CarHonk") as MeshInstance3D
+	var car_mat := car_probe.material_override as StandardMaterial3D if car_probe != null else null
+	if car_mat == null or not car_mat.emission_enabled:
+		bad.append("CarHonk probe missing emission-enabled StandardMaterial3D")
 	## (T-335) Verify AmesMaterials probes share the exact cached ShaderMaterials.
 	var fac_node := rig.get_node_or_null("AmesFacade") as MultiMeshInstance3D
 	if fac_node == null or fac_node.multimesh == null or not fac_node.multimesh.use_custom_data \
@@ -32887,14 +32895,16 @@ func _scenario_parked_cars_sleep() -> void:
 		var sleeper := parked_cars[0]
 		var honks_before := spawner.honk_count
 		var car_honks_before := sleeper.honk_count
-		sleeper.on_splatted(Vector3.DOWN)
 		var mat := (sleeper.get_node("Visual/Body") as MeshInstance3D).material_override as StandardMaterial3D
+		if mat == null or not mat.emission_enabled or mat.emission_energy_multiplier > 0.001:
+			bad.append("car body should pre-arm emission_enabled at 0.0 energy (T-341)")
+		sleeper.on_splatted(Vector3.DOWN)
 		if spawner.honk_count != honks_before + 1 or sleeper.honk_count != car_honks_before + 1:
 			bad.append("splat on sleeping parked car missed honk relay (%d->%d, car %d->%d)" % [
 					honks_before, spawner.honk_count, car_honks_before, sleeper.honk_count])
 		if not sleeper.splatted_once:
 			bad.append("splat on sleeping parked car did not set splatted_once")
-		if mat == null or not mat.emission_enabled:
+		if mat == null or not mat.emission_enabled or mat.emission_energy_multiplier <= 0.0:
 			bad.append("splat on sleeping parked car did not light honk flash")
 		if sleeper.is_physics_processing():
 			bad.append("splat woke sleeping parked car physics")

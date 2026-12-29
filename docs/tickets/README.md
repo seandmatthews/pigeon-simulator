@@ -6,7 +6,7 @@ One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gate
 **Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below,
 then T-216, T-218, T-226, T-253, T-259, T-120 and
 the pre-Ames sweep tickets T-149…T-161 (check those against the current game first: T-290).
-T-213 is blocked. Next free ID: **T-340**.
+T-213 is blocked. Next free ID: **T-343**.
 
 ## Adversarial review (2026-12-23)
 
@@ -723,3 +723,5 @@ on the basement box (`city_nodes=7,262`, `gi=4,279`, `no_range=184`, `shadow=1,9
 | T-337 | [The swans defend Lake LaVerne](T-337-swans-defend-the-lake.md) | gameplay | 4 | 2 | done (the owner's feel and ears check is open) |
 | T-338 | [Swans on every lake, and a splat buys a truce](T-338-swans-every-lake-and-splat-truce.md) | gameplay | 4 | 2 | done (the owner's feel check is open) |
 | T-339 | [Single loading screen: mount the title overlay over the live town](T-339-single-loading-screen-title-overlay.md) | ui-ux | 4 | 2 | done (owner browser/scrim check in PLAYTEST.md) |
+| T-341 | [First car splat causes a massive frame drop on Web (missing shader prewarm)](T-341-first-splat-shader-prewarm.md) | code-optimization | 5 | 1 | doing |
+| T-342 | [Terrain flickering on Web (WebGL2 depth precision, giant ground plate & coplanar flats)](T-342-web-terrain-flicker.md) | visual-design | 5 | 2 | doing |
