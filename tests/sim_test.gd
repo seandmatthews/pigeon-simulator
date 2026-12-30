@@ -24456,8 +24456,8 @@ func _scenario_score_screen_survives_flap_mash() -> void:
 	await _wait_frames(4)
 	var screen: GameOverScreen = main_game.game_over_screen
 	var lockout_frames := ceili(screen.input_lockout * 60.0)
-	var endings: Dictionary = {
 	var rest_frames := ceili(screen.flap_rest * 60.0) + 8
+	var endings: Dictionary = {
 		"starved": Game.hunger.game_over,
 		"victory": Game.favor_maxed,
 	}
@@ -24502,11 +24502,11 @@ func _scenario_score_screen_survives_flap_mash() -> void:
 			if not screen.is_open:
 				bad.append("%s: letting go restarted" % leg)
 				(endings[ending] as Signal).emit()
-				for _i in lockout_frames + 4:
+				for _i in lockout_frames:
 					await get_tree().process_frame
-			await _press_once(press)
 			for _i in rest_frames:
 				await get_tree().process_frame
+			await _press_once(press)
 			if screen.is_open or get_tree().paused:
 				bad.append("%s: one press after the hold did not restart" % leg)
 				main_game.restart_run()
@@ -26934,6 +26934,12 @@ func _scenario_title_screen_teaches_controls() -> void:
 	## beside the survival and splat-value clauses: "favor" and "town" both named.
 	var win_rule_ok: bool = footer != null \
 			and footer.text.contains("favor") and footer.text.contains("town")
+	## (T-152) One sentence says who to hit and who not to, above the rules line.
+	var favor_rule: Label = menu.get_node("%FavorRule") as Label
+	for word: String in ["visitors", "gold and black", "favor", "locals", "costs"]:
+		win_rule_ok = win_rule_ok and favor_rule.text.contains(word)
+	win_rule_ok = win_rule_ok and favor_rule.is_visible_in_tree() \
+			and favor_rule.offset_bottom <= footer.offset_top
 	## 15 px white @ 0.7, no outline — resolved through the theme stack like the
 	## T-099 recap assert; "no outline" is the absence of a local override AND a
 	## zero effective size.
