@@ -731,4 +731,4 @@ on the basement box (`city_nodes=7,262`, `gi=4,279`, `no_range=184`, `shadow=1,9
 | T-345 | [Visual cue when updraft columns are about to despawn](T-345-updraft-despawn-cue.md) | visual-design | 4 | 1 | done (owner look in PLAYTEST.md) |
 | T-346 | [The end screens misreport the run](T-346-honest-end-screens.md) | ui-ux | 3 | 1 | done |
 | T-347 | [The map shows dots on a blank plate](T-347-map-shows-the-town.md) | ui-ux | 4 | 2 | done (owner look in PLAYTEST.md) |
-| T-349 | [Web load-time quick wins (PCK diet, ambience OGGs, HTML preloads, precompressed sidecars)](T-349-web-load-time-quick-wins.md) | platform | 5 | 1 | doing |
+| T-349 | [Web load-time quick wins (PCK diet, ambience OGGs, HTML preloads, precompressed sidecars)](T-349-web-load-time-quick-wins.md) | platform | 5 | 1 | done (owner ears/browser check in PLAYTEST.md) |
