@@ -433,6 +433,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_terrain_depth_stability_pins) ## T-342 — WebGL2 terrain depth stability: near plane >= 0.25, subdivided ground plate, staggered landcover kind heights, and non-coplanar campus slab/plaza.
 	await _run_scenario(_scenario_roof_flicker_stability_pins) ## T-343 — roof-top depth stability: MATTE_CODE cornice/parapet top-face bias, FACADE_CODE per-roof seed bias, alpha-flagged Dress/DowntownFabric cornices, and distinct multi-part q seeds.
 	await _run_scenario(_scenario_continue_after_victory) ## T-344 — victory screen's "Keep playing (Esc)" resumes the run in place, never re-triggers victory, and still allows later starvation and clean restart.
+	await _run_scenario(_scenario_end_screens_tell_the_truth) ## T-346 — people and cars counted apart, an honest victory note, no HUD behind the screens.
 	await _run_scenario(_scenario_updraft_despawn_cue) ## T-345 — updraft columns telegraph despawn via despawn_warn (0 -> 1 over WARN_SECONDS, 1 while fading, 0 on newborns) without breaking 12-column strength conservation.
 	await _run_scenario(_scenario_streamed_chunks_unload) ## T-328 — the web build drops far chunks and takes them back unchanged.
 	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
@@ -24369,7 +24370,7 @@ func _scenario_game_over_screen() -> void:
 	var labels_ok := opened \
 			and screen.score_label.text == "Score: %d" % score_at_open \
 			and screen.high_label.text == "High score: %d" % high_at_open \
-			and screen.breakdown_label.text.contains("Tourists splatted: 2") \
+			and screen.breakdown_label.text.contains("People splatted: 2") \
 			and screen.breakdown_label.text.contains("Cars splatted: 1")
 	var pigeon: Player = _main_game.get_node("Player")
 	var frozen_pos: Vector3 = pigeon.position
@@ -24436,7 +24437,8 @@ func _scenario_favor_max_ends_run_victory() -> void:
 			and screen.dim_rect.color.is_equal_approx(screen.victory_dim) \
 			and screen.victory_note.visible \
 			and screen.breakdown_label.text \
-					== "Tourists splatted: 0    Cars splatted: 0    Favor: %d" % Game.favor_max \
+					== "People splatted: 0\nCars splatted: 0\nFavor: %d / %d" % [
+							Game.favor_max, Game.favor_max] \
 			and not Game.hunger.game_over_emitted and Game.hunger.value > 0.0 \
 			and pause_menu.locked ## (T-151) The split rides before the Favor total.
 	## The latch is one-shot: a further booking past the clamp moves nothing
@@ -24477,7 +24479,8 @@ func _scenario_favor_max_ends_run_victory() -> void:
 			and screen.title_label.text == GameOverScreen.STARVED_TITLE \
 			and screen.dim_rect.color.is_equal_approx(GameOverScreen.STARVED_DIM) \
 			and not screen.victory_note.visible \
-			and screen.breakdown_label.text == "Tourists splatted: 0    Cars splatted: 0" \
+			and screen.breakdown_label.text \
+					== "People splatted: 0\nCars splatted: 0\nFavor: 2 / %d" % Game.favor_max \
 			and Game.hunger.game_over_emitted
 	Game.hunger.drain_per_second = drain_default ## Put the autoload's clock back.
 	var text_at_read: String = screen.title_label.text
@@ -29507,6 +29510,67 @@ func _scenario_roof_flicker_stability_pins() -> void:
 	print("SIM DATA %s: cornice_a=%.2f q_seeds=(%.3f,%.3f,%.3f)" % [
 			S, AmesWorld.FABRIC_CORNICE_COLOR.a, s0, s1, s2])
 	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-346) The end screens say what happened: people and cars are counted on
+## lines of their own, the victory note claims only the visitors really hit,
+## and the frozen HUD is gone behind either screen and back afterwards.
+func _scenario_end_screens_tell_the_truth() -> void:
+	const S := "end_screens_tell_the_truth"
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var bad := PackedStringArray()
+	var K := CitizenClass.Kind
+	if GameOverScreen.tally_line("Cars splatted", 0, {}) != "Cars splatted: 0":
+		bad.append("an empty tally still lists classes")
+	var none := GameOverScreen.victory_line(0)
+	var one := GameOverScreen.victory_line(1)
+	var many := GameOverScreen.victory_line(7)
+	if not none.contains("Not one") or not one.begins_with("One visitor") or not many.begins_with("7 visitors"):
+		bad.append("victory note: '%s' / '%s' / '%s'" % [none, one, many])
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(16500.0, 0.0, 6500.0)
+	add_child(main_game)
+	await _wait_frames(4)
+	var person: Tourist = null
+	for t: Tourist in main_game.tourist_spawner.living_tourists():
+		if t.citizen_class == K.CIVILIAN:
+			person = t
+			break
+	var car: Car = null
+	for c: Car in main_game.car_spawner.living_cars():
+		if c.citizen_class == K.CIVILIAN:
+			car = c
+			break
+	person.on_splatted(Vector3.DOWN)
+	person.on_splatted(Vector3.DOWN)
+	car.on_splatted(Vector3.DOWN)
+	Game.hunger.game_over.emit()
+	var screen: GameOverScreen = main_game.game_over_screen
+	var text := screen.breakdown_label.text
+	for line: String in ["People splatted: 2 (civilian 2)", "Cars splatted: 1 (civilian 1)",
+			"Favor: %d / %d" % [Game.favor, Game.favor_max]]:
+		if not line in text.split("\n"):
+			bad.append("starved screen lacks '%s' in '%s'" % [line, text.replace("\n", " | ")])
+	if main_game.hud_layer.visible:
+		bad.append("the HUD stays up behind the starved screen")
+	main_game.restart_run()
+	await _wait_frames(2)
+	if not main_game.hud_layer.visible:
+		bad.append("the HUD stays hidden after a restart")
+	Game.add_favor(Game.favor_max)
+	if not screen.is_open or screen.victory_note.text != none:
+		bad.append("a win with no visitor hit reads '%s'" % screen.victory_note.text)
+	if main_game.hud_layer.visible:
+		bad.append("the HUD stays up behind the victory screen")
+	main_game.continue_after_victory()
+	if not main_game.hud_layer.visible:
+		bad.append("the HUD stays hidden after 'Keep playing'")
+	_check(S, bad.is_empty(), "; ".join(bad))
+	get_tree().paused = false
+	Game.hunger.player = null
+	Game.reset_run()
+	main_game.free()
 
 
 ## (T-344) Keep playing after winning: victory shows ContinueButton, Esc / button

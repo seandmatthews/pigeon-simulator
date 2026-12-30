@@ -5,7 +5,7 @@ extends CanvasLayer
 ## the scene's dark red wash, and victory shows "THE TOWN IS YOURS!" over a
 ## warm gold wash with a comedy line and the favor balance in the breakdown.
 ## Both registers carry the same contract: the final score, the persisted high
-## score and the tourist-vs-car splat breakdown, then a frozen run (the same
+## score, the people and car splat breakdown and the favor, then a frozen run (the same
 ## `get_tree().paused` contract as the pause menu). Space or R restarts
 ## through Main.restart_run(); M returns to the title screen. Runs in
 ## PROCESS_MODE_ALWAYS so it listens while the world is frozen. Each open
@@ -83,29 +83,25 @@ func _set_buttons_enabled(enabled: bool) -> void:
 
 
 ## Opens the screen over a frozen run. `beaten` highlights a freshly raised
-## record. The labels carry the numbers the sim harness asserts. (T-151)
-## `class_split` — Main's per-class splat tally, e.g. " (visitor 1 · civilian
-## 2)" — appends to the breakdown at its register's slot; the empty default
-## keeps the legacy form byte-identical (a no-splat run claims no split).
-func open(score: int, high_score: int, tourist_hits: int, car_hits: int, beaten: bool,
-		class_split: String = "") -> void:
-	_open(score, high_score, tourist_hits, car_hits, beaten, false, 0, class_split)
+## record; `people` and `cars` split the two hit counts by `CitizenClass.Kind`.
+## The labels carry the numbers the sim harness asserts.
+func open(score: int, high_score: int, people_hits: int, car_hits: int,
+		people: Dictionary, cars: Dictionary, favor: int, beaten: bool) -> void:
+	_open(score, high_score, people_hits, car_hits, people, cars, favor, beaten, false)
 
 
-## (T-115) Opens the screen in the victory register — the ceiling moment.
-## `favor` (always the clamped `Game.favor_max` on a real win) joins the
-## breakdown; the title, dim and note switch to the victory dressing. Same
-## freeze contract as open(). (T-151) `class_split` lands BEFORE the favor
-## total in the victory form.
-func open_victory(score: int, high_score: int, tourist_hits: int, car_hits: int,
-		favor: int, beaten: bool, class_split: String = "") -> void:
-	_open(score, high_score, tourist_hits, car_hits, beaten, true, favor, class_split)
+## (T-115) Opens the screen in the victory register — the ceiling moment. The
+## title, dim and note switch to the victory dressing. Same freeze contract as
+## open().
+func open_victory(score: int, high_score: int, people_hits: int, car_hits: int,
+		people: Dictionary, cars: Dictionary, favor: int, beaten: bool) -> void:
+	_open(score, high_score, people_hits, car_hits, people, cars, favor, beaten, true)
 
 
 ## The shared open core: both registers write EVERY mode-dependent property —
 ## neither relies on scene defaults — so no register leaks across restarts.
-func _open(score: int, high_score: int, tourist_hits: int, car_hits: int,
-		beaten: bool, victory: bool, favor: int, class_split: String = "") -> void:
+func _open(score: int, high_score: int, people_hits: int, car_hits: int,
+		people: Dictionary, cars: Dictionary, favor: int, beaten: bool, victory: bool) -> void:
 	is_open = true
 	_is_victory = victory
 	visible = true
@@ -116,18 +112,41 @@ func _open(score: int, high_score: int, tourist_hits: int, car_hits: int,
 	title_label.text = VICTORY_TITLE if victory else STARVED_TITLE
 	dim_rect.color = victory_dim if victory else STARVED_DIM
 	victory_note.visible = victory
+	victory_note.text = victory_line(int(people.get(CitizenClass.Kind.VISITOR, 0)) \
+			+ int(cars.get(CitizenClass.Kind.VISITOR, 0)))
 	continue_button.visible = victory
-	if victory:
-		breakdown_label.text = "Tourists splatted: %d    Cars splatted: %d%s    Favor: %d" % [
-				tourist_hits, car_hits, class_split, favor]
-	else:
-		breakdown_label.text = "Tourists splatted: %d    Cars splatted: %d%s" % [
-				tourist_hits, car_hits, class_split]
+	breakdown_label.text = "%s\n%s\nFavor: %d / %d" % [
+			tally_line("People splatted", people_hits, people),
+			tally_line("Cars splatted", car_hits, cars),
+			favor, Game.favor_max]
 	new_record_label.visible = beaten
 	_lockout_left = input_lockout
 	_flap_armed = false
 	_set_buttons_enabled(false)
 	set_process(true)
+
+
+## One breakdown line (T-346): the total, then who they were, so people are
+## never listed under cars — "People splatted: 3 (visitor 1 · civilian 2)".
+static func tally_line(what: String, total: int, tally: Dictionary) -> String:
+	var parts := PackedStringArray()
+	for kind: CitizenClass.Kind in [CitizenClass.Kind.VISITOR,
+			CitizenClass.Kind.CIVILIAN, CitizenClass.Kind.SUPERFAN]:
+		var n := int(tally.get(kind, 0))
+		if n > 0:
+			parts.append("%s %d" % [CitizenClass.label(kind).to_lower(), n])
+	if parts.is_empty():
+		return "%s: %d" % [what, total]
+	return "%s: %d (%s)" % [what, total, " · ".join(parts)]
+
+
+## The victory note (T-346): says only what the run really did.
+static func victory_line(visitors: int) -> String:
+	if visitors <= 0:
+		return "Not one visitor splatted, and the park elders love their pigeon anyway."
+	if visitors == 1:
+		return "One visitor went home splatted. The park elders are delighted with their pigeon."
+	return "%d visitors went home splatted. The park elders are delighted with their pigeon." % visitors
 
 
 ## Closes the screen; the caller owns the pause state (restart_run unpauses).

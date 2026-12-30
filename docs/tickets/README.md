@@ -6,7 +6,7 @@ One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gate
 **Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below,
 then T-216, T-218, T-226, T-253, T-259, T-120 and
 the pre-Ames sweep tickets T-149…T-161 (check those against the current game first: T-290).
-T-213 is blocked. Next free ID: **T-346**.
+T-213 is blocked. Next free ID: **T-347**.
 
 ## Adversarial review (2026-12-23)
 
@@ -166,7 +166,7 @@ T-276, T-283 to T-286).
 | T-156 | [Fog the far field into the sky-horizon color](T-156-far-field-fog.md) | visual-design | 3 | 2 | proposed |
 | T-157 | [Give the splat burst a value that survives white paint](T-157-splat-contrast-on-white-paint.md) | visual-design | 3 | 1 | proposed |
 | T-158 | [Give the poop reticle a target tell: name what the pin is on before the drop](T-158-reticle-target-tell.md) | ui-ux | 4 | 2 | done |
-| T-159 | [The starved game-over screen should carry the favor goal it ignored all run](T-159-starved-screen-favor-line.md) | ui-ux | 3 | 2 | proposed |
+| T-159 | [The starved game-over screen should carry the favor goal it ignored all run](T-159-starved-screen-favor-line.md) | ui-ux | 3 | 2 | superseded (T-346) |
 | T-160 | [Mark a spent target on repeat hits: "favor paid" on the readout](T-160-favor-paid-suffix.md) | ui-ux | 3 | 2 | proposed |
 | T-161 | [Separate the bread crumb from the yellow lane paint — the first verb misreads](T-161-crumb-vs-lane-paint.md) | ui-ux | 3 | 1 | proposed |
 | T-162 | [Mount the car blinkers on the body: the four amber lamps float off the stretched sedan's corners](T-162-blinkers-sit-on-the-body.md) | visual-design | 3 | 2 | done |
@@ -729,3 +729,4 @@ on the basement box (`city_nodes=7,262`, `gi=4,279`, `no_range=184`, `shadow=1,9
 | T-343 | [Roof-top flickering (cornice/parapet slabs & coplanar multi-part roofs)](T-343-roof-top-flicker.md) | visual-design | 5 | 1 | done (owner eyes-on in PLAYTEST.md) |
 | T-344 | [Keep playing after winning ("Keep playing" on victory screen)](T-344-keep-playing-after-win.md) | gameplay | 4 | 1 | done (owner playtest in PLAYTEST.md) |
 | T-345 | [Visual cue when updraft columns are about to despawn](T-345-updraft-despawn-cue.md) | visual-design | 4 | 1 | done (owner look in PLAYTEST.md) |
+| T-346 | [The end screens misreport the run](T-346-honest-end-screens.md) | ui-ux | 3 | 1 | done |

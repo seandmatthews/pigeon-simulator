@@ -220,11 +220,11 @@ var _last_hit_kind: String = "" ## (T-040) "Tourist"/"Car", stashed by the splat
 ## path, and those class-free entries claim no class and no tint.
 var _last_hit_class: CitizenClass.Kind = CitizenClass.Kind.CIVILIAN
 var _last_hit_favor_delta: int = 0 ## (T-151) Game.splat_favor's return for the last splat — 0 when the T-147 gate skipped the call or no splat happened yet.
-## (T-151) Per-class splat tally for the game-over split — every splat counts
-## (matching tourist_hits/car_hits, repeats included), keyed on Kind. Cleared
-## with the HUD stash in restart_run(), so a fresh run's breakdown claims no
-## stale split.
-var _splat_class_tally: Dictionary = {}
+## (T-151, T-346) Per-class splat tallies for the end screen, people and cars
+## apart: every splat counts, repeats included, keyed on Kind. Cleared with the
+## HUD stash in restart_run().
+var _people_tally: Dictionary = {}
+var _car_tally: Dictionary = {}
 ## (T-151) The combo strip's at-rest fill — the T-019 white the SCENE carries,
 ## captured in _ready and restored when the strip clears or restarts, so the
 ## favor tint never outlives its hit even if the scene retunes the fill.
@@ -1212,8 +1212,8 @@ func _on_off_world_reset(from: Vector3) -> void:
 func _on_tourist_splatted(tourist: Tourist) -> void:
 	_last_hit_kind = "Tourist"
 	_last_hit_class = tourist.citizen_class ## (T-151) Read here already — now it reaches the readouts.
-	_splat_class_tally[tourist.citizen_class] = \
-			int(_splat_class_tally.get(tourist.citizen_class, 0)) + 1 ## (T-151) Every splat counts.
+	_people_tally[tourist.citizen_class] = \
+			int(_people_tally.get(tourist.citizen_class, 0)) + 1 ## (T-151) Every splat counts.
 	var books_favor: bool = not tourist.splatted_once ## (T-147) First splat only — repeats book 0.
 	_last_hit_favor_delta = Game.splat_favor_delta(tourist.citizen_class, false) \
 			if books_favor else 0
@@ -1238,8 +1238,8 @@ func _on_tourist_splatted(tourist: Tourist) -> void:
 func _on_car_splatted(car: Car) -> void:
 	_last_hit_kind = "Car"
 	_last_hit_class = car.citizen_class ## (T-151)
-	_splat_class_tally[car.citizen_class] = \
-			int(_splat_class_tally.get(car.citizen_class, 0)) + 1 ## (T-151) Every splat counts.
+	_car_tally[car.citizen_class] = \
+			int(_car_tally.get(car.citizen_class, 0)) + 1 ## (T-151) Every splat counts.
 	var books_favor: bool = not car.splatted_once ## (T-147) First splat only — repeats book 0.
 	_last_hit_favor_delta = Game.splat_favor_delta(car.citizen_class, true) \
 			if books_favor else 0
@@ -1315,24 +1315,6 @@ func _show_strip_tint(tint: Color) -> void:
 		combo_strip.add_theme_color_override("font_color", tint)
 
 
-## (T-151) The game-over split from Main's own per-class splat tally — every
-## splat counts (matching tourist_hits/car_hits), fixed visitor → civilian →
-## superfan order, e.g. " (visitor 1 · civilian 2)". Empty when nothing was
-## splatted: the zero-splat breakdown keeps its legacy form byte-identical.
-func _compose_class_split() -> String:
-	if _splat_class_tally.is_empty():
-		return ""
-	var parts := PackedStringArray()
-	for kind in [CitizenClass.Kind.VISITOR, CitizenClass.Kind.CIVILIAN,
-			CitizenClass.Kind.SUPERFAN]:
-		if _splat_class_tally.has(kind):
-			parts.append("%s %d" % [CitizenClass.label(kind).to_lower(),
-					_splat_class_tally[kind]])
-	if parts.is_empty():
-		return ""
-	return " (%s)" % " · ".join(parts)
-
-
 ## (T-114) The favor meter's driver: every `Game.favor_changed` re-writes the
 ## label — rest text is the signed balance against the elders' ceiling
 ## (T-116: "Favor: <n> / <favor_max>", interpolated from the export so a
@@ -1367,7 +1349,7 @@ func _show_favor(favor: int, delta: int) -> void:
 
 
 ## The fail state (T-010): starvation opens the score screen — final score,
-## the persisted high score and the tourist/car breakdown — and freezes the
+## the persisted high score, the splat breakdown and the favor — and freezes the
 ## run (the screen owns the pause; Esc-pausing is locked out by PauseMenu).
 ## The signal fires exactly once per run (T-005 latch). (T-115) The
 ## `_run_ended` guard makes the first ending the owner: if a victory already
@@ -1378,9 +1360,10 @@ func _on_game_over() -> void:
 		return
 	_run_ended = true
 	pause_menu.locked = true
+	_set_gameplay_ui_visible(false) ## (T-346) The frozen HUD would contradict the screen.
 	game_over_screen.open(Game.score, Game.high_score,
-			Game.tourist_hits, Game.car_hits, Game.record_beaten,
-			_compose_class_split()) ## (T-151) The run's per-class splat split rides along.
+			Game.tourist_hits, Game.car_hits, _people_tally, _car_tally,
+			Game.favor, Game.record_beaten)
 	print("HUNGER: game over — signal fired at zero")
 
 
@@ -1395,9 +1378,10 @@ func _on_favor_maxed() -> void:
 		return
 	_run_ended = true
 	pause_menu.locked = true
+	_set_gameplay_ui_visible(false) ## (T-346) The frozen HUD would contradict the screen.
 	game_over_screen.open_victory(Game.score, Game.high_score,
-			Game.tourist_hits, Game.car_hits, Game.favor, Game.record_beaten,
-			_compose_class_split()) ## (T-151) The split lands before the Favor total.
+			Game.tourist_hits, Game.car_hits, _people_tally, _car_tally,
+			Game.favor, Game.record_beaten)
 
 
 ## (T-344) Dismisses the victory screen and resumes the same run in place:
@@ -1408,6 +1392,7 @@ func continue_after_victory() -> void:
 	if not game_over_screen.is_open or not Game.favor_maxed_emitted:
 		return
 	game_over_screen.close()
+	_set_gameplay_ui_visible(true)
 	get_tree().paused = false
 	pause_menu.locked = false
 	_run_ended = false
@@ -1426,6 +1411,7 @@ func restart_run() -> void:
 	pause_menu.locked = false
 	pause_menu.close()
 	game_over_screen.close()
+	_set_gameplay_ui_visible(true)
 	for popup in get_tree().get_nodes_in_group("score_popups"):
 		popup.queue_free()
 	for poop in get_tree().get_nodes_in_group("poops"):
@@ -1441,7 +1427,8 @@ func restart_run() -> void:
 	_last_hit_kind = "" ## (T-151) The stash joins the HUD reset — it never did before, so a
 	_last_hit_class = CitizenClass.Kind.CIVILIAN ## post-restart synthetic hit inherited the old run's
 	_last_hit_favor_delta = 0 ## class word; now it claims nothing, like a fresh Main.
-	_splat_class_tally.clear() ## (T-151) A fresh run's breakdown claims no stale split.
+	_people_tally.clear() ## (T-151) A fresh run's breakdown claims no stale split.
+	_car_tally.clear()
 	_return_fade_phase = -1.0 ## (T-087) A fresh run never inherits a mid fade or a stale note.
 	return_fade.color.a = 0.0
 	home_note.visible = false

@@ -1,6 +1,6 @@
 # T-159 — The starved game-over screen should carry the favor goal it ignored all run
 
-- **Milestone:** Sweep backlog · **Status:** proposed · **Category:** ui-ux · **Value (1-5):** 3 · **Risk (1-5):** 2
+- **Milestone:** Sweep backlog · **Status:** superseded by T-346 · **Category:** ui-ux · **Value (1-5):** 3 · **Risk (1-5):** 2
 - **Depends on:** T-010 (the score screen, done) · T-115 (the two registers, done) · T-151 (the split, done)
 - **Refs:** `docs/DESIGN.md` Milestone 2 — favor-max-or-starve is the locked
   run shape (T-115) · T-151 (the per-class split riding the breakdown).
