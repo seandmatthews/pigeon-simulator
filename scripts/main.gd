@@ -1263,7 +1263,7 @@ func _on_tourist_splatted(tourist: Tourist) -> void:
 ## Car splats feed the Game autoload's table (30 base — the cheap target,
 ## DESIGN pillar 3); the popup spawns from the hit_scored event. Same kind
 ## stash and marker as the tourist path (T-040). (T-114) The car's own class
-## books the vehicle favor delta — the visitor car is the jackpot. (T-147)
+## books the vehicle favor delta. (T-147)
 ## The favor call is ONCE per target: the gate reads the node's own
 ## `splatted_once` — false exactly on the first splat (the flag is set after
 ## the synchronous relay chain returns — the order is the whole gate, see

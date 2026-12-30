@@ -43,8 +43,8 @@ signal favor_maxed ## (T-115) Fired once, the moment favor first reaches favor_m
 
 @export_group("Favor (T-114, T-115)")
 @export var favor_max: int = 100 ## The elders' ceiling — reaching it ends the run as a victory (the T-115 ticket carries the one-pass-harvest arithmetic).
-@export var favor_visitor_splat: int = 3 ## Splatting a VISITOR pedestrian.
-@export var favor_visitor_car_splat: int = 6 ## The jackpot — a visitor vehicle.
+@export var favor_visitor_splat: int = 6 ## Splatting a VISITOR pedestrian: the best target there is.
+@export var favor_visitor_car_splat: int = 3 ## A visitor vehicle: bigger and often parked, so worth less than a person.
 @export var favor_civilian_splat: int = -1 ## Friendly fire on a local pedestrian.
 @export var favor_civilian_car_splat: int = -2 ## Friendly fire on a local car.
 @export var favor_superfan_splat: int = -8 ## The rare loyalist — costs a lot, pedestrian or car.
@@ -467,7 +467,7 @@ func add_favor(delta: int, cause: String = "") -> void:
 
 
 ## (T-114) The favor a splat is worth: the per-class delta table, cars
-## included — the visitor vehicle is the jackpot and the superfan pays the
+## included — a visitor on foot is worth the most and the superfan pays the
 ## same on foot or on wheels. Books through add_favor and returns the delta.
 func splat_favor(kind: CitizenClass.Kind, vehicle: bool) -> int:
 	var delta := splat_favor_delta(kind, vehicle)

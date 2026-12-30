@@ -9960,8 +9960,8 @@ func _scenario_ames_economy_pins() -> void:
 	const S := "ames_economy_pins"
 	## --- (a) the M2 favor pins, diff-proven ------------------------------------
 	const PIN_FAVOR_MAX := 100
-	const PIN_VISITOR := 3
-	const PIN_VISITOR_CAR := 6
+	const PIN_VISITOR := 6
+	const PIN_VISITOR_CAR := 3
 	const PIN_CIVILIAN := -1
 	const PIN_CIVILIAN_CAR := -2
 	const PIN_SUPERFAN := -8
@@ -10002,6 +10002,12 @@ func _scenario_ames_economy_pins() -> void:
 			or Game.splat_favor_delta(CitizenClass.Kind.CIVILIAN, true) != PIN_CIVILIAN_CAR \
 			or Game.splat_favor_delta(CitizenClass.Kind.SUPERFAN, true) != PIN_SUPERFAN:
 		bad.append("splat_favor_delta table drifted off the exports")
+	## (T-357) A person pays more than a car, in favor and in points.
+	if Game.favor_visitor_splat <= Game.favor_visitor_car_splat \
+			or Game.tourist_points <= Game.car_points:
+		bad.append("a car is worth as much as a person: favor %d/%d, points %d/%d" % [
+				Game.favor_visitor_splat, Game.favor_visitor_car_splat,
+				Game.tourist_points, Game.car_points])
 	var fresh: Elder = ELDER_SCENE.instantiate() as Elder
 	if fresh.proximity_radius != PIN_PROXIMITY \
 			or fresh.trust_fill_rate != PIN_FILL \
@@ -24332,7 +24338,7 @@ func _scenario_game_over_screen() -> void:
 ## Windrow fleet (the relay's own machine home is R2·calm-port's; the
 ## splat_favor chain pins beside the favor rows retired with it). What this
 ## scenario still pins END TO END is the victory register itself: favor
-## staged 2 under the ceiling, ONE jackpot booking through the REAL autoload
+## staged one visitor car under the ceiling, ONE booking through the REAL autoload
 ## entry Main's relay feeds (`Game.splat_favor(VISITOR, true)` — the same
 ## function the retired relay called last) — favor reads EXACTLY `favor_max`
 ## (the clamp in the real chain), the tree pauses, the score screen opens in
@@ -24361,10 +24367,10 @@ func _scenario_favor_max_ends_run_victory() -> void:
 	await _wait_frames(6)
 	var maxed_cb := func() -> void: _favor_maxed_fires += 1
 	Game.favor_maxed.connect(maxed_cb)
-	Game.favor = Game.favor_max - Game.favor_visitor_car_splat ## Two under the ceiling: one jackpot wins.
+	Game.favor = Game.favor_max - Game.favor_visitor_car_splat ## One visitor car short of winning.
 	var screen: GameOverScreen = main_game.game_over_screen
 	var pause_menu: PauseMenu = main_game.get_node("PauseMenu")
-	## The jackpot booking through the REAL autoload entry — the same call the
+	## The booking through the REAL autoload entry — the same call the
 	## retired car relay ended in (T-177 re-pin; see the doc above).
 	var booked: int = Game.splat_favor(CitizenClass.Kind.VISITOR, true)
 	pause_menu.toggle() ## Esc on a dead run must be refused.
@@ -29931,7 +29937,7 @@ func _scenario_bad_hits_cost() -> void:
 	var rest := main_game._combo_strip_rest_color
 	## who, dive bonus, points, favor, combo after, popup text, HUD text, HUD tint
 	var legs := [
-		["visitor", false, 100, 3, 1, "Visitor +100", "Visitor +100", gain],
+		["visitor", false, 100, Game.favor_visitor_splat, 1, "Visitor +100", "Visitor +100", gain],
 		["superfan", true, 0, -8, 1, "-8 favor · Superfan", "-8 favor · Superfan", loss],
 		["superfan", false, 0, 0, 1, "Superfan · no score", "Superfan · no score", rest],
 		["superfan car", false, 0, -8, 1, "-8 favor · Superfan car", "-8 favor · Superfan car", loss],
