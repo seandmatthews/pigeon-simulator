@@ -1,6 +1,6 @@
 # T-344 — Keep playing after winning ("Keep playing" on victory screen)
 
-- **Status:** doing
+- **Status:** done
 - **Category:** gameplay
 - **Priority:** Value 4 / Risk 1
 - **Depends on:** T-115
@@ -27,14 +27,16 @@ When favor reaches `Game.favor_max` (100), `GameOverScreen.open_victory()` freez
 
 ## Acceptance criteria
 
-- [ ] Victory screen shows `"Keep playing (Esc)"`; starvation screen hides it
-- [ ] Clicking `"Keep playing (Esc)"` or pressing `Esc` / pad `B` after lockout resumes the exact run (score, favor, hits, hunger, bird position preserved; tree unpaused; `PauseMenu` unlocked)
-- [ ] Continuing never re-triggers the victory screen even if favor drops and returns to `favor_max`
-- [ ] Starving after continuing opens the `STARVED!` screen cleanly (without `"Keep playing"`) and flushes any new high score
-- [ ] Existing `favor_max_ends_run_victory` and `score_screen_survives_flap_mash` scenarios stay green
-- [ ] New Gate 1b scenario `continue_after_victory` and full basement box gate green
-- [ ] Owner check line added to `docs/PLAYTEST.md`
+- [x] Victory screen shows `"Keep playing (Esc)"`; starvation screen hides it
+- [x] Clicking `"Keep playing (Esc)"` or pressing `Esc` / pad `B` after lockout resumes the exact run (score, favor, hits, hunger, bird position preserved; tree unpaused; `PauseMenu` unlocked)
+- [x] Continuing never re-triggers the victory screen even if favor drops and returns to `favor_max`
+- [x] Starving after continuing opens the `STARVED!` screen cleanly (without `"Keep playing"`) and flushes any new high score
+- [x] Existing `favor_max_ends_run_victory` and `score_screen_survives_flap_mash` scenarios stay green
+- [x] New Gate 1b scenario `continue_after_victory` and full basement box gate green
+- [x] Owner check line added to `docs/PLAYTEST.md`
 
 ## Evidence
 
-*(Pending implementation and box gate.)*
+- **Implementation (`24098eb`):** `scenes/main.tscn` (`ContinueButton` above `AgainButton`), `scripts/game_over_screen.gd` (`continue_requested` signal, victory-only button visibility & lockout gating, `pause`/`ui_cancel` handler consuming the event before `PauseMenu`), `scripts/main.gd` (`continue_after_victory()`).
+- **Basement box gate (`cd31bb9`):** `GATE1 PASS`, `GATE1B PASS checks=236` (`continue_after_victory`, `favor_max_ends_run_victory`, `score_screen_survives_flap_mash` all pass), `GATE2 PASS AUTOPLAY DONE ok=true fps=58 floor=30 fps_low=50`.
+- **Unproven / owner check:** live playtest feel of continuing after 100 favor logged in `docs/PLAYTEST.md`.

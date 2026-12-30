@@ -1,6 +1,6 @@
 # T-345 — Visual cue when updraft columns are about to despawn
 
-- **Status:** doing
+- **Status:** done
 - **Category:** visual-design
 - **Priority:** Value 4 / Risk 1
 - **Depends on:** T-262, T-340
@@ -29,13 +29,15 @@ Currently an updraft column runs at full `life_strength = 1.0` for its entire 60
 
 ## Acceptance criteria
 
-- [ ] `AmesUpdrafts.WARN_SECONDS` (10 s) drives a smooth `0.0 → 1.0` `despawn_warn` uniform on each column's `ShaderMaterial` over its final 10 seconds before natural handover and `1.0` while fading out
-- [ ] Columns with `> WARN_SECONDS` remaining have `despawn_warn == 0.0` and keep the exact T-340 white appearance
-- [ ] `STREAM_SHADER` uses fixed-frequency harmonics (no `TIME * varying_freq` strobe artifact) to sputter, thin, and dim dying columns
-- [ ] Strength conservation (`strength_sum() == 12.0`), lift physics, and `updraft_lifecycle` / `updraft_perf_budget` invariants remain untouched
-- [ ] New Gate 1b scenario `updraft_despawn_cue` and full basement box gate green
-- [ ] Owner eyes-on line added to `docs/PLAYTEST.md`
+- [x] `AmesUpdrafts.WARN_SECONDS` (10 s) drives a smooth `0.0 → 1.0` `despawn_warn` uniform on each column's `ShaderMaterial` over its final 10 seconds before natural handover and `1.0` while fading out
+- [x] Columns with `> WARN_SECONDS` remaining have `despawn_warn == 0.0` and keep the exact T-340 white appearance
+- [x] `STREAM_SHADER` uses fixed-frequency harmonics (no `TIME * varying_freq` strobe artifact) to sputter, thin, and dim dying columns
+- [x] Strength conservation (`strength_sum() == 12.0`), lift physics, and `updraft_lifecycle` / `updraft_perf_budget` invariants remain untouched
+- [x] New Gate 1b scenario `updraft_despawn_cue` and full basement box gate green
+- [x] Owner eyes-on line added to `docs/PLAYTEST.md`
 
 ## Evidence
 
-*(Pending implementation and box gate.)*
+- **Implementation (`cd31bb9`):** `scripts/ames_updrafts.gd` (`WARN_SECONDS = 10.0`, `_column_warn()`, `despawn_warn` uniform on `STREAM_SHADER` with fixed-frequency `10 rad/s` + `20 rad/s` harmonics, 40% ribbon narrowing, 70% shaft dissolve, cool-mist tint mix), `scripts/shader_prewarm.gd` (`despawn_warn = 0.0` on `UpdraftStream`).
+- **Basement box gate (`cd31bb9`):** `GATE1 PASS`, `GATE1B PASS checks=236` (`updraft_despawn_cue` `fresh=0.00 mid=0.50`, `updraft_lifecycle`, `updraft_crossing`, `updraft_perf_budget`, `shader_prewarm` all pass), `GATE2 PASS AUTOPLAY DONE ok=true fps=58 floor=30 fps_low=50`.
+- **Unproven / owner check:** live eyes-on readability of the 10 s despawn flutter/thinning cue logged in `docs/PLAYTEST.md`.

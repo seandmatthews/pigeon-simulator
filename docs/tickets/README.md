@@ -726,6 +726,6 @@ on the basement box (`city_nodes=7,262`, `gi=4,279`, `no_range=184`, `shadow=1,9
 | T-340 | [Updrafts are white again, not gold](T-340-white-updrafts.md) | visual-design | 3 | 1 | done (the owner's look is open) |
 | T-341 | [First car splat causes a massive frame drop on Web (missing shader prewarm)](T-341-first-splat-shader-prewarm.md) | code-optimization | 5 | 1 | done (owner browser check in PLAYTEST.md) |
 | T-342 | [Terrain flickering on Web (WebGL2 depth precision, giant ground plate & coplanar flats)](T-342-web-terrain-flicker.md) | visual-design | 5 | 2 | done (owner browser check in PLAYTEST.md) |
-| T-343 | [Roof-top flickering (cornice/parapet slabs & coplanar multi-part roofs)](T-343-roof-top-flicker.md) | visual-design | 5 | 1 | doing |
-| T-344 | [Keep playing after winning ("Keep playing" on victory screen)](T-344-keep-playing-after-win.md) | gameplay | 4 | 1 | doing |
-| T-345 | [Visual cue when updraft columns are about to despawn](T-345-updraft-despawn-cue.md) | visual-design | 4 | 1 | doing |
+| T-343 | [Roof-top flickering (cornice/parapet slabs & coplanar multi-part roofs)](T-343-roof-top-flicker.md) | visual-design | 5 | 1 | done (owner eyes-on in PLAYTEST.md) |
+| T-344 | [Keep playing after winning ("Keep playing" on victory screen)](T-344-keep-playing-after-win.md) | gameplay | 4 | 1 | done (owner playtest in PLAYTEST.md) |
+| T-345 | [Visual cue when updraft columns are about to despawn](T-345-updraft-despawn-cue.md) | visual-design | 4 | 1 | done (owner look in PLAYTEST.md) |

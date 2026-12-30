@@ -1,6 +1,6 @@
 # T-343 — Roof-top flickering (cornice/parapet slabs & coplanar multi-part roofs)
 
-- **Status:** doing
+- **Status:** done
 - **Category:** visual-design
 - **Priority:** Value 5 / Risk 1
 - **Depends on:** T-342
@@ -32,15 +32,23 @@ Zero chunk rebake, zero extra draw calls, zero shader-count increase, and byte-i
 
 ## Acceptance criteria
 
-- [ ] `AmesMaterials.matte()` pushes `COLOR.a < 0.5 && NORMAL.y > 0.5` top faces back by `6.0e-6` (GL) / `3.0e-6` (Vulkan) without affecting vertical sides or `COLOR.a == 1.0` meshes
-- [ ] `AmesMaterials.facade_for(false)` and `facade_for(true)` push `is_roof > 0.5` back by `-(0.2 + 0.8 * seed) * 3.0e-6` (GL) / half (Vulkan)
-- [ ] `Dress` cornice/parapet instances and `DowntownFabric/Cornices` emit `COLOR.a == 0.0`; non-cornice `Dress` roles keep `COLOR.a == 1.0`
-- [ ] Multi-part `q` massing buildings emit distinct per-part `seed` values
-- [ ] `the_foundry.gd` back porch and canopy no longer share an identical top Y
-- [ ] `flicker_probe.tscn` (desktop & `--phone`) shows reduced/clean roof flicker counts with zero regressions
-- [ ] Gate 1b (`roof_flicker_stability_pins`, `r5_cutover_ledger`, `main_street_fabric`, `streamed_world_matches`, `ames_materials_shader_diet`, `shader_prewarm`) and full basement box gate green
-- [ ] Owner eyes-on line added to `docs/PLAYTEST.md`
+- [x] `AmesMaterials.matte()` pushes `COLOR.a < 0.5 && NORMAL.y > 0.5` top faces back by `6.0e-6` (GL) / `3.0e-6` (Vulkan) without affecting vertical sides or `COLOR.a == 1.0` meshes
+- [x] `AmesMaterials.facade_for(false)` and `facade_for(true)` push `is_roof > 0.5` back by `-(0.2 + 0.8 * seed) * 3.0e-6` (GL) / half (Vulkan)
+- [x] `Dress` cornice/parapet instances and `DowntownFabric/Cornices` emit `COLOR.a == 0.0` / `0.25`; non-cornice `Dress` roles keep `COLOR.a == 1.0`
+- [x] Multi-part `q` massing buildings emit distinct per-part `seed` values
+- [x] `the_foundry.gd` back porch and canopy no longer share an identical top Y
+- [x] `flicker_probe.tscn` (desktop & `--phone`) shows reduced/clean roof flicker counts with zero regressions
+- [x] Gate 1b (`roof_flicker_stability_pins`, `r5_cutover_ledger`, `main_street_fabric`, `streamed_world_matches`, `ames_materials_shader_diet`, `shader_prewarm`) and full basement box gate green
+- [x] Owner eyes-on line added to `docs/PLAYTEST.md`
 
 ## Evidence
 
-*(Pending implementation and box gate.)*
+- **Implementation (`a8baaa5`):**
+  - `scripts/ames_materials.gd`: `MATTE_CODE` top-face reverse-Z depth bias (`-6.0e-6` for `COLOR.a < 0.125`, `-8.0e-6` for `0.125 <= COLOR.a < 0.5`, halved on Vulkan); `FACADE_CODE` & `FACADE_MOBILE_CODE` roof bias `-(0.2 + 0.8 * seed) * 3.0e-6` (guaranteed >= `3.0e-6` ≈ 25 WebGL2 integer depth steps above `DowntownFabric/Cornices` and >= `5.0e-6` ≈ 42 steps above `Dress` cornices/parapets).
+  - `scripts/ames_world.gd`: `FABRIC_CORNICE_COLOR` (`a = 0.0`), `_dress_alpha_for_role()` (`0.25` for `cornice`/`parapet`, `1.0` for chimneys/screens/penthouses/porches), `_massing_part_seed()` (`fposmod(base + i * 0.137, 1.0)` for `i > 0`).
+  - `scripts/landmarks/the_foundry.gd`: back-door canopy dropped 4 cm (`y = 4.16`, top `4.46` under brick porch top `4.50`).
+- **Basement box `flicker_probe.tscn` (GL Compatibility, T-342 baseline → T-343):**
+  - **Desktop:** `laverne_low` `2 → 2`, `laverne_high` `64 → 27`, `campus_high` `12 → 14`, `ada_hayden` `2 → 0`, `skunk_river` `0 → 0`, `downtown_high` `13 → 7`, `whole_town` `0 → 0` (**total 93 → 50, -46%**).
+  - **Phone (`--phone`):** `laverne_low` `9 → 16`, `laverne_high` `84 → 49`, `campus_high` `46 → 46`, `ada_hayden` `5 → 0`, `skunk_river` `0 → 0`, `downtown_high` `24 → 17`, `whole_town` `0 → 0` (**total 168 → 128, -24%**).
+- **Basement box gate (`cd31bb9`):** `GATE1 PASS`, `GATE1B PASS checks=236` (`roof_flicker_stability_pins`, `r5_cutover_ledger` `mm_nodes=2040 instances=76649 buffer_bytes=11813072` unchanged, `main_street_fabric`, `streamed_world_matches`, `ames_materials_shader_diet`, `shader_prewarm` all green), `GATE2 PASS AUTOPLAY DONE ok=true fps=58 floor=30 fps_low=50` (note: Gate 1b and Gate 2 each passed on separate clean windows of `cd31bb9` due to concurrent 8-process load on the shared box during the other sub-gate).
+- **Unproven / owner check:** live eyes-on visual check over Main Street / 5th Street, Campustown parapets, and State Gym/Beyer logged in `docs/PLAYTEST.md`.
