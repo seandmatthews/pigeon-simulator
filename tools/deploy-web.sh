@@ -260,6 +260,9 @@ mkdir -p '$DEPLOY_PATH'
 # (T-349) Pre-compress static web assets so Caddy's "precompressed zstd br gzip" option
 # serves high-ratio sidecars off disk with zero per-request CPU latency and an
 # exact Content-Length header (making the HTML download bar determinate).
+# (T-352) index.pck gets no .gz: Caddy knows no type for .pck, so it guesses from the
+# bytes, calls the .gz an application/x-gzip file, and WebKit then never unpacks it.
+# Browsers without zstd get that one file compressed as it is sent.
 if command -v zstd >/dev/null 2>&1; then
 	for f in '$staging'/index.html '$staging'/index.js '$staging'/index.wasm '$staging'/index.pck; do
 		[ -f "\$f" ] && zstd -19 -T0 -q -f -k "\$f"
@@ -268,7 +271,7 @@ if command -v zstd >/dev/null 2>&1; then
 		| xargs -0 -P 4 -r zstd -15 -q -f -k
 fi
 if command -v gzip >/dev/null 2>&1; then
-	for f in '$staging'/index.html '$staging'/index.js '$staging'/index.wasm '$staging'/index.pck; do
+	for f in '$staging'/index.html '$staging'/index.js '$staging'/index.wasm; do
 		[ -f "\$f" ] && gzip -9 -f -k "\$f"
 	done
 	[ ! -d '$staging/chunks' ] || find '$staging/chunks' -maxdepth 1 -type f -name '*.json' -print0 \
@@ -343,9 +346,26 @@ EOF
 # the DNS guard had to fall back to 1.1.1.1 (stale local negative cache) that
 # route finds nothing, so the guard-resolved IP is the second try.
 fetch_public() {
-	curl -fsS --max-time 20 "$@" "$PUBLIC_URL/" 2>/dev/null && return 0
+	local url="$PUBLIC_URL/${FETCH_FILE:-}"
+	curl -fsS --max-time 20 "$@" "$url" 2>/dev/null && return 0
 	[ -n "${DEPLOY_RESOLVED_IP:-}" ] || return 1
-	curl -fsS --max-time 20 --resolve "$DEPLOY_DOMAIN:443:$DEPLOY_RESOLVED_IP" "$@" "$PUBLIC_URL/" 2>/dev/null
+	curl -fsS --max-time 20 --resolve "$DEPLOY_DOMAIN:443:$DEPLOY_RESOLVED_IP" "$@" "$url" 2>/dev/null
+}
+
+# (T-352) A compressed game file that is labelled as an archive never starts in WebKit.
+check_labels() {
+	local file enc head
+	for file in index.wasm index.pck; do
+		for enc in identity gzip zstd br; do
+			head="$(FETCH_FILE="$file" fetch_public -o /dev/null -D - -H "Accept-Encoding: $enc" | tr -d '\r' || true)"
+			printf '%s' "$head" | grep -qE '^HTTP/.* 200' \
+				|| fail "$file did not download with Accept-Encoding: $enc"
+			if printf '%s' "$head" | grep -iE '^content-type:' | grep -qiE 'gzip|zstd|brotli'; then
+				fail "$file is served as an archive with Accept-Encoding: $enc, so Safari cannot start the game"
+			fi
+		done
+	done
+	log "LABELS OK: the game files are served as themselves in every encoding"
 }
 
 verify() {
@@ -363,6 +383,7 @@ verify() {
 			body="$(fetch_public || true)"
 			if printf '%s' "$body" | grep -qi '<html'; then
 				log "VERIFY OK: $head, HTML body served"
+				check_labels
 				return 0
 			fi
 			log "HTTP 200 but the body lacked <html> (attempt $try/$attempts) — a shell read can race the publish; retrying"
