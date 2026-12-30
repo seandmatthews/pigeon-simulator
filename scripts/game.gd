@@ -69,6 +69,10 @@ var settings_path: String = "user://settings.cfg"
 ## deliberately NOT inverted — it is forward/back, not pitch.
 var invert_pitch: bool = false
 
+## True once this player has read the How to play screen; until then the first Fly
+## press opens it. Saved beside the settings.
+var how_to_play_seen: bool = false
+
 ## (T-122) Live bus volumes, 0..1 linear. Defaults are no change from the
 ## shipped default_bus_layout dB — a stored value only lands when a file exists.
 var volume_master: float = 1.0
@@ -370,11 +374,26 @@ func load_settings() -> void:
 	## policy stands.
 	if cfg.has_section_key("audio", "mute"):
 		settings_muted = bool(cfg.get_value("audio", "mute"))
+	how_to_play_seen = bool(cfg.get_value("game", "how_to_play_seen", how_to_play_seen))
 	if not _world_boot_forced: ## (T-173/T-177) an explicit boot flag outranks the file.
 		var saved_world := str(cfg.get_value("game", "world", "ames"))
 		if saved_world in WORLDS:
 			world = saved_world
-	apply_audio_settings()
+	if cfg.has_section("audio"): ## A file that holds only the How to play mark leaves the shipped mix alone.
+		apply_audio_settings()
+
+
+## Remembers that the player has read the How to play screen. Adds its own key to
+## the file and nothing else: writing the whole set would store the boot's mute as
+## if the player had chosen it.
+func mark_how_to_play_seen() -> void:
+	how_to_play_seen = true
+	if not _persistence_enabled:
+		return
+	var cfg := ConfigFile.new()
+	cfg.load(settings_path) ## No file yet is fine: the save below makes one.
+	cfg.set_value("game", "how_to_play_seen", true)
+	cfg.save(settings_path)
 
 
 ## (T-122) Write-through for the settings panel — every control change saves
@@ -388,6 +407,7 @@ func save_settings() -> void:
 	cfg.set_value("audio", "sfx", volume_sfx)
 	cfg.set_value("audio", "ambience", volume_ambience)
 	cfg.set_value("audio", "mute", settings_muted) ## (T-219) The player's own mute — see load_settings.
+	cfg.set_value("game", "how_to_play_seen", how_to_play_seen)
 	cfg.set_value("game", "world", world) ## (T-173) the world setting persists with the rest.
 	cfg.save(settings_path)
 

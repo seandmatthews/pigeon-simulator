@@ -167,6 +167,7 @@ func _ready() -> void:
 	## the player's actual record in user://highscore.cfg.
 	Game.save_path = SIM_SAVE_PATH
 	Game.settings_path = SIM_SETTINGS_PATH ## (T-122) Settings never touch the real file either.
+	Game.how_to_play_seen = true ## Fly starts a run at once; the screen has its own scenario.
 	if OS.get_cmdline_user_args().has("--sim-selftest=dead"):
 		_run_selftest_dead() ## (T-257) Leaf mode — no rig, one dying scratch scenario; see below.
 		return
@@ -370,6 +371,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_restart_resets)
 	await _run_scenario(_scenario_score_screen_survives_flap_mash) ## T-277 — flap is also "fly again": mashing or holding it through either ending must not skip the score screen.
 	await _run_scenario(_scenario_phone_names_touch_controls) ## T-354 — no screen of a phone run names a key; a desktop keeps them.
+	await _run_scenario(_scenario_how_to_play_before_first_flight) ## T-355 — the first Fly shows one screen of goal and controls; phones get notes on the real buttons.
 	await _run_scenario(_scenario_restart_same_seed_skips_rebuild)
 	await _run_scenario(_scenario_hud_bread_pointer_tracks_nearest_crumb) ## T-037, re-armed by T-111 — T-019 window: unpaused tree, no live Main.
 	await _run_scenario(_scenario_hud_bread_pointer_off_city_law) ## T-260 — the pointer's edge is world-owned (the T-244 rectangle on Ames): bread from the whole town, city only past it; same window, owns its Main.
@@ -24567,7 +24569,8 @@ func _scenario_phone_names_touch_controls() -> void:
 	for root: Node in [menu, main_game]:
 		for kind: String in ["Label", "Button"]:
 			for node in root.find_children("*", kind, true, false):
-				seen.append(node.get("text"))
+				if not main_game.how_to_play.is_ancestor_of(node): ## Holds both versions; its own scenario reads the one shown.
+					seen.append(node.get("text"))
 	for text in seen:
 		if key_name.search(text) != null:
 			bad.append("a phone reads '%s'" % text)
@@ -24590,6 +24593,155 @@ func _scenario_phone_names_touch_controls() -> void:
 	vp.scaling_3d_mode = kept[2]
 	Engine.max_physics_steps_per_frame = kept[3]
 	_check("phone_names_touch_controls", bad.is_empty(), "; ".join(bad))
+
+
+## (T-355) The first Fly opens the How to play screen and the next press flies.
+## It never comes back by itself, the title's button reopens it, Esc backs out,
+## and on a phone each note's line ends on the control it names, on screen and
+## clear of the other notes, at both orientations.
+func _scenario_how_to_play_before_first_flight() -> void:
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var bad := PackedStringArray()
+	var key_name := RegEx.create_from_string("\\b(Space|Esc|Tab|W / S|A / D)\\b|controller")
+	var vp := get_viewport()
+	var kept := [vp.msaa_3d, vp.scaling_3d_scale, vp.scaling_3d_mode, Engine.max_physics_steps_per_frame]
+	var prev_size := get_tree().root.size
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SIM_SETTINGS_PATH))
+	for phone: bool in [false, true]:
+		var leg := "phone" if phone else "keys"
+		Game.mobile_override = 1 if phone else 0
+		Game.how_to_play_seen = false
+		var main_game: MainGame = MAIN_SCENE.instantiate()
+		main_game.position = Vector3(6500.0, 0.0, 6500.0) ## Own space, clear of every other instanced Main.
+		add_child(main_game)
+		await _wait_frames(4)
+		var screen := main_game.how_to_play
+		var fly := main_game.title_menu.get_node("%FlyButton") as Button
+		main_game._open_title_overlay()
+		fly.pressed.emit()
+		if not screen.visible or not main_game.title_open or not get_tree().paused \
+				or main_game.title_layer.visible or main_game.hud_layer.visible:
+			bad.append("%s: the first Fly did not open the screen over the paused town" % leg)
+		for _i in 3:
+			await get_tree().process_frame
+		var words := ""
+		for kind: String in ["Label", "Button"]:
+			for node in screen.find_children("*", kind, true, false):
+				if (node as Control).is_visible_in_tree():
+					words += "%s\n" % node.get("text")
+		if not words.contains("U OF I") or not words.contains("locals"):
+			bad.append("%s: the goal is missing" % leg)
+		if (key_name.search(words) != null) == phone:
+			bad.append("%s: wrong set of controls: %s" % [leg, words.replace("\n", " | ")])
+		if main_game.touch_controls.visible != phone:
+			bad.append("%s: touch layer visible=%s" % [leg, not phone])
+		## The first opening has never been laid out before: its card must still hug its text.
+		bad.append_array(_how_to_play_layout_faults(screen, main_game.touch_controls if phone else null, leg + " first look"))
+		for shape: Vector2i in ([Vector2i(1280, 720), Vector2i(1560, 720), Vector2i(720, 1560)]):
+			get_tree().root.size = shape
+			for _i in 3:
+				await get_tree().process_frame
+			bad.append_array(_how_to_play_layout_faults(screen, main_game.touch_controls if phone else null,
+					"%s %dx%d" % [leg, shape.x, shape.y]))
+		get_tree().root.size = Vector2i(1280, 720) ## The canvas's own size, so taps land where the rects say.
+		for _i in 3:
+			await get_tree().process_frame
+		if phone:
+			## The controls on show are a picture: a tap on them flies nothing.
+			var flap_at := main_game.touch_controls.flap_button.get_global_transform_with_canvas() * Vector2.ZERO
+			_touch_press(0, flap_at)
+			if Input.is_action_pressed("flap"):
+				bad.append("phone: FLAP is live behind the screen")
+			_touch_release(0, flap_at)
+			_mouse_click((screen.get_node("%GoButton") as Button).get_global_rect().get_center())
+		else:
+			_space_key(true)
+			_space_key(false)
+		await get_tree().process_frame
+		if screen.visible or main_game.title_open or get_tree().paused or not main_game.hud_layer.visible:
+			bad.append("%s: the next press did not start the run" % leg)
+		if main_game.pause_menu.is_open:
+			bad.append("%s: the pause menu opened" % leg)
+		## Remembered, on disk too.
+		Game.how_to_play_seen = false
+		var ambience_bus := AudioServer.get_bus_index("Ambience")
+		var shipped_db := AudioServer.get_bus_volume_db(ambience_bus)
+		Game.load_settings()
+		if not is_equal_approx(AudioServer.get_bus_volume_db(ambience_bus), shipped_db):
+			bad.append("%s: a file with no audio choices changed the ambience level" % leg)
+			AudioServer.set_bus_volume_db(ambience_bus, shipped_db)
+		if not Game.how_to_play_seen:
+			bad.append("%s: the player's file forgot the screen was read" % leg)
+			Game.how_to_play_seen = true
+		main_game._open_title_overlay()
+		(main_game.title_menu.get_node("%HowToPlayButton") as Button).pressed.emit()
+		if not screen.visible:
+			bad.append("%s: the title's button did not reopen it" % leg)
+		var esc := InputEventAction.new()
+		esc.action = "pause"
+		esc.pressed = true
+		Input.parse_input_event(esc)
+		Input.flush_buffered_events()
+		if screen.visible or not main_game.title_open or not main_game.title_layer.visible \
+				or main_game.pause_menu.is_open or main_game.touch_controls.visible:
+			bad.append("%s: Esc did not go back to the title" % leg)
+		esc = InputEventAction.new()
+		esc.action = "pause"
+		Input.parse_input_event(esc)
+		Input.flush_buffered_events()
+		fly.pressed.emit()
+		if screen.visible or main_game.title_open:
+			bad.append("%s: the second Fly did not go straight to the town" % leg)
+		main_game.free()
+		Sfx.stop_ambience()
+		Game.hunger.player = null ## The autoload's clock outlives this scene instance.
+		Game.reset_run()
+		get_tree().paused = false ## Never leak a pause into later scenarios.
+	var cfg := ConfigFile.new()
+	cfg.load(SIM_SETTINGS_PATH)
+	if cfg.has_section_key("audio", "mute"):
+		bad.append("reading the screen stored a mute the player never chose")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SIM_SETTINGS_PATH))
+	_restore_window_size(prev_size)
+	Game.mobile_override = -1
+	Game.how_to_play_seen = true
+	vp.msaa_3d = kept[0]
+	vp.scaling_3d_scale = kept[1]
+	vp.scaling_3d_mode = kept[2]
+	Engine.max_physics_steps_per_frame = kept[3]
+	_check("how_to_play_before_first_flight", bad.is_empty(), "; ".join(bad))
+
+
+## Text off the canvas or over other text, or a line that misses its control.
+## `touch` is null for the keyboard card.
+func _how_to_play_layout_faults(screen: HowToPlay, touch: TouchControls, leg: String) -> PackedStringArray:
+	var bad := PackedStringArray()
+	var card := screen.get_node("%Card") as Control
+	if card.size.y > card.get_combined_minimum_size().y + 1.0:
+		bad.append("%s: card is %.0f px tall for %.0f px of text" % [leg, card.size.y, card.get_combined_minimum_size().y])
+	var boxes := {"card": (screen.get_node("%Card") as Control).get_global_rect()}
+	if touch != null:
+		for id: String in screen._notes:
+			boxes[id + " note"] = (screen._notes[id] as Label).get_global_rect()
+		var spots := touch.control_rects()
+		for id: String in spots:
+			boxes[id] = spots[id]
+		for mark: Dictionary in screen._marks:
+			var spot: Rect2 = (spots["map"] as Rect2).merge(spots["pause"]) if mark["id"] == "top" else spots[mark["id"]]
+			if not (mark["rect"] as Rect2).is_equal_approx(spot):
+				bad.append("%s: the %s line misses its control" % [leg, mark["id"]])
+		if screen._marks.size() != 4:
+			bad.append("%s: %d lines want 4" % [leg, screen._marks.size()])
+	var canvas := get_viewport().get_visible_rect()
+	var ids: Array = boxes.keys()
+	for i in ids.size():
+		if not canvas.encloses(boxes[ids[i]]):
+			bad.append("%s: %s off screen %s" % [leg, ids[i], boxes[ids[i]]])
+		for j in range(i + 1, ids.size()):
+			if (boxes[ids[i]] as Rect2).intersects(boxes[ids[j]]):
+				bad.append("%s: %s covers %s" % [leg, ids[i], ids[j]])
+	return bad
 
 
 ## One Space key event through the real pipeline.
@@ -26064,8 +26216,8 @@ func _scenario_menu_panels_are_modal() -> void:
 	add_child(menu)
 	await _wait_frames(2)
 	var title_layer: Array = menu._title_layer
-	if title_layer.size() != 6:
-		bad.append("title layer has %d nodes want 6" % title_layer.size())
+	if title_layer.size() != 7:
+		bad.append("title layer has %d nodes want 7" % title_layer.size())
 	for c: CanvasItem in title_layer:
 		if not c.visible:
 			bad.append("%s hidden at rest" % c.name)

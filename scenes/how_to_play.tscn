@@ -1,0 +1,159 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/how_to_play.gd" id="1_how"]
+[ext_resource type="StyleBox" path="res://assets/ui/panel_style.tres" id="2_panel"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_key"]
+content_margin_left = 12.0
+content_margin_top = 3.0
+content_margin_right = 12.0
+content_margin_bottom = 3.0
+bg_color = Color(0.2, 0.27, 0.4, 1)
+border_width_bottom = 3
+border_color = Color(1, 0.92, 0.6, 0.55)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+
+[node name="HowToPlay" type="CanvasLayer"]
+process_mode = 3
+layer = 4
+visible = false
+script = ExtResource("1_how")
+
+[node name="Scrim" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.06, 0.09, 0.15, 0.78)
+
+[node name="Pointers" type="Control" parent="."]
+unique_name_in_owner = true
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="StickNote" type="Label" parent="."]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 22
+horizontal_alignment = 0
+
+[node name="FlapNote" type="Label" parent="."]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 22
+horizontal_alignment = 2
+
+[node name="PoopNote" type="Label" parent="."]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 22
+horizontal_alignment = 2
+
+[node name="TopNote" type="Label" parent="."]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 22
+horizontal_alignment = 2
+
+[node name="Card" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+theme_override_styles/panel = ExtResource("2_panel")
+
+[node name="Box" type="VBoxContainer" parent="Card"]
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Card/Box"]
+theme_override_font_sizes/font_size = 30
+theme_override_colors/font_color = Color(1, 0.92, 0.6, 1)
+text = "SPLAT THE U OF I FANS"
+horizontal_alignment = 1
+
+[node name="Goal" type="Label" parent="Card/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(540, 0)
+theme_override_font_sizes/font_size = 20
+text = "They're the visitors in black and gold. Poop on them and their cars to win the elders' favor; fill it up and the town is yours. Leave the locals alone, because hitting them costs favor. Land by bread to eat, or you'll starve."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Keys" type="GridContainer" parent="Card/Box"]
+unique_name_in_owner = true
+size_flags_horizontal = 4
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 8
+columns = 4
+
+[node name="PitchKey" type="Label" parent="Card/Box/Keys"]
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_key")
+text = "W / S"
+horizontal_alignment = 1
+
+[node name="PitchWords" type="Label" parent="Card/Box/Keys"]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 20
+text = "climb / dive"
+
+[node name="TurnKey" type="Label" parent="Card/Box/Keys"]
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_key")
+text = "A / D"
+horizontal_alignment = 1
+
+[node name="TurnWords" type="Label" parent="Card/Box/Keys"]
+theme_override_font_sizes/font_size = 20
+text = "turn"
+
+[node name="FlapKey" type="Label" parent="Card/Box/Keys"]
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_key")
+text = "Space"
+horizontal_alignment = 1
+
+[node name="FlapWords" type="Label" parent="Card/Box/Keys"]
+theme_override_font_sizes/font_size = 20
+text = "flap, take off"
+
+[node name="PoopKey" type="Label" parent="Card/Box/Keys"]
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_key")
+text = "F"
+horizontal_alignment = 1
+
+[node name="PoopWords" type="Label" parent="Card/Box/Keys"]
+theme_override_font_sizes/font_size = 20
+text = "poop, aim with the ring"
+
+[node name="MapKey" type="Label" parent="Card/Box/Keys"]
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_key")
+text = "Tab"
+horizontal_alignment = 1
+
+[node name="MapWords" type="Label" parent="Card/Box/Keys"]
+theme_override_font_sizes/font_size = 20
+text = "map"
+
+[node name="PauseKey" type="Label" parent="Card/Box/Keys"]
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_key")
+text = "Esc"
+horizontal_alignment = 1
+
+[node name="PauseWords" type="Label" parent="Card/Box/Keys"]
+theme_override_font_sizes/font_size = 20
+text = "pause"
+
+[node name="PadLine" type="Label" parent="Card/Box"]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(1, 1, 1, 0.7)
+text = "On a controller: stick steers, A flaps, RT poops, Start pauses"
+horizontal_alignment = 1
+
+[node name="GoButton" type="Button" parent="Card/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 0)
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 22
+text = "Fly"

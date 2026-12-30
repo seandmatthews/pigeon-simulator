@@ -140,6 +140,19 @@ func _layout() -> void:
 			+ Vector2(-(pause_button.size.x + button_gap), 0.0)
 
 
+## Where each control sits on the canvas, by name: the round ones as the square
+## round their circle.
+func control_rects() -> Dictionary:
+	var rects := {"map": map_button.get_global_rect(), "pause": pause_button.get_global_rect()}
+	var circles := {"stick": [stick_base.get_global_rect().get_center(), _safe_ring_radius()],
+			"flap": [flap_button.global_position, _button_radius(flap_button)],
+			"poop": [poop_button.global_position, _button_radius(poop_button)]}
+	for id: String in circles:
+		var radius: float = circles[id][1]
+		rects[id] = Rect2(circles[id][0] - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)
+	return rects
+
+
 ## The display safe area in the canvas coordinates this layer lays out in.
 ## `DisplayServer` reports window pixels; the viewport's final transform maps
 ## them onto the stretched canvas. Where the display server knows nothing
