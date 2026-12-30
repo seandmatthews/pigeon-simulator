@@ -483,6 +483,7 @@ func _boot_stepped() -> void:
 			return
 	_place_pigeon_on_corridor() ## (T-178 round 1) The bands anchor on the pigeon, not the scene default.
 	_start_shader_prewarm() ## (T-299) Compile lazy VFX/custom shaders while the loader is still up.
+	Sfx.warm_samples()
 	## Spawner batches — cars first (their populate anchors the tailgate crumbs
 	## the bread batch's survivor pass must find — the load-bearing order from
 	## bread_spawner.gd's T-114 note), then tourists, bread, elders, cafes.

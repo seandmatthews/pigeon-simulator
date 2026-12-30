@@ -32053,6 +32053,29 @@ func _scenario_shader_prewarm() -> void:
 		var gp := rig.get_node_or_null(pname) as GPUParticles3D
 		if gp == null or gp.process_material == null or gp.draw_pass_1 == null or not gp.emitting:
 			bad.append("%s particle probe incomplete" % pname)
+	## (T-358) A disabled parent must not stop the particle probes: one that
+	## cannot process never compiles its process shader.
+	var frozen := Node3D.new()
+	frozen.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(frozen)
+	frozen.add_child(rig)
+	for pname: String in ["SplatBurst", "FeatherPoof", "DustPuff", "HitMarker"]:
+		var gp := rig.get_node_or_null(pname) as GPUParticles3D
+		if gp != null and (not gp.can_process() or gp.fixed_fps != 0):
+			bad.append("%s particle probe never steps under the frozen pigeon" % pname)
+	frozen.remove_child(rig)
+	frozen.free()
+	## (T-358) Every character a hit can float up is drawn during the boot.
+	var popups: PackedStringArray = PackedStringArray()
+	for kind: CitizenClass.Kind in CitizenClass.Kind.values():
+		for word: String in ["%s ", "%s car "]:
+			popups.append(ScorePopup.format_text(1234567890, 2, true, word % CitizenClass.label(kind)))
+			popups.append("-1 favor · " + word % CitizenClass.label(kind))
+			popups.append(word % CitizenClass.label(kind) + "· no score")
+	for text: String in popups:
+		for ch: String in text:
+			if not ScorePopup.alphabet().contains(ch):
+				bad.append("popup character '%s' is not drawn at boot" % ch)
 	var popup_probe := rig.get_node_or_null("ScorePopup") as Label3D
 	if popup_probe == null or popup_probe.font_size != 96 or popup_probe.outline_size != 28 \
 			or popup_probe.billboard != BaseMaterial3D.BILLBOARD_ENABLED:

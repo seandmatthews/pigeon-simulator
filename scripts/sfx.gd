@@ -244,6 +244,18 @@ func play_ending(sound_name: String) -> void:
 	_count(sound_name)
 
 
+## Decodes every effect for the browser's audio engine without playing any of
+## them. The web build otherwise decodes each one on its first play, which
+## lands in the same frame as the first hit. Does nothing on other platforms.
+func warm_samples() -> void:
+	if not OS.has_feature("web"):
+		return
+	for sound: Dictionary in SOUNDS.values():
+		var stream: AudioStream = sound.stream
+		if stream.can_be_sampled() and not AudioServer.is_stream_registered_as_sample(stream):
+			AudioServer.register_stream_as_sample(stream)
+
+
 ## Starts the ambience beds — idempotent; a paused tree pauses them with it.
 func start_ambience() -> void:
 	if ambience_playing:
