@@ -24438,9 +24438,9 @@ func _scenario_restart_resets() -> void:
 
 ## (T-277) Space, the pad's A and the touch FLAP button all mean "flap", and the
 ## first two also mean "fly again". For both endings and both inputs, through the
-## real event pipeline: mashing through the end leaves the screen up for the whole
-## lockout; holding through the end leaves it up until the button is released;
-## after that one press restarts. On touch, a finger resting on FLAP must not
+## real event pipeline: mashing through the end leaves the screen up for as long
+## as the mashing goes on (T-353), holding leaves it up until the button is
+## released, and once flap has rested one press restarts. On touch, a finger resting on FLAP must not
 ## leave the action stuck down, a tap on the button during the lockout does
 ## nothing, and one after it restarts.
 func _scenario_score_screen_survives_flap_mash() -> void:
@@ -24456,6 +24456,7 @@ func _scenario_score_screen_survives_flap_mash() -> void:
 	var screen: GameOverScreen = main_game.game_over_screen
 	var lockout_frames := ceili(screen.input_lockout * 60.0)
 	var endings: Dictionary = {
+	var rest_frames := ceili(screen.flap_rest * 60.0) + 8
 		"starved": Game.hunger.game_over,
 		"victory": Game.favor_maxed,
 	}
@@ -24470,17 +24471,17 @@ func _scenario_score_screen_survives_flap_mash() -> void:
 		for input: String in inputs:
 			var press: Callable = inputs[input]
 			var leg := "%s/%s" % [ending, input]
-			## Mash: a press every six frames, from before the end to just inside the lockout.
+			## Mash from before the end to three lockouts after it.
 			press.call(true)
 			(endings[ending] as Signal).emit()
-			for i in lockout_frames - 4:
-				press.call(i % 6 >= 3)
+			for i in lockout_frames * 3:
+				press.call(i % 24 >= 18) ## A calm flapping pace: 2.5 a second.
 				await get_tree().process_frame
 			press.call(false)
 			if not screen.is_open:
-				bad.append("%s: mashing closed the screen inside the lockout" % leg)
+				bad.append("%s: mashing closed the screen" % leg)
 				(endings[ending] as Signal).emit()
-			for _i in 8:
+			for _i in rest_frames:
 				await get_tree().process_frame
 			await _press_once(press)
 			if screen.is_open or get_tree().paused:
@@ -24503,6 +24504,8 @@ func _scenario_score_screen_survives_flap_mash() -> void:
 				for _i in lockout_frames + 4:
 					await get_tree().process_frame
 			await _press_once(press)
+			for _i in rest_frames:
+				await get_tree().process_frame
 			if screen.is_open or get_tree().paused:
 				bad.append("%s: one press after the hold did not restart" % leg)
 				main_game.restart_run()
