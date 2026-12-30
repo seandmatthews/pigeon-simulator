@@ -148,6 +148,7 @@ func _add_updraft_probe() -> void:
 	mat.set_shader_parameter("range_end", AmesUpdrafts.RANGE_END)
 	mat.set_shader_parameter("column_top", 1.0)
 	mat.set_shader_parameter("life_strength", 1.0)
+	mat.set_shader_parameter("despawn_warn", 0.0)
 	var node := MultiMeshInstance3D.new()
 	node.name = "UpdraftStream"
 	node.multimesh = mm

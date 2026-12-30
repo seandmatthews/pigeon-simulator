@@ -4101,6 +4101,7 @@ func _massing_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 		var c: Array = m["c"]
 		var yaw := float(m.get("r", 0.0))
 		var facade := AmesMaterials.facade_custom(m, float(s[1]))
+		var pi := 0
 		for part: Array in _massing_parts(m):
 			_xf_row(buf, off, float(part[2]), float(s[1]), float(part[3]), yaw,
 					float(part[0]) - center.x, float(m["p"][1]) - center.y,
@@ -4112,10 +4113,23 @@ func _massing_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 			buf[off + 16] = facade.r
 			buf[off + 17] = facade.g
 			buf[off + 18] = facade.b
-			buf[off + 19] = facade.a
+			buf[off + 19] = _massing_part_seed(facade.a, pi)
 			off += 20
+			pi += 1
 	mm.buffer = buf
 	return mm
+
+
+## (T-343) Secondary wings of multi-part (`q`) buildings get a distinct seed so
+## overlapping flat roofs separate deterministically in FACADE_CODE depth bias.
+static func _massing_part_seed(base_seed: float, part_index: int) -> float:
+	return base_seed if part_index == 0 else fposmod(base_seed + float(part_index) * 0.137, 1.0)
+
+
+## (T-343) Cornice/parapet dress slabs carry alpha 0.25 so MATTE_CODE pushes
+## only their top face behind roofs without affecting rooftop chimneys/screens.
+static func _dress_alpha_for_role(role: String) -> float:
+	return 0.25 if (role == "cornice" or role == "parapet") else 1.0
 
 
 ## (T-303) A massing entry's drawn/collided/walkable pieces in WORLD xz:
@@ -4280,12 +4294,13 @@ func _dress_multimesh(chunk: Dictionary, center: Vector3) -> MultiMesh:
 		var p: Array = e["p"]
 		var s: Array = e["s"]
 		var c: Array = e["c"]
+		var role := str(e.get("role", ""))
 		_xf_row(buf, off, float(s[0]), float(s[1]), float(s[2]), float(e.get("r", 0.0)),
 				float(p[0]) - center.x, float(p[1]) - center.y, float(p[2]) - center.z)
 		buf[off + 12] = float(c[0])
 		buf[off + 13] = float(c[1])
 		buf[off + 14] = float(c[2])
-		buf[off + 15] = 1.0
+		buf[off + 15] = _dress_alpha_for_role(role)
 		off += 16
 	mm.buffer = buf
 	return mm
@@ -5975,6 +5990,9 @@ const FABRIC_ROW_X := Vector2(2752.0, 3292.0)
 const FABRIC_MAIN_Z := Vector2(-286.0, -236.0)
 const FABRIC_FIFTH_Z := Vector2(-372.0, -322.0)
 const FABRIC_CORNICETAIL := 0.6 ## The cornice band's proud margin per side.
+## (T-343) Alpha 0.0 flags MATTE_CODE's top-face bias so DowntownFabric cornices
+## yield cleanly to coplanar building roofs while beating baked Dress slabs.
+const FABRIC_CORNICE_COLOR := Color(CIVIC_CORNICESTONE.r, CIVIC_CORNICESTONE.g, CIVIC_CORNICESTONE.b, 0.0)
 const FABRIC_LAMP_PITCH := 32.0 ## The lamp run's along-street pitch.
 const FABRIC_LAMP_INSET := 24.0 ## The run's inset from the span ends.
 const FABRIC_LAMP_CLEAR := 16.0 ## The crossing-clearance radius.
@@ -6192,7 +6210,7 @@ func _build_downtown_fabric() -> void:
 	var mobile := Game.is_mobile()
 	var cornice_end := (MOBILE_FLAT_RANGE_END if mobile else FLAT_RANGE_END) + 300.0
 	var fabric_end := (MOBILE_DRESS_RANGE_END if mobile else DRESS_RANGE_END) + 300.0
-	_spawn_corner_family(root, "Cornices", cornices, CIVIC_CORNICESTONE, cornice_end, 0.0, not mobile)
+	_spawn_corner_family(root, "Cornices", cornices, FABRIC_CORNICE_COLOR, cornice_end, 0.0, not mobile)
 	_spawn_corner_family(root, "LampPoles", poles, FURNITURE_MAROON, fabric_end, 0.0, not mobile)
 	_spawn_corner_family(root, "LampArms", arms, FURNITURE_MAROON, fabric_end, 0.0, not mobile)
 	_spawn_corner_family(root, "LampShades", shades, FURNITURE_MAROON, fabric_end, 0.0, not mobile)

@@ -431,6 +431,9 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_edge_cue_engages_before_seam) ## T-244 — instanced-Main like its sibling: the cue rectangle law + the fly-out-before-the-seam behavior on all four axes.
 	await _run_scenario(_scenario_world_edge_fog_pins) ## T-330 — the haze is complete before the town stops being drawn or loaded.
 	await _run_scenario(_scenario_terrain_depth_stability_pins) ## T-342 — WebGL2 terrain depth stability: near plane >= 0.25, subdivided ground plate, staggered landcover kind heights, and non-coplanar campus slab/plaza.
+	await _run_scenario(_scenario_roof_flicker_stability_pins) ## T-343 — roof-top depth stability: MATTE_CODE cornice/parapet top-face bias, FACADE_CODE per-roof seed bias, alpha-flagged Dress/DowntownFabric cornices, and distinct multi-part q seeds.
+	await _run_scenario(_scenario_continue_after_victory) ## T-344 — victory screen's "Keep playing (Esc)" resumes the run in place, never re-triggers victory, and still allows later starvation and clean restart.
+	await _run_scenario(_scenario_updraft_despawn_cue) ## T-345 — updraft columns telegraph despawn via despawn_warn (0 -> 1 over WARN_SECONDS, 1 while fading, 0 on newborns) without breaking 12-column strength conservation.
 	await _run_scenario(_scenario_streamed_chunks_unload) ## T-328 — the web build drops far chunks and takes them back unchanged.
 	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
 	await _run_scenario(_scenario_ames_window_budget) ## T-228 — progressive chunk streaming: spawn-ring boot, flight-approach mounts, SHA-256 refusal, desktop resident unchanged.
@@ -29467,6 +29470,168 @@ func _scenario_terrain_depth_stability_pins() -> void:
 			or AmesWorld.PLAZA_TRI_Y <= AmesWorld.SLAB_TRI_Y:
 		bad.append("campus slab/plaza Y collision: slab=%.3f plaza=%.3f" % [
 				AmesWorld.SLAB_TRI_Y, AmesWorld.PLAZA_TRI_Y])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-343) Roof-top depth stability pins: verifies MATTE_CODE top-face cornice
+## bias, desktop + mobile FACADE_CODE roof seed bias, DowntownFabric/Cornices
+## and Dress cornice/parapet alpha flagging, and distinct multi-part `q` seeds.
+func _scenario_roof_flicker_stability_pins() -> void:
+	const S := "roof_flicker_stability_pins"
+	var bad := PackedStringArray()
+	var matte_code := AmesMaterials.matte().shader.code
+	if not matte_code.contains("COLOR.a < 0.5 && NORMAL.y > 0.5") \
+			or not matte_code.contains("6.0e-6") or not matte_code.contains("8.0e-6"):
+		bad.append("MATTE_CODE missing T-343 cornice/parapet top-face depth bias")
+	for mobile: bool in [false, true]:
+		var fcode := AmesMaterials.facade_for(mobile).shader.code
+		if not fcode.contains("(0.2 + 0.8 * seed) * 3.0e-6"):
+			bad.append("facade_for(%s) missing T-343 per-roof seed depth bias" % str(mobile))
+	var world := _city as AmesWorld
+	var cornices := world.get_node_or_null("DowntownFabric/Cornices") as MultiMeshInstance3D
+	if cornices == null or cornices.multimesh == null or cornices.multimesh.instance_count == 0:
+		bad.append("DowntownFabric/Cornices missing or empty")
+	if AmesWorld.FABRIC_CORNICE_COLOR.a > 0.01:
+		bad.append("FABRIC_CORNICE_COLOR alpha=%.2f want 0.0" % AmesWorld.FABRIC_CORNICE_COLOR.a)
+	for role: String in ["cornice", "parapet"]:
+		if not is_equal_approx(AmesWorld._dress_alpha_for_role(role), 0.25):
+			bad.append("dress alpha for %s = %.2f want 0.25" % [role, AmesWorld._dress_alpha_for_role(role)])
+	for role: String in ["chimney", "screen", "penthouse", "porch_deck", "porch_canopy"]:
+		if not is_equal_approx(AmesWorld._dress_alpha_for_role(role), 1.0):
+			bad.append("dress alpha for %s = %.2f want 1.0" % [role, AmesWorld._dress_alpha_for_role(role)])
+	var s0 := AmesWorld._massing_part_seed(0.42, 0)
+	var s1 := AmesWorld._massing_part_seed(0.42, 1)
+	var s2 := AmesWorld._massing_part_seed(0.42, 2)
+	if not is_equal_approx(s0, 0.42) or absf(s0 - s1) < 0.05 or absf(s1 - s2) < 0.05:
+		bad.append("multi-part q wing seeds did not separate (%.3f, %.3f, %.3f)" % [s0, s1, s2])
+	print("SIM DATA %s: cornice_a=%.2f q_seeds=(%.3f,%.3f,%.3f)" % [
+			S, AmesWorld.FABRIC_CORNICE_COLOR.a, s0, s1, s2])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-344) Keep playing after winning: victory shows ContinueButton, Esc / button
+## after lockout resumes the exact run (score/favor/hits/hunger intact, unpaused,
+## PauseMenu unlocked), re-hitting favor_max does not re-open victory, and later
+## starvation opens STARVED! with ContinueButton hidden.
+func _scenario_continue_after_victory() -> void:
+	const S := "continue_after_victory"
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var bad := PackedStringArray()
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(6500.0, 0.0, 6500.0)
+	add_child(main_game)
+	var hover: Vector3 = main_game.city.to_local(main_game.city.spawn_point) \
+			+ Vector3(0.0, 60.0, 0.0)
+	main_game.player.reset_flight(hover)
+	await _wait_frames(4)
+	var screen: GameOverScreen = main_game.game_over_screen
+	var pause_menu: PauseMenu = main_game.get_node("PauseMenu")
+	Game.add_tourist_hit(Vector3.ZERO)
+	var score_at_win := Game.score
+	Game.favor = Game.favor_max - Game.favor_visitor_car_splat
+	Game.splat_favor(CitizenClass.Kind.VISITOR, true)
+	if not screen.is_open or not get_tree().paused:
+		bad.append("victory did not open paused score screen")
+	if not screen.continue_button.visible or not screen.continue_button.disabled:
+		bad.append("ContinueButton visible=%s disabled=%s inside lockout" % [
+				str(screen.continue_button.visible), str(screen.continue_button.disabled)])
+	## Pressing Esc inside lockout must NOT dismiss the celebration.
+	var esc_down := InputEventAction.new()
+	esc_down.action = "pause"
+	esc_down.pressed = true
+	Input.parse_input_event(esc_down)
+	await get_tree().process_frame
+	if not screen.is_open:
+		bad.append("Esc inside lockout dismissed victory screen")
+	var lockout_frames := ceili(screen.input_lockout * 60.0) + 4
+	for _i in lockout_frames:
+		await get_tree().process_frame
+	if screen.continue_button.disabled:
+		bad.append("ContinueButton stayed disabled after lockout")
+	## Pressing Esc after lockout resumes the run without opening PauseMenu.
+	Input.parse_input_event(esc_down)
+	await get_tree().process_frame
+	if screen.is_open or get_tree().paused or pause_menu.is_open or pause_menu.locked:
+		bad.append("Esc after lockout did not resume cleanly (open=%s paused=%s pmenu=%s locked=%s)" % [
+				str(screen.is_open), str(get_tree().paused),
+				str(pause_menu.is_open), str(pause_menu.locked)])
+	if Game.score != score_at_win or Game.favor != Game.favor_max or Game.tourist_hits != 1:
+		bad.append("continued run lost state (score=%d favor=%d hits=%d)" % [
+				Game.score, Game.favor, Game.tourist_hits])
+	## Further scoring works and re-hitting favor_max does NOT re-trigger victory.
+	Game.add_car_hit(Vector3.ZERO)
+	Game.add_favor(-10)
+	Game.add_favor(20)
+	if screen.is_open or get_tree().paused or Game.score <= score_at_win:
+		bad.append("post-victory play broke (open=%s score=%d)" % [str(screen.is_open), Game.score])
+	## Starving later still ends the run in STARVED! with ContinueButton hidden.
+	Game.hunger.game_over.emit()
+	if not screen.is_open or screen.title_label.text != GameOverScreen.STARVED_TITLE \
+			or screen.continue_button.visible:
+		bad.append("later starvation failed (open=%s title='%s' cont_vis=%s)" % [
+				str(screen.is_open), screen.title_label.text, str(screen.continue_button.visible)])
+	for _i in lockout_frames:
+		await get_tree().process_frame
+	Input.parse_input_event(esc_down)
+	await get_tree().process_frame
+	if not screen.is_open:
+		bad.append("Esc resumed from STARVED! screen")
+	main_game.restart_run()
+	if screen.is_open or get_tree().paused or Game.favor_maxed_emitted:
+		bad.append("restart after continued run did not re-arm cleanly")
+	main_game.free()
+	Game.hunger.player = null
+	Game.reset_run()
+	get_tree().paused = false
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-345) Updraft despawn visual cue: despawn_warn stays 0.0 early in life,
+## ramps smoothly 0 -> 1 over WARN_SECONDS before natural handover, holds 1.0 on
+## the fading twin, resets to 0.0 on the newborn, and keeps strength_sum == 12.
+func _scenario_updraft_despawn_cue() -> void:
+	const S := "updraft_despawn_cue"
+	var bad := PackedStringArray()
+	var rig := await _updraft_rig()
+	var world: AmesWorld = rig[0]
+	var ups: AmesUpdrafts = rig[1]
+	if ups == null:
+		_check(S, false, "world built no updraft system")
+		world.queue_free()
+		return
+	if not AmesUpdrafts.stream_shader().code.contains("despawn_warn"):
+		bad.append("STREAM_SHADER missing despawn_warn uniform")
+	var pos := world.spawn_point + Vector3(180.0, 0.0, 0.0)
+	ups.stage(0, pos.x, pos.z)
+	ups.step(0.016, world.spawn_point)
+	var col: AmesUpdrafts.Column = ups._slots[0]["col"]
+	var mat := col.stream.material_override as ShaderMaterial
+	var w_fresh := float(mat.get_shader_parameter("despawn_warn"))
+	if w_fresh > 0.01:
+		bad.append("fresh column despawn_warn=%.3f want 0.0" % w_fresh)
+	col.age = col.lifetime - AmesUpdrafts.WARN_SECONDS * 0.5
+	ups.step(0.016, world.spawn_point)
+	var w_mid := float(mat.get_shader_parameter("despawn_warn"))
+	if w_mid < 0.45 or w_mid > 0.55:
+		bad.append("mid-warning despawn_warn=%.3f want ~0.5" % w_mid)
+	col.age = col.lifetime - 0.005
+	ups.step(0.016, world.spawn_point)
+	var dying: AmesUpdrafts.Column = ups._slots[0]["out"]
+	var newborn: AmesUpdrafts.Column = ups._slots[0]["col"]
+	if dying == null or newborn == null:
+		bad.append("handover did not spawn dying/newborn pair")
+	else:
+		var w_die := float((dying.stream.material_override as ShaderMaterial).get_shader_parameter("despawn_warn"))
+		var w_new := float((newborn.stream.material_override as ShaderMaterial).get_shader_parameter("despawn_warn"))
+		if w_die < 0.99:
+			bad.append("dying twin despawn_warn=%.3f want 1.0" % w_die)
+		if w_new > 0.01:
+			bad.append("newborn despawn_warn=%.3f want 0.0" % w_new)
+	if absf(ups.strength_sum() - float(AmesUpdrafts.ACTIVE_SLOTS)) > 0.001:
+		bad.append("strength_sum=%.4f != %d" % [ups.strength_sum(), AmesUpdrafts.ACTIVE_SLOTS])
+	world.free()
+	print("SIM DATA %s: fresh=%.2f mid=%.2f" % [S, w_fresh, w_mid])
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 

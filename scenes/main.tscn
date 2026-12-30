@@ -452,6 +452,12 @@ theme_override_colors/font_color = Color(1, 1, 1, 0.8)
 text = "Not an un-splatted invader left in town — the park elders are delighted with their pigeon."
 horizontal_alignment = 1
 
+[node name="ContinueButton" type="Button" parent="GameOverScreen/Center/ScorePanel/Box"]
+unique_name_in_owner = true
+visible = false
+theme_override_font_sizes/font_size = 18
+text = "Keep playing (Esc)"
+
 [node name="AgainButton" type="Button" parent="GameOverScreen/Center/ScorePanel/Box"]
 unique_name_in_owner = true
 theme_override_font_sizes/font_size = 18
@@ -482,6 +488,7 @@ overlay_mode = true
 [connection signal="pressed" from="PauseMenu/Center/PausePanel/Box/MenuButton" to="PauseMenu" method="_on_menu_pressed"]
 [connection signal="pressed" from="PauseMenu/Center/PausePanel/Box/SettingsButton" to="PauseMenu" method="_on_settings_pressed"]
 [connection signal="pressed" from="PauseMenu/Center/PausePanel/Box/QuitButton" to="PauseMenu" method="_on_quit_pressed"]
+[connection signal="pressed" from="GameOverScreen/Center/ScorePanel/Box/ContinueButton" to="GameOverScreen" method="_on_continue_pressed"]
 [connection signal="pressed" from="GameOverScreen/Center/ScorePanel/Box/AgainButton" to="GameOverScreen" method="_on_again_pressed"]
 [connection signal="pressed" from="GameOverScreen/Center/ScorePanel/Box/MenuButton" to="GameOverScreen" method="_on_menu_pressed"]
 [connection signal="pause_requested" from="TouchControls" to="PauseMenu" method="toggle"]
