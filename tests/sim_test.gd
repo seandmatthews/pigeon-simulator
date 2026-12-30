@@ -146,7 +146,7 @@ var _splat_events: Array[Dictionary] = [] ## {target, velocity} per splatted hit
 var _tourist_relay: int = 0 ## tourist_splatted relays caught from the spawner under test (T-007).
 var _car_relay: int = 0 ## car_splatted relays caught from the spawner under test (T-008).
 var _score_events: Array[Dictionary] = [] ## hit_scored payloads caught from the Game autoload (T-009).
-var _crumb_favor_events: Array[int] = [] ## (T-114) crumb_favor relays caught from the spawner under test.
+var _crumb_favor_events: Array[Array] = [] ## [delta, cause] — (T-114) crumb_favor relays caught from the spawner under test.
 var _favor_delta_events: Array[int] = [] ## (T-115) favor_changed deltas caught from the Game autoload.
 var _favor_maxed_fires: int = 0 ## (T-115) favor_maxed emissions caught from the Game autoload — signal counters survive inside lambdas only as members.
 var _main_game: MainGame ## The real main.tscn instance the T-010 flow scenarios share.
@@ -436,6 +436,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_end_screens_tell_the_truth) ## T-346 — people and cars counted apart, an honest victory note, no HUD behind the screens.
 	await _run_scenario(_scenario_pigeon_map_shows_the_town) ## T-347 — streets, water, lots, legend, names by their dots, live updrafts.
 	await _run_scenario(_scenario_lot_cars_take_hits) ## T-282 — the lots' cars splat, honk and score; bounded favor, bounded cost.
+	await _run_scenario(_scenario_bad_hits_cost) ## T-285, T-153 — a superfan's hit pays no score, and every hit that costs favor says so first.
 	await _run_scenario(_scenario_people_near_the_bird) ## T-281 — people within reach wherever the bird is, never popping in view.
 	await _run_scenario(_scenario_updraft_despawn_cue) ## T-345 — updraft columns telegraph despawn via despawn_warn (0 -> 1 over WARN_SECONDS, 1 while fading, 0 on newborns) without breaking 12-column strength conservation.
 	await _run_scenario(_scenario_web_load_quick_wins) ## T-349 — web export strips editor-only MCP addon files, ambience loops stay <= 140 KB and loop cleanly, HTML preloads wasm/pck, and deploy precompresses static sidecars.
@@ -6968,7 +6969,7 @@ func _scenario_lunch_bench_crumbs_refill() -> void:
 	var bench_crumbs := 0
 	var spot_crumbs := 0
 	var favor_fired := false
-	spawner.crumb_favor.connect(func(_delta: int) -> void: favor_fired = true)
+	spawner.crumb_favor.connect(func(_delta: int, _cause: String) -> void: favor_fired = true)
 	## --- SEED: every bench keeps crumbs_per_bench free crumbs at its front --
 	## The bench records are PACK-LOCAL (the world's own local frame): the
 	## front-edge point converts once through `to_global`.
@@ -10118,6 +10119,9 @@ func _scenario_ames_economy_pins() -> void:
 	## cost out, tossing the crumbs in front of the seat.
 	Game.reset_run()
 	Game.add_favor(10) ## Above the 4-favor loaf price, below the ceiling.
+	var share_notes: Array[Array] = []
+	var on_noted := func(_favor: int, delta: int, cause: String) -> void: share_notes.append([delta, cause])
+	Game.favor_noted.connect(on_noted)
 	var campus: AmesPedZones.Zone = zones.zone("central_campus")
 	var share_ok := false
 	var share_elder: Elder = null
@@ -10150,7 +10154,9 @@ func _scenario_ames_economy_pins() -> void:
 		tossed_near = _hand_crumbs_near(bread, bench_xf.origin, 2.5) - pre_hand \
 				+ (bread.eaten_count - pre_eaten) ## Tossed = living near the
 				## bench + any the stationary pigeon already ate.
-		share_ok = share_ok and tossed_near == PIN_CRUMBS
+		share_ok = share_ok and tossed_near == PIN_CRUMBS \
+				and share_notes == [[-PIN_LOAF_COST * PIN_CRUMBS, "elders' share"]] ## (T-153)
+	Game.favor_noted.disconnect(on_noted)
 	Game.reset_run() ## The staged balance never leaks into later scenarios.
 	var tourists := TouristSpawner.new()
 	tourists.city = _city
@@ -23794,6 +23800,8 @@ func _scenario_favor_meter_names_the_ceiling() -> void:
 			and goal.get_theme_color("font_color").is_equal_approx(Color(1.0, 1.0, 1.0, 0.6)) ## Under the meter, same column, the caption fill.
 	Game.add_favor(6)
 	var gain_ok: bool = label.text == "Favor: %d / %d  (+6)" % [Game.favor, Game.favor_max]
+	Game.add_favor(6, "visitor") ## (T-153) A caller that says why gets it shown.
+	gain_ok = gain_ok and label.text == "Favor: %d / %d  (+6 visitor)" % [Game.favor, Game.favor_max]
 	Game.favor = -3 ## Staged directly — no emit — a zero add re-renders the rest form over it.
 	Game.add_favor(0)
 	var debt_ok: bool = label.text == "Favor: -3 / %d" % Game.favor_max
@@ -23838,7 +23846,9 @@ func _scenario_bread_steal_favor_deltas() -> void:
 	add_child(rig)
 	await _wait_frames(4)
 	_crumb_favor_events.clear()
-	rig.crumb_favor.connect(func(delta: int) -> void: _crumb_favor_events.append(delta))
+	rig.crumb_favor.connect(func(delta: int, cause: String) -> void: _crumb_favor_events.append([delta, cause]))
+	var table_steal := [Game.favor_steal_table, "table crumb"]
+	var tailgate_steal := [Game.favor_steal_visitor, "tailgate crumb"]
 	rig.crumb_favor.connect(Game.add_favor) ## The Main wiring, on the bare rig.
 	## Leg A — the TABLE steal through the real tabletop feed path.
 	var table_crumb: BreadCrumb = null
@@ -23886,7 +23896,7 @@ func _scenario_bread_steal_favor_deltas() -> void:
 			await get_tree().physics_frame
 			table_ok = not is_instance_valid(table_crumb) \
 					and Game.favor == Game.favor_steal_table \
-					and _crumb_favor_events == [Game.favor_steal_table]
+					and _crumb_favor_events == [table_steal]
 			if table_ok:
 				break
 		Input.action_release("pitch_up")
@@ -23901,7 +23911,7 @@ func _scenario_bread_steal_favor_deltas() -> void:
 	await _hold("pitch_up", 90) ## Waddle in (facing -Z, crumb ahead).
 	var steal_ok: bool = not is_instance_valid(steal_crumb) \
 			and Game.favor == favor_b + Game.favor_steal_visitor \
-			and _crumb_favor_events == [Game.favor_steal_table, Game.favor_steal_visitor]
+			and _crumb_favor_events == [table_steal, tailgate_steal]
 	## Leg C — the GROUND control: an ordinary crumb pays 0 and emits nothing.
 	var favor_c := Game.favor
 	var plain_crumb := rig.drop_crumb(_player.global_position \
@@ -23909,7 +23919,7 @@ func _scenario_bread_steal_favor_deltas() -> void:
 	await _hold("pitch_up", 90)
 	var plain_ok: bool = not is_instance_valid(plain_crumb) \
 			and Game.favor == favor_c \
-			and _crumb_favor_events == [Game.favor_steal_table, Game.favor_steal_visitor]
+			and _crumb_favor_events == [table_steal, tailgate_steal]
 	## (T-184 re-pin) Leg D — the real tailgate surface on the RESIDENT
 	## fleet: the pigeon parked over the `ames_parking_census` downtown
 	## anchor, and a CarSpawner rig through the graph populate stages the
@@ -27112,6 +27122,9 @@ func _scenario_combo_strip_reports_last_hit() -> void:
 	var staged_car: Car = (load("res://scenes/car.tscn") as PackedScene) \
 			.instantiate() as Car
 	var anchor: Vector3 = main_game.city.to_local(main_game.city.spawn_point)
+	tourist_a.citizen_class = CitizenClass.Kind.VISITOR ## Hits that cost favor read differently: `bad_hits_cost` has those.
+	tourist_b.citizen_class = CitizenClass.Kind.VISITOR
+	staged_car.citizen_class = CitizenClass.Kind.VISITOR
 	tourist_a.position = anchor + Vector3(6.0, 0.3, 0.0)
 	tourist_b.position = anchor + Vector3(-6.0, 0.3, 4.0)
 	staged_car.position = anchor + Vector3(0.0, 0.3, -8.0)
@@ -29686,7 +29699,8 @@ func _scenario_lot_cars_take_hits() -> void:
 			await get_tree().physics_frame
 			if Game.car_hits > hits_before:
 				break
-		if Game.car_hits != hits_before + 1 or Game.score <= score_before:
+		if Game.car_hits != hits_before + 1 \
+				or (Game.score > score_before) != Game.splat_scores(stock.kind_of(id)): ## (T-285)
 			bad.append("car %d: hits %d, score %d -> %d" % [id, Game.car_hits - hits_before,
 					score_before, Game.score])
 		elif main_game._last_hit_class != named:
@@ -29738,6 +29752,7 @@ func _scenario_lot_cars_take_hits() -> void:
 		bad.append("%d cars awake at once" % stock.awake_count())
 	if times.is_empty() or times[times.size() / 2] > SWAP_BUDGET_MS:
 		bad.append("a hit costs %s ms" % ("?" if times.is_empty() else str(times[times.size() / 2])))
+	Game.add_car_hit(Vector3.ZERO) ## The fiftieth may be a superfan's, whose hit shows no combo.
 	if Game.combo_multiplier() > Game.combo_max or not main_game.combo_strip.text.contains("×%d" % Game.combo_max):
 		bad.append("combo ×%d, strip '%s'" % [Game.combo_multiplier(), main_game.combo_strip.text])
 	## The bird leaves: they are scenery again, and still spent.
@@ -29748,6 +29763,91 @@ func _scenario_lot_cars_take_hits() -> void:
 	if not times.is_empty():
 		print("SIM DATA %s: a hit costs median %.2f ms, worst %.2f ms" % [S, times[times.size() / 2], times.back()])
 	_check(S, bad.is_empty(), "; ".join(bad))
+	Game.hunger.set_process(true)
+	Game.hunger.set_physics_process(true)
+	Game.hunger.player = null
+	Game.reset_run()
+	main_game.free()
+
+
+## (T-285, T-153) A mistake does not read as a prize. Through the real scene:
+## hitting a superfan or their car earns no score, does not lengthen the combo or
+## restart its clock, and opens with the favor it cost; hitting the same one
+## again does nothing and says so; a local still scores, after the cost, in red
+## even when the dive earned the bonus; the favor meter names each cause.
+func _scenario_bad_hits_cost() -> void:
+	const S := "bad_hits_cost"
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var bad := PackedStringArray()
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(24500.0, 0.0, 6500.0)
+	add_child(main_game)
+	await _wait_frames(4)
+	main_game.player.reset_flight(main_game.city.to_local(main_game.city.spawn_point) + Vector3(0.0, 60.0, 0.0))
+	Game.hunger.set_process(false)
+	Game.hunger.set_physics_process(false)
+	var staged := {}
+	for kind: CitizenClass.Kind in [CitizenClass.Kind.VISITOR, CitizenClass.Kind.SUPERFAN, CitizenClass.Kind.CIVILIAN]:
+		for vehicle: bool in [false, true]:
+			var body: Node3D = (load("res://scenes/car.tscn" if vehicle else "res://scenes/tourist.tscn") \
+					as PackedScene).instantiate()
+			body.set("citizen_class", kind)
+			body.position = main_game.position + Vector3(8.0 * staged.size(), 0.3, 0.0)
+			body.process_mode = Node.PROCESS_MODE_DISABLED
+			add_child(body)
+			if vehicle:
+				(body as Car).splatted.connect(main_game._on_car_splatted)
+			else:
+				(body as Tourist).splatted.connect(main_game._on_tourist_splatted)
+			staged["%s%s" % [CitizenClass.label(kind).to_lower(), " car" if vehicle else ""]] = body
+	var gain := MainGame.FAVOR_GAIN_COLOR
+	var loss := MainGame.FAVOR_LOSS_COLOR
+	var rest := main_game._combo_strip_rest_color
+	## who, dive bonus, points, favor, combo after, popup text, HUD text, HUD tint
+	var legs := [
+		["visitor", false, 100, 3, 1, "Visitor +100", "Visitor +100", gain],
+		["superfan", true, 0, -8, 1, "-8 favor · Superfan", "-8 favor · Superfan", loss],
+		["superfan", false, 0, 0, 1, "Superfan · no score", "Superfan · no score", rest],
+		["superfan car", false, 0, -8, 1, "-8 favor · Superfan car", "-8 favor · Superfan car", loss],
+		["civilian", true, 300, -1, 2, "-1 favor · Civilian +300 ×2 STYLE", "-1 favor · Civilian +300 ×2", loss],
+		["civilian car", false, 90, -2, 3, "-2 favor · Civilian car +90 ×3", "-2 favor · Civilian car +90 ×3", loss],
+	]
+	for leg: Array in legs:
+		var who: String = leg[0]
+		for popup in get_tree().get_nodes_in_group("score_popups"):
+			popup.free()
+		Game.favor = 50
+		Game._combo_idle = 5.0
+		Game._release_age = 999.0
+		if leg[1]:
+			Game.on_poop_released(Vector3(0.0, 3.0, 0.0), Vector3(0.0, 0.0, -18.0))
+		var score := Game.score
+		staged[who].on_splatted(Vector3.DOWN)
+		var popups := get_tree().get_nodes_in_group("score_popups")
+		var shown: ScorePopup = popups[0] if popups.size() == 1 else null
+		if Game.score - score != leg[2] or Game.favor - 50 != leg[3] or Game.combo_multiplier() != leg[4]:
+			bad.append("%s: score %+d, favor %+d, combo ×%d" % [who, Game.score - score,
+					Game.favor - 50, Game.combo_multiplier()])
+		if (Game._combo_idle == 0.0) != (leg[2] > 0):
+			bad.append("%s: the combo clock reads %.1f" % [who, Game._combo_idle])
+		if shown == null or shown.label.text != leg[5]:
+			bad.append("%s: %d popups, '%s'" % [who, popups.size(), shown.label.text if shown != null else ""])
+		elif (shown.label.modulate == loss) != (leg[3] < 0):
+			bad.append("%s: the popup is %s" % [who, shown.label.modulate])
+		if main_game.combo_strip.text != leg[6] or main_game._combo_strip_tint_shown != leg[7]:
+			bad.append("%s: the HUD says '%s' in %s" % [who, main_game.combo_strip.text, main_game._combo_strip_tint_shown])
+		if leg[3] != 0 and main_game.favor_label.text != "Favor: %d / %d  (%+d %s)" % [
+				50 + leg[3], Game.favor_max, leg[3], who]:
+			bad.append("%s: the meter says '%s'" % [who, main_game.favor_label.text])
+	if Game.tourist_hits != 4 or Game.car_hits != 2:
+		bad.append("%d people and %d cars counted" % [Game.tourist_hits, Game.car_hits])
+	main_game._process(MainGame.FAVOR_NOTE_SECONDS + 0.1)
+	if main_game.favor_label.text != "Favor: %d / %d" % [Game.favor, Game.favor_max]:
+		bad.append("the note stayed: '%s'" % main_game.favor_label.text)
+	_check(S, bad.is_empty(), "; ".join(bad))
+	for body: Node3D in staged.values():
+		body.free()
 	Game.hunger.set_process(true)
 	Game.hunger.set_physics_process(true)
 	Game.hunger.player = null

@@ -44,7 +44,7 @@ signal crumb_eaten(amount: float)
 ## crumbs); gutter and roof spice emit nothing. Main wires this into
 ## Game.add_favor — emit-and-listen, so bare harness rigs without Main stay
 ## favor-silent.
-signal crumb_favor(delta: int)
+signal crumb_favor(delta: int, cause: String)
 
 ## The class fill/spill order (T-112): tables first, then the ground, roofs
 ## last. `City.BreadKind` values — TABLE 1, GROUND 0, ROOF 2.
@@ -502,7 +502,8 @@ func _on_crumb_eaten(amount: float, crumb: BreadCrumb) -> void:
 	eaten_count += 1
 	crumb_eaten.emit(amount)
 	if crumb.favor_delta != 0: ## (T-114) Owned bread books its theft; bare bread stays silent.
-		crumb_favor.emit(crumb.favor_delta)
+		crumb_favor.emit(crumb.favor_delta, "table crumb" \
+				if crumb.favor_delta == Game.favor_steal_table else "tailgate crumb")
 
 
 ## Fisher–Yates, seeded — deterministic initial spread per city seed.

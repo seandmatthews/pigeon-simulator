@@ -59,6 +59,7 @@ inherits the bird's velocity, so aiming means leading the target. A reticle show
 | ------ | ------ |
 | Splat a person | 100 |
 | Splat a car | 30 |
+| Splat a superfan or their car | 0, and the combo neither grows nor restarts its clock |
 | Consecutive hits without landing | ×1 → ×2 → ×3 … up to ×10, ending on landing or after 20 s without a hit |
 | Hit from a fast, low dive | +50% |
 

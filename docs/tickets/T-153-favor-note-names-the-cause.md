@@ -1,6 +1,6 @@
 # T-153 — Attribute the favor delta to its cause
 
-- **Milestone:** Sweep backlog · **Status:** proposed · **Category:** ui-ux · **Value (1-5):** 3 · **Risk (1-5):** 2
+- **Milestone:** Sweep backlog · **Status:** done (owner look in PLAYTEST.md) · **Category:** ui-ux · **Value (1-5):** 3 · **Risk (1-5):** 2
 - **Depends on:** —
 - **Refs:** T-114 (the favor book, landed) · T-116 — `favor_meter_names_the_ceiling`
   owns this exact string, so the change is impossible to land silently ·
@@ -81,28 +81,28 @@ why.
 
 ## Acceptance criteria
 
-- [ ] (Gate 1b) In `splat_favor_follows_citizen_class`'s per-class rig legs
+- [x] (Gate 1b) In `splat_favor_follows_citizen_class`'s per-class rig legs
       (the real chain through Main), after each splat the label's note
       carries the cause word — `"visitor car"` on the parked-visitor leg,
       `"civilian"` on the civilian-tourist leg — and expires back to the
       byte-identical bare rest form (red-before: today's note is bare).
-- [ ] (Gate 1b) A causeful direct add (`Game.add_favor(6, "visitor")`)
+- [x] (Gate 1b) A causeful direct add (`Game.add_favor(6, "visitor")`)
       renders `"(+6 visitor)"` for the note window; a causeless add keeps
       the exact bare `"(+6)"` / `"(-1)"` forms pinned at
       `tests/sim_test.gd:9560` / `9366` / `9374` green untouched.
-- [ ] (Gate 1b) `bread_steal_favor_deltas`' captured events carry the
+- [x] (Gate 1b) `bread_steal_favor_deltas`' captured events carry the
       causes: the TABLE steal pairs −1 with `"table crumb"`, the tailgate
       drop pairs +1 with `"tailgate crumb"`, ordinary crumbs still emit
       nothing.
-- [ ] (Gate 1b) `elder_bread_gates_on_favor` gains a `favor_noted` listener:
+- [x] (Gate 1b) `elder_bread_gates_on_favor` gains a `favor_noted` listener:
       the unblocked share's own emission pairs the
       −(`elder_loaf_cost` × `crumbs_per_share`) delta with
       `"elders' share"` (the scenario's staged unblock add is causeless and
       filtered out).
-- [ ] `favor_changed`'s payload is unchanged — `main.gd:200` and the harness
+- [x] `favor_changed`'s payload is unchanged — `main.gd:200` and the harness
       lambda at `tests/sim_test.gd:9938-9940` green untouched
       (`favor_max_book_clamps_and_flushes` re-runs green).
-- [ ] `favor_meter_names_the_ceiling` green untouched: rest form, bare gain
+- [x] `favor_meter_names_the_ceiling` green untouched: rest form, bare gain
       form, debt form, restart form — the at-rest read did not move.
 
 ## Verification
@@ -115,3 +115,12 @@ chain, note-window expiry), `bread_steal_favor_deltas` (relay causes) and
 Gate 2 unaffected (no scoring/balance change — the deltas themselves move
 not at all). Gate 3: [screenshot] the note reads `"(-2 civilian car)"` mid-
 window in live play and the plain rest form after — owner eyes.
+
+## Record (2026-12-30, landed with T-285)
+
+- Built as designed: `favor_noted(favor, delta, cause)` beside the unchanged `favor_changed`. The
+  meter reads "Favor: 42 / 100  (-8 superfan)"; an unnamed change keeps the bare "(+6)".
+- `bad_hits_cost` checks the six splat causes and the return to the plain line through the real
+  scene; `bread_steal_favor_deltas`, `ames_economy_pins` (the elders' share) and
+  `favor_meter_names_the_ceiling` check the rest. They replace the scenarios named above, two of
+  which no longer exist, and the VERIFICATION.md rows, which that file no longer keeps.

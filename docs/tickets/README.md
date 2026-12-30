@@ -31,7 +31,7 @@ first, then the game itself, then the code. Severity: **A** broken or badly hurt
 | T-282 | [Thousands of parked cars ignore being pooped on](T-282-lot-cars-ignore-poop.md) | gameplay | A | T-182, T-208 | done (owner look in PLAYTEST.md) |
 | T-283 | [One parked car can be farmed forever, and combos never stop growing](T-283-score-farming-and-endless-combo.md) | gameplay | A | T-147, T-160 | proposed (combo cap landed with T-282) |
 | T-284 | [Favor and score reward different things, and elders tax you for bread](T-284-favor-and-score-pull-apart.md) | gameplay | B | T-281, T-282, T-283 | proposed |
-| T-285 | [Nothing in the town pushes back](T-285-nothing-pushes-back.md) | gameplay | B | T-281, T-284 | proposed |
+| T-285 | [Nothing in the town pushes back](T-285-nothing-pushes-back.md) | gameplay | B | T-281, T-284 | proposed (the loss is shown and unpaid) |
 | T-286 | [Shift is bound to a boost that does not exist](T-286-boost-does-nothing.md) | flight-control | C | — | proposed |
 | T-287 | [Split ames_world.gd: 10,509 lines doing a dozen jobs](T-287-split-ames-world.md) | code-optimization | B | T-271, T-272, T-280 | proposed |
 | T-288 | [Split sim_test.gd and stop pinning incidental numbers](T-288-split-sim-test-and-pins.md) | dev-tooling | B | — | proposed |
@@ -160,7 +160,7 @@ T-276, T-283 to T-286).
 | T-150 | [Soften the bead juice: dust billows, splat splash flattens](T-150-soften-bead-juice.md) | visual-design | 3 | 1 | proposed |
 | T-151 | [Name the class on every hit readout](T-151-hit-feedback-names-the-class.md) | ui-ux | 4 | 2 | done |
 | T-152 | [Teach the color code where the favor rule already lives](T-152-teach-the-color-code.md) | ui-ux | 3 | 1 | proposed |
-| T-153 | [Attribute the favor delta to its cause](T-153-favor-note-names-the-cause.md) | ui-ux | 3 | 2 | proposed |
+| T-153 | [Attribute the favor delta to its cause](T-153-favor-note-names-the-cause.md) | ui-ux | 3 | 2 | done (owner look in PLAYTEST.md) |
 | T-154 | [Retire the amber civilian shirt — the last gold hue-twin](T-154-retire-amber-civilian-shirt.md) | ui-ux | 3 | 2 | proposed |
 | T-155 | [Floor the skyline-ring haze: inner monoliths must read as backdrop](T-155-skyline-haze-floor.md) | visual-design | 4 | 1 | done |
 | T-156 | [Fog the far field into the sky-horizon color](T-156-far-field-fog.md) | visual-design | 3 | 2 | proposed |

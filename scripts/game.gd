@@ -22,6 +22,9 @@ signal hit_scored(points: int, multiplier: int, pos: Vector3, style: bool)
 ## autoload itself stays presentation-free — it only books and emits.
 signal favor_changed(favor: int, delta: int)
 
+## Fired with every `favor_changed`, naming the cause ("superfan car", "table
+## crumb"); "" when the caller gave none (T-153).
+signal favor_noted(favor: int, delta: int, cause: String)
 signal favor_maxed ## (T-115) Fired once, the moment favor first reaches favor_max.
 
 @export_group("Points")
@@ -391,16 +394,22 @@ func combo_multiplier() -> int:
 	return _streak
 
 
-## Scores a tourist splat at `pos` — the DESIGN skill shot, 100 base.
-func add_tourist_hit(pos: Vector3) -> int:
+## Whether a splat of this class earns score. A superfan's never does (T-285).
+func splat_scores(kind: CitizenClass.Kind) -> bool:
+	return kind != CitizenClass.Kind.SUPERFAN
+
+
+## Scores a tourist splat at `pos` — the DESIGN skill shot, 100 base. The hit
+## counts either way; with `scores` false it pays nothing.
+func add_tourist_hit(pos: Vector3, scores: bool = true) -> int:
 	tourist_hits += 1
-	return _register_hit(tourist_points, pos)
+	return _register_hit(tourist_points, pos) if scores else _register_unpaid_hit(pos)
 
 
 ## Scores a car splat at `pos` — the cheap target, 30 base.
-func add_car_hit(pos: Vector3) -> int:
+func add_car_hit(pos: Vector3, scores: bool = true) -> int:
 	car_hits += 1
-	return _register_hit(car_points, pos)
+	return _register_hit(car_points, pos) if scores else _register_unpaid_hit(pos)
 
 
 ## (T-115) Books a favor delta — negatives allowed, NO floor (debt stays legal,
@@ -412,10 +421,11 @@ func add_car_hit(pos: Vector3) -> int:
 ## ended — the victory path pays the flush the hunger path pays in _ready's
 ## hunger.game_over wiring) and fires favor_maxed exactly once per run; Main
 ## listens and ends the run. The autoload stays presentation-free.
-func add_favor(delta: int) -> void:
+func add_favor(delta: int, cause: String = "") -> void:
 	var before := favor
 	favor = mini(favor + delta, favor_max)
 	favor_changed.emit(favor, favor - before)
+	favor_noted.emit(favor, favor - before, cause)
 	if favor >= favor_max and not favor_maxed_emitted:
 		favor_maxed_emitted = true
 		_flush_high_score()
@@ -427,7 +437,7 @@ func add_favor(delta: int) -> void:
 ## same on foot or on wheels. Books through add_favor and returns the delta.
 func splat_favor(kind: CitizenClass.Kind, vehicle: bool) -> int:
 	var delta := splat_favor_delta(kind, vehicle)
-	add_favor(delta)
+	add_favor(delta, CitizenClass.label(kind).to_lower() + (" car" if vehicle else ""))
 	return delta
 
 
@@ -518,6 +528,14 @@ func _register_hit(base_points: int, pos: Vector3) -> int:
 			_high_score_dirty = true
 	hit_scored.emit(points, combo_multiplier(), pos, style)
 	return points
+
+
+## A hit that pays nothing (T-285). It still fires `hit_scored`, with 0 points, so
+## the player gets an answer. It neither lengthens the chain nor restarts its
+## clock, because both would be worth score on the next hit.
+func _register_unpaid_hit(pos: Vector3) -> int:
+	hit_scored.emit(0, combo_multiplier(), pos, false)
+	return 0
 
 
 ## The +50% style bonus: the hit came from a poop released during a fast, low

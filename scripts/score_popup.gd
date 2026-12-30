@@ -34,6 +34,7 @@ var _multiplier: int = 1
 var _pos: Vector3 = Vector3.ZERO
 var _style: bool = false ## (T-038) The fast/low dive bonus applied to this hit.
 var _prefix: String = "" ## (T-151) The class word prepended verbatim ("" = bare legacy form).
+var _loss: bool = false ## The hit cost favor, so its red beats the STYLE gold.
 var _tint: Color = Color(1.0, 1.0, 1.0, 1.0) ## (T-151) The favor tint (white = no claim).
 
 
@@ -44,8 +45,11 @@ var _tint: Color = Color(1.0, 1.0, 1.0, 1.0) ## (T-151) The favor tint (white = 
 ## VERBATIM — the caller carries any trailing space, so the empty default
 ## keeps every legacy form byte-identical ("+150", "+150 ×2", "+150 STYLE",
 ## "+150 ×2 STYLE"); the popup says nothing beyond the word it is handed.
+## A hit worth no points is the prefix alone, never "+0".
 static func format_text(points: int, multiplier: int, style: bool = false,
 		prefix: String = "") -> String:
+	if points <= 0:
+		return prefix.strip_edges()
 	var tag := " STYLE" if style else ""
 	if multiplier > 1:
 		return "%s+%d ×%d%s" % [prefix, points, multiplier, tag]
@@ -56,22 +60,24 @@ static func format_text(points: int, multiplier: int, style: bool = false,
 ## (T-151) `tint` rides the same hit — the favor gold/red Main composes from
 ## the stashed delta; the no-op white default keeps every un-claimed popup
 ## rendering exactly as before, and a styled hit keeps its STYLE gold over
-## any favor tint.
+## the favor tint, unless the hit was a `loss`: a mistake never shines.
 func setup(points: int, multiplier: int, pos: Vector3, style: bool = false,
-		prefix: String = "", tint: Color = Color(1.0, 1.0, 1.0, 1.0)) -> void:
+		prefix: String = "", tint: Color = Color(1.0, 1.0, 1.0, 1.0),
+		loss: bool = false) -> void:
 	_points = points
 	_multiplier = multiplier
 	_pos = pos
 	_style = style
 	_prefix = prefix
 	_tint = tint
+	_loss = loss
 
 
 func _ready() -> void:
 	add_to_group("score_popups") ## The restart flow (T-010) clears popups mid-float.
 	global_position = _pos
 	label.text = format_text(_points, _multiplier, _style, _prefix)
-	if _style:
+	if _style and not _loss:
 		## (T-038) Tint the RGB only — the fade below owns the alpha channel.
 		label.modulate = STYLE_COLOR
 	else:

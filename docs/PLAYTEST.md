@@ -40,6 +40,7 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-281 — fly campus → stadium → S Duff → north side: is there usually somebody to aim at, and do you ever see a person appear?
 - [ ] T-116 — the favor meter and win rule read at a glance.
 - [ ] T-151, T-158 — gold means visitor and red means civilian, on the reticle, the popups and the game-over split.
+- [ ] T-285, T-153 — splat a local and a superfan: is it plain at once that it cost you, how much and why?
 - [ ] T-246 — the poop-ready keycap: lit and cooling tell apart at a glance.
 - [ ] T-260 — hands off from spawn, the bread pointer leads to a crumb; past the edge it says "city", and back.
 - [ ] T-221 — with the map open (Tab), a new player can point at the nearest elder park.

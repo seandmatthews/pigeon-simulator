@@ -319,7 +319,7 @@ func _share() -> void:
 		push_warning("Elder has no BreadSpawner — the shared bread is lost.")
 		shared.emit(self, 0)
 		return
-	Game.add_favor(-Game.elder_loaf_cost * crumbs_per_share) ## (T-114) The spend.
+	Game.add_favor(-Game.elder_loaf_cost * crumbs_per_share, "elders' share") ## (T-114) The spend.
 	var forward := -global_transform.basis.z
 	forward.y = 0.0
 	forward = forward.normalized()

@@ -291,7 +291,7 @@ func _ready() -> void:
 	bread_spawner.crumb_eaten.connect(Game.hunger.eat)
 	bread_spawner.crumb_eaten.connect(player.peck) ## Every swallowed crumb plays the eat peck (T-011).
 	bread_spawner.crumb_favor.connect(Game.add_favor) ## (T-114) Owned bread books its theft.
-	Game.favor_changed.connect(_on_favor_changed) ## (T-114) The HUD favor meter.
+	Game.favor_noted.connect(_on_favor_noted) ## (T-114) The HUD favor meter.
 	tourist_spawner.tourist_splatted.connect(_on_tourist_splatted)
 	car_spawner.car_splatted.connect(_on_car_splatted)
 	Game.hit_scored.connect(_on_hit_scored)
@@ -1221,7 +1221,7 @@ func _on_tourist_splatted(tourist: Tourist) -> void:
 	_last_hit_favor_delta = Game.splat_favor_delta(tourist.citizen_class, false) \
 			if books_favor else 0
 	_spawn_hit_marker(tourist) ## The ring marks WHICH body took the hit (T-040).
-	Game.add_tourist_hit(tourist.global_position)
+	Game.add_tourist_hit(tourist.global_position, Game.splat_scores(tourist.citizen_class))
 	if books_favor:
 		_last_hit_favor_delta = Game.splat_favor(tourist.citizen_class, false)
 
@@ -1247,7 +1247,7 @@ func _on_car_splatted(car: Car) -> void:
 	_last_hit_favor_delta = Game.splat_favor_delta(car.citizen_class, true) \
 			if books_favor else 0
 	_spawn_hit_marker(car) ## The ring marks WHICH body took the hit (T-040).
-	Game.add_car_hit(car.global_position)
+	Game.add_car_hit(car.global_position, Game.splat_scores(car.citizen_class))
 	if books_favor:
 		_last_hit_favor_delta = Game.splat_favor(car.citizen_class, true)
 
@@ -1273,9 +1273,15 @@ func _spawn_hit_marker(target: Node3D) -> void:
 ## payload, so the class comes from the stash the splat handlers set; an
 ## empty kind — the synthetic Game.add_tourist_hit / add_car_hit entries —
 ## composes the bare legacy form claiming no class and no tint. A styled
-## popup keeps its STYLE gold (score_popup.gd wins over the favor tint).
+## popup keeps its STYLE gold over the gain tint. A hit that cost favor opens
+## with the cost and stays red: "-1 favor · Civilian +100", and for a superfan,
+## who pays no score at all, "-8 favor · Superfan" (T-285).
 func _on_hit_scored(points: int, multiplier: int, pos: Vector3, style: bool) -> void:
 	var prefix := _last_hit_class_prefix()
+	if _last_hit_favor_delta < 0:
+		prefix = "%d favor · %s" % [_last_hit_favor_delta, prefix]
+	elif points <= 0:
+		prefix += "· no score"
 	var popup_tint := Color(1.0, 1.0, 1.0, 1.0)
 	var strip_tint := _combo_strip_rest_color
 	if _last_hit_favor_delta > 0:
@@ -1285,12 +1291,10 @@ func _on_hit_scored(points: int, multiplier: int, pos: Vector3, style: bool) -> 
 		popup_tint = FAVOR_LOSS_COLOR
 		strip_tint = FAVOR_LOSS_COLOR
 	var popup: ScorePopup = SCORE_POPUP_SCENE.instantiate()
-	popup.setup(points, multiplier, pos, style, prefix, popup_tint)
+	popup.setup(points, multiplier, pos, style, prefix, popup_tint, _last_hit_favor_delta < 0)
 	add_child(popup)
 	player.chase_camera.add_shake(hit_shake)
-	combo_strip.text = "%s+%d" % [prefix, points]
-	if multiplier >= 2:
-		combo_strip.text += " ×%d" % multiplier
+	combo_strip.text = ScorePopup.format_text(points, multiplier, false, prefix)
 	_combo_strip_left = combo_strip_seconds
 	_show_strip_tint(strip_tint)
 
@@ -1318,16 +1322,16 @@ func _show_strip_tint(tint: Color) -> void:
 		combo_strip.add_theme_color_override("font_color", tint)
 
 
-## (T-114) The favor meter's driver: every `Game.favor_changed` re-writes the
+## (T-114) The favor meter's driver: every `Game.favor_noted` re-writes the
 ## label — rest text is the signed balance against the elders' ceiling
 ## (T-116: "Favor: <n> / <favor_max>", interpolated from the export so a
 ## retune re-labels itself), and a non-zero delta appends the
-## note ("Favor: <n> / <favor_max>  (<+d>)"), tints the row (gold gains, red
+## note ("Favor: <n> / <favor_max>  (<+d> <cause>)", T-153), tints the row (gold gains, red
 ## losses) and arms the 2.5 s game-time expiry that `_process` clears back to
 ## rest. Both writes are guarded (the T-055 write-only-on-change rule): idle
 ## frames touch nothing. The autoload books; this renders.
-func _on_favor_changed(favor: int, delta: int) -> void:
-	_show_favor(favor, delta)
+func _on_favor_noted(favor: int, delta: int, cause: String) -> void:
+	_show_favor(favor, delta, cause)
 	if delta != 0:
 		_favor_note_left = FAVOR_NOTE_SECONDS ## A fresh change restarts the window.
 
@@ -1335,10 +1339,10 @@ func _on_favor_changed(favor: int, delta: int) -> void:
 ## (T-114) Composes and writes the favor row — guarded text, guarded tint.
 ## delta 0 is the at-rest form: balance against the T-115 ceiling, the
 ## column's scene fill. Debt still reads — the T-114 no-floor lock shown.
-func _show_favor(favor: int, delta: int) -> void:
+func _show_favor(favor: int, delta: int, cause: String = "") -> void:
 	var text := "Favor: %d / %d" % [favor, Game.favor_max]
 	if delta != 0:
-		text += "  (%+d)" % delta
+		text += "  (%s)" % ("%+d %s" % [delta, cause]).strip_edges()
 	if favor_label.text != text:
 		favor_label.text = text
 	var tint := FAVOR_REST_COLOR
