@@ -41,7 +41,7 @@ A Gate 1b scenario drops on scenery cars in three lots; a pilot run at the stadi
 - The reticle names the class, in a neutral colour once the hit would move no favor.
 - **Favor limit, confirmed by the owner 2026-12-30:** two visitor cars per lot pay favor per run
   (`Game.lot_visitor_payouts`); the rest only score. Locals and superfans always cost favor.
-- The ×10 combo cap agreed in T-283 went in with this, since a full lot would otherwise pay
+- The ×10 combo cap agreed in T-283 went in with this (owner confirmed 2026-12-30), since a full lot would otherwise pay
   without end. The HUD shows "(max)".
 
 Requirements that changed, with their checks: the `LotCabins` family is gone (one mesh per car);

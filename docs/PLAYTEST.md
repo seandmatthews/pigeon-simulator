@@ -36,7 +36,7 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 ## Goal and HUD
 
 - [ ] T-115 — the victory: warm and silly, arrives without lag, takes about 6–8 minutes of hunting.
-- [ ] T-282 — carpet-bomb the stadium lot from `1095,14,1230,0`: is it fun, and does a ×10 combo feel fair?
+- [ ] T-282 — carpet-bomb the stadium lot from `1095,14,1230,0`: is it fun?
 - [ ] T-281 — fly campus → stadium → S Duff → north side: is there usually somebody to aim at, and do you ever see a person appear?
 - [ ] T-116 — the favor meter and win rule read at a glance.
 - [ ] T-151, T-158 — gold means visitor and red means civilian, on the reticle, the popups and the game-over split.
