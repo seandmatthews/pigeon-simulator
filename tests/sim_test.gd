@@ -435,6 +435,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_continue_after_victory) ## T-344 — victory screen's "Keep playing (Esc)" resumes the run in place, never re-triggers victory, and still allows later starvation and clean restart.
 	await _run_scenario(_scenario_end_screens_tell_the_truth) ## T-346 — people and cars counted apart, an honest victory note, no HUD behind the screens.
 	await _run_scenario(_scenario_pigeon_map_shows_the_town) ## T-347 — streets, water, lots, legend, names by their dots, live updrafts.
+	await _run_scenario(_scenario_lot_cars_take_hits) ## T-282 — the lots' cars splat, honk and score; bounded favor, bounded cost.
 	await _run_scenario(_scenario_updraft_despawn_cue) ## T-345 — updraft columns telegraph despawn via despawn_warn (0 -> 1 over WARN_SECONDS, 1 while fading, 0 on newborns) without breaking 12-column strength conservation.
 	await _run_scenario(_scenario_streamed_chunks_unload) ## T-328 — the web build drops far chunks and takes them back unchanged.
 	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
@@ -3577,12 +3578,11 @@ func _scenario_static_prop_collision() -> void:
 		wishes.append({"name": "lot_car", "xfs": [stall],
 				"face": AmesParking.DRESS_BODY_SIZE.z * 0.5,
 				"lift": 0.5, "axis": "z"})
-		## (T-243 round 1) The cabin's own box: probed at cabin height (1.7,
-		## inside its 1.45..2.00 span) the first answer is the cabin face at
-		## 1.0 — the body box sits below the probe there.
+		## (T-243 round 1) The cabin's own box, probed at its middle: the body
+		## box sits below the probe there.
 		wishes.append({"name": "lot_cabin", "xfs": [stall],
 				"face": AmesParking.DRESS_CABIN_SIZE.z * 0.5,
-				"lift": 1.7, "axis": "z"})
+				"lift": AmesParking.DRESS_CABIN_CY, "axis": "z"})
 	## The tailgate samples ride the SITE BASES (the solid record's own
 	## transforms — the render queues carry canopy/table-top origins well
 	## above the ground, and the corridor math needs the base).
@@ -9682,15 +9682,10 @@ func _scenario_ames_parking_census() -> void:
 			and gap_total > 0 and gap_total < kept_total
 	var park_root := _city.get_node_or_null("Parking")
 	var body_nodes := _family_mm_nodes(park_root, "LotBodies")
-	var cabin_nodes := _family_mm_nodes(park_root, "LotCabins")
 	var body_count := 0
 	for bn: MultiMeshInstance3D in body_nodes:
 		body_count += bn.multimesh.instance_count
-	var cabin_count := 0
-	for cn: MultiMeshInstance3D in cabin_nodes:
-		cabin_count += cn.multimesh.instance_count
-	dress_ok = dress_ok and not body_nodes.is_empty() and not cabin_nodes.is_empty() \
-			and body_count == kept_total and cabin_count == kept_total
+	dress_ok = dress_ok and not body_nodes.is_empty() and body_count == kept_total
 	## (d1) The downtown leg: the live fleet on the census curbs — the pigeon
 	## parked over Main Street, the spawner re-targets the parked fleet onto
 	## curb-marked runs ONLY (no dressed lot is within the staging reach) and
@@ -10349,8 +10344,12 @@ func _scenario_ames_economy_pins() -> void:
 	pace_spawner.name = "CarSpawner_economy_pace"
 	add_child(pace_spawner)
 	await _wait_frames(3)
+	## (T-282) The second drop may land on a neighbour in the same lot, which
+	## is a target now too; each window's favor must be exactly its hits' worth.
+	var hit_worth: Array[int] = [0]
 	pace_spawner.car_splatted.connect(func(car: Car) -> void:
-		Game.splat_favor(car.citizen_class, true))
+		if not car.splatted_once:
+			hit_worth[0] += Game.splat_favor(car.citizen_class, true))
 	var fleet_park := pace_spawner.living_cars()
 	var visitors: Array[Car] = []
 	for car: Car in fleet_park:
@@ -10383,6 +10382,7 @@ func _scenario_ames_economy_pins() -> void:
 		await _wait_frames(120)  ## full flap rest + landing settle
 		var target_before: bool = target.splatted_once
 		var favor_before_pace: int = Game.favor
+		hit_worth[0] = 0
 		var t0_frames := Engine.get_physics_frames()
 		Input.action_press("flap")
 		await _wait_frames(2)
@@ -10412,7 +10412,8 @@ func _scenario_ames_economy_pins() -> void:
 				break
 		var window_delta: int = Game.favor - favor_before_pace
 		var booked_ok: bool = target.splatted_once and not target_before \
-				and dt_frames > 0 and window_delta == Game.favor_visitor_car_splat
+				and dt_frames > 0 and window_delta == hit_worth[0] \
+				and window_delta >= Game.favor_visitor_car_splat
 		pace_ok = pace_ok and booked_ok
 		if dt_frames > 0:
 			pace_dts.append(float(dt_frames) / 60.0)
@@ -24076,8 +24077,8 @@ func _scenario_high_score_persists() -> void:
 ## dirty flag — and the game-over flush (Game connects its own
 ## hunger.game_over to _flush_high_score in _ready) writes the file once more
 ## with the final score. The series runs on 20 bare add_tourist_hit calls,
-## which escalate the combo (points 100×1 … 100×20, cumulative score 21,000 at
-## hit 20); no landing or release is staged, so _release_age stays stale and
+## which escalate the combo to its ×10 cap (points 100×1 … 100×10, then ten
+## more at 1,000: 15,500 at hit 20); no landing or release is staged, so _release_age stays stale and
 ## the style gate cannot contaminate the series. Hit 1 scores 100 — not > the
 ## planted record, so no beat and no save; hit 2 is the FIRST beat (file = 300).
 ## The file is read back through an independent ConfigFile — never through
@@ -24095,13 +24096,13 @@ func _scenario_highscore_save_throttled() -> void:
 		Game.add_tourist_hit(Vector3.ZERO)
 	var file_at_beat: int = _read_sim_high()
 	var beat_ok := Game._save_count == saves_before + 1 \
-			and Game.score == 21000 and Game.high_score == 21000 \
+			and Game.score == 15500 and Game.high_score == 15500 \
 			and file_at_beat == 300 ## The file holds the FIRST-beat score, not the final one.
 	Game.hunger.game_over.emit() ## The game-over flush — exactly one more disk write.
 	var file_at_flush: int = _read_sim_high()
 	var flush_ok := Game._save_count == saves_before + 2 \
-			and Game.high_score == 21000 \
-			and file_at_flush == 21000 ## The flush wrote the final score.
+			and Game.high_score == 15500 \
+			and file_at_flush == 15500 ## The flush wrote the final score.
 	_check("highscore_save_throttled", beat_ok and flush_ok,
 			"beat=%s flush=%s saves %d→%d score %d high %d file_beat %d file_flush %d" % [
 					beat_ok, flush_ok, saves_before, Game._save_count,
@@ -29622,6 +29623,127 @@ func _scenario_pigeon_map_shows_the_town() -> void:
 	_restore_window_size(prev_size)
 	await _wait_frames(1)
 	_map_rig_free(main_game)
+
+
+## (T-282) The lots' cars are targets. A real drop on one in each of three lots
+## splats, honks and scores as the class the reticle named; fifty different
+## cars cost a bounded pool and no hitch; a lot's visitors pay favor only so
+## often; and a restart puts every car back.
+func _scenario_lot_cars_take_hits() -> void:
+	const S := "lot_cars_take_hits"
+	const SWAP_BUDGET_MS := 8.0 ## Half a frame at 60 fps, for the median hit.
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var bad := PackedStringArray()
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(20500.0, 0.0, 6500.0)
+	add_child(main_game)
+	await _wait_frames(4)
+	var world: AmesWorld = main_game.city
+	var stock := world.lot_cars
+	var reticle: PoopReticle = main_game.poop_reticle
+	Game.hunger.set_process(false)
+	Game.hunger.set_physics_process(false)
+	if stock.count() != world._lot_body_xfs.size():
+		bad.append("%d targets for %d drawn cars" % [stock.count(), world._lot_body_xfs.size()])
+	## The three lots: the first with a car in the tailgate zone and two outside it.
+	var picks: Array[int] = []
+	var seen := {}
+	for id: int in stock.count():
+		var lot: AmesParking.Lot = world.parking.lots[stock.lot_of(id)]
+		if seen.has(stock.lot_of(id)) or (lot.in_tailgate and seen.values().has(true)) \
+				or (not lot.in_tailgate and seen.values().count(false) >= 2):
+			continue
+		seen[stock.lot_of(id)] = lot.in_tailgate
+		picks.append(id)
+	if picks.size() != 3:
+		bad.append("only %d lots to test" % picks.size())
+	for id: int in picks:
+		var place := stock.place_of(id)
+		var hits_before := Game.car_hits
+		var score_before := Game.score
+		var honks := int(Sfx.played_counts.get("honk", 0))
+		reticle.global_position = place.origin + Vector3.UP * 1.3
+		reticle._query_tell()
+		var named := reticle._tell_class
+		if named != stock.kind_of(id):
+			bad.append("car %d: the reticle says %d, it is %d" % [id, named, stock.kind_of(id)])
+		main_game.player.reset_flight(main_game.to_local(place.origin + Vector3.UP * 40.0))
+		var drop: Poop = main_game.player.poop_scene.instantiate()
+		drop.water_world = world
+		main_game.add_child(drop)
+		drop.global_position = place.origin + Vector3.UP * 6.0
+		for _i: int in 120:
+			await get_tree().physics_frame
+			if Game.car_hits > hits_before:
+				break
+		if Game.car_hits != hits_before + 1 or Game.score <= score_before:
+			bad.append("car %d: hits %d, score %d -> %d" % [id, Game.car_hits - hits_before,
+					score_before, Game.score])
+		elif main_game._last_hit_class != named:
+			bad.append("car %d: named %d, booked %d" % [id, named, main_game._last_hit_class])
+		await _wait_frames(30)
+		if int(Sfx.played_counts.get("honk", 0)) <= honks:
+			bad.append("car %d never honked" % id)
+	## Fifty cars of one lot, three of them hit twice.
+	main_game.restart_run()
+	await _wait_frames(2)
+	if stock.awake_count() != 0:
+		bad.append("%d cars still awake after a restart" % stock.awake_count())
+	var by_lot := {}
+	for id: int in stock.count():
+		var ids: Array = by_lot.get_or_add(stock.lot_of(id), [])
+		ids.append(id)
+	var crowd: Array = []
+	for ids: Array in by_lot.values():
+		if ids.size() > crowd.size():
+			crowd = ids
+	var times: Array[float] = []
+	var visitors_paid := 0
+	for k: int in 50:
+		var id: int = crowd[k]
+		Game.favor = 20
+		var pays := stock.pays_favor(id)
+		var t0 := Time.get_ticks_usec()
+		var top := stock.place_of(id).origin + Vector3.UP * 3.0
+		var met := stock.hit_between(top, top - Vector3.UP * 3.0)
+		if int(met.get("id", -1)) != id:
+			bad.append("car %d: a straight drop met %s" % [id, str(met.get("id", "nothing"))])
+			continue
+		stock.wake(id).on_splatted(Vector3.DOWN)
+		times.append(float(Time.get_ticks_usec() - t0) / 1000.0)
+		if (Game.favor != 20) != pays:
+			bad.append("car %d: pays=%s, favor moved %d" % [id, pays, Game.favor - 20])
+		if Game.favor > 20:
+			visitors_paid += 1
+		if stock.pays_favor(id):
+			bad.append("car %d would pay twice" % id)
+		if k % 5 == 0:
+			await get_tree().physics_frame
+	times.sort()
+	if Game.car_hits != 50:
+		bad.append("50 cars booked %d hits" % Game.car_hits)
+	if visitors_paid != Game.lot_visitor_payouts:
+		bad.append("one lot paid favor for %d visitors, want %d" % [visitors_paid, Game.lot_visitor_payouts])
+	if stock.awake_count() > AmesLotCars.AWAKE_MAX:
+		bad.append("%d cars awake at once" % stock.awake_count())
+	if times.is_empty() or times[times.size() / 2] > SWAP_BUDGET_MS:
+		bad.append("a hit costs %s ms" % ("?" if times.is_empty() else str(times[times.size() / 2])))
+	if Game.combo_multiplier() > Game.combo_max or not main_game.combo_strip.text.contains("×%d" % Game.combo_max):
+		bad.append("combo ×%d, strip '%s'" % [Game.combo_multiplier(), main_game.combo_strip.text])
+	## The bird leaves: they are scenery again, and still spent.
+	main_game.player.reset_flight(main_game.to_local(world.spawn_point + Vector3.UP * 60.0))
+	await _wait_frames(45)
+	if stock.awake_count() != 0 or stock.pays_favor(crowd[0]):
+		bad.append("after the bird left: %d awake, first car pays=%s" % [stock.awake_count(), stock.pays_favor(crowd[0])])
+	if not times.is_empty():
+		print("SIM DATA %s: a hit costs median %.2f ms, worst %.2f ms" % [S, times[times.size() / 2], times.back()])
+	_check(S, bad.is_empty(), "; ".join(bad))
+	Game.hunger.set_process(true)
+	Game.hunger.set_physics_process(true)
+	Game.hunger.player = null
+	Game.reset_run()
+	main_game.free()
 
 
 ## (T-344) Keep playing after winning: victory shows ContinueButton, Esc / button

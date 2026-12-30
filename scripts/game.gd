@@ -30,7 +30,7 @@ signal favor_maxed ## (T-115) Fired once, the moment favor first reaches favor_m
 
 @export_group("Combo")
 @export var combo_window: float = 20.0 ## Seconds without a hit that end the chain.
-@export var combo_max: int = 0 ## Multiplier cap; 0 = escalates forever.
+@export var combo_max: int = 10 ## Multiplier cap (T-283: a full lot of cars would otherwise pay without end); 0 = escalates forever.
 
 @export_group("Style bonus")
 @export var style_bonus_fraction: float = 0.5 ## +50% for a fast/low dive hit (DESIGN table).
@@ -47,6 +47,7 @@ signal favor_maxed ## (T-115) Fired once, the moment favor first reaches favor_m
 @export var favor_superfan_splat: int = -8 ## The rare loyalist — costs a lot, pedestrian or car.
 @export var favor_steal_table: int = -1 ## Stealing a café tabletop crumb (civilians' bread).
 @export var favor_steal_visitor: int = 1 ## Stealing a tailgate crumb (visitors' bread).
+@export var lot_visitor_payouts: int = 2 ## (T-282) Visitor cars that pay favor in one parking lot, per run; the rest there only score.
 @export var elder_loaf_cost: int = 2 ## Favor per crumb the elders share (a 2-crumb share spends 4).
 
 ## Where the high score persists. Sim scenarios redirect it so test runs never

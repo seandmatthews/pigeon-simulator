@@ -232,6 +232,7 @@ var _tailgate_crumb: BreadCrumb = null
 ## of a pigeon waddling the road edge. Derived from the car's own transform
 ## at drop time: zero RNG on any stream.
 const TAILGATE_CRUMB_OFFSET := Vector3(1.4, 0.06, 0.75)
+var flies_flag: bool = true ## False for a lot car woken by a hit (T-282): no flag pops up with the splat.
 var pace: float = 1.0 ## Per-car speed factor (0.9–1.15) so traffic spreads out.
 ## Honks taken so far — evidence for tests and the autoplay DONE line. The
 ## spawner's `honk_count` stays splat-relay-only: patience honks ride HERE
@@ -422,7 +423,7 @@ func _ready() -> void:
 	_body_mesh.material_override = mat
 	_seat_blinkers() ## (T-162) The lenses sit on the paint body — derived from the mesh.
 	_face_wheels_outboard() ## (T-256) The right pair faces its hub end outboard.
-	match citizen_class:
+	match citizen_class if flies_flag else CitizenClass.Kind.CIVILIAN:
 		CitizenClass.Kind.VISITOR:
 			_show_flag(CitizenClass.VISITOR_BLACK \
 					if body_color.is_equal_approx(CitizenClass.TEAM_GOLD) \
@@ -473,6 +474,13 @@ func _nearest_car_gap(except_id: int = 0) -> float:
 				other.global_position.z - global_position.z).length()
 		best = minf(best, d)
 	return best
+
+
+## (T-282) Gives a pooled lot car its next life's paint and class.
+func repaint(color: Color, kind: CitizenClass.Kind) -> void:
+	body_color = color
+	citizen_class = kind
+	(_body_mesh.material_override as StandardMaterial3D).albedo_color = color
 
 
 ## Raises the tailgate flag (T-113) and paints the banner in the pairing

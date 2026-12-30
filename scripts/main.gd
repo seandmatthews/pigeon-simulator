@@ -887,6 +887,8 @@ func _signal_web_ready() -> void:
 func _process(delta: float) -> void:
 	var combo := Game.combo_multiplier()
 	var combo_text := ("    ×%d combo" % combo) if combo >= 2 else ""
+	if Game.combo_max > 0 and combo >= Game.combo_max:
+		combo_text += " (max)"
 	## (T-055) The content moves at human pace (score, combo, rounded hunger %),
 	## so the label write happens only on change — the composition stays local.
 	var stats := "Score: %d%s    Hunger: %d%%" % [

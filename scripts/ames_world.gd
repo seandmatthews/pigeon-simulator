@@ -877,8 +877,8 @@ func generate_step_ground(new_seed: int = seed_value, force_rebuild: bool = fals
 	_corner_lamp_xfs = []
 	_bench_seat_xfs = [] ## (T-181) The zone-bench queues rebuild with the world.
 	_bench_leg_xfs = []
-	_lot_body_xfs = [] ## (T-182) The lot-dressing queues rebuild with the world.
-	_lot_cabin_xfs = []
+	_lot_body_xfs = [] ## (T-182) The lot-dressing queue rebuilds with the world.
+	lot_cars = null
 	_pale_edge_xfs = [] ## (T-185) The lake-dress queues and swan staging rebuild.
 	_reed_xfs = []
 	swan_circuit = PackedVector3Array()
@@ -1446,12 +1446,14 @@ var _corner_lamp_xfs: Array[Transform3D] = []
 var _bench_seat_xfs: Array[Transform3D] = []
 var _bench_leg_xfs: Array[Transform3D] = []
 
-## (T-182) The lot-dressing transform queues (the same retention law): one
-## body and one cabin transform per dressed stall, pack-local converted to
+## (T-182) The lot-dressing transform queue (the same retention law): one
+## transform per dressed stall, pack-local converted to
 ## WORLD-LOCAL (the stalls are pack-local; the world node IS the pack frame,
 ## so the conversion is identity here — retained for the gate's read anyway).
 var _lot_body_xfs: Array[Transform3D] = []
-var _lot_cabin_xfs: Array[Transform3D] = []
+## (T-282) The same cars as targets: the drop and the reticle ask it what they
+## meet. null on a world without parking.
+var lot_cars: AmesLotCars = null
 
 
 func _process(delta: float) -> void:
@@ -2583,17 +2585,16 @@ func _build_lunch_crumb_spots() -> void:
 
 ## Builds the parking system (after the graph and the zones — the curb
 ## marking walks its runs, the dressing guards use the ground query) and
-## spawns the big-lot dressing rows: one body + one cabin box per kept
-## stall, palette-cycled like the real fleet's civilians, under `Parking/`.
+## spawns the big-lot dressing rows: one low-poly car per kept stall, painted
+## in the real fleet's classes, under `Parking/` (`AmesLotCars`, T-282).
 ## The RENDER stayed visual-only through T-249; since T-243 the lot CARS are
 ## solid to the bird — one flora-layer StaticBody per lot, TWO boxes per kept
 ## stall (body + cabin) read from the SAME transforms the render queues ride
 ## (the cabin sits ABOVE the body box, y 1.45..2.00 — it gets its own box;
 ## the depot buses stay dressing — not in the ticket's "in" list). Zero RNG
 ## of any stream — a rebuild reproduces every transform byte-identically.
-## The splat/favor stock stays the CarSpawner's T-147 fleet; the dressing is
-## the "tailgate stock reads full-ish year-round" scenery (events are
-## R5/T-208's business).
+## The cars are scenery until a drop meets one; then it splats, honks and
+## scores like any parked car (T-282).
 ## (T-262) The thermal columns: the world's "UpdraftAreas" trigger root (the
 ## WaterAreas twin) and the AmesUpdrafts system node — named "Updrafts" —
 ## whose children are exactly the per-column stream nodes. Built in the
@@ -2641,19 +2642,9 @@ func _build_parking() -> void:
 	if traffic_graph == null:
 		return
 	parking = AmesParking.new(self, traffic_graph)
-	var bodies: Array[Transform3D] = []
-	var cabins: Array[Transform3D] = []
 	for lot: AmesParking.Lot in parking.lots:
-		for xf: Transform3D in lot.stalls:
-			bodies.append(xf * Transform3D(
-					Basis.from_scale(AmesParking.DRESS_BODY_SIZE),
-					Vector3(0.0, AmesParking.DRESS_BODY_CY, 0.0)))
-			cabins.append(xf * Transform3D(
-					Basis.from_scale(AmesParking.DRESS_CABIN_SIZE),
-					Vector3(0.0, AmesParking.DRESS_CABIN_CY, 0.0)))
-	_lot_body_xfs = bodies
-	_lot_cabin_xfs = cabins
-	if bodies.is_empty():
+		_lot_body_xfs.append_array(lot.stalls)
+	if _lot_body_xfs.is_empty():
 		return
 	var root := Node3D.new()
 	root.name = "Parking"
@@ -2661,10 +2652,9 @@ func _build_parking() -> void:
 	var mobile := Game.is_mobile()
 	var pcell := MOBILE_PARKING_CELL if mobile else PARKING_CELL
 	var prange := MOBILE_PARKING_RANGE if mobile else PARKING_RANGE
-	_spawn_bucketed_family(root, "LotBodies", bodies, Color.WHITE,
-			pcell, prange, Car.BODY_PALETTE)
-	_spawn_bucketed_family(root, "LotCabins", cabins, Color.WHITE,
-			pcell, prange, Car.BODY_PALETTE)
+	lot_cars = AmesLotCars.new()
+	add_child(lot_cars) ## Beside `Parking`, which stays pure scenery.
+	lot_cars.build(parking.lots, root, pcell, prange)
 	_build_lot_car_colliders(root) ## (T-243) the lot cars stop the bird.
 	_spawn_depot_buses(root) ## (T-241) the depot lots' bus row.
 
@@ -2672,11 +2662,8 @@ func _build_parking() -> void:
 ## (T-243, round 1) The lot cars' collision — one flora-layer StaticBody3D per
 ## lot (the T-217 class law on the T-182 stock): `collision_layer =
 ## FLORA_LAYER`, `collision_mask = 0`, TWO BoxShape3D per kept stall riding the
-## SAME transforms the render queues ride — the body box (y 0..1.45) and the
-## CABIN box (y 1.45..2.00, DRESS_CABIN_CY 1.725 ± 0.275) — so the solid IS
-## the drawn two-box car. (The first cut built the body box alone and claimed
-## "the cabin rides inside it": false — the cabin sits entirely ABOVE the
-## body box, and the bird flew through 41% of every car's roof.) Only the
+## SAME transforms the drawn cars ride — the body up to its belt line and the
+## cabin on top — so the solid is the drawn car, roof included. Only the
 ## player's mask carries the flora bit (player.tscn 69 = world + npc + flora;
 ## cars 9, citizens 1, poop 13), so the staged fleet in a lot's gap slots and
 ## every splat/favor read keep passing through — on layer 1 the dressing

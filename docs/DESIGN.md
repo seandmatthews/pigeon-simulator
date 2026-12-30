@@ -59,10 +59,11 @@ inherits the bird's velocity, so aiming means leading the target. A reticle show
 | ------ | ------ |
 | Splat a person | 100 |
 | Splat a car | 30 |
-| Consecutive hits without landing | ×1 → ×2 → ×3 …, ending on landing or after 20 s without a hit |
+| Consecutive hits without landing | ×1 → ×2 → ×3 … up to ×10, ending on landing or after 20 s without a hit |
 | Hit from a fast, low dive | +50% |
 
-**Favor** (`game.gd`) — 0 to 100; 100 wins. Each target counts once.
+**Favor** (`game.gd`) — 0 to 100; 100 wins. Each target counts once, and
+each parking lot pays for two visitors' cars per run.
 
 | Action | Favor |
 | ------ | ----- |
@@ -83,7 +84,7 @@ curbs and in lots. The map ends 300 m past a turn-back cue, inside fog.
 
 ## Decided, not built yet
 
-- A repeat hit on the same target pays nothing, and the combo stops at ×10 (T-283).
+- A repeat hit on the same target pays nothing (T-283).
 - Winning pays a score bonus (T-284).
 - The pressure beyond hunger is home fans mixed into the crowds, who cost favor when hit (T-285).
 - No boost for now; the unused Shift action goes (T-286).

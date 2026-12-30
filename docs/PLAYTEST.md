@@ -36,6 +36,7 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 ## Goal and HUD
 
 - [ ] T-115 — the victory: warm and silly, arrives without lag, takes about 6–8 minutes of hunting.
+- [ ] T-282 — carpet-bomb the stadium lot from `1095,14,1230,0`: is it fun, and do two paying visitor cars per lot and a ×10 combo feel fair?
 - [ ] T-116 — the favor meter and win rule read at a glance.
 - [ ] T-151, T-158 — gold means visitor and red means civilian, on the reticle, the popups and the game-over split.
 - [ ] T-246 — the poop-ready keycap: lit and cooling tell apart at a glance.
@@ -79,6 +80,7 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-300 — **ears + browser:** verify the 7 `.ogg`-converted SFX (`coo_*`, `splat_2/3`, `stinger_*`) sound clean and the trimmed Web WASM template (`~/godot-build/out/web_nothreads_release.zip`) boots and plays cleanly on iOS Safari, touch buttons included.
 - [ ] T-342 — web build (desktop & phone): fly across Lake LaVerne, Central Campus, Brookside diamonds/woods, and downtown at low and high altitude; terrain flats, water, and roads hold steady without shimmering or poking through.
 - [ ] T-343 — web & desktop: fly over Main Street / 5th Street (`2900,60,-260,0`), Campustown parapets, and State Gym/Beyer (`-220,50,-280,90`); flat roof tops and cornices hold crisp without flickering at close or far range.
+- [ ] T-282, T-281 — **also on a phone:** the stadium lot and campus: does the frame rate hold with the new cars and 16 more people?
 - [ ] T-344 — reach 100 favor to win, then click "Keep playing (Esc)" (or press Esc) after the brief lockout; verify you resume flying with your score/favor intact, victory never pops up a second time, and starving later shows the normal end screen.
 - [ ] T-345 — watch an updraft column in its final 10 seconds before despawn: confirm the sputtering/thinning cool-mist telegraph is easy to read from afar while fresh updrafts stay crisp white.
 - [ ] T-328 — on an iPhone: fly across town and back for ten minutes. Does the page ever reload itself, and is the town whole when you turn round?

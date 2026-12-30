@@ -569,27 +569,19 @@ func _parking() -> void:
 	AmesParking.new(_world, graph)
 	print("BREAKDOWN name=parking.derivation_rerun ms=%.1f" % _since(t0))
 	_parking_stages(AmesParking.new(_world, graph))
-	## The world's half: the queues, the two bucketed families, the colliders.
+	## The world's half: the queues, the drawn cars, the colliders.
 	t0 = Time.get_ticks_usec()
 	var bodies: Array[Transform3D] = []
-	var cabins: Array[Transform3D] = []
 	for lot: AmesParking.Lot in parking.lots:
-		for xf: Transform3D in lot.stalls:
-			bodies.append(xf * Transform3D(
-					Basis.from_scale(AmesParking.DRESS_BODY_SIZE),
-					Vector3(0.0, AmesParking.DRESS_BODY_CY, 0.0)))
-			cabins.append(xf * Transform3D(
-					Basis.from_scale(AmesParking.DRESS_CABIN_SIZE),
-					Vector3(0.0, AmesParking.DRESS_CABIN_CY, 0.0)))
+		bodies.append_array(lot.stalls)
 	print("BREAKDOWN name=parking.queues ms=%.1f cars=%d" % [_since(t0), bodies.size()])
 	var root := Node3D.new()
 	root.name = "ProbeParking"
 	_world.add_child(root)
 	t0 = Time.get_ticks_usec()
-	_world._spawn_bucketed_family(root, "LotBodies", bodies, Color.WHITE,
-			AmesWorld.PARKING_CELL, AmesWorld.PARKING_RANGE, Car.BODY_PALETTE)
-	_world._spawn_bucketed_family(root, "LotCabins", cabins, Color.WHITE,
-			AmesWorld.PARKING_CELL, AmesWorld.PARKING_RANGE, Car.BODY_PALETTE)
+	var stock := AmesLotCars.new()
+	root.add_child(stock)
+	stock.build(parking.lots, root, AmesWorld.PARKING_CELL, AmesWorld.PARKING_RANGE)
 	print("BREAKDOWN name=parking.families ms=%.1f nodes=%d" % [_since(t0), root.get_child_count()])
 	var before := Performance.get_monitor(Performance.OBJECT_COUNT)
 	t0 = Time.get_ticks_usec()

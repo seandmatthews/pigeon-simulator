@@ -71,6 +71,17 @@ func _physics_process(delta: float) -> void:
 			_hit_normal = Vector3.UP
 			_has_contact = true
 			_on_body_entered(swan)
+			return
+		## (T-282) Nor have the thousands of cars in the lots. The one this step
+		## meets becomes a real car, and takes the hit as one.
+		if water_world.lot_cars != null:
+			var met := water_world.lot_cars.hit_between(
+					global_position, global_position + linear_velocity * delta)
+			if not met.is_empty():
+				_hit_point = met["point"]
+				_hit_normal = met["normal"]
+				_has_contact = true
+				_on_body_entered(water_world.lot_cars.wake(int(met["id"])))
 
 
 ## Contacts are captured during the physics step (world-space point and

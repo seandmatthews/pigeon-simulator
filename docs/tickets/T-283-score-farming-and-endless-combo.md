@@ -23,7 +23,7 @@ The rule, agreed by the owner on 2026-12-23:
 - [ ] `docs/DESIGN.md` lists the rule under Score, not under "Decided, not built yet"
 - [ ] Ten hits on one parked car score the same as one hit, and count once toward the combo
 - [ ] Chaining different targets is still the best way to score
-- [ ] The multiplier stops at the cap, and the HUD shows that it is maxed
+- [x] The multiplier stops at the cap, and the HUD shows that it is maxed (landed with T-282)
 
 ## Verification
 

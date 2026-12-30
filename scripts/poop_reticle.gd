@@ -65,6 +65,7 @@ var _mat: StandardMaterial3D ## The duplicated material the dot + ticks share �
 var _ring_mat: StandardMaterial3D ## (T-158) The Ring's own duplicated material — the dim writes alpha here too (the harness alpha read goes through this override), the tell tints rgb.
 var _ring_neutral := Color(0.94, 0.9, 0.78) ## The scene albedo rgb — read off the Ring's own material in _ready, never a duplicated literal.
 var _tell_class: int = -1 ## (T-158) The CitizenClass.Kind the tell last named under the pin, or −1 neutral — the changed-value guard for both tint writes.
+var _tell_pays := true ## (T-282) Whether that hit would move favor.
 var _tell_shape: SphereShape3D ## (T-158) The tell query's sphere — built once in _ready at tell_query_radius.
 var _ray_query: PhysicsRayQueryParameters3D ## Pre-allocated march ray query (avoids per-step heap churn).
 var _tell_query: PhysicsShapeQueryParameters3D ## Pre-allocated tell query.
@@ -275,17 +276,27 @@ func _query_tell() -> void:
 		if value != null:
 			kind = int(value)
 			break
-	_set_tell(kind)
+	var pays := true
+	if kind < 0 and _player != null and _player.water_world != null \
+			and _player.water_world.lot_cars != null: ## (T-282) The lots' cars carry no body.
+		var stock := _player.water_world.lot_cars
+		var id := stock.car_at(global_position, tell_query_radius)
+		if id >= 0:
+			kind = stock.kind_of(id)
+			pays = stock.pays_favor(id)
+	_set_tell(kind, pays)
 
 
 ## (T-158) Apply the tell: tint the ring's albedo rgb — ALPHA STAYS OWNED BY
 ## THE DIM LOGIC, the tell tints rgb only — and show the class word above the
 ## pin in the same color while a tell is active. Both writes changed-value
-## guarded (the T-055 rule): idle tells touch nothing.
-func _set_tell(kind: int) -> void:
-	if kind == _tell_class:
+## guarded (the T-055 rule): idle tells touch nothing. (T-282) `pays` false —
+## a lot car whose favor is spent — keeps the word but not the favor colour.
+func _set_tell(kind: int, pays: bool = true) -> void:
+	if kind == _tell_class and pays == _tell_pays:
 		return
 	_tell_class = kind
+	_tell_pays = pays
 	var tint := _ring_neutral
 	var word := ""
 	if kind == CitizenClass.Kind.VISITOR:
@@ -294,6 +305,8 @@ func _set_tell(kind: int) -> void:
 	elif kind == CitizenClass.Kind.CIVILIAN or kind == CitizenClass.Kind.SUPERFAN:
 		tint = tell_loss_color
 		word = CitizenClass.label(kind as CitizenClass.Kind)
+	if not pays:
+		tint = _ring_neutral
 	var rgb_changed := not is_equal_approx(_ring_mat.albedo_color.r, tint.r) \
 			or not is_equal_approx(_ring_mat.albedo_color.g, tint.g) \
 			or not is_equal_approx(_ring_mat.albedo_color.b, tint.b)

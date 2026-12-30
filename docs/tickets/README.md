@@ -28,8 +28,8 @@ first, then the game itself, then the code. Severity: **A** broken or badly hurt
 | T-279 | [A new player who only presses Space sinks or gets stuck on a wall](T-279-space-only-flight-fails-new-players.md) | flight-control | A | T-015, T-133, T-262 | proposed (feel: owner playtest) |
 | T-280 | [Building and ground colours are washed out: sRGB values used as linear](T-280-building-colours-washed-out.md) | visual-design | A | T-237 (same bug, fixed for one landmark) | done |
 | T-281 | [Most of the town is empty: 24 people in 42 square kilometres](T-281-empty-town-people-near-the-bird.md) | gameplay | A | T-181, T-267 | proposed |
-| T-282 | [Thousands of parked cars ignore being pooped on](T-282-lot-cars-ignore-poop.md) | gameplay | A | T-182, T-208 | proposed |
-| T-283 | [One parked car can be farmed forever, and combos never stop growing](T-283-score-farming-and-endless-combo.md) | gameplay | A | T-147, T-160 | proposed |
+| T-282 | [Thousands of parked cars ignore being pooped on](T-282-lot-cars-ignore-poop.md) | gameplay | A | T-182, T-208 | done (owner look in PLAYTEST.md) |
+| T-283 | [One parked car can be farmed forever, and combos never stop growing](T-283-score-farming-and-endless-combo.md) | gameplay | A | T-147, T-160 | proposed (combo cap landed with T-282) |
 | T-284 | [Favor and score reward different things, and elders tax you for bread](T-284-favor-and-score-pull-apart.md) | gameplay | B | T-281, T-282, T-283 | proposed |
 | T-285 | [Nothing in the town pushes back](T-285-nothing-pushes-back.md) | gameplay | B | T-281, T-284 | proposed |
 | T-286 | [Shift is bound to a boost that does not exist](T-286-boost-does-nothing.md) | flight-control | C | — | proposed |
