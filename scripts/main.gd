@@ -195,6 +195,7 @@ signal boot_finished
 @onready var pause_menu: PauseMenu = $PauseMenu
 @onready var game_over_screen: GameOverScreen = $GameOverScreen
 @onready var title_layer: CanvasLayer = $TitleLayer
+@onready var how_to_play: HowToPlay = $HowToPlay
 @onready var title_menu: Control = %TitleMenu
 @onready var player: Player = $Player
 @onready var city: City = $City
@@ -316,7 +317,9 @@ func _ready() -> void:
 	title_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	title_layer.visible = false
 	title_menu.close()
-	title_menu.play_requested.connect(start_from_title)
+	title_menu.play_requested.connect(_on_play_requested)
+	title_menu.how_to_play_requested.connect(_open_how_to_play.bind(false))
+	how_to_play.closed.connect(_on_how_to_play_closed)
 	pause_menu.restart_requested.connect(restart_run)
 	pause_menu.menu_requested.connect(_to_menu)
 	pause_menu.quit_requested.connect(_quit)
@@ -563,6 +566,35 @@ func _open_title_overlay() -> void:
 	title_layer.visible = true
 	title_menu.open()
 	get_tree().paused = true
+
+
+## Fly: a first-time player reads the How to play screen on the way in.
+func _on_play_requested() -> void:
+	if Game.how_to_play_seen:
+		start_from_title()
+	else:
+		_open_how_to_play(true)
+
+
+## Swaps the title for the How to play screen; the town stays paused behind it.
+## A phone gets its real controls on screen for the notes to point at. They are
+## inert while the tree is paused.
+func _open_how_to_play(fly: bool) -> void:
+	title_layer.visible = false
+	var phone := Game.speaks_touch()
+	touch_controls.visible = phone
+	how_to_play.open(fly, touch_controls if phone else null)
+
+
+func _on_how_to_play_closed(fly: bool) -> void:
+	if not Game.how_to_play_seen:
+		Game.mark_how_to_play_seen()
+	touch_controls.visible = false
+	if fly:
+		start_from_title()
+	else:
+		title_layer.visible = true
+		title_menu.return_from_how_to_play()
 
 
 ## (T-339) Dismisses the title overlay straight into flight: zero scene swap,

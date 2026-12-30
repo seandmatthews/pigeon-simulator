@@ -111,6 +111,7 @@ func _valid_session_id(id: String) -> bool:
 ## launcher (pilot.py refuses a live owner before spawning); here a stale or
 ## hijacking claim is only audited, then overwritten.
 func _start_session() -> void:
+	Game.how_to_play_seen = true ## One Space press starts a pilot's run; the title's button still opens the screen.
 	var base := "%s/session_%s" % [CAPTURES_DIR, _session]
 	var claim_path := base + "/started.json"
 	if FileAccess.file_exists(claim_path):

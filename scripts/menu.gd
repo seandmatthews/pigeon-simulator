@@ -15,6 +15,9 @@ extends Control
 ## Main dismisses the title overlay straight into flight without reloading.
 signal play_requested
 
+## The "How to play" button. Main owns that screen and shows it.
+signal how_to_play_requested
+
 const MAIN_SCENE_PATH := "res://scenes/main.tscn"
 ## (T-339) Translucent navy scrim when mounted over the live 3D Ames town.
 const OVERLAY_BG_COLOR := Color(0.16, 0.22, 0.33, 0.62)
@@ -50,7 +53,7 @@ const TOUCH_CONTROLS := "left stick steers · FLAP to fly · POOP to splat · Ma
 ## (T-230) The title's own layer — everything a panel would otherwise draw
 ## over or let focus walk onto. Hidden while Settings or Credits is open.
 @onready var _title_layer: Array = [%Title, %Subtitle, %HighScoreLabel,
-		%FlyButton, %SettingsButton, %CreditsButton]
+		%FlyButton, %HowToPlayButton, %SettingsButton, %CreditsButton]
 
 var _handing_off: bool = false ## One run handoff per press — guards the await frame against re-entry.
 
@@ -64,6 +67,7 @@ func _ready() -> void:
 	## (ODBL-NOTE.md — from this ticket on the screen is the surfacing point).
 	%CreditsButton.pressed.connect(_open_credits)
 	%BackButton.pressed.connect(_close_credits)
+	%HowToPlayButton.pressed.connect(func() -> void: how_to_play_requested.emit())
 	%CreditsText.text = _credits_text()
 	## (T-126) The Q hint is a desktop affordance — strip it on the web.
 	if Game.is_web():
@@ -95,6 +99,12 @@ func open() -> void:
 	refresh_high_score()
 	visible = true
 	%FlyButton.grab_focus()
+
+
+## Back on the title from the How to play screen, on the button that opened it.
+func return_from_how_to_play() -> void:
+	open()
+	%HowToPlayButton.grab_focus()
 
 
 ## (T-339) Closes the title overlay without touching the underlying scene.
