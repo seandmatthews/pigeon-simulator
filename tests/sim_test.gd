@@ -369,6 +369,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_game_over_screen)
 	await _run_scenario(_scenario_restart_resets)
 	await _run_scenario(_scenario_score_screen_survives_flap_mash) ## T-277 — flap is also "fly again": mashing or holding it through either ending must not skip the score screen.
+	await _run_scenario(_scenario_phone_names_touch_controls) ## T-354 — no screen of a phone run names a key; a desktop keeps them.
 	await _run_scenario(_scenario_restart_same_seed_skips_rebuild)
 	await _run_scenario(_scenario_hud_bread_pointer_tracks_nearest_crumb) ## T-037, re-armed by T-111 — T-019 window: unpaused tree, no live Main.
 	await _run_scenario(_scenario_hud_bread_pointer_off_city_law) ## T-260 — the pointer's edge is world-owned (the T-244 rectangle on Ames): bread from the whole town, city only past it; same window, owns its Main.
@@ -24539,6 +24540,56 @@ func _scenario_score_screen_survives_flap_mash() -> void:
 	Game.reset_run()
 	get_tree().paused = false ## Never leak a pause into later scenarios.
 	_check("score_screen_survives_flap_mash", bad.is_empty(), "; ".join(bad))
+
+
+## (T-354) A phone run names a stick and two buttons, never a key. Reads every
+## line of text on the title, the HUD, the pause menu, the settings and the score
+## screen, in the air, near a target, and on the ground.
+func _scenario_phone_names_touch_controls() -> void:
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var vp := get_viewport()
+	var kept := [vp.msaa_3d, vp.scaling_3d_scale, vp.scaling_3d_mode, Engine.max_physics_steps_per_frame]
+	var bad := PackedStringArray()
+	var key_name := RegEx.create_from_string("\\b(Space|Esc|Tab|W/S|A/D|F poop)\\b|\\([A-Z]\\)|controller|pad:")
+	Game.mobile_override = 1
+	var menu: Control = MENU_SCENE.instantiate()
+	add_child(menu)
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(6500.0, 0.0, 6500.0) ## Own space, clear of every other instanced Main.
+	add_child(main_game)
+	await _wait_frames(4)
+	var seen := PackedStringArray()
+	for grounded: bool in [false, true]:
+		main_game._on_grounding_changed(grounded)
+		seen.append(main_game.hint_label.text)
+	seen.append(main_game._coach_poop)
+	for root: Node in [menu, main_game]:
+		for kind: String in ["Label", "Button"]:
+			for node in root.find_children("*", kind, true, false):
+				seen.append(node.get("text"))
+	for text in seen:
+		if key_name.search(text) != null:
+			bad.append("a phone reads '%s'" % text)
+	if not seen.has("Restart") or not seen.has("Fly again"):
+		bad.append("the button labels were not read")
+	menu.free()
+	Game.hunger.player = null ## The autoload's clock outlives this scene instance.
+	Game.reset_run()
+	main_game.free()
+	## A desktop keeps its keys.
+	Game.mobile_override = 0
+	var desk_menu: Control = MENU_SCENE.instantiate()
+	add_child(desk_menu)
+	if not (desk_menu.get_node("%Subtitle") as Label).text.contains("Space"):
+		bad.append("the desktop title lost its key names")
+	desk_menu.free()
+	Game.mobile_override = -1
+	vp.msaa_3d = kept[0]
+	vp.scaling_3d_scale = kept[1]
+	vp.scaling_3d_mode = kept[2]
+	Engine.max_physics_steps_per_frame = kept[3]
+	_check("phone_names_touch_controls", bad.is_empty(), "; ".join(bad))
 
 
 ## One Space key event through the real pipeline.

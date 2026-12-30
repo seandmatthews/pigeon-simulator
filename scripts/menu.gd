@@ -38,6 +38,10 @@ const SURVEY_PHOTOGRAPHERS := "Adam Guenther; Alex Hanson; Carl Wycoff; " \
 		+ "Tim Kiser; Tony Webster; Tyler Silvest; User:Divyamistry; " \
 		+ "User:Manop; vharjadi"
 
+## What a phone reads instead of the scene's key names.
+const TOUCH_SUBTITLE := "a pigeon over Ames, Iowa — tap Fly to start"
+const TOUCH_CONTROLS := "left stick steers · FLAP to fly · POOP to splat · Map and Pause at the top"
+
 @onready var high_score_label: Label = %HighScoreLabel
 ## The T-129 handoff beat — hidden at rest, shown for one painted frame between
 ## the Fly press and the scene swap.
@@ -64,6 +68,9 @@ func _ready() -> void:
 	## (T-126) The Q hint is a desktop affordance — strip it on the web.
 	if Game.is_web():
 		$Footer.text = $Footer.text.replace(" · Q quit", "")
+	if Game.speaks_touch():
+		%Subtitle.text = TOUCH_SUBTITLE
+		%ControlsLabel.text = TOUCH_CONTROLS
 	if overlay_mode:
 		$Background.color = OVERLAY_BG_COLOR
 		return
