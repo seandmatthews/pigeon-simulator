@@ -257,7 +257,7 @@ mkdir -p '$DEPLOY_PATH'
 # a page that was open or cached before this deploy can still load its town.
 # Pruning first is safe: rsync puts back any this build needs.
 [ ! -d '$DEPLOY_PATH/chunks' ] || find '$DEPLOY_PATH/chunks' -type f -mtime +30 -delete
-# (T-349) Pre-compress static web assets so Caddy's `precompressed zstd br gzip`
+# (T-349) Pre-compress static web assets so Caddy's "precompressed zstd br gzip" option
 # serves high-ratio sidecars off disk with zero per-request CPU latency and an
 # exact Content-Length header (making the HTML download bar determinate).
 if command -v zstd >/dev/null 2>&1; then
