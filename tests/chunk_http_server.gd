@@ -2,6 +2,9 @@ extends Node
 ## A tiny HTTP server for the sim harness: serves the chunk bake the way the
 ## hosted game does, on this machine only, and misbehaves on request. It runs in
 ## the same process as the game under test, so it must never block.
+##
+## Every answer is labelled gzip with a body that is not packed. That is what a
+## browser hands the engine: it has unpacked the file and kept the label (T-352).
 
 const OK := "ok"
 const MISSING := "missing" ## 404.
@@ -75,7 +78,7 @@ func _answer(peer: Dictionary) -> void:
 			body = "not found".to_utf8_buffer()
 		CORRUPT:
 			body[body.size() / 2] = body[body.size() / 2] ^ 1
-	var reply := ("HTTP/1.1 %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n"
+	var reply := ("HTTP/1.1 %s\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\nContent-Length: %d\r\nConnection: close\r\n\r\n"
 			% [status, body.size()]).to_utf8_buffer()
 	reply.append_array(body)
 	peer["reply"] = reply

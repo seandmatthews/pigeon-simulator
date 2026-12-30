@@ -52,6 +52,9 @@ func _ready() -> void:
 		var request := HTTPRequest.new()
 		request.name = "Request%d" % i
 		request.timeout = timeout_seconds
+		## The browser unpacks a compressed answer itself but leaves the gzip
+		## label on; the engine would unpack it again and fail every chunk.
+		request.accept_gzip = false
 		add_child(request)
 		_idle.append(request)
 
