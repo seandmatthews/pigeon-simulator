@@ -25,6 +25,7 @@ const LOT_SHARE := 0.5
 var _world: AmesWorld
 var _graph: AmesTrafficGraph
 var _lawns: Array[PackedVector2Array] = []
+var _props: Dictionary = {} ## Tailgate prop places by PROP_CLEAR-sized cell.
 
 
 func _init(world: AmesWorld) -> void:
@@ -32,6 +33,11 @@ func _init(world: AmesWorld) -> void:
 	_graph = world.traffic_graph
 	for path: Dictionary in AmesDataPack.campus_lawn().get("paths", []):
 		_lawns.append(_packed(path.get("chain", [])))
+	for sites: Array in world.tailgate_prop_sites.values():
+		for site: Dictionary in sites:
+			var o := (site["base"] as Transform3D).origin
+			var cell := Vector2i((Vector2(o.x, o.z) / PROP_CLEAR).floor())
+			(_props.get_or_add(cell, []) as Array).append(Vector2(o.x, o.z))
 
 
 static func _packed(raw: Array) -> PackedVector2Array:
@@ -43,8 +49,10 @@ static func _packed(raw: Array) -> PackedVector2Array:
 
 ## One stroll with its start `lo`..`hi` metres (flat) from `anchor`
 ## (world-local): `{path: PackedVector2Array, at: Vector2}`, or empty when the
-## draw found nothing walkable. Callers draw again.
-func pick(anchor: Vector2, lo: float, hi: float, rng: RandomNumberGenerator) -> Dictionary:
+## draw found nothing walkable. Callers draw again. `accept`, when given, is
+## asked about the start before the stroll is grown, which is the costly part.
+func pick(anchor: Vector2, lo: float, hi: float, rng: RandomNumberGenerator,
+		accept: Callable = Callable()) -> Dictionary:
 	var core := PackedVector2Array()
 	var off := 0.0
 	var lawns := _lawns.filter(func(p: PackedVector2Array) -> bool:
@@ -69,20 +77,20 @@ func pick(anchor: Vector2, lo: float, hi: float, rng: RandomNumberGenerator) -> 
 		var id := runs[rng.randi_range(0, runs.size() - 1)]
 		core = _graph.run_points(id)
 		off = (_graph.run_half_width(id) + WALK_EDGE) * (1.0 if rng.randf() < 0.5 else -1.0)
-	return _grow(core, off, anchor, lo, hi, rng)
+	return _grow(core, off, anchor, lo, hi, rng, accept)
 
 
 ## Walks `core`, moved `off` metres to its side, both ways from a random point
 ## of it inside the band, as far as the ground stays walkable.
 func _grow(core: PackedVector2Array, off: float, anchor: Vector2, lo: float, hi: float,
-		rng: RandomNumberGenerator) -> Dictionary:
+		rng: RandomNumberGenerator, accept: Callable) -> Dictionary:
 	var total := _length(core)
 	if total < MIN_STROLL:
 		return {}
 	var s0 := rng.randf() * total
 	var at := _at(core, s0, off)
 	var d := at.distance_to(anchor)
-	if d < lo or d > hi or not walkable(at):
+	if d < lo or d > hi or not walkable(at) or (accept.is_valid() and not accept.call(at)):
 		return {}
 	var path := PackedVector2Array([at])
 	for dir: float in [-1.0, 1.0]:
@@ -124,13 +132,12 @@ func walkable(p: Vector2) -> bool:
 		return false
 	if _world.lot_cars != null and _world.lot_cars.car_at(there + Vector3.UP * 0.5, CAR_CLEAR) >= 0:
 		return false
-	for lot: AmesParking.Lot in _world.parking.lots:
-		if not lot.aabb.grow(PROP_CLEAR).has_point(p):
-			continue
-		for site: Dictionary in _world.tailgate_prop_sites.get(lot.id, []):
-			var o := (site["base"] as Transform3D).origin
-			if Vector2(o.x, o.z).distance_to(p) < PROP_CLEAR:
-				return false
+	var cell := Vector2i((p / PROP_CLEAR).floor())
+	for dx: int in range(-1, 2):
+		for dz: int in range(-1, 2):
+			for o: Vector2 in _props.get(cell + Vector2i(dx, dz), []):
+				if o.distance_to(p) < PROP_CLEAR:
+					return false
 	return true
 
 

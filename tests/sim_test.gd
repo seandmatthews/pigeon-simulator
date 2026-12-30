@@ -29849,6 +29849,13 @@ func _scenario_people_near_the_bird() -> void:
 	spent.arrive_as_newcomer(spent.global_position, spent.path)
 	if not was_spent or spent.splatted_once:
 		bad.append("spent=%s, after moving on %s" % [was_spent, spent.splatted_once])
+	var draw_ms: Array[float] = []
+	for _i: int in 60:
+		var t0 := Time.get_ticks_usec()
+		paths.pick(Vector2(spawn.x, spawn.z), 30.0, 120.0, spawner._rng)
+		draw_ms.append(float(Time.get_ticks_usec() - t0) / 1000.0)
+	draw_ms.sort()
+	print("SIM DATA %s: one draw for a spot costs median %.2f ms, worst %.2f ms" % [S, draw_ms[30], draw_ms[59]])
 	print("SIM DATA %s: %s; visitors %.0f%%; %d in sight of the spawn" % [S, ", ".join(report), share * 100.0, seen])
 	_check(S, bad.is_empty(), "; ".join(bad))
 	Game.hunger.set_process(true)
