@@ -39,7 +39,7 @@ A Gate 1b scenario drops on scenery cars in three lots; a pilot run at the stadi
   parked `Car` and takes the ordinary hit. At most 24 stand at once; they turn back into
   scenery 90 m from the bird and stay spent for the run.
 - The reticle names the class, in a neutral colour once the hit would move no favor.
-- **Favor limit, chosen here, the owner's to change:** two visitor cars per lot pay favor per run
+- **Favor limit, confirmed by the owner 2026-12-30:** two visitor cars per lot pay favor per run
   (`Game.lot_visitor_payouts`); the rest only score. Locals and superfans always cost favor.
 - The ×10 combo cap agreed in T-283 went in with this, since a full lot would otherwise pay
   without end. The HUD shows "(max)".
