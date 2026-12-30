@@ -15,6 +15,9 @@
 ## the same content (run `python tests/tools/box.py gate main`). A testing deploy
 ## (DEPLOY_PATH ending in /testing) takes anything and says what it is.
 ##
+## Merges to `main` are deployed by the box itself (tools/auto-deploy.sh, T-348). It
+## sets DEPLOY_HOST=localhost, which runs every step here without ssh or a key.
+##
 ## Credentials live in the untracked .env.deploy at the repo root (never commit
 ## it): DEPLOY_HOST, DEPLOY_USER, DEPLOY_PASSWORD (the sudo credential for the
 ## root steps), DEPLOY_SSH_KEY (login key; recommended — without it ssh will
@@ -62,6 +65,9 @@ if [ -n "${DEPLOY_SSH_KEY:-}" ]; then
 	SSH_OPTS+=(-i "${DEPLOY_SSH_KEY/#\~/$HOME}")
 fi
 
+# Linux has no plain `python`.
+PYTHON="$(command -v python || command -v python3 || true)"
+
 WORK="$(mktemp -d)"
 REMOTE_TAG="pigeon-deploy.$$"
 trap 'rm -rf "$WORK"' EXIT
@@ -72,6 +78,15 @@ fail() {
 	exit 1
 }
 
+# Run a command line on the web host; stdin passes through.
+on_host() {
+	if [ "$DEPLOY_HOST" = "localhost" ]; then
+		bash -c "$1"
+	else
+		ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "$1"
+	fi
+}
+
 # Upload a local shell fragment and run it on the box as root. Root comes from
 # sudo fed DEPLOY_PASSWORD on stdin (sudo -S); a root login skips sudo, an
 # empty password requires passwordless sudo.
@@ -79,17 +94,17 @@ run_root() {
 	local frag remote
 	frag="$1"
 	remote="/tmp/$REMOTE_TAG-$(basename "$frag")"
-	scp -q "${SSH_OPTS[@]}" "$frag" "$SSH_TARGET:$remote"
+	on_host "cat > '$remote'" <"$frag"
 	if [ "$DEPLOY_USER" = "root" ]; then
-		ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "bash '$remote'"
+		on_host "bash '$remote'"
 	elif [ -n "${DEPLOY_PASSWORD:-}" ]; then
 		printf '%s\n' "$DEPLOY_PASSWORD" \
-			| ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "sudo -S -p '' bash '$remote'"
+			| on_host "sudo -S -p '' bash '$remote'"
 	else
-		ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "sudo -n bash '$remote'" \
+		on_host "sudo -n bash '$remote'" \
 			|| fail "no DEPLOY_PASSWORD and no passwordless sudo — set DEPLOY_PASSWORD in .env.deploy"
 	fi
-	ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "rm -f '$remote'"
+	on_host "rm -f '$remote'"
 }
 
 # --- preflight: DNS must resolve and match the reference vhost's IP, or Caddy
@@ -152,7 +167,7 @@ check_source() {
 	elif [ "$sha" != "$(git rev-parse FETCH_HEAD)" ]; then
 		bad+=$'\n'"  - this commit is not what origin/main holds"
 	fi
-	verdict="$(ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "cat ~/gate-runs/results.log" 2>/dev/null \
+	verdict="$(on_host "cat ~/gate-runs/results.log" 2>/dev/null \
 		| awk -v t="$tree" '$4 == t { v = $2 } END { print v }' || true)"
 	[ "$verdict" = "PASS" ] || bad+=$'\n'"  - no gate pass is on record for this commit (${verdict:-never gated}): python tests/tools/box.py gate main"
 
@@ -190,7 +205,7 @@ build_web() {
 		log "Using custom Web release template: $tpl"
 		presets_bak="$WORK/export_presets.cfg.bak"
 		cp "$presets" "$presets_bak"
-		python - "$presets" "$tpl" <<'PY'
+		"$PYTHON" - "$presets" "$tpl" <<'PY'
 import sys
 p, tpl = sys.argv[1], sys.argv[2]
 txt = open(p, "r", encoding="utf-8").read()
@@ -215,7 +230,7 @@ PY
 		fail "index.wasm references SharedArrayBuffer — export preset thread support must stay OFF (iOS Safari)"
 	fi
 	# (T-228) The town's chunks sit beside index.html and stream in as the bird flies.
-	python -I "$REPO_ROOT/tools/stage_web_chunks.py" "$REPO_ROOT/data/ames/chunks" build/web/chunks >&2 \
+	"$PYTHON" -I "$REPO_ROOT/tools/stage_web_chunks.py" "$REPO_ROOT/data/ames/chunks" build/web/chunks >&2 \
 		|| fail "could not stage the map chunks"
 	check_build " after the export"
 	log "Build OK: $(du -sh build/web | cut -f1) (incl. $(ls build/web/chunks | wc -l) streamed chunks)"
@@ -225,9 +240,9 @@ PY
 upload() {
 	local staging="/tmp/$REMOTE_TAG-staging"
 	log "Uploading build to staging $staging"
-	ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "rm -rf '$staging' && mkdir -p '$staging'"
+	on_host "rm -rf '$staging' && mkdir -p '$staging'"
 	tar -C build/web --exclude='*.import' -cf - . \
-		| ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "tar -xf - -C '$staging'"
+		| on_host "tar -xf - -C '$staging'"
 	printf '%s' "$staging"
 }
 
@@ -344,9 +359,10 @@ verify() {
 FIRST=0
 [ "${1:-}" = "--first" ] && FIRST=1
 
-for t in git ssh scp tar curl python; do
+for t in git ssh tar curl; do
 	command -v "$t" >/dev/null 2>&1 || fail "missing local tool: $t"
 done
+[ -n "$PYTHON" ] || fail "missing local tool: python"
 
 # Every path below is relative to the checkout this script belongs to.
 cd "$REPO_ROOT"

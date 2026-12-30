@@ -110,13 +110,19 @@ iOS Safari needs that, and it renders with GL Compatibility. The loader page is
 `tools/web-shell/index.html`; the game drives it through `window.pigeonReady()` and
 `window.pigeonLoading()`.
 
-`tools/deploy-web.sh` builds, uploads, publishes and verifies. It still exports with this
-desktop's Godot, so **only the owner runs it**. It refuses production unless the checkout is
-pushed `main` with a full `box.py gate main` pass on record; the testing site takes any branch.
+**A merge to `main` deploys itself.** The box notices within a minute, runs the full gate, and
+publishes on a pass (`tools/auto-deploy.sh`). Merge to `main` only when the owner asks. See what it
+did, or stop it, with `ssh -i ~/.ssh/basement_box sean@192.168.1.247 'auto-deploy/auto-deploy.sh status'`
+(or `off`, `install`). After changing that script, run its `install` on the box again.
+
+`tools/deploy-web.sh` builds, uploads, publishes and verifies. Run from this desktop it exports
+with the desktop's Godot, so **only the owner runs it here**. It refuses production unless the
+checkout is pushed `main` with a full `box.py gate main` pass on record; the testing site takes
+any branch.
 
 ```bash
 DEPLOY_ENV_FILE="$PWD/.env.deploy.testing" bash tools/deploy-web.sh   # /pigeon-simulator/testing/
-bash tools/deploy-web.sh                                              # production, from main only
+bash tools/deploy-web.sh                                              # production by hand, from main only
 ```
 
 **Pass:** `build/web/` has `index.html`, `.js`, `.wasm` and `.pck`;

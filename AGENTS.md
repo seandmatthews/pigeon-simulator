@@ -16,7 +16,7 @@ Eat bread to survive, poop on visitors and their cars, win the town's favor.
 
 - Design: [`docs/DESIGN.md`](docs/DESIGN.md) · Phases: [`docs/ROADMAP.md`](docs/ROADMAP.md)
 - Work: [`docs/tickets/`](docs/tickets/README.md) · Owner playtests: [`docs/PLAYTEST.md`](docs/PLAYTEST.md)
-- `ames/campaign` is the integration branch; `main` is what production deploys from.
+- `ames/campaign` is the integration branch; every merge to `main` deploys to production by itself.
 
 ## Three hard rules
 
