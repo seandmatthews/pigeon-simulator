@@ -242,6 +242,28 @@ mkdir -p '$DEPLOY_PATH'
 # a page that was open or cached before this deploy can still load its town.
 # Pruning first is safe: rsync puts back any this build needs.
 [ ! -d '$DEPLOY_PATH/chunks' ] || find '$DEPLOY_PATH/chunks' -type f -mtime +30 -delete
+# (T-349) Pre-compress static web assets so Caddy's `precompressed zstd br gzip`
+# serves high-ratio sidecars off disk with zero per-request CPU latency and an
+# exact Content-Length header (making the HTML download bar determinate).
+if command -v zstd >/dev/null 2>&1; then
+	for f in '$staging'/index.html '$staging'/index.js '$staging'/index.wasm '$staging'/index.pck; do
+		[ -f "\$f" ] && zstd -19 -T0 -q -f -k "\$f"
+	done
+	[ ! -d '$staging/chunks' ] || find '$staging/chunks' -maxdepth 1 -type f -name '*.json' -print0 \
+		| xargs -0 -P 4 -r zstd -15 -q -f -k
+fi
+if command -v gzip >/dev/null 2>&1; then
+	for f in '$staging'/index.html '$staging'/index.js '$staging'/index.wasm '$staging'/index.pck; do
+		[ -f "\$f" ] && gzip -9 -f -k "\$f"
+	done
+	[ ! -d '$staging/chunks' ] || find '$staging/chunks' -maxdepth 1 -type f -name '*.json' -print0 \
+		| xargs -0 -P 4 -r gzip -9 -f -k
+fi
+if command -v brotli >/dev/null 2>&1; then
+	for f in '$staging'/index.html '$staging'/index.js '$staging'/index.wasm '$staging'/index.pck; do
+		[ -f "\$f" ] && brotli -q 11 -f -k "\$f"
+	done
+fi
 # The testing site lives in testing/ inside the production folder: a production
 # deploy must never treat it as a leftover.
 rsync -a --delete --filter='protect /chunks/*' --filter='protect /testing/' --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r '$staging/' '$DEPLOY_PATH/'

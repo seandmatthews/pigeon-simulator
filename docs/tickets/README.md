@@ -6,7 +6,7 @@ One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gate
 **Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below,
 then T-216, T-218, T-226, T-253, T-259, T-120 and
 the pre-Ames sweep tickets T-149…T-161 (check those against the current game first: T-290).
-T-213 is blocked. Next free ID: **T-348**.
+T-213 is blocked. Next free ID: **T-350**.
 
 ## Adversarial review (2026-12-23)
 
@@ -731,3 +731,4 @@ on the basement box (`city_nodes=7,262`, `gi=4,279`, `no_range=184`, `shadow=1,9
 | T-345 | [Visual cue when updraft columns are about to despawn](T-345-updraft-despawn-cue.md) | visual-design | 4 | 1 | done (owner look in PLAYTEST.md) |
 | T-346 | [The end screens misreport the run](T-346-honest-end-screens.md) | ui-ux | 3 | 1 | done |
 | T-347 | [The map shows dots on a blank plate](T-347-map-shows-the-town.md) | ui-ux | 4 | 2 | done (owner look in PLAYTEST.md) |
+| T-349 | [Web load-time quick wins (PCK diet, ambience OGGs, HTML preloads, precompressed sidecars)](T-349-web-load-time-quick-wins.md) | platform | 5 | 1 | doing |

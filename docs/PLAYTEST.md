@@ -84,4 +84,5 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-282, T-281 — **also on a phone:** the stadium lot and campus: does the frame rate hold with the new cars and 10 more people?
 - [ ] T-344 — reach 100 favor to win, then click "Keep playing (Esc)" (or press Esc) after the brief lockout; verify you resume flying with your score/favor intact, victory never pops up a second time, and starving later shows the normal end screen.
 - [ ] T-345 — watch an updraft column in its final 10 seconds before despawn: confirm the sputtering/thinning cool-mist telegraph is easy to read from afar while fresh updrafts stay crisp white.
+- [ ] T-349 — **ears + cold browser load:** verify the slimmed 20 s traffic/chatter ambient loops sound smooth with no audible seam, and confirm a cold load shows a smooth determinate download progress bar (`Content-Length` present on precompressed `.zst`/`.gz` responses).
 - [ ] T-328 — on an iPhone: fly across town and back for ten minutes. Does the page ever reload itself, and is the town whole when you turn round?

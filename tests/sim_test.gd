@@ -438,6 +438,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_lot_cars_take_hits) ## T-282 — the lots' cars splat, honk and score; bounded favor, bounded cost.
 	await _run_scenario(_scenario_people_near_the_bird) ## T-281 — people within reach wherever the bird is, never popping in view.
 	await _run_scenario(_scenario_updraft_despawn_cue) ## T-345 — updraft columns telegraph despawn via despawn_warn (0 -> 1 over WARN_SECONDS, 1 while fading, 0 on newborns) without breaking 12-column strength conservation.
+	await _run_scenario(_scenario_web_load_quick_wins) ## T-349 — web export strips editor-only MCP addon files, ambience loops stay <= 140 KB and loop cleanly, HTML preloads wasm/pck, and deploy precompresses static sidecars.
 	await _run_scenario(_scenario_streamed_chunks_unload) ## T-328 — the web build drops far chunks and takes them back unchanged.
 	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
 	await _run_scenario(_scenario_ames_window_budget) ## T-228 — progressive chunk streaming: spawn-ring boot, flight-approach mounts, SHA-256 refusal, desktop resident unchanged.
@@ -29988,6 +29989,42 @@ func _scenario_updraft_despawn_cue() -> void:
 		bad.append("strength_sum=%.4f != %d" % [ups.strength_sum(), AmesUpdrafts.ACTIVE_SLOTS])
 	world.free()
 	print("SIM DATA %s: fresh=%.2f mid=%.2f" % [S, w_fresh, w_mid])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-349) Web load-time quick wins: verifies editor-only MCP addon exclusions
+## (keeping mcp_runtime_probe.gd), slim looping ambience OGGs, HTML preload
+## links for wasm/pck, and precompression sidecars in tools/deploy-web.sh.
+func _scenario_web_load_quick_wins() -> void:
+	const S := "web_load_quick_wins"
+	var bad := PackedStringArray()
+	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
+	if not presets.contains("build/*") \
+			or not presets.contains("addons/godot_mcp/handlers/*") \
+			or not presets.contains("addons/godot_mcp/command_router.gd"):
+		bad.append("export_presets.cfg missing build/* or editor-only godot_mcp exclusions")
+	if presets.contains("mcp_runtime_probe.gd"):
+		bad.append("export_presets.cfg must not exclude MCPRuntimeProbe autoload")
+	for bed_path: String in [
+		"res://assets/third-party/opengameart/traffic_murmur_loop.ogg",
+		"res://assets/third-party/opengameart/distant_chatter_loop.ogg",
+	]:
+		var f := FileAccess.open(bed_path, FileAccess.READ)
+		var sz := f.get_length() if f != null else -1
+		if f != null:
+			f.close()
+		if sz <= 0 or sz > 140 * 1024:
+			bad.append("%s size=%d want 1..143360" % [bed_path, sz])
+		var stream := load(bed_path) as AudioStreamOggVorbis
+		if stream == null or not stream.loop:
+			bad.append("%s did not load as looping AudioStreamOggVorbis" % bed_path)
+	var shell := FileAccess.get_file_as_string("res://tools/web-shell/index.html")
+	if not shell.contains('href="index.wasm" as="fetch"') \
+			or not shell.contains('href="index.pck" as="fetch"'):
+		bad.append("tools/web-shell/index.html missing wasm/pck preload hints")
+	var deploy := FileAccess.get_file_as_string("res://tools/deploy-web.sh")
+	if not deploy.contains("zstd -19") or not deploy.contains("gzip -9"):
+		bad.append("tools/deploy-web.sh missing precompression sidecar step")
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 
