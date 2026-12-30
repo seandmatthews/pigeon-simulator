@@ -290,7 +290,7 @@ func _watch_score_screen() -> void:
 	if get_tree().paused and screen.is_open:
 		_screen_labels_ok = screen.score_label.text == "Score: %d" % _pre_score \
 				and screen.high_label.text == "High score: %d" % Game.high_score \
-				and screen.breakdown_label.text.contains("Tourists splatted: %d" % _pre_tourists) \
+				and screen.breakdown_label.text.contains("People splatted: %d" % _pre_tourists) \
 				and screen.breakdown_label.text.contains("Cars splatted: %d" % _pre_cars)
 		print("AUTOPLAY restart: score screen up at t=%.1f — labels_ok=%s, restarting" % [
 				_elapsed, _screen_labels_ok])

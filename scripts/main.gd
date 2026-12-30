@@ -62,7 +62,6 @@ const TIER_REST_COLORS: Array[Color] = [
 ]
 const TIER_PULSE_HZ: Array[float] = [0.0, 0.0, 3.0, 6.0] ## Flash rate per tier — 0 = static color.
 const TIER_PULSE_TO := Color(1.0, 0.85, 0.8) ## The bright end both pulsing tiers breathe toward.
-const POOP_READY_DIM_ALPHA := 0.25 ## (T-077) The F glyph's alpha while the poop cooldown runs — dim, but readable.
 const HOME_NOTE_SECONDS := 2.5 ## (T-087, folded from T-100) Game-time seconds the "home again" note stays up.
 
 @export_group("Juice") ## T-013
@@ -150,8 +149,6 @@ signal boot_finished
 
 @onready var stats_label: Label = %StatsLabel
 @onready var hint_label: Label = %HintLabel
-## The F readiness glyph (T-077) — sits beside the hint line it qualifies.
-@onready var poop_ready_label: Label = %PoopReady
 ## The one persistent poop target (T-105) — the live/frozen reticle that
 ## replaced T-046's per-drop ring. Sibling of Player/City; the player stays
 ## decoupled from it (it reads the player, never the reverse).
@@ -220,11 +217,11 @@ var _last_hit_kind: String = "" ## (T-040) "Tourist"/"Car", stashed by the splat
 ## path, and those class-free entries claim no class and no tint.
 var _last_hit_class: CitizenClass.Kind = CitizenClass.Kind.CIVILIAN
 var _last_hit_favor_delta: int = 0 ## (T-151) Game.splat_favor's return for the last splat — 0 when the T-147 gate skipped the call or no splat happened yet.
-## (T-151) Per-class splat tally for the game-over split — every splat counts
-## (matching tourist_hits/car_hits, repeats included), keyed on Kind. Cleared
-## with the HUD stash in restart_run(), so a fresh run's breakdown claims no
-## stale split.
-var _splat_class_tally: Dictionary = {}
+## (T-151, T-346) Per-class splat tallies for the end screen, people and cars
+## apart: every splat counts, repeats included, keyed on Kind. Cleared with the
+## HUD stash in restart_run().
+var _people_tally: Dictionary = {}
+var _car_tally: Dictionary = {}
 ## (T-151) The combo strip's at-rest fill — the T-019 white the SCENE carries,
 ## captured in _ready and restored when the strip clears or restarts, so the
 ## favor tint never outlives its hit even if the scene retunes the fill.
@@ -291,7 +288,7 @@ func _ready() -> void:
 	bread_spawner.crumb_eaten.connect(Game.hunger.eat)
 	bread_spawner.crumb_eaten.connect(player.peck) ## Every swallowed crumb plays the eat peck (T-011).
 	bread_spawner.crumb_favor.connect(Game.add_favor) ## (T-114) Owned bread books its theft.
-	Game.favor_changed.connect(_on_favor_changed) ## (T-114) The HUD favor meter.
+	Game.favor_noted.connect(_on_favor_noted) ## (T-114) The HUD favor meter.
 	tourist_spawner.tourist_splatted.connect(_on_tourist_splatted)
 	car_spawner.car_splatted.connect(_on_car_splatted)
 	Game.hit_scored.connect(_on_hit_scored)
@@ -532,6 +529,7 @@ func _boot_stepped() -> void:
 		gaps_ms += int(gap["ms"])
 	print("BOOT phase=total ms=%d phases=%d phases_ms=%d gaps_ms=%d" % [
 			boot_total_ms, boot_trace.size(), phases_ms, gaps_ms])
+	pigeon_map.keep_survey() ## (T-347) The map's ground, before the pack lets it go.
 	if AmesDataPack.is_runtime_pack:
 		AmesDataPack.release_boot_layers() ## (T-325) Free boot-only pack RAM on web.
 	boot_finished.emit()
@@ -886,6 +884,8 @@ func _signal_web_ready() -> void:
 func _process(delta: float) -> void:
 	var combo := Game.combo_multiplier()
 	var combo_text := ("    ×%d combo" % combo) if combo >= 2 else ""
+	if Game.combo_max > 0 and combo >= Game.combo_max:
+		combo_text += " (max)"
 	## (T-055) The content moves at human pace (score, combo, rounded hunger %),
 	## so the label write happens only on change — the composition stays local.
 	var stats := "Score: %d%s    Hunger: %d%%" % [
@@ -902,7 +902,6 @@ func _process(delta: float) -> void:
 		var beat := 0.5 + 0.5 * sin(_pulse_phase)
 		hunger_bar.modulate = TIER_REST_COLORS[hud_warning_tier].lerp(TIER_PULSE_TO, beat)
 	_update_bread_pointer() ## Wayfinding (T-037) — refreshed alongside the stats line.
-	_update_poop_ready() ## The F readiness glyph (T-077) — same game-time cadence.
 	_update_edge_hint() ## The T-023 turn-back cue past the apron — same game-time cadence.
 	_update_hint() ## The T-060 poop lead coach — owns the slot's steady state, same game-time cadence.
 	if _combo_strip_left > 0.0: ## (T-040) The strip expires in game time like the tier pulse —
@@ -1038,24 +1037,6 @@ func _aim_bread_pointer(target: Vector3, what: String, distance: float) -> void:
 		_pointer_metres = metres
 		bread_pointer.text = "%s %d m" % [what, metres]
 	bread_globe.aim(player.global_transform.basis.inverse() * to_target.normalized())
-
-
-## The F readiness glyph (T-077): the scoring verb fails three silent ways —
-## grounded (by design), mid-cooldown, or both — and the little "F" beside the
-## hint line says which. Hidden while grounded (F cannot answer there), lit at
-## full alpha while airborne with a rested drop, dimmed to a quarter while the
-## cooldown runs. Game time like the rest of _process: pausing stops this
-## method, so the glyph freezes with the world, and restart_run() zeroes the
-## cooldown through reset_flight, so the next tick relights it on its own.
-## Both writes are guarded (the T-035/T-055 redundant-write concern): idle
-## frames touch nothing.
-func _update_poop_ready() -> void:
-	var airborne := not player.is_grounded
-	if poop_ready_label.visible != airborne:
-		poop_ready_label.visible = airborne
-	var want_alpha := 1.0 if player.poop_ready else POOP_READY_DIM_ALPHA
-	if not is_equal_approx(poop_ready_label.modulate.a, want_alpha):
-		poop_ready_label.modulate.a = want_alpha
 
 
 ## The edge-of-world hint (T-023, the T-244 rectangle re-pin): while the cue
@@ -1212,13 +1193,13 @@ func _on_off_world_reset(from: Vector3) -> void:
 func _on_tourist_splatted(tourist: Tourist) -> void:
 	_last_hit_kind = "Tourist"
 	_last_hit_class = tourist.citizen_class ## (T-151) Read here already — now it reaches the readouts.
-	_splat_class_tally[tourist.citizen_class] = \
-			int(_splat_class_tally.get(tourist.citizen_class, 0)) + 1 ## (T-151) Every splat counts.
+	_people_tally[tourist.citizen_class] = \
+			int(_people_tally.get(tourist.citizen_class, 0)) + 1 ## (T-151) Every splat counts.
 	var books_favor: bool = not tourist.splatted_once ## (T-147) First splat only — repeats book 0.
 	_last_hit_favor_delta = Game.splat_favor_delta(tourist.citizen_class, false) \
 			if books_favor else 0
 	_spawn_hit_marker(tourist) ## The ring marks WHICH body took the hit (T-040).
-	Game.add_tourist_hit(tourist.global_position)
+	Game.add_tourist_hit(tourist.global_position, Game.splat_scores(tourist.citizen_class))
 	if books_favor:
 		_last_hit_favor_delta = Game.splat_favor(tourist.citizen_class, false)
 
@@ -1238,13 +1219,13 @@ func _on_tourist_splatted(tourist: Tourist) -> void:
 func _on_car_splatted(car: Car) -> void:
 	_last_hit_kind = "Car"
 	_last_hit_class = car.citizen_class ## (T-151)
-	_splat_class_tally[car.citizen_class] = \
-			int(_splat_class_tally.get(car.citizen_class, 0)) + 1 ## (T-151) Every splat counts.
+	_car_tally[car.citizen_class] = \
+			int(_car_tally.get(car.citizen_class, 0)) + 1 ## (T-151) Every splat counts.
 	var books_favor: bool = not car.splatted_once ## (T-147) First splat only — repeats book 0.
 	_last_hit_favor_delta = Game.splat_favor_delta(car.citizen_class, true) \
 			if books_favor else 0
 	_spawn_hit_marker(car) ## The ring marks WHICH body took the hit (T-040).
-	Game.add_car_hit(car.global_position)
+	Game.add_car_hit(car.global_position, Game.splat_scores(car.citizen_class))
 	if books_favor:
 		_last_hit_favor_delta = Game.splat_favor(car.citizen_class, true)
 
@@ -1270,9 +1251,15 @@ func _spawn_hit_marker(target: Node3D) -> void:
 ## payload, so the class comes from the stash the splat handlers set; an
 ## empty kind — the synthetic Game.add_tourist_hit / add_car_hit entries —
 ## composes the bare legacy form claiming no class and no tint. A styled
-## popup keeps its STYLE gold (score_popup.gd wins over the favor tint).
+## popup keeps its STYLE gold over the gain tint. A hit that cost favor opens
+## with the cost and stays red: "-1 favor · Civilian +100" on the strip, and
+## only "-1 favor · Civilian" on the popup (T-285).
 func _on_hit_scored(points: int, multiplier: int, pos: Vector3, style: bool) -> void:
 	var prefix := _last_hit_class_prefix()
+	if _last_hit_favor_delta < 0:
+		prefix = "%d favor · %s" % [_last_hit_favor_delta, prefix]
+	elif points <= 0:
+		prefix += "· no score"
 	var popup_tint := Color(1.0, 1.0, 1.0, 1.0)
 	var strip_tint := _combo_strip_rest_color
 	if _last_hit_favor_delta > 0:
@@ -1282,12 +1269,11 @@ func _on_hit_scored(points: int, multiplier: int, pos: Vector3, style: bool) -> 
 		popup_tint = FAVOR_LOSS_COLOR
 		strip_tint = FAVOR_LOSS_COLOR
 	var popup: ScorePopup = SCORE_POPUP_SCENE.instantiate()
-	popup.setup(points, multiplier, pos, style, prefix, popup_tint)
+	var costly := _last_hit_favor_delta < 0 ## Only the cost floats up: short enough to read, and no prize for a mistake.
+	popup.setup(0 if costly else points, multiplier, pos, style and not costly, prefix, popup_tint)
 	add_child(popup)
 	player.chase_camera.add_shake(hit_shake)
-	combo_strip.text = "%s+%d" % [prefix, points]
-	if multiplier >= 2:
-		combo_strip.text += " ×%d" % multiplier
+	combo_strip.text = ScorePopup.format_text(points, multiplier, false, prefix)
 	_combo_strip_left = combo_strip_seconds
 	_show_strip_tint(strip_tint)
 
@@ -1315,34 +1301,16 @@ func _show_strip_tint(tint: Color) -> void:
 		combo_strip.add_theme_color_override("font_color", tint)
 
 
-## (T-151) The game-over split from Main's own per-class splat tally — every
-## splat counts (matching tourist_hits/car_hits), fixed visitor → civilian →
-## superfan order, e.g. " (visitor 1 · civilian 2)". Empty when nothing was
-## splatted: the zero-splat breakdown keeps its legacy form byte-identical.
-func _compose_class_split() -> String:
-	if _splat_class_tally.is_empty():
-		return ""
-	var parts := PackedStringArray()
-	for kind in [CitizenClass.Kind.VISITOR, CitizenClass.Kind.CIVILIAN,
-			CitizenClass.Kind.SUPERFAN]:
-		if _splat_class_tally.has(kind):
-			parts.append("%s %d" % [CitizenClass.label(kind).to_lower(),
-					_splat_class_tally[kind]])
-	if parts.is_empty():
-		return ""
-	return " (%s)" % " · ".join(parts)
-
-
-## (T-114) The favor meter's driver: every `Game.favor_changed` re-writes the
+## (T-114) The favor meter's driver: every `Game.favor_noted` re-writes the
 ## label — rest text is the signed balance against the elders' ceiling
 ## (T-116: "Favor: <n> / <favor_max>", interpolated from the export so a
 ## retune re-labels itself), and a non-zero delta appends the
-## note ("Favor: <n> / <favor_max>  (<+d>)"), tints the row (gold gains, red
+## note ("Favor: <n> / <favor_max>  (<+d> <cause>)", T-153), tints the row (gold gains, red
 ## losses) and arms the 2.5 s game-time expiry that `_process` clears back to
 ## rest. Both writes are guarded (the T-055 write-only-on-change rule): idle
 ## frames touch nothing. The autoload books; this renders.
-func _on_favor_changed(favor: int, delta: int) -> void:
-	_show_favor(favor, delta)
+func _on_favor_noted(favor: int, delta: int, cause: String) -> void:
+	_show_favor(favor, delta, cause)
 	if delta != 0:
 		_favor_note_left = FAVOR_NOTE_SECONDS ## A fresh change restarts the window.
 
@@ -1350,10 +1318,10 @@ func _on_favor_changed(favor: int, delta: int) -> void:
 ## (T-114) Composes and writes the favor row — guarded text, guarded tint.
 ## delta 0 is the at-rest form: balance against the T-115 ceiling, the
 ## column's scene fill. Debt still reads — the T-114 no-floor lock shown.
-func _show_favor(favor: int, delta: int) -> void:
+func _show_favor(favor: int, delta: int, cause: String = "") -> void:
 	var text := "Favor: %d / %d" % [favor, Game.favor_max]
 	if delta != 0:
-		text += "  (%+d)" % delta
+		text += "  (%s)" % ("%+d %s" % [delta, cause]).strip_edges()
 	if favor_label.text != text:
 		favor_label.text = text
 	var tint := FAVOR_REST_COLOR
@@ -1367,7 +1335,7 @@ func _show_favor(favor: int, delta: int) -> void:
 
 
 ## The fail state (T-010): starvation opens the score screen — final score,
-## the persisted high score and the tourist/car breakdown — and freezes the
+## the persisted high score, the splat breakdown and the favor — and freezes the
 ## run (the screen owns the pause; Esc-pausing is locked out by PauseMenu).
 ## The signal fires exactly once per run (T-005 latch). (T-115) The
 ## `_run_ended` guard makes the first ending the owner: if a victory already
@@ -1378,9 +1346,10 @@ func _on_game_over() -> void:
 		return
 	_run_ended = true
 	pause_menu.locked = true
+	_set_gameplay_ui_visible(false) ## (T-346) The frozen HUD would contradict the screen.
 	game_over_screen.open(Game.score, Game.high_score,
-			Game.tourist_hits, Game.car_hits, Game.record_beaten,
-			_compose_class_split()) ## (T-151) The run's per-class splat split rides along.
+			Game.tourist_hits, Game.car_hits, _people_tally, _car_tally,
+			Game.favor, Game.record_beaten)
 	print("HUNGER: game over — signal fired at zero")
 
 
@@ -1395,9 +1364,10 @@ func _on_favor_maxed() -> void:
 		return
 	_run_ended = true
 	pause_menu.locked = true
+	_set_gameplay_ui_visible(false) ## (T-346) The frozen HUD would contradict the screen.
 	game_over_screen.open_victory(Game.score, Game.high_score,
-			Game.tourist_hits, Game.car_hits, Game.favor, Game.record_beaten,
-			_compose_class_split()) ## (T-151) The split lands before the Favor total.
+			Game.tourist_hits, Game.car_hits, _people_tally, _car_tally,
+			Game.favor, Game.record_beaten)
 
 
 ## (T-344) Dismisses the victory screen and resumes the same run in place:
@@ -1408,6 +1378,7 @@ func continue_after_victory() -> void:
 	if not game_over_screen.is_open or not Game.favor_maxed_emitted:
 		return
 	game_over_screen.close()
+	_set_gameplay_ui_visible(true)
 	get_tree().paused = false
 	pause_menu.locked = false
 	_run_ended = false
@@ -1426,6 +1397,7 @@ func restart_run() -> void:
 	pause_menu.locked = false
 	pause_menu.close()
 	game_over_screen.close()
+	_set_gameplay_ui_visible(true)
 	for popup in get_tree().get_nodes_in_group("score_popups"):
 		popup.queue_free()
 	for poop in get_tree().get_nodes_in_group("poops"):
@@ -1441,7 +1413,8 @@ func restart_run() -> void:
 	_last_hit_kind = "" ## (T-151) The stash joins the HUD reset — it never did before, so a
 	_last_hit_class = CitizenClass.Kind.CIVILIAN ## post-restart synthetic hit inherited the old run's
 	_last_hit_favor_delta = 0 ## class word; now it claims nothing, like a fresh Main.
-	_splat_class_tally.clear() ## (T-151) A fresh run's breakdown claims no stale split.
+	_people_tally.clear() ## (T-151) A fresh run's breakdown claims no stale split.
+	_car_tally.clear()
 	_return_fade_phase = -1.0 ## (T-087) A fresh run never inherits a mid fade or a stale note.
 	return_fade.color.a = 0.0
 	home_note.visible = false

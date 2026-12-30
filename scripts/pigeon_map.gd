@@ -2,10 +2,14 @@ class_name PigeonMap
 extends Control
 ## The pigeon's map (T-221): the HUD's toggleable whole-town schematic — a
 ## drawn Control (the BreadGlobe pattern: no textures, no second render
-## target, fully machine-checkable headless). Three families of ink and
-## NOTHING else — DESIGN.md's M2 guardrail stands ("you're a pigeon, not an
-## errand runner"): no objectives, no arrows to targets, no bread, no cars.
+## target, fully machine-checkable headless). It shows the lie of the land —
+## DESIGN.md's guardrail stands ("you're a pigeon, not an errand runner"): no
+## objectives, no arrows to targets, no bread, no single person or car.
 ##
+## 0. THE GROUND (T-347) — parks, water, streets by class, US 30, the stadium
+##    lots and the streets people gather on, from the same data the world is
+##    built from. Built once per map size as one triangle list, so an open map
+##    costs one draw command however many streets there are.
 ## 1. POINTS OF INTEREST — the pack's own named places (`AmesDataPack.pois()`,
 ##    filtered to the entries with a place in the world: `in_core` and a real
 ##    position), tiered the way the in-world signs already tier them (T-198/
@@ -19,6 +23,12 @@ extends Control
 ##    own display table. Never live elder positions — a park is marked, an
 ##    elder is not tracked.
 ## 3. YOU ARE HERE — the pigeon's position and heading as one arrow.
+## 4. UPDRAFTS (T-347) — a ring at each live column, re-read twice a second.
+## 5. THE LEGEND (T-347) — beside the town where the window has room, else in
+##    its bottom-left corner.
+##
+## Each family that changes at its own pace has its own layer behind this
+## node, so a moving pigeon redraws only the arrow.
 ##
 ## The frame is the town: the pack's core box (`AmesDataPack.core_rect()`)
 ## height-fit and centred inside the display safe area (`TouchControls.
@@ -44,10 +54,22 @@ const MARKER_RADIUS_PX := 3.5 ## The you-are-here dot under the arrow.
 const MARKER_TIP_PX := 12.0 ## The arrow tip's reach from the dot.
 const MARKER_BASE_PX := 5.0 ## The arrow base's half-width.
 const PARK_BAND_M := 110.0 ## Every zone path shades as this wide a band (readable at ~13 m/px).
-const LABEL_FONT_PX := 11 ## Tier-1 name label size (the 13 m/px legibility law: tier-1 only).
+const LABEL_FONT_PX := 12 ## Tier-1 name label size (the 13 m/px legibility law: tier-1 only).
 const PARK_FONT_PX := 12 ## The elder park names — one per park, the map's green ink.
 const LABEL_GAP_PX := 3.0 ## Clearance between a dot and its label.
-const LABEL_STEP_PX := 2.0 ## Collision padding between label rects.
+const LABEL_STEP_PX := 1.0 ## Collision padding between label rects.
+const LABEL_RING_PX := 7.0 ## How much farther out each search ring tries a crowded label.
+const LABEL_RINGS := 32
+const LABEL_SPILL_PX := 170.0 ## How far beyond the town's sides a crowded label may sit.
+const LEADER_MIN_PX := 5.0 ## A label at least this far off its dot gets a line back to it.
+const UPDRAFT_RADIUS_PX := 4.5
+const UPDRAFT_POLL_S := 0.5
+const LEGEND_FONT_PX := 13
+const LEGEND_ROW_PX := 21.0
+const LEGEND_WIDTH_PX := 168.0
+const LEGEND_GAP_PX := 14.0
+const FEATHER_PX := 0.6 ## Soft edge on each side of a street, so thin lines don't crawl.
+const MIN_STEP_PX := 2.0 ## Street points closer together than this are dropped.
 
 ## The redraw guard's resolution (the BreadGlobe's 0.5 px changed-value guard,
 ## plus a heading quantum): a parked pigeon redraws nothing.
@@ -65,7 +87,23 @@ const OUTLINE_COLOR := Color(0.0, 0.0, 0.0, 0.85) ## The T-019 under-stroke.
 const VENUE_DOT := Color(1.0, 0.85, 0.3, 0.95) ## The HUD gold — venues (food).
 const LANDMARK_DOT := Color(1.0, 1.0, 1.0, 0.85) ## White — landmarks.
 const LABEL_INK := Color(1.0, 1.0, 1.0, 0.95)
-const MARKER_INK := Color(0.45, 0.85, 1.0, 1.0) ## The sky-blue you-are-here.
+const MARKER_INK := Color(1.0, 0.36, 0.55, 1.0) ## You-are-here: a pink nothing else on the map wears.
+const LEADER_INK := Color(1.0, 1.0, 1.0, 0.7)
+## The ground (T-347). Opaque, so crossing streets never double up.
+const LAND_FILL := Color(0.13, 0.16, 0.15)
+const GREEN_FILL := Color(0.17, 0.27, 0.18)
+const WATER_FILL := Color(0.20, 0.42, 0.62)
+const LOT_FILL := Color(0.42, 0.31, 0.20)
+const CROWD_INK := Color(0.95, 0.55, 0.20)
+const UPDRAFT_INK := Color(0.85, 0.95, 1.0, 0.95)
+const HIGHWAY_INK := Color(0.72, 0.66, 0.48)
+## Street class -> [width px, colour]; a class not listed draws like the last.
+const STREET_STYLE: Dictionary = {
+	"primary": [2.0, Color(0.70, 0.72, 0.72)],
+	"secondary": [1.6, Color(0.60, 0.62, 0.62)],
+	"tertiary": [1.1, Color(0.47, 0.50, 0.49)],
+	"residential": [0.6, Color(0.33, 0.36, 0.35)],
+}
 
 ## The world the map reads. Main wires both after the boot's world swap (the
 ## same shape the spawners take); the sim harness assigns directly.
@@ -84,11 +122,72 @@ var _marker_px: Vector2 = Vector2.ZERO ## The marker px last drawn — the redra
 var _marker_dir: Vector2 = Vector2(0.0, 1.0) ## The marker heading last drawn.
 var _marker_valid: bool = false ## False until the first open frame's marker lands.
 
+var legend_rect: Rect2 = Rect2() ## Where the legend sits, in this Control's local px.
+var label_rects: Dictionary = {} ## POI or park id -> [its label's rect, its anchor], as last drawn.
+var updraft_sites: PackedVector2Array = PackedVector2Array() ## The live columns last drawn, pack-local.
+
+## The survey shapes the ground is drawn from, copied out of the data pack: a
+## web build frees those layers after boot (`AmesDataPack.release_boot_layers`).
+var _parks: Array[PackedVector2Array] = []
+var _water: Array[PackedVector2Array] = []
+var _creeks: Array[PackedVector2Array] = []
+var _highways: Array[PackedVector2Array] = []
+## The ground's one triangle list, in the ground layer's px, and the plate it
+## was built for: reopening the map at the same size reuses it.
+var _tri_points := PackedVector2Array()
+var _tri_colors := PackedColorArray()
+var _tri_indices := PackedInt32Array()
+var _ground_for := Rect2()
+var _ground: Control
+var _ink: Control
+var _updrafts: Control
+var _updraft_clock := 0.0
+
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE ## Never eats HUD clicks.
 	visible = false ## Closed costs nothing until the first toggle.
+	_ground = _add_layer("Ground", _draw_ground)
+	_ground.clip_contents = true ## Streets run on past the town's edge.
+	_ink = _add_layer("Ink", _draw_ink)
+	_ink.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_updrafts = _add_layer("Updrafts", _draw_updrafts)
+	_updrafts.set_anchors_preset(Control.PRESET_FULL_RECT)
 	get_viewport().size_changed.connect(_on_viewport_resized)
+
+
+## A layer drawn behind this node's own ink, in the order added.
+func _add_layer(layer_name: String, draw_it: Callable) -> Control:
+	var layer := Control.new()
+	layer.name = layer_name
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.show_behind_parent = true
+	layer.draw.connect(draw_it)
+	add_child(layer)
+	return layer
+
+
+## Copies the survey shapes the map needs out of the data pack. Main calls it
+## at boot, while the pack is still whole; `open()` covers a rig that did not.
+func keep_survey() -> void:
+	if not _water.is_empty():
+		return
+	for park: Dictionary in AmesDataPack.parks():
+		_parks.append(_points(park.get("polygon", [])))
+	for body: Dictionary in AmesDataPack.water():
+		if body.has("polygon"):
+			_water.append(_points(body["polygon"]))
+		for line: Array in body.get("centerlines", []):
+			_creeks.append(_points(line))
+	for way: Dictionary in AmesDataPack.highway().get("ways", []):
+		_highways.append(_points(way.get("points", [])))
+
+
+static func _points(list: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p: Array in list:
+		out.append(Vector2(float(p[0]), float(p[1])))
+	return out
 
 
 ## The toggle — the ONE open/close entry (desktop: the `map` action; touch:
@@ -105,12 +204,14 @@ func toggle() -> void:
 ## system gains or a POI the pack gains shows on the very next open), fit the
 ## town into today's safe rect, and draw once.
 func open() -> void:
+	keep_survey()
 	_rebuild_entries()
 	_fit_map_rect()
+	_read_updrafts()
 	is_open = true
 	visible = true
 	_marker_valid = false
-	queue_redraw()
+	_redraw_all()
 
 
 ## Closes the map: hidden, `_process` idles, nothing draws until reopened.
@@ -125,9 +226,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not is_open or player == null:
 		return ## Closed: no draw, no polling — the criterion's cost law.
+	_updraft_clock += delta
+	if _updraft_clock >= UPDRAFT_POLL_S and _read_updrafts():
+		_updrafts.queue_redraw()
 	var px := world_to_map(player.global_position)
 	var fwd := -player.transform.basis.z ## The nose, world axes.
 	fwd.y = 0.0
@@ -150,7 +254,27 @@ func _on_viewport_resized() -> void:
 	_fit_map_rect()
 	if is_open:
 		_marker_valid = false
-		queue_redraw() ## The frame moved under the open map — one redraw.
+		_redraw_all() ## The frame moved under the open map — one redraw.
+
+
+func _redraw_all() -> void:
+	queue_redraw()
+	_ground.queue_redraw()
+	_ink.queue_redraw()
+	_updrafts.queue_redraw()
+
+
+## Reads the live columns' places; true when they are not the ones last drawn.
+func _read_updrafts() -> bool:
+	_updraft_clock = 0.0
+	var ames := city as AmesWorld
+	var sites := PackedVector2Array()
+	if ames != null and ames.updrafts != null:
+		sites = ames.updrafts.live_site_array()
+	if sites == updraft_sites:
+		return false
+	updraft_sites = sites.duplicate()
+	return true
 
 
 ## --- the two ink tables -----------------------------------------------------
@@ -237,58 +361,237 @@ func _fit_map_rect() -> void:
 	var fitted := Vector2(town.size.x, town.size.y) * scale
 	map_rect = Rect2(avail.position + (avail.size - fitted) * 0.5, fitted)
 	metres_per_px = town.size.y / fitted.y
+	_ground.position = map_rect.position
+	_ground.size = map_rect.size
+	_place_legend(avail)
+	_build_ground()
+
+
+## The legend's place: right of the town, or left of it, wherever the window
+## leaves room for it; a narrow window puts it in the town's bottom-left corner.
+func _place_legend(avail: Rect2) -> void:
+	var tall := LEGEND_ROW_PX * _legend_rows().size() + 12.0
+	var want := Vector2(LEGEND_WIDTH_PX, tall)
+	var y := map_rect.get_center().y - tall * 0.5
+	if avail.end.x - map_rect.end.x >= LEGEND_WIDTH_PX + LEGEND_GAP_PX:
+		legend_rect = Rect2(Vector2(map_rect.end.x + LEGEND_GAP_PX, y), want)
+	else:
+		legend_rect = Rect2(Vector2(map_rect.position.x + 4.0, map_rect.end.y - tall - 4.0), want)
+
+
+func _legend_rows() -> PackedStringArray:
+	return PackedStringArray(["You", "Crowds", "Stadium parking", "Elders share bread",
+			"Updraft", "Food and drink", "Landmark", "Water"])
+
+
+## --- the ground (T-347) -----------------------------------------------------
+
+
+## Builds the ground's triangle list for today's plate: parks, water and lots
+## filled, then creeks, streets by rising class, the crowd streets and US 30.
+func _build_ground() -> void:
+	if _ground_for == map_rect:
+		return
+	_tri_points.clear()
+	_tri_colors.clear()
+	_tri_indices.clear()
+	if city == null:
+		return
+	_ground_for = map_rect
+	for ring: PackedVector2Array in _parks:
+		_add_fill(ring, GREEN_FILL)
+	for ring: PackedVector2Array in _water:
+		_add_fill(ring, WATER_FILL)
+	if city.parking != null:
+		for lot: AmesParking.Lot in (city.parking as AmesParking).lots:
+			if lot.in_tailgate:
+				_add_fill(lot.polygon, LOT_FILL)
+	for line: PackedVector2Array in _creeks:
+		_add_line(line, 1.2, WATER_FILL)
+	var graph := city.traffic_graph
+	if graph != null:
+		for cls: String in ["residential", "tertiary", "secondary", "primary"]:
+			var style: Array = STREET_STYLE[cls]
+			for r: int in graph.run_count():
+				var of_run := graph.run_class(r)
+				if of_run == cls or (cls == "residential" and not STREET_STYLE.has(of_run)):
+					_add_line(graph.run_points(r), style[0], style[1])
+	for line: PackedVector2Array in _highways:
+		_add_line(line, 2.2, HIGHWAY_INK)
+	if city.ped_zones != null:
+		for zone: AmesPedZones.Zone in city.ped_zones.zones:
+			if zone.klass == "tourist":
+				for path: PackedVector2Array in zone.paths:
+					_add_line(path, 2.6, CROWD_INK)
+
+
+## Pack-local XZ -> the ground layer's own px.
+func _ground_px(p: Vector2) -> Vector2:
+	return (p - AmesDataPack.core_rect().position) / metres_per_px
+
+
+## Fills one survey outline. A ring that touches itself is split into simple
+## loops first; one the engine still cannot triangulate is left out.
+func _add_fill(ring: PackedVector2Array, color: Color) -> void:
+	for loop: PackedVector2Array in AmesBaker._split_rings(ring):
+		var pts := PackedVector2Array()
+		for p: Vector2 in loop:
+			pts.append(_ground_px(p))
+		if pts.size() < 3:
+			continue
+		var tris := Geometry2D.triangulate_polygon(pts)
+		var first := _tri_points.size()
+		if tris.is_empty():
+			continue
+		_tri_points.append_array(pts)
+		for _i: int in pts.size():
+			_tri_colors.append(color)
+		for i: int in tris:
+			_tri_indices.append(first + i)
+
+
+## One line as soft-edged quads, a quad strip per segment.
+func _add_line(line: PackedVector2Array, width_px: float, color: Color) -> void:
+	if line.size() < 2:
+		return
+	var clear := Color(color, 0.0)
+	var inner := width_px * 0.5
+	var outer := inner + FEATHER_PX
+	var bounds := Rect2(Vector2.ZERO, map_rect.size).grow(outer)
+	var a := _ground_px(line[0])
+	for i: int in range(1, line.size()):
+		var b := _ground_px(line[i])
+		var along := b - a
+		if along.length() < MIN_STEP_PX and i < line.size() - 1:
+			continue
+		if along.length() < 0.01:
+			continue
+		if bounds.has_point(a) or bounds.has_point(b):
+			var n := along.normalized().orthogonal()
+			var cap := along.normalized() * inner * 0.5 ## Closes the notch at a bend.
+			var first := _tri_points.size()
+			for side: float in [-outer, -inner, inner, outer]:
+				_tri_points.append(a - cap + n * side)
+				_tri_points.append(b + cap + n * side)
+				var c := clear if absf(side) == outer else color
+				_tri_colors.append(c)
+				_tri_colors.append(c)
+			for strip: int in 3:
+				var k := first + strip * 2
+				_tri_indices.append_array(PackedInt32Array([k, k + 1, k + 2, k + 1, k + 3, k + 2]))
+		a = b
 
 
 ## --- the draw ---------------------------------------------------------------
 
 
+## This node's own ink: the you-are-here arrow, the only thing that moves on
+## its own.
 func _draw() -> void:
 	draw_count += 1
+	if is_open and _marker_valid and map_rect.size != Vector2.ZERO:
+		_draw_marker(_marker_px, _marker_dir)
+
+
+func _draw_ground() -> void:
+	if not is_open or map_rect.size == Vector2.ZERO:
+		return
+	_ground.draw_rect(Rect2(Vector2.ZERO, map_rect.size), LAND_FILL)
+	if not _tri_indices.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(_ground.get_canvas_item(),
+				_tri_indices, _tri_points, _tri_colors)
+
+
+func _draw_updrafts() -> void:
+	if not is_open or metres_per_px <= 0.0:
+		return
+	for site: Vector2 in updraft_sites:
+		if map_rect.has_point(_map_point(site)): ## A few stand past the drawn town.
+			_draw_updraft(_updrafts, _map_point(site))
+
+
+func _draw_updraft(on: Control, at: Vector2) -> void:
+	on.draw_arc(at, UPDRAFT_RADIUS_PX, 0.0, TAU, 20, OUTLINE_COLOR, 3.5, true)
+	on.draw_arc(at, UPDRAFT_RADIUS_PX, 0.0, TAU, 20, UPDRAFT_INK, 1.5, true)
+	on.draw_circle(at, 1.2, UPDRAFT_INK)
+
+
+## The names, dots and shading over the ground, and the legend.
+func _draw_ink() -> void:
 	if not is_open or map_rect.size == Vector2.ZERO or metres_per_px <= 0.0:
 		return
-	## 1. The dim over the whole canvas, then the town plate and its frame —
-	##    the frame IS the core box's edge (the town seam the guard reads).
+	## 1. The dim over the canvas everywhere but the town, then the town's frame.
 	var canvas := get_viewport().get_visible_rect().size
 	var inv := get_global_transform_with_canvas().affine_inverse()
-	var canvas_tl: Vector2 = inv * Vector2.ZERO
-	var canvas_br: Vector2 = inv * canvas
-	draw_rect(Rect2(canvas_tl, canvas_br - canvas_tl), DIM_COLOR)
-	draw_rect(map_rect, PANEL_FILL)
-	draw_rect(map_rect, PANEL_BORDER, false, 1.0)
+	var tl: Vector2 = inv * Vector2.ZERO
+	var br: Vector2 = inv * canvas
+	var m := map_rect
+	_ink.draw_rect(Rect2(tl, Vector2(m.position.x - tl.x, br.y - tl.y)), DIM_COLOR)
+	_ink.draw_rect(Rect2(m.end.x, tl.y, br.x - m.end.x, br.y - tl.y), DIM_COLOR)
+	_ink.draw_rect(Rect2(m.position.x, tl.y, m.size.x, m.position.y - tl.y), DIM_COLOR)
+	_ink.draw_rect(Rect2(m.position.x, m.end.y, m.size.x, br.y - m.end.y), DIM_COLOR)
+	_ink.draw_rect(m, PANEL_BORDER, false, 1.0)
 	## 2. The elder parks: each zone's own geometry, shaded as a translucent
-	##    band along every path — the lawn/shore rings and the downtown
-	##    sidewalks read the same way ("elders live along this green").
-	##    Deliberately STROKES, never filled polygons: the zones' outset
-	##    rings self-intersect (LaVerne is a crescent), and a fill would
-	##    fail triangulation — one engine error per redraw. The park names
-	##    draw FIRST and claim their rects, so the tier-1 labels stack
-	##    around them (the Campustown crowd must not bury "Lake LaVerne
-	##    shore" again).
+	##    band along every path. Deliberately STROKES, never filled polygons:
+	##    the zones' outset rings self-intersect (LaVerne is a crescent).
+	##    Every dot and the legend claim their ground first, so no name
+	##    covers a dot; the park names go next, then the POIs' stack round them.
 	var band_px: float = maxf(2.0, PARK_BAND_M / metres_per_px)
-	var placed: Array[Rect2] = [] ## The label collision list, per redraw.
+	var placed: Array[Rect2] = [legend_rect] ## The label collision list, per redraw.
+	for poi: Dictionary in poi_entries:
+		placed.append(Rect2(_map_point(poi["pos"]), Vector2.ZERO).grow(DOT_RADIUS_PX + 1.0))
+	label_rects.clear()
 	for park: Dictionary in park_entries:
-		var paths: Array = park["paths"]
-		for i: int in paths.size():
-			var pts := _map_points(paths[i])
-			if pts.size() < 2:
-				continue
-			draw_polyline(pts, PARK_BAND, band_px, true)
+		for path: PackedVector2Array in park["paths"]:
+			if path.size() >= 2:
+				_ink.draw_polyline(_map_points(path), PARK_BAND, band_px, true)
+	for park: Dictionary in park_entries:
 		var anchor := _park_anchor(park)
 		if not anchor.is_zero_approx():
-			_draw_label(str(park["name"]), anchor, placed, PARK_FONT_PX, PARK_INK)
+			_draw_label(str(park["id"]), str(park["name"]), anchor, placed, PARK_FONT_PX, PARK_INK)
 	## 3. The POIs: every lower tier a dot, tier-1 a dot plus its name.
 	for poi: Dictionary in poi_entries:
-		var dot_px: Vector2 = _map_point(poi["pos"])
-		var dot_color: Color = VENUE_DOT if str(poi["kind"]) == "venue" \
-				else LANDMARK_DOT
-		draw_circle(dot_px, DOT_RADIUS_PX + 1.0, OUTLINE_COLOR) ## The T-019 under-stroke.
-		draw_circle(dot_px, DOT_RADIUS_PX, dot_color)
 		if bool(poi["labeled"]):
-			_draw_label(str(poi["name"]), dot_px, placed, LABEL_FONT_PX, LABEL_INK)
-	## 4. You are here: the heading arrow over its dot — the only ink that
-	##    moves on its own.
-	if _marker_valid:
-		_draw_marker(_marker_px, _marker_dir)
+			_draw_label(str(poi["id"]), str(poi["name"]), _map_point(poi["pos"]), placed,
+					LABEL_FONT_PX, LABEL_INK)
+	for poi: Dictionary in poi_entries:
+		_draw_dot(_map_point(poi["pos"]), str(poi["kind"]) == "venue")
+	_draw_legend()
+
+
+func _draw_dot(at: Vector2, venue: bool) -> void:
+	_ink.draw_circle(at, DOT_RADIUS_PX + 1.0, OUTLINE_COLOR) ## The T-019 under-stroke.
+	_ink.draw_circle(at, DOT_RADIUS_PX, VENUE_DOT if venue else LANDMARK_DOT)
+
+
+## One swatch and word per family, in `_legend_rows` order.
+func _draw_legend() -> void:
+	_ink.draw_rect(legend_rect, PANEL_FILL)
+	_ink.draw_rect(legend_rect, PANEL_BORDER, false, 1.0)
+	var font: Font = ThemeDB.fallback_font
+	var rows := _legend_rows()
+	for i: int in rows.size():
+		var mid := legend_rect.position + Vector2(18.0, 6.0 + LEGEND_ROW_PX * (float(i) + 0.5))
+		var swatch := Rect2(mid - Vector2(8.0, 4.0), Vector2(16.0, 8.0))
+		match i:
+			0:
+				_draw_arrow(_ink, mid + Vector2(-3.0, 0.0), Vector2.RIGHT)
+			1:
+				_ink.draw_line(mid - Vector2(8.0, 0.0), mid + Vector2(8.0, 0.0), CROWD_INK, 3.0)
+			2:
+				_ink.draw_rect(swatch, LOT_FILL)
+			3:
+				_ink.draw_rect(swatch, Color(PARK_BAND, 0.7))
+			4:
+				_draw_updraft(_ink, mid)
+			5:
+				_draw_dot(mid, true)
+			6:
+				_draw_dot(mid, false)
+			7:
+				_ink.draw_rect(swatch, WATER_FILL)
+		_ink.draw_string(font, mid + Vector2(17.0, font.get_ascent(LEGEND_FONT_PX) * 0.5 - 1.0),
+				rows[i], HORIZONTAL_ALIGNMENT_LEFT, -1, LEGEND_FONT_PX, LABEL_INK)
 
 
 ## Pack-local XZ → map px for one point (no array path).
@@ -321,76 +624,62 @@ func _park_anchor(park: Dictionary) -> Vector2:
 	return _map_point(sum / float(count))
 
 
-## One name: measured, under-stroked (the T-019 outline convention), and
-## de-collided INSIDE the plate — the Campustown tier-1 cluster is tighter
-## than the font, so the label takes the first clear slot of right / left /
-## above / below, then stacks downward; every candidate (and the stack) is
-## clamped into the plate, and a crowd too tight for any clear slot draws
-## overlapping at the last in-plate slot rather than off the map. Every name
-## is drawn; the slots only decide WHERE.
-func _draw_label(text: String, anchor_px: Vector2, placed: Array[Rect2],
+## One name: measured, under-stroked (the T-019 outline convention) and put in
+## the nearest clear place to its dot. Beside it first; a crowd (Campustown's
+## bars are tighter than the font) searches outward ring by ring, over the
+## town's side edge if need be, and a name that ends up away from its dot gets
+## a line back to it. Every name is drawn; if nowhere is clear, beside the dot.
+func _draw_label(id: String, text: String, anchor_px: Vector2, placed: Array[Rect2],
 		font_px: int, ink: Color) -> void:
 	var font: Font = ThemeDB.fallback_font
 	var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px)
-	var right := _clamped_rect(Rect2(
-			anchor_px + Vector2(DOT_RADIUS_PX + LABEL_GAP_PX, -size.y * 0.5), size))
-	var left := _clamped_rect(Rect2(
-			anchor_px + Vector2(-DOT_RADIUS_PX - LABEL_GAP_PX - size.x, -size.y * 0.5), size))
-	var above := _clamped_rect(Rect2(
-			anchor_px + Vector2(-size.x * 0.5, -DOT_RADIUS_PX - LABEL_GAP_PX - size.y), size))
-	var below := _clamped_rect(Rect2(
-			anchor_px + Vector2(-size.x * 0.5, DOT_RADIUS_PX + LABEL_GAP_PX), size))
-	var rect := right
-	if not _collides(rect, placed):
-		pass
-	elif not _collides(left, placed):
-		rect = left
-	elif not _collides(above, placed):
-		rect = above
-	elif not _collides(below, placed):
-		rect = below
-	else:
-		rect = below
-		for _step: int in 24:
-			if not _collides(rect, placed):
-				break
-			var next := _clamped_rect(Rect2(
-					rect.position + Vector2(0.0, size.y + LABEL_STEP_PX), size))
-			if next.position.y <= rect.position.y:
-				## Clamped at the plate's bottom — walk UP instead, so a
-				## bottom-corner crowd stacks above its own tail rather than
-				## drawing over it.
-				var up := rect
-				for _rise: int in 24:
-					if not _collides(up, placed):
-						break
-					var prev := _clamped_rect(Rect2(
-							up.position - Vector2(0.0, size.y + LABEL_STEP_PX), size))
-					if prev.position.y >= up.position.y:
-						break ## Clamped at the plate's top — draw over the crowd.
-					up = prev
-				if not _collides(up, placed):
-					rect = up
-				break
-			rect = next
+	var rect := _label_place(anchor_px, size, placed)
 	placed.append(rect.grow(LABEL_STEP_PX))
-	draw_string_outline(font, rect.position, text, HORIZONTAL_ALIGNMENT_LEFT,
-			-1, font_px, 3.0, OUTLINE_COLOR)
-	draw_string(font, rect.position, text, HORIZONTAL_ALIGNMENT_LEFT,
-			-1, font_px, ink)
+	label_rects[id] = [rect, anchor_px]
+	var near := anchor_px.clamp(rect.position, rect.end)
+	if near.distance_to(anchor_px) >= DOT_RADIUS_PX + LABEL_GAP_PX + LEADER_MIN_PX:
+		_ink.draw_line(anchor_px, near, LEADER_INK, 1.0, true)
+	var baseline := rect.position + Vector2(0.0, font.get_ascent(font_px))
+	_ink.draw_string_outline(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT,
+			-1, font_px, 3, OUTLINE_COLOR)
+	_ink.draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px, ink)
 
 
-## A candidate label rect pulled inside the plate (the bounds a name may
-## occupy): a cluster tighter than the font stacks within the plate instead
-## of spilling over its edges onto the world.
-func _clamped_rect(rect: Rect2) -> Rect2:
+## The clear place nearest the dot, trying right, left, above, below and the
+## slants on each ring outward.
+func _label_place(anchor_px: Vector2, size: Vector2, placed: Array[Rect2]) -> Rect2:
+	var bounds := _label_bounds()
+	var first := Rect2()
+	for ring: int in LABEL_RINGS:
+		var out := DOT_RADIUS_PX + LABEL_GAP_PX + float(ring) * LABEL_RING_PX
+		for dir: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, -1), Vector2(0, 1),
+				Vector2(0.8, -0.6), Vector2(-0.8, -0.6), Vector2(0.8, 0.6), Vector2(-0.8, 0.6)]:
+			## The label's near edge or corner sits `out` px from the dot.
+			var at := anchor_px + dir * out + Vector2(
+					(signf(dir.x) - 1.0) * 0.5 * size.x, (signf(dir.y) - 1.0) * 0.5 * size.y)
+			var rect := Rect2(at, size)
+			if first.size == Vector2.ZERO:
+				first = rect
+			if bounds.encloses(rect) and not _collides(rect, placed):
+				return rect
+	return _clamped_rect(first, bounds)
+
+
+## Where a name may sit: the town, and a strip each side of it as far as the
+## window's safe area reaches.
+func _label_bounds() -> Rect2:
 	var bounds := map_rect.grow(-LABEL_GAP_PX)
-	var pos := rect.position
-	pos.x = clampf(pos.x, bounds.position.x,
-			bounds.position.x + maxf(bounds.size.x - rect.size.x, 0.0))
-	pos.y = clampf(pos.y, bounds.position.y,
-			bounds.position.y + maxf(bounds.size.y - rect.size.y, 0.0))
-	return Rect2(pos, rect.size)
+	var inv := get_global_transform_with_canvas().affine_inverse()
+	var safe := inv * TouchControls.canvas_safe_rect(get_viewport())
+	var left := maxf(bounds.position.x - LABEL_SPILL_PX, minf(safe.position.x + 4.0, bounds.position.x))
+	var right := minf(bounds.end.x + LABEL_SPILL_PX, maxf(safe.end.x - 4.0, bounds.end.x))
+	return Rect2(left, bounds.position.y, right - left, bounds.size.y)
+
+
+## A label rect pulled inside `bounds`.
+func _clamped_rect(rect: Rect2, bounds: Rect2) -> Rect2:
+	return Rect2(rect.position.clamp(bounds.position,
+			(bounds.end - rect.size).max(bounds.position)), rect.size)
 
 
 func _collides(rect: Rect2, placed: Array[Rect2]) -> bool:
@@ -404,17 +693,16 @@ func _collides(rect: Rect2, placed: Array[Rect2]) -> bool:
 ## tip along the heading, dot under the tail. Canvas x east, y south, so the
 ## world's flat forward maps straight onto the arrow's direction.
 func _draw_marker(px: Vector2, dir: Vector2) -> void:
-	var perp := Vector2(-dir.y, dir.x)
-	var tip := px + dir * MARKER_TIP_PX
-	var base_l := px - dir * MARKER_BASE_PX + perp * MARKER_BASE_PX
-	var base_r := px - dir * MARKER_BASE_PX - perp * MARKER_BASE_PX
-	var arrow := PackedVector2Array([tip, base_l, base_r])
-	var grown := PackedVector2Array([
-		px + dir * (MARKER_TIP_PX + 1.5),
-		px - dir * (MARKER_BASE_PX + 1.5) + perp * (MARKER_BASE_PX + 1.5),
-		px - dir * (MARKER_BASE_PX + 1.5) - perp * (MARKER_BASE_PX + 1.5),
-	])
-	draw_colored_polygon(grown, OUTLINE_COLOR)
-	draw_colored_polygon(arrow, MARKER_INK)
+	_draw_arrow(self, px, dir)
 	draw_circle(px, MARKER_RADIUS_PX + 1.0, OUTLINE_COLOR)
 	draw_circle(px, MARKER_RADIUS_PX, MARKER_INK)
+
+
+func _draw_arrow(on: Control, px: Vector2, dir: Vector2) -> void:
+	var perp := Vector2(-dir.y, dir.x)
+	for pass_i: int in 2:
+		var grow := 1.5 if pass_i == 0 else 0.0
+		var base := MARKER_BASE_PX + grow
+		on.draw_colored_polygon(PackedVector2Array([px + dir * (MARKER_TIP_PX + grow),
+				px - dir * base + perp * base, px - dir * base - perp * base]),
+				OUTLINE_COLOR if pass_i == 0 else MARKER_INK)

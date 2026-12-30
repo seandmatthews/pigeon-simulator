@@ -241,7 +241,7 @@ var is_reeling: bool:
 	get: return _strike_grace_left > 0.0
 
 
-## True while the poop cooldown has elapsed — the F readiness cue (T-077) reads this.
+## True while the poop cooldown has elapsed — the aiming ring dims until then.
 var poop_ready: bool:
 	get: return _poop_timer <= 0.0
 

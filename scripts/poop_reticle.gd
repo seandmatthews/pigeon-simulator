@@ -32,7 +32,7 @@ enum Mode { LIVE, FROZEN }
 
 @export_group("Reticle")
 @export var surface_lift: float = 0.03 ## Offset along the hit normal so the reticle clears z-fighting (m) — the marker's landed value.
-@export var dim_alpha: float = 0.25 ## Albedo alpha while the poop cooldown runs — the same 0.25 as Main.POOP_READY_DIM_ALPHA (the T-077 dim convention, duplicated so the reticle stays decoupled from Main).
+@export var dim_alpha: float = 0.25 ## Albedo alpha while the poop cooldown runs — the one sign on screen that F has to rest a moment (T-350).
 @export var poop_scene: PackedScene = preload("res://scenes/poop.tscn") ## Instantiated-not-added once in _ready, read (g/lifetime), freed — the real exports, never mirrored constants.
 @export var player_path: NodePath ## The pigeon to predict for — Main wires it in main.tscn; empty in bare rigs, where live mode idles and frozen mode still works.
 
@@ -65,6 +65,7 @@ var _mat: StandardMaterial3D ## The duplicated material the dot + ticks share �
 var _ring_mat: StandardMaterial3D ## (T-158) The Ring's own duplicated material — the dim writes alpha here too (the harness alpha read goes through this override), the tell tints rgb.
 var _ring_neutral := Color(0.94, 0.9, 0.78) ## The scene albedo rgb — read off the Ring's own material in _ready, never a duplicated literal.
 var _tell_class: int = -1 ## (T-158) The CitizenClass.Kind the tell last named under the pin, or −1 neutral — the changed-value guard for both tint writes.
+var _tell_pays := true ## (T-282) Whether that hit would move favor.
 var _tell_shape: SphereShape3D ## (T-158) The tell query's sphere — built once in _ready at tell_query_radius.
 var _ray_query: PhysicsRayQueryParameters3D ## Pre-allocated march ray query (avoids per-step heap churn).
 var _tell_query: PhysicsShapeQueryParameters3D ## Pre-allocated tell query.
@@ -238,7 +239,7 @@ func _point_at(t: float) -> Vector3:
 ## Visibility & brightness (both writes changed-value-guarded — idle frames
 ## touch nothing): grounded hides the reticle entirely (pooping is air-only);
 ## airborne shows it whenever a pin exists, dimmed to `dim_alpha` while the
-## poop cooldown runs (the T-077 dim convention — real sights dim, never
+## poop cooldown runs (real sights dim, never
 ## vanish) and full when rested. No restart-specific code: restart_run() frees
 ## the locked drop, reset_flight returns the player to AIR with a zeroed
 ## cooldown, and the next tick here drives the right state.
@@ -275,17 +276,27 @@ func _query_tell() -> void:
 		if value != null:
 			kind = int(value)
 			break
-	_set_tell(kind)
+	var pays := true
+	if kind < 0 and _player != null and _player.water_world != null \
+			and _player.water_world.lot_cars != null: ## (T-282) The lots' cars carry no body.
+		var stock := _player.water_world.lot_cars
+		var id := stock.car_at(global_position, tell_query_radius)
+		if id >= 0:
+			kind = stock.kind_of(id)
+			pays = stock.pays_favor(id)
+	_set_tell(kind, pays)
 
 
 ## (T-158) Apply the tell: tint the ring's albedo rgb — ALPHA STAYS OWNED BY
 ## THE DIM LOGIC, the tell tints rgb only — and show the class word above the
 ## pin in the same color while a tell is active. Both writes changed-value
-## guarded (the T-055 rule): idle tells touch nothing.
-func _set_tell(kind: int) -> void:
-	if kind == _tell_class:
+## guarded (the T-055 rule): idle tells touch nothing. (T-282) `pays` false —
+## a lot car whose favor is spent — keeps the word but not the favor colour.
+func _set_tell(kind: int, pays: bool = true) -> void:
+	if kind == _tell_class and pays == _tell_pays:
 		return
 	_tell_class = kind
+	_tell_pays = pays
 	var tint := _ring_neutral
 	var word := ""
 	if kind == CitizenClass.Kind.VISITOR:
@@ -294,6 +305,8 @@ func _set_tell(kind: int) -> void:
 	elif kind == CitizenClass.Kind.CIVILIAN or kind == CitizenClass.Kind.SUPERFAN:
 		tint = tell_loss_color
 		word = CitizenClass.label(kind as CitizenClass.Kind)
+	if not pays:
+		tint = _ring_neutral
 	var rgb_changed := not is_equal_approx(_ring_mat.albedo_color.r, tint.r) \
 			or not is_equal_approx(_ring_mat.albedo_color.g, tint.g) \
 			or not is_equal_approx(_ring_mat.albedo_color.b, tint.b)

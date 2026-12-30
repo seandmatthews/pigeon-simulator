@@ -36,11 +36,14 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 ## Goal and HUD
 
 - [ ] T-115 — the victory: warm and silly, arrives without lag, takes about 6–8 minutes of hunting.
+- [ ] T-282 — carpet-bomb the stadium lot from `1095,14,1230,0`: is it fun?
+- [ ] T-281 — fly campus → stadium → S Duff → north side: is there usually somebody to aim at, and do you ever see a person appear?
 - [ ] T-116 — the favor meter and win rule read at a glance.
 - [ ] T-151, T-158 — gold means visitor and red means civilian, on the reticle, the popups and the game-over split.
-- [ ] T-246 — the poop-ready keycap: lit and cooling tell apart at a glance.
+- [ ] T-285, T-153 — splat a local and a superfan: is it plain at once that it cost you, how much and why?
 - [ ] T-260 — hands off from spawn, the bread pointer leads to a crumb; past the edge it says "city", and back.
 - [ ] T-221 — with the map open (Tab), a new player can point at the nearest elder park.
+- [ ] T-347 — the redrawn map (Tab): can you tell where you are from the streets, and are the names around Campustown easy to match to their dots?
 - [ ] T-222 — a lunch bench with an eater is visible from spawn, and an eaten crumb returns in about 25 s.
 - [ ] T-230 — menus by keyboard and by pad: focus stays inside panels and Esc/B backs out one level.
 - [ ] T-247 — the town's name on the title, credits and game-over screens, desktop and phone-sized.
@@ -78,6 +81,8 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-300 — **ears + browser:** verify the 7 `.ogg`-converted SFX (`coo_*`, `splat_2/3`, `stinger_*`) sound clean and the trimmed Web WASM template (`~/godot-build/out/web_nothreads_release.zip`) boots and plays cleanly on iOS Safari, touch buttons included.
 - [ ] T-342 — web build (desktop & phone): fly across Lake LaVerne, Central Campus, Brookside diamonds/woods, and downtown at low and high altitude; terrain flats, water, and roads hold steady without shimmering or poking through.
 - [ ] T-343 — web & desktop: fly over Main Street / 5th Street (`2900,60,-260,0`), Campustown parapets, and State Gym/Beyer (`-220,50,-280,90`); flat roof tops and cornices hold crisp without flickering at close or far range.
+- [ ] T-282, T-281 — **also on a phone:** the stadium lot and campus: does the frame rate hold with the new cars and 10 more people?
 - [ ] T-344 — reach 100 favor to win, then click "Keep playing (Esc)" (or press Esc) after the brief lockout; verify you resume flying with your score/favor intact, victory never pops up a second time, and starving later shows the normal end screen.
 - [ ] T-345 — watch an updraft column in its final 10 seconds before despawn: confirm the sputtering/thinning cool-mist telegraph is easy to read from afar while fresh updrafts stay crisp white.
+- [ ] T-349 — **ears + cold browser load:** verify the slimmed 20 s traffic/chatter ambient loops sound smooth with no audible seam, and confirm a cold load shows a smooth determinate download progress bar (`Content-Length` present on precompressed `.zst`/`.gz` responses).
 - [ ] T-328 — on an iPhone: fly across town and back for ten minutes. Does the page ever reload itself, and is the town whole when you turn round?

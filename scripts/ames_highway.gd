@@ -414,6 +414,13 @@ func _nearest(p: Vector2, skip_c: int, roadways_only: bool = false) -> Dictionar
 	return best
 
 
+## (T-281) Whether `p` lies within `reach` metres (at most a cell) of any
+## highway or ramp centreline — nobody walks there.
+func within(p: Vector2, reach: float) -> bool:
+	var near := _nearest(p, -1)
+	return not near.is_empty() and float(near["dist"]) < reach
+
+
 ## The squared distance from `p` to a cell's box (0 inside it).
 static func _box_d2(p: Vector2, key: Vector2i) -> float:
 	var dx := maxf(0.0, maxf(float(key.x) * CELL_M - p.x, p.x - (float(key.x) + 1.0) * CELL_M))

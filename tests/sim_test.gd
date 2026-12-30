@@ -146,7 +146,7 @@ var _splat_events: Array[Dictionary] = [] ## {target, velocity} per splatted hit
 var _tourist_relay: int = 0 ## tourist_splatted relays caught from the spawner under test (T-007).
 var _car_relay: int = 0 ## car_splatted relays caught from the spawner under test (T-008).
 var _score_events: Array[Dictionary] = [] ## hit_scored payloads caught from the Game autoload (T-009).
-var _crumb_favor_events: Array[int] = [] ## (T-114) crumb_favor relays caught from the spawner under test.
+var _crumb_favor_events: Array[Array] = [] ## [delta, cause] — (T-114) crumb_favor relays caught from the spawner under test.
 var _favor_delta_events: Array[int] = [] ## (T-115) favor_changed deltas caught from the Game autoload.
 var _favor_maxed_fires: int = 0 ## (T-115) favor_maxed emissions caught from the Game autoload — signal counters survive inside lambdas only as members.
 var _main_game: MainGame ## The real main.tscn instance the T-010 flow scenarios share.
@@ -345,7 +345,6 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_reticle_main_lifecycle) ## T-105 — real-Main rig, the T-077 parked pattern.
 	await _run_scenario(_scenario_reticle_live_refresh_lock) ## T-110 — the tuned live cadence, bare-rig value lock.
 	await _run_scenario(_scenario_hud_reticle_trims) ## T-297 — the bread label writes only on change, the coach scan equals the rebuilt-list scan, the reticle march seats the same pin and stops under the plate off the world.
-	await _run_scenario(_scenario_poop_ready_indicator_tracks_cooldown) ## T-077 — unpaused tree, no live Main, like the poop block.
 	await _run_scenario(_scenario_car_blinkers_sit_on_the_body) ## T-162 — the lamps sit on the paint body.
 	await _run_scenario(_scenario_car_wheels_seated) ## T-256 — the four wheel seats mirror about the centre plane, every tire seated in its arch.
 	await _run_scenario(_scenario_civilian_palette_reserved) ## T-121 — the reservation law + the grown flag, bare value pins.
@@ -433,7 +432,13 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_terrain_depth_stability_pins) ## T-342 — WebGL2 terrain depth stability: near plane >= 0.25, subdivided ground plate, staggered landcover kind heights, and non-coplanar campus slab/plaza.
 	await _run_scenario(_scenario_roof_flicker_stability_pins) ## T-343 — roof-top depth stability: MATTE_CODE cornice/parapet top-face bias, FACADE_CODE per-roof seed bias, alpha-flagged Dress/DowntownFabric cornices, and distinct multi-part q seeds.
 	await _run_scenario(_scenario_continue_after_victory) ## T-344 — victory screen's "Keep playing (Esc)" resumes the run in place, never re-triggers victory, and still allows later starvation and clean restart.
+	await _run_scenario(_scenario_end_screens_tell_the_truth) ## T-346 — people and cars counted apart, an honest victory note, no HUD behind the screens.
+	await _run_scenario(_scenario_pigeon_map_shows_the_town) ## T-347 — streets, water, lots, legend, names by their dots, live updrafts.
+	await _run_scenario(_scenario_lot_cars_take_hits) ## T-282 — the lots' cars splat, honk and score; bounded favor, bounded cost.
+	await _run_scenario(_scenario_bad_hits_cost) ## T-285, T-153 — a superfan's hit pays no score, and every hit that costs favor says so first.
+	await _run_scenario(_scenario_people_near_the_bird) ## T-281 — people within reach wherever the bird is, never popping in view.
 	await _run_scenario(_scenario_updraft_despawn_cue) ## T-345 — updraft columns telegraph despawn via despawn_warn (0 -> 1 over WARN_SECONDS, 1 while fading, 0 on newborns) without breaking 12-column strength conservation.
+	await _run_scenario(_scenario_web_load_quick_wins) ## T-349 — web export strips editor-only MCP addon files, ambience loops stay <= 140 KB and loop cleanly, HTML preloads wasm/pck, and deploy precompresses static sidecars.
 	await _run_scenario(_scenario_streamed_chunks_unload) ## T-328 — the web build drops far chunks and takes them back unchanged.
 	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
 	await _run_scenario(_scenario_ames_window_budget) ## T-228 — progressive chunk streaming: spawn-ring boot, flight-approach mounts, SHA-256 refusal, desktop resident unchanged.
@@ -645,6 +650,11 @@ func _want_zone_tourists(city: City) -> int:
 		if zone.klass == "tourist":
 			want += zone.cap
 	return want
+
+
+## (T-281) Everybody a populate makes: the zones' crowds and the roamers.
+func _want_tourists(city: City, spawner: TouristSpawner) -> int:
+	return _want_zone_tourists(city) + spawner.roam_count
 
 
 func _want_zone_elders(city: City) -> int:
@@ -3575,12 +3585,11 @@ func _scenario_static_prop_collision() -> void:
 		wishes.append({"name": "lot_car", "xfs": [stall],
 				"face": AmesParking.DRESS_BODY_SIZE.z * 0.5,
 				"lift": 0.5, "axis": "z"})
-		## (T-243 round 1) The cabin's own box: probed at cabin height (1.7,
-		## inside its 1.45..2.00 span) the first answer is the cabin face at
-		## 1.0 — the body box sits below the probe there.
+		## (T-243 round 1) The cabin's own box, probed at its middle: the body
+		## box sits below the probe there.
 		wishes.append({"name": "lot_cabin", "xfs": [stall],
 				"face": AmesParking.DRESS_CABIN_SIZE.z * 0.5,
-				"lift": 1.7, "axis": "z"})
+				"lift": AmesParking.DRESS_CABIN_CY, "axis": "z"})
 	## The tailgate samples ride the SITE BASES (the solid record's own
 	## transforms — the render queues carry canopy/table-top origins well
 	## above the ground, and the corridor math needs the base).
@@ -6959,7 +6968,7 @@ func _scenario_lunch_bench_crumbs_refill() -> void:
 	var bench_crumbs := 0
 	var spot_crumbs := 0
 	var favor_fired := false
-	spawner.crumb_favor.connect(func(_delta: int) -> void: favor_fired = true)
+	spawner.crumb_favor.connect(func(_delta: int, _cause: String) -> void: favor_fired = true)
 	## --- SEED: every bench keeps crumbs_per_bench free crumbs at its front --
 	## The bench records are PACK-LOCAL (the world's own local frame): the
 	## front-edge point converts once through `to_global`.
@@ -9354,7 +9363,7 @@ func _scenario_ames_ped_zones() -> void:
 	var want_counts := {}
 	for zone: AmesPedZones.Zone in zones.zones:
 		want_counts[zone.id] = zone.cap
-	var want_tourists := _want_zone_tourists(_city)
+	var want_tourists := _want_tourists(_city, tourists)
 	var want_elders := _want_zone_elders(_city)
 	var live_counts := {}
 	var living := tourists.living_tourists()
@@ -9680,15 +9689,10 @@ func _scenario_ames_parking_census() -> void:
 			and gap_total > 0 and gap_total < kept_total
 	var park_root := _city.get_node_or_null("Parking")
 	var body_nodes := _family_mm_nodes(park_root, "LotBodies")
-	var cabin_nodes := _family_mm_nodes(park_root, "LotCabins")
 	var body_count := 0
 	for bn: MultiMeshInstance3D in body_nodes:
 		body_count += bn.multimesh.instance_count
-	var cabin_count := 0
-	for cn: MultiMeshInstance3D in cabin_nodes:
-		cabin_count += cn.multimesh.instance_count
-	dress_ok = dress_ok and not body_nodes.is_empty() and not cabin_nodes.is_empty() \
-			and body_count == kept_total and cabin_count == kept_total
+	dress_ok = dress_ok and not body_nodes.is_empty() and body_count == kept_total
 	## (d1) The downtown leg: the live fleet on the census curbs — the pigeon
 	## parked over Main Street, the spawner re-targets the parked fleet onto
 	## curb-marked runs ONLY (no dressed lot is within the staging reach) and
@@ -10114,6 +10118,9 @@ func _scenario_ames_economy_pins() -> void:
 	## cost out, tossing the crumbs in front of the seat.
 	Game.reset_run()
 	Game.add_favor(10) ## Above the 4-favor loaf price, below the ceiling.
+	var share_notes: Array[Array] = []
+	var on_noted := func(_favor: int, delta: int, cause: String) -> void: share_notes.append([delta, cause])
+	Game.favor_noted.connect(on_noted)
 	var campus: AmesPedZones.Zone = zones.zone("central_campus")
 	var share_ok := false
 	var share_elder: Elder = null
@@ -10146,7 +10153,9 @@ func _scenario_ames_economy_pins() -> void:
 		tossed_near = _hand_crumbs_near(bread, bench_xf.origin, 2.5) - pre_hand \
 				+ (bread.eaten_count - pre_eaten) ## Tossed = living near the
 				## bench + any the stationary pigeon already ate.
-		share_ok = share_ok and tossed_near == PIN_CRUMBS
+		share_ok = share_ok and tossed_near == PIN_CRUMBS \
+				and share_notes == [[-PIN_LOAF_COST * PIN_CRUMBS, "elders' share"]] ## (T-153)
+	Game.favor_noted.disconnect(on_noted)
 	Game.reset_run() ## The staged balance never leaks into later scenarios.
 	var tourists := TouristSpawner.new()
 	tourists.city = _city
@@ -10167,7 +10176,9 @@ func _scenario_ames_economy_pins() -> void:
 		tourists_total += 1
 	for elder: Elder in spawner.living_elders():
 		elder_counts[elder.zone_id] = int(elder_counts.get(elder.zone_id, 0)) + 1
-	var cluster_ok := tourists_total == tourists_want
+	## (T-281) The roamers come on top, in no zone.
+	var cluster_ok := tourists_total == tourists_want + tourists.roam_count \
+			and int(tourist_counts.get("", 0)) == tourists.roam_count
 	for zone: AmesPedZones.Zone in zones.zones:
 		if zone.klass == "tourist":
 			cluster_ok = cluster_ok \
@@ -10347,8 +10358,12 @@ func _scenario_ames_economy_pins() -> void:
 	pace_spawner.name = "CarSpawner_economy_pace"
 	add_child(pace_spawner)
 	await _wait_frames(3)
+	## (T-282) The second drop may land on a neighbour in the same lot, which
+	## is a target now too; each window's favor must be exactly its hits' worth.
+	var hit_worth: Array[int] = [0]
 	pace_spawner.car_splatted.connect(func(car: Car) -> void:
-		Game.splat_favor(car.citizen_class, true))
+		if not car.splatted_once:
+			hit_worth[0] += Game.splat_favor(car.citizen_class, true))
 	var fleet_park := pace_spawner.living_cars()
 	var visitors: Array[Car] = []
 	for car: Car in fleet_park:
@@ -10381,6 +10396,7 @@ func _scenario_ames_economy_pins() -> void:
 		await _wait_frames(120)  ## full flap rest + landing settle
 		var target_before: bool = target.splatted_once
 		var favor_before_pace: int = Game.favor
+		hit_worth[0] = 0
 		var t0_frames := Engine.get_physics_frames()
 		Input.action_press("flap")
 		await _wait_frames(2)
@@ -10410,7 +10426,8 @@ func _scenario_ames_economy_pins() -> void:
 				break
 		var window_delta: int = Game.favor - favor_before_pace
 		var booked_ok: bool = target.splatted_once and not target_before \
-				and dt_frames > 0 and window_delta == Game.favor_visitor_car_splat
+				and dt_frames > 0 and window_delta == hit_worth[0] \
+				and window_delta >= Game.favor_visitor_car_splat
 		pace_ok = pace_ok and booked_ok
 		if dt_frames > 0:
 			pace_dts.append(float(dt_frames) / 60.0)
@@ -20485,7 +20502,7 @@ func _scenario_reticle_main_lifecycle() -> void:
 		pigeon.position = hover
 		await get_tree().physics_frame
 		if reticle.is_frozen and absf(_reticle_alpha(reticle) - 1.0) <= 0.01:
-			relit = true
+			relit = _i >= 50 ## Not before F answers again: the ring is the only sign of it (T-350).
 			break
 	## The splat returns the reticle to live — and the node count never changed.
 	var drop_gone := false
@@ -20705,145 +20722,6 @@ func _slow_march_pin(reticle: PoopReticle) -> Vector3:
 			return hit["position"] + normal * reticle.surface_lift
 		t = t_next
 	return Vector3(INF, INF, INF)
-
-
-## The F readiness glyph (T-077), through the REAL main scene: airborne with a
-## rested drop it shows lit at full alpha, a REAL poop tap dims it to a quarter
-## immediately, it stays dim while the cooldown runs and freezes with a paused
-## tree, it relights only after poop_cooldown of game time with no further
-## press, it hides entirely while grounded, and restart_run() mid-cooldown
-## relights it. (T-246) The letter also wears a KEYCAP BADGE — the 2026-12-04 QA
-## review read the bare glyph as a stray character: a StyleBoxFlat `normal`
-## override, centred in its own rect, on the hint line's row past the hint box,
-## clear of every other HUD control. Registered beside the other poop scenarios
-## — this stretch has an unpaused tree and no live Main, and the scenario leaves
-## it exactly that.
-func _scenario_poop_ready_indicator_tracks_cooldown() -> void:
-	Game.save_path = SIM_SAVE_PATH
-	Game.reset_run()
-	var main_game: MainGame = MAIN_SCENE.instantiate()
-	main_game.position = Vector3(3500.0, 0.0, 3500.0) ## Own space, clear of every other instanced Main.
-	add_child(main_game)
-	await _wait_frames(4)
-	var pigeon: Player = main_game.player
-	var glyph: Label = main_game.poop_ready_label
-	var spawn_local: Vector3 = main_game.city.to_local(main_game.city.spawn_point)
-	var hover: Vector3 = spawn_local + Vector3(0.0, 5.0, 0.0) ## Above the clear spawn corridor.
-	## Airborne fresh run: hold flight the elder_no_bread_airborne way — a
-	## reset_flight per frame (which also zeroes the cooldown, keeping it
-	## "ready") — then give the driver's tick to light the glyph.
-	for _i in 8:
-		pigeon.reset_flight(hover)
-		await get_tree().physics_frame
-	var lit_ok: bool = glyph.visible and not pigeon.is_grounded \
-			and absf(glyph.modulate.a - 1.0) <= 0.01
-	## Style: plain "F" carrying the T-019 outline treatment at font 16 —
-	## equality against the tuned values, like the other HUD scenarios.
-	var style_ok: bool = glyph.text == "F" \
-			and glyph.get_theme_color("font_outline_color").is_equal_approx(Color(0.0, 0.0, 0.0, 0.85)) \
-			and glyph.get_theme_constant("outline_size") == 4 \
-			and glyph.get_theme_font_size("font_size") == 16
-	## (T-246) THE KEYCAP BADGE — the T-077 human pass FAILED at the 2026-12-04
-	## QA review: the bare letter read as a stray character beside the hint
-	## line. The letter keeps every pin above; it now sits in a panel (a
-	## StyleBoxFlat `normal` override: rounded, at least half-opaque, with
-	## breathing room either side), centred in its own rect, on the hint
-	## line's row, starting at or past the hint box's right edge, and clear
-	## of every other HUD control's rect. Red-before: the pre-badge scene.
-	var badge := glyph.get_theme_stylebox("normal") as StyleBoxFlat
-	var badge_ok: bool = glyph.has_theme_stylebox_override("normal") and badge != null \
-			and badge.bg_color.a >= 0.5 and badge.corner_radius_top_left >= 3 \
-			and badge.content_margin_left >= 4.0 and badge.content_margin_right >= 4.0 \
-			and glyph.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER \
-			and glyph.vertical_alignment == VERTICAL_ALIGNMENT_CENTER
-	var cap_rect := glyph.get_rect()
-	var hint_rect: Rect2 = main_game.hint_label.get_rect()
-	var cap_row_ok: bool = absf(cap_rect.get_center().y - hint_rect.get_center().y) <= 3.0 \
-			and cap_rect.position.x >= hint_rect.end.x
-	var cap_clear_ok := true
-	var view_rect: Rect2 = glyph.get_viewport_rect()
-	for c: Node in glyph.get_parent().get_children():
-		if c is Control and c != glyph:
-			var r: Rect2 = (c as Control).get_rect()
-			## A full-screen wash (the off-world return fade) is an overlay, not
-			## a neighbour — only controls smaller than half the view count.
-			if r.get_area() < view_rect.get_area() * 0.5 and cap_rect.intersects(r):
-				cap_clear_ok = false
-	## A REAL poop action: the drop fires, the glyph dims immediately.
-	await _tap("poop")
-	await _wait_frames(2)
-	var dim_ok: bool = not pigeon.is_grounded and pigeon._poop_timer > 0.9 \
-			and glyph.visible and absf(glyph.modulate.a - 0.25) <= 0.01
-	## Hold the pigeon at the hover by pinning pose+velocity — reset_flight here
-	## would wipe the very cooldown being tracked — and prove it stays dim
-	## through the first 50 of the 60-frame cooldown (no early relight).
-	var early_lit := false
-	for _i in 50:
-		pigeon.velocity = Vector3(0.0, -1.0, 0.0)
-		pigeon.position = hover
-		await get_tree().physics_frame
-		early_lit = early_lit or absf(glyph.modulate.a - 1.0) <= 0.01
-	## Pause mid-cooldown: the whole tree freezes, so the glyph's dim state must
-	## hold past the point the cooldown would have expired (pause_freezes proves
-	## the mechanism; this proves the glyph freezes with it).
-	main_game.pause_menu.toggle()
-	var paused: bool = get_tree().paused and main_game.pause_menu.is_open
-	var timer_at_pause: float = pigeon._poop_timer
-	var alpha_at_pause: float = glyph.modulate.a
-	for _i in 80: ## 1.33 s paused — longer than the whole cooldown.
-		await get_tree().physics_frame
-	var frozen_ok: bool = paused and glyph.visible \
-			and absf(glyph.modulate.a - alpha_at_pause) < 0.001 \
-			and absf(pigeon._poop_timer - timer_at_pause) < 0.001
-	main_game.pause_menu.toggle()
-	await _wait_frames(2)
-	var resumed_ok: bool = not get_tree().paused and not main_game.pause_menu.is_open
-	## The cooldown finishes in game time → lit again, no further press.
-	var relit := false
-	for _i in 30:
-		pigeon.velocity = Vector3(0.0, -1.0, 0.0)
-		pigeon.position = hover
-		await get_tree().physics_frame
-		if absf(glyph.modulate.a - 1.0) <= 0.01:
-			relit = true
-			break
-	## Land on the spawn plaza: hidden entirely — no dim ghost.
-	pigeon.reset_flight(spawn_local + Vector3(0.0, 0.4, 0.0))
-	var landed := false
-	for _i in 300:
-		await get_tree().physics_frame
-		if pigeon.is_grounded:
-			landed = true
-			break
-	await _wait_frames(3) ## The driver's next tick hides it.
-	var hidden_ok: bool = landed and pigeon.is_grounded and not glyph.visible
-	## Take off, drop for real, and restart_run() MID-COOLDOWN: reset_flight
-	## zeroes the timer and returns to AIR, so the next tick relights it.
-	await _tap("flap")
-	var airborne_again := false
-	for _i in 60:
-		await get_tree().physics_frame
-		if not pigeon.is_grounded:
-			airborne_again = true
-			break
-	await _tap("poop")
-	await _wait_frames(2)
-	var cooling_again: bool = glyph.visible and absf(glyph.modulate.a - 0.25) <= 0.01 \
-			and pigeon._poop_timer > 0.9
-	main_game.restart_run()
-	await _wait_frames(3)
-	var restart_lit: bool = not get_tree().paused and glyph.visible \
-			and absf(glyph.modulate.a - 1.0) <= 0.01 and not main_game.player.is_grounded
-	main_game.free()
-	Game.hunger.player = null ## The autoload's clock outlives this scene instance.
-	Game.reset_run()
-	_check("poop_ready_indicator_tracks_cooldown",
-			lit_ok and style_ok and badge_ok and cap_row_ok and cap_clear_ok and dim_ok
-					and not early_lit and frozen_ok and resumed_ok and relit and hidden_ok
-					and airborne_again and cooling_again and restart_lit,
-			"lit=%s style=%s badge=%s row=%s clear=%s dim=%s early_lit=%s frozen=%s resumed=%s relit=%s hidden=%s air=%s cooling=%s restart_lit=%s" % [
-					lit_ok, style_ok, badge_ok, cap_row_ok, cap_clear_ok, dim_ok, early_lit, frozen_ok,
-					resumed_ok, relit, hidden_ok, airborne_again, cooling_again, restart_lit])
 
 
 ## --- scenarios (T-020 park elders) ------------------------------------------
@@ -22395,7 +22273,7 @@ func _scenario_stepped_boot_pins() -> void:
 	## (T-183 re-pin) The zone-crowd wants read through the harness's ONE law:
 	## tourists = the tourist-klass caps (T-181's clusters, unchanged), elders
 	## = the elder caps plus the FAVOR benches (downtown's two — additive).
-	var want_zone_tourists := _want_zone_tourists(stepped.city)
+	var want_zone_tourists := _want_tourists(stepped.city, stepped.tourist_spawner)
 	var want_zone_elders := _want_zone_elders(stepped.city)
 	var stepped_city_ok: bool = booted and stepped.city.fingerprint == _city.fingerprint \
 		and stepped.tourist_spawner.living_tourists().size() \
@@ -22464,7 +22342,7 @@ func _scenario_stepped_boot_pins() -> void:
 			and int(rig.boot_trace[0].ms) >= 0 \
 			and rig.city.fingerprint == _city.fingerprint \
 			and rig.tourist_spawner.living_tourists().size() \
-					== _want_zone_tourists(rig.city) \
+					== _want_tourists(rig.city, rig.tourist_spawner) \
 			and rig.elder_spawner.living_elders().size() == _want_zone_elders(rig.city)
 	rig.free()
 	Game.hunger.player = null
@@ -23782,6 +23660,8 @@ func _scenario_favor_meter_names_the_ceiling() -> void:
 			and goal.get_theme_color("font_color").is_equal_approx(Color(1.0, 1.0, 1.0, 0.6)) ## Under the meter, same column, the caption fill.
 	Game.add_favor(6)
 	var gain_ok: bool = label.text == "Favor: %d / %d  (+6)" % [Game.favor, Game.favor_max]
+	Game.add_favor(6, "visitor") ## (T-153) A caller that says why gets it shown.
+	gain_ok = gain_ok and label.text == "Favor: %d / %d  (+6 visitor)" % [Game.favor, Game.favor_max]
 	Game.favor = -3 ## Staged directly — no emit — a zero add re-renders the rest form over it.
 	Game.add_favor(0)
 	var debt_ok: bool = label.text == "Favor: -3 / %d" % Game.favor_max
@@ -23826,7 +23706,9 @@ func _scenario_bread_steal_favor_deltas() -> void:
 	add_child(rig)
 	await _wait_frames(4)
 	_crumb_favor_events.clear()
-	rig.crumb_favor.connect(func(delta: int) -> void: _crumb_favor_events.append(delta))
+	rig.crumb_favor.connect(func(delta: int, cause: String) -> void: _crumb_favor_events.append([delta, cause]))
+	var table_steal := [Game.favor_steal_table, "table crumb"]
+	var tailgate_steal := [Game.favor_steal_visitor, "tailgate crumb"]
 	rig.crumb_favor.connect(Game.add_favor) ## The Main wiring, on the bare rig.
 	## Leg A — the TABLE steal through the real tabletop feed path.
 	var table_crumb: BreadCrumb = null
@@ -23874,7 +23756,7 @@ func _scenario_bread_steal_favor_deltas() -> void:
 			await get_tree().physics_frame
 			table_ok = not is_instance_valid(table_crumb) \
 					and Game.favor == Game.favor_steal_table \
-					and _crumb_favor_events == [Game.favor_steal_table]
+					and _crumb_favor_events == [table_steal]
 			if table_ok:
 				break
 		Input.action_release("pitch_up")
@@ -23889,7 +23771,7 @@ func _scenario_bread_steal_favor_deltas() -> void:
 	await _hold("pitch_up", 90) ## Waddle in (facing -Z, crumb ahead).
 	var steal_ok: bool = not is_instance_valid(steal_crumb) \
 			and Game.favor == favor_b + Game.favor_steal_visitor \
-			and _crumb_favor_events == [Game.favor_steal_table, Game.favor_steal_visitor]
+			and _crumb_favor_events == [table_steal, tailgate_steal]
 	## Leg C — the GROUND control: an ordinary crumb pays 0 and emits nothing.
 	var favor_c := Game.favor
 	var plain_crumb := rig.drop_crumb(_player.global_position \
@@ -23897,7 +23779,7 @@ func _scenario_bread_steal_favor_deltas() -> void:
 	await _hold("pitch_up", 90)
 	var plain_ok: bool = not is_instance_valid(plain_crumb) \
 			and Game.favor == favor_c \
-			and _crumb_favor_events == [Game.favor_steal_table, Game.favor_steal_visitor]
+			and _crumb_favor_events == [table_steal, tailgate_steal]
 	## (T-184 re-pin) Leg D — the real tailgate surface on the RESIDENT
 	## fleet: the pigeon parked over the `ames_parking_census` downtown
 	## anchor, and a CarSpawner rig through the graph populate stages the
@@ -24074,8 +23956,8 @@ func _scenario_high_score_persists() -> void:
 ## dirty flag — and the game-over flush (Game connects its own
 ## hunger.game_over to _flush_high_score in _ready) writes the file once more
 ## with the final score. The series runs on 20 bare add_tourist_hit calls,
-## which escalate the combo (points 100×1 … 100×20, cumulative score 21,000 at
-## hit 20); no landing or release is staged, so _release_age stays stale and
+## which escalate the combo to its ×10 cap (points 100×1 … 100×10, then ten
+## more at 1,000: 15,500 at hit 20); no landing or release is staged, so _release_age stays stale and
 ## the style gate cannot contaminate the series. Hit 1 scores 100 — not > the
 ## planted record, so no beat and no save; hit 2 is the FIRST beat (file = 300).
 ## The file is read back through an independent ConfigFile — never through
@@ -24093,13 +23975,13 @@ func _scenario_highscore_save_throttled() -> void:
 		Game.add_tourist_hit(Vector3.ZERO)
 	var file_at_beat: int = _read_sim_high()
 	var beat_ok := Game._save_count == saves_before + 1 \
-			and Game.score == 21000 and Game.high_score == 21000 \
+			and Game.score == 15500 and Game.high_score == 15500 \
 			and file_at_beat == 300 ## The file holds the FIRST-beat score, not the final one.
 	Game.hunger.game_over.emit() ## The game-over flush — exactly one more disk write.
 	var file_at_flush: int = _read_sim_high()
 	var flush_ok := Game._save_count == saves_before + 2 \
-			and Game.high_score == 21000 \
-			and file_at_flush == 21000 ## The flush wrote the final score.
+			and Game.high_score == 15500 \
+			and file_at_flush == 15500 ## The flush wrote the final score.
 	_check("highscore_save_throttled", beat_ok and flush_ok,
 			"beat=%s flush=%s saves %d→%d score %d high %d file_beat %d file_flush %d" % [
 					beat_ok, flush_ok, saves_before, Game._save_count,
@@ -24369,7 +24251,7 @@ func _scenario_game_over_screen() -> void:
 	var labels_ok := opened \
 			and screen.score_label.text == "Score: %d" % score_at_open \
 			and screen.high_label.text == "High score: %d" % high_at_open \
-			and screen.breakdown_label.text.contains("Tourists splatted: 2") \
+			and screen.breakdown_label.text.contains("People splatted: 2") \
 			and screen.breakdown_label.text.contains("Cars splatted: 1")
 	var pigeon: Player = _main_game.get_node("Player")
 	var frozen_pos: Vector3 = pigeon.position
@@ -24436,7 +24318,8 @@ func _scenario_favor_max_ends_run_victory() -> void:
 			and screen.dim_rect.color.is_equal_approx(screen.victory_dim) \
 			and screen.victory_note.visible \
 			and screen.breakdown_label.text \
-					== "Tourists splatted: 0    Cars splatted: 0    Favor: %d" % Game.favor_max \
+					== "People splatted: 0\nCars splatted: 0\nFavor: %d / %d" % [
+							Game.favor_max, Game.favor_max] \
 			and not Game.hunger.game_over_emitted and Game.hunger.value > 0.0 \
 			and pause_menu.locked ## (T-151) The split rides before the Favor total.
 	## The latch is one-shot: a further booking past the clamp moves nothing
@@ -24477,7 +24360,8 @@ func _scenario_favor_max_ends_run_victory() -> void:
 			and screen.title_label.text == GameOverScreen.STARVED_TITLE \
 			and screen.dim_rect.color.is_equal_approx(GameOverScreen.STARVED_DIM) \
 			and not screen.victory_note.visible \
-			and screen.breakdown_label.text == "Tourists splatted: 0    Cars splatted: 0" \
+			and screen.breakdown_label.text \
+					== "People splatted: 0\nCars splatted: 0\nFavor: 2 / %d" % Game.favor_max \
 			and Game.hunger.game_over_emitted
 	Game.hunger.drain_per_second = drain_default ## Put the autoload's clock back.
 	var text_at_read: String = screen.title_label.text
@@ -24537,7 +24421,7 @@ func _scenario_restart_resets() -> void:
 		reused = reused or old_car_ids.has(car.get_instance_id())
 		if car.mode == Car.Mode.TRAFFIC:
 			moving_reset += 1
-	var spawns_ok := fresh_tourists.size() == _want_zone_tourists(city) \
+	var spawns_ok := fresh_tourists.size() == _want_tourists(city, main_game.tourist_spawner) \
 			and main_game.elder_spawner.living_elders().size() == want_zone_elders \
 			and not reused and moving_reset == main_game.car_spawner.target_moving \
 			and main_game.bread_spawner.living_crumbs().size() == main_game.bread_spawner.target_count
@@ -24734,7 +24618,7 @@ func _scenario_restart_same_seed_skips_rebuild() -> void:
 	for car in fresh_cars:
 		if car.mode == Car.Mode.TRAFFIC:
 			moving_fresh += 1
-	var spawns_ok := fresh_tourists.size() == _want_zone_tourists(main_game.city) \
+	var spawns_ok := fresh_tourists.size() == _want_tourists(main_game.city, main_game.tourist_spawner) \
 			and main_game.elder_spawner.living_elders().size() == _want_zone_elders(main_game.city) \
 			and moving_fresh == main_game.car_spawner.target_moving \
 			and main_game.bread_spawner.living_crumbs().size() == main_game.bread_spawner.target_count \
@@ -27098,6 +26982,9 @@ func _scenario_combo_strip_reports_last_hit() -> void:
 	var staged_car: Car = (load("res://scenes/car.tscn") as PackedScene) \
 			.instantiate() as Car
 	var anchor: Vector3 = main_game.city.to_local(main_game.city.spawn_point)
+	tourist_a.citizen_class = CitizenClass.Kind.VISITOR ## Hits that cost favor read differently: `bad_hits_cost` has those.
+	tourist_b.citizen_class = CitizenClass.Kind.VISITOR
+	staged_car.citizen_class = CitizenClass.Kind.VISITOR
 	tourist_a.position = anchor + Vector3(6.0, 0.3, 0.0)
 	tourist_b.position = anchor + Vector3(-6.0, 0.3, 4.0)
 	staged_car.position = anchor + Vector3(0.0, 0.3, -8.0)
@@ -28296,7 +28183,7 @@ func _scenario_density_cpu_budget() -> void:
 	## crowd carries the downtown favor benches since the economy scale.
 	var tourists: Array[Tourist] = main_game.tourist_spawner.living_tourists()
 	var cars: Array[Car] = main_game.car_spawner.living_cars()
-	var density_ok := tourists.size() == _want_zone_tourists(main_game.city) \
+	var density_ok := tourists.size() == _want_tourists(main_game.city, main_game.tourist_spawner) \
 			and main_game.elder_spawner.living_elders().size() == _want_zone_elders(main_game.city) \
 			and cars.size() == main_game.car_spawner.target_moving \
 					+ main_game.car_spawner.target_parked \
@@ -29184,8 +29071,7 @@ func _scenario_off_world_fall_returns_home() -> void:
 ## listeners, proving the emit alone is a no-op. A second deliberate fire then
 ## re-runs the beat and restart_run() mid-note clears it unpaused (the T-100
 ## fold). Registered after that sibling: it owns one instanced Main in its own
-## space and leaves the tree unpaused with no live Main (cleanup tail per the
-## poop_ready_indicator precedent).
+## space and leaves the tree unpaused with no live Main.
 func _scenario_off_world_return_beat() -> void:
 	Game.save_path = SIM_SAVE_PATH
 	Game.reset_run()
@@ -29509,6 +29395,436 @@ func _scenario_roof_flicker_stability_pins() -> void:
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 
+## (T-346) The end screens say what happened: people and cars are counted on
+## lines of their own, the victory note claims only the visitors really hit,
+## and the frozen HUD is gone behind either screen and back afterwards.
+func _scenario_end_screens_tell_the_truth() -> void:
+	const S := "end_screens_tell_the_truth"
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var bad := PackedStringArray()
+	var K := CitizenClass.Kind
+	if GameOverScreen.tally_line("Cars splatted", 0, {}) != "Cars splatted: 0":
+		bad.append("an empty tally still lists classes")
+	var none := GameOverScreen.victory_line(0)
+	var one := GameOverScreen.victory_line(1)
+	var many := GameOverScreen.victory_line(7)
+	if not none.contains("Not one") or not one.begins_with("One visitor") or not many.begins_with("7 visitors"):
+		bad.append("victory note: '%s' / '%s' / '%s'" % [none, one, many])
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(16500.0, 0.0, 6500.0)
+	add_child(main_game)
+	await _wait_frames(4)
+	var person: Tourist = null
+	for t: Tourist in main_game.tourist_spawner.living_tourists():
+		if t.citizen_class == K.CIVILIAN:
+			person = t
+			break
+	var car: Car = null
+	for c: Car in main_game.car_spawner.living_cars():
+		if c.citizen_class == K.CIVILIAN:
+			car = c
+			break
+	person.on_splatted(Vector3.DOWN)
+	person.on_splatted(Vector3.DOWN)
+	car.on_splatted(Vector3.DOWN)
+	Game.hunger.game_over.emit()
+	var screen: GameOverScreen = main_game.game_over_screen
+	var text := screen.breakdown_label.text
+	for line: String in ["People splatted: 2 (civilian 2)", "Cars splatted: 1 (civilian 1)",
+			"Favor: %d / %d" % [Game.favor, Game.favor_max]]:
+		if not line in text.split("\n"):
+			bad.append("starved screen lacks '%s' in '%s'" % [line, text.replace("\n", " | ")])
+	if main_game.hud_layer.visible:
+		bad.append("the HUD stays up behind the starved screen")
+	main_game.restart_run()
+	await _wait_frames(2)
+	if not main_game.hud_layer.visible:
+		bad.append("the HUD stays hidden after a restart")
+	Game.add_favor(Game.favor_max)
+	if not screen.is_open or screen.victory_note.text != none:
+		bad.append("a win with no visitor hit reads '%s'" % screen.victory_note.text)
+	if main_game.hud_layer.visible:
+		bad.append("the HUD stays up behind the victory screen")
+	main_game.continue_after_victory()
+	if not main_game.hud_layer.visible:
+		bad.append("the HUD stays hidden after 'Keep playing'")
+	_check(S, bad.is_empty(), "; ".join(bad))
+	get_tree().paused = false
+	Game.hunger.player = null
+	Game.reset_run()
+	main_game.free()
+
+
+## (T-347) The map shows the town: streets, water, parks and lots as one
+## triangle list, a legend clear of the town or in its corner, every tier-1
+## name near its own dot and over no other name, and the live updrafts.
+func _scenario_pigeon_map_shows_the_town() -> void:
+	const S := "pigeon_map_shows_the_town"
+	var prev_size := _size_window_for_touch()
+	var main_game := await _map_rig(Vector3(18500.0, 0.0, 6500.0))
+	var map: PigeonMap = main_game.pigeon_map
+	var world: AmesWorld = main_game.city
+	var bad := PackedStringArray()
+	map.toggle()
+	await _wait_frames(2)
+	if map._tri_indices.size() < 3000 or map._tri_points.size() != map._tri_colors.size():
+		bad.append("the ground has %d indices" % map._tri_indices.size())
+	for want: Color in [PigeonMap.WATER_FILL, PigeonMap.GREEN_FILL, PigeonMap.LOT_FILL,
+			PigeonMap.CROWD_INK, PigeonMap.HIGHWAY_INK]:
+		if not map._tri_colors.has(want):
+			bad.append("no ink of colour %s" % want.to_html())
+	var spill := map.map_rect.grow_individual(PigeonMap.LABEL_SPILL_PX, 0.0, PigeonMap.LABEL_SPILL_PX, 0.0)
+	if map.legend_rect.size.x <= 0.0 or not map.get_rect().grow(1.0).encloses(map.legend_rect):
+		bad.append("the legend is off the screen: %s" % map.legend_rect)
+	var names := 0
+	for e: Dictionary in map.poi_entries:
+		names += int(e["labeled"])
+	if map.label_rects.size() != names + map.park_entries.size():
+		bad.append("%d names drawn of %d" % [map.label_rects.size(), names + map.park_entries.size()])
+	var rects: Array = map.label_rects.values()
+	for i: int in rects.size():
+		var r: Rect2 = rects[i][0]
+		if not spill.grow(2.0).encloses(r):
+			bad.append("%s lies off the map" % map.label_rects.keys()[i])
+		if r.intersects(map.legend_rect):
+			bad.append("%s lies under the legend" % map.label_rects.keys()[i])
+		for e: Dictionary in map.poi_entries:
+			if r.has_point(map._map_point(e["pos"])):
+				bad.append("%s covers the dot of %s" % [map.label_rects.keys()[i], e["id"]])
+		for j: int in range(i + 1, rects.size()):
+			if r.grow(-0.5).intersects((rects[j][0] as Rect2).grow(-0.5)):
+				bad.append("%s and %s overlap" % [map.label_rects.keys()[i], map.label_rects.keys()[j]])
+	var live := world.updrafts.live_site_array() if world.updrafts != null else PackedVector2Array()
+	if live.is_empty() or map.updraft_sites != live:
+		bad.append("updrafts drawn %d, live %d" % [map.updraft_sites.size(), live.size()])
+	print("SIM DATA %s: %d triangles, %d names, %d updrafts" % [S, map._tri_indices.size() / 3,
+			map.label_rects.size(), map.updraft_sites.size()])
+	_check(S, bad.is_empty(), "; ".join(bad))
+	_restore_window_size(prev_size)
+	await _wait_frames(1)
+	_map_rig_free(main_game)
+
+
+## (T-282) The lots' cars are targets. A real drop on one in each of three lots
+## splats, honks and scores as the class the reticle named; fifty different
+## cars cost a bounded pool and no hitch; a lot's visitors pay favor only so
+## often; and a restart puts every car back.
+func _scenario_lot_cars_take_hits() -> void:
+	const S := "lot_cars_take_hits"
+	const SWAP_BUDGET_MS := 8.0 ## Half a frame at 60 fps, for the median hit.
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var bad := PackedStringArray()
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(20500.0, 0.0, 6500.0)
+	add_child(main_game)
+	await _wait_frames(4)
+	var world: AmesWorld = main_game.city
+	var stock := world.lot_cars
+	var reticle: PoopReticle = main_game.poop_reticle
+	Game.hunger.set_process(false)
+	Game.hunger.set_physics_process(false)
+	if stock.count() != world._lot_body_xfs.size():
+		bad.append("%d targets for %d drawn cars" % [stock.count(), world._lot_body_xfs.size()])
+	## The three lots: the first with a car in the tailgate zone and two outside it.
+	var picks: Array[int] = []
+	var seen := {}
+	for id: int in stock.count():
+		var lot: AmesParking.Lot = world.parking.lots[stock.lot_of(id)]
+		if seen.has(stock.lot_of(id)) or (lot.in_tailgate and seen.values().has(true)) \
+				or (not lot.in_tailgate and seen.values().count(false) >= 2):
+			continue
+		seen[stock.lot_of(id)] = lot.in_tailgate
+		picks.append(id)
+	if picks.size() != 3:
+		bad.append("only %d lots to test" % picks.size())
+	for id: int in picks:
+		var place := stock.place_of(id)
+		var hits_before := Game.car_hits
+		var score_before := Game.score
+		var honks := int(Sfx.played_counts.get("honk", 0))
+		reticle.global_position = place.origin + Vector3.UP * 1.3
+		reticle._query_tell()
+		var named := reticle._tell_class
+		if named != stock.kind_of(id):
+			bad.append("car %d: the reticle says %d, it is %d" % [id, named, stock.kind_of(id)])
+		main_game.player.reset_flight(main_game.to_local(place.origin + Vector3.UP * 40.0))
+		var drop: Poop = main_game.player.poop_scene.instantiate()
+		drop.water_world = world
+		main_game.add_child(drop)
+		drop.global_position = place.origin + Vector3.UP * 6.0
+		for _i: int in 120:
+			await get_tree().physics_frame
+			if Game.car_hits > hits_before:
+				break
+		if Game.car_hits != hits_before + 1 \
+				or (Game.score > score_before) != Game.splat_scores(stock.kind_of(id)): ## (T-285)
+			bad.append("car %d: hits %d, score %d -> %d" % [id, Game.car_hits - hits_before,
+					score_before, Game.score])
+		elif main_game._last_hit_class != named:
+			bad.append("car %d: named %d, booked %d" % [id, named, main_game._last_hit_class])
+		await _wait_frames(30)
+		if int(Sfx.played_counts.get("honk", 0)) <= honks:
+			bad.append("car %d never honked" % id)
+	## Fifty cars of one lot, three of them hit twice.
+	main_game.restart_run()
+	await _wait_frames(2)
+	if stock.awake_count() != 0:
+		bad.append("%d cars still awake after a restart" % stock.awake_count())
+	var by_lot := {}
+	for id: int in stock.count():
+		var ids: Array = by_lot.get_or_add(stock.lot_of(id), [])
+		ids.append(id)
+	var crowd: Array = []
+	for ids: Array in by_lot.values():
+		if ids.size() > crowd.size():
+			crowd = ids
+	var times: Array[float] = []
+	var visitors_paid := 0
+	for k: int in 50:
+		var id: int = crowd[k]
+		Game.favor = 20
+		var pays := stock.pays_favor(id)
+		var t0 := Time.get_ticks_usec()
+		var top := stock.place_of(id).origin + Vector3.UP * 3.0
+		var met := stock.hit_between(top, top - Vector3.UP * 3.0)
+		if int(met.get("id", -1)) != id:
+			bad.append("car %d: a straight drop met %s" % [id, str(met.get("id", "nothing"))])
+			continue
+		stock.wake(id).on_splatted(Vector3.DOWN)
+		times.append(float(Time.get_ticks_usec() - t0) / 1000.0)
+		if (Game.favor != 20) != pays:
+			bad.append("car %d: pays=%s, favor moved %d" % [id, pays, Game.favor - 20])
+		if Game.favor > 20:
+			visitors_paid += 1
+		if stock.pays_favor(id):
+			bad.append("car %d would pay twice" % id)
+		if k % 5 == 0:
+			await get_tree().physics_frame
+	times.sort()
+	if Game.car_hits != 50:
+		bad.append("50 cars booked %d hits" % Game.car_hits)
+	if visitors_paid != Game.lot_visitor_payouts:
+		bad.append("one lot paid favor for %d visitors, want %d" % [visitors_paid, Game.lot_visitor_payouts])
+	if stock.awake_count() > AmesLotCars.AWAKE_MAX:
+		bad.append("%d cars awake at once" % stock.awake_count())
+	if times.is_empty() or times[times.size() / 2] > SWAP_BUDGET_MS:
+		bad.append("a hit costs %s ms" % ("?" if times.is_empty() else str(times[times.size() / 2])))
+	Game.add_car_hit(Vector3.ZERO) ## The fiftieth may be a superfan's, whose hit shows no combo.
+	if Game.combo_multiplier() > Game.combo_max or not main_game.combo_strip.text.contains("×%d" % Game.combo_max):
+		bad.append("combo ×%d, strip '%s'" % [Game.combo_multiplier(), main_game.combo_strip.text])
+	## The bird leaves: they are scenery again, and still spent.
+	main_game.player.reset_flight(main_game.to_local(world.spawn_point + Vector3.UP * 60.0))
+	await _wait_frames(45)
+	if stock.awake_count() != 0 or stock.pays_favor(crowd[0]):
+		bad.append("after the bird left: %d awake, first car pays=%s" % [stock.awake_count(), stock.pays_favor(crowd[0])])
+	if not times.is_empty():
+		print("SIM DATA %s: a hit costs median %.2f ms, worst %.2f ms" % [S, times[times.size() / 2], times.back()])
+	_check(S, bad.is_empty(), "; ".join(bad))
+	Game.hunger.set_process(true)
+	Game.hunger.set_physics_process(true)
+	Game.hunger.player = null
+	Game.reset_run()
+	main_game.free()
+
+
+## (T-285, T-153) A mistake does not read as a prize. Through the real scene:
+## hitting a superfan or their car earns no score, does not lengthen the combo or
+## restart its clock, and opens with the favor it cost; hitting the same one
+## again does nothing and says so; a local still scores, after the cost, in red
+## even when the dive earned the bonus; the favor meter names each cause.
+func _scenario_bad_hits_cost() -> void:
+	const S := "bad_hits_cost"
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var bad := PackedStringArray()
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(24500.0, 0.0, 6500.0)
+	add_child(main_game)
+	await _wait_frames(4)
+	main_game.player.reset_flight(main_game.city.to_local(main_game.city.spawn_point) + Vector3(0.0, 60.0, 0.0))
+	Game.hunger.set_process(false)
+	Game.hunger.set_physics_process(false)
+	var staged := {}
+	for kind: CitizenClass.Kind in [CitizenClass.Kind.VISITOR, CitizenClass.Kind.SUPERFAN, CitizenClass.Kind.CIVILIAN]:
+		for vehicle: bool in [false, true]:
+			var body: Node3D = (load("res://scenes/car.tscn" if vehicle else "res://scenes/tourist.tscn") \
+					as PackedScene).instantiate()
+			body.set("citizen_class", kind)
+			body.position = main_game.position + Vector3(8.0 * staged.size(), 0.3, 0.0)
+			body.process_mode = Node.PROCESS_MODE_DISABLED
+			add_child(body)
+			if vehicle:
+				(body as Car).splatted.connect(main_game._on_car_splatted)
+			else:
+				(body as Tourist).splatted.connect(main_game._on_tourist_splatted)
+			staged["%s%s" % [CitizenClass.label(kind).to_lower(), " car" if vehicle else ""]] = body
+	var gain := MainGame.FAVOR_GAIN_COLOR
+	var loss := MainGame.FAVOR_LOSS_COLOR
+	var rest := main_game._combo_strip_rest_color
+	## who, dive bonus, points, favor, combo after, popup text, HUD text, HUD tint
+	var legs := [
+		["visitor", false, 100, 3, 1, "Visitor +100", "Visitor +100", gain],
+		["superfan", true, 0, -8, 1, "-8 favor · Superfan", "-8 favor · Superfan", loss],
+		["superfan", false, 0, 0, 1, "Superfan · no score", "Superfan · no score", rest],
+		["superfan car", false, 0, -8, 1, "-8 favor · Superfan car", "-8 favor · Superfan car", loss],
+		["civilian", true, 300, -1, 2, "-1 favor · Civilian", "-1 favor · Civilian +300 ×2", loss],
+		["civilian car", false, 90, -2, 3, "-2 favor · Civilian car", "-2 favor · Civilian car +90 ×3", loss],
+	]
+	for leg: Array in legs:
+		var who: String = leg[0]
+		for popup in get_tree().get_nodes_in_group("score_popups"):
+			popup.free()
+		Game.favor = 50
+		Game._combo_idle = 5.0
+		Game._release_age = 999.0
+		if leg[1]:
+			Game.on_poop_released(Vector3(0.0, 3.0, 0.0), Vector3(0.0, 0.0, -18.0))
+		var score := Game.score
+		staged[who].on_splatted(Vector3.DOWN)
+		var popups := get_tree().get_nodes_in_group("score_popups")
+		var shown: ScorePopup = popups[0] if popups.size() == 1 else null
+		if Game.score - score != leg[2] or Game.favor - 50 != leg[3] or Game.combo_multiplier() != leg[4]:
+			bad.append("%s: score %+d, favor %+d, combo ×%d" % [who, Game.score - score,
+					Game.favor - 50, Game.combo_multiplier()])
+		if (Game._combo_idle == 0.0) != (leg[2] > 0):
+			bad.append("%s: the combo clock reads %.1f" % [who, Game._combo_idle])
+		if shown == null or shown.label.text != leg[5]:
+			bad.append("%s: %d popups, '%s'" % [who, popups.size(), shown.label.text if shown != null else ""])
+		elif (shown.label.modulate == loss) != (leg[3] < 0):
+			bad.append("%s: the popup is %s" % [who, shown.label.modulate])
+		if main_game.combo_strip.text != leg[6] or main_game._combo_strip_tint_shown != leg[7]:
+			bad.append("%s: the HUD says '%s' in %s" % [who, main_game.combo_strip.text, main_game._combo_strip_tint_shown])
+		if leg[3] != 0 and main_game.favor_label.text != "Favor: %d / %d  (%+d %s)" % [
+				50 + leg[3], Game.favor_max, leg[3], who]:
+			bad.append("%s: the meter says '%s'" % [who, main_game.favor_label.text])
+	if Game.tourist_hits != 4 or Game.car_hits != 2:
+		bad.append("%d people and %d cars counted" % [Game.tourist_hits, Game.car_hits])
+	main_game._process(MainGame.FAVOR_NOTE_SECONDS + 0.1)
+	if main_game.favor_label.text != "Favor: %d / %d" % [Game.favor, Game.favor_max]:
+		bad.append("the note stayed: '%s'" % main_game.favor_label.text)
+	_check(S, bad.is_empty(), "; ".join(bad))
+	for body: Node3D in staged.values():
+		body.free()
+	Game.hunger.set_process(true)
+	Game.hunger.set_physics_process(true)
+	Game.hunger.player = null
+	Game.reset_run()
+	main_game.free()
+
+
+## (T-281) There are people wherever the bird is. Ten seconds over five very
+## different places each find at least four within 150 m, on walkable ground,
+## none of whom came or went in view; the mix keeps its visitors; and a person
+## moved to a new place can be hit for favor again.
+func _scenario_people_near_the_bird() -> void:
+	const S := "people_near_the_bird"
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var bad := PackedStringArray()
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(22500.0, 0.0, 6500.0)
+	add_child(main_game)
+	await _wait_frames(4)
+	var world: AmesWorld = main_game.city
+	var spawner := main_game.tourist_spawner
+	var bird: Player = main_game.player
+	Game.hunger.set_process(false)
+	Game.hunger.set_physics_process(false)
+	var spawn := world.to_local(world.spawn_point)
+	var seen := 0
+	for t: Tourist in spawner._roamers:
+		var p := world.to_local(t.global_position)
+		if p.z < spawn.z and absf(p.x - spawn.x) < spawn.z - p.z \
+				and Vector2(p.x - spawn.x, p.z - spawn.z).length() < 120.0 \
+				and not spawner._walls_hide(spawn, p + Vector3.UP):
+			seen += 1
+	if seen < 1:
+		bad.append("nobody in plain sight of the spawn")
+	var stadium := Vector3.ZERO
+	for poi: Dictionary in AmesDataPack.landmarks():
+		if str(poi.get("id", "")) == "jack_trice_stadium":
+			stadium = Vector3(float(poi["position"][0]), 0.0, float(poi["position"][1]))
+	var spots := {
+		"spawn": Vector3(spawn.x, 0.0, spawn.z),
+		"S Duff": Vector3(3290.0, 0.0, 800.0),
+		"stadium": stadium + Vector3(0.0, 0.0, 190.0),
+		"Reiman Gardens": Vector3(978.0, 0.0, 1356.0),
+		"north side": Vector3(700.0, 0.0, -2300.0),
+	}
+	## Reading who is where every tick catches a jump the moment it happens.
+	var paths := AmesRoamPaths.new(world)
+	var report := PackedStringArray()
+	var visitors := 0
+	var counted := 0
+	for label: String in spots:
+		var hover: Vector3 = spots[label] + Vector3(0.0, 45.0, 0.0)
+		bird.reset_flight(hover)
+		await _wait_frames(2)
+		var was := {}
+		for t: Tourist in spawner._roamers:
+			was[t] = t.global_position
+		var pops := 0
+		for _i: int in 600:
+			bird.reset_flight(hover)
+			await get_tree().physics_frame
+			for t: Tourist in spawner._roamers:
+				if t.global_position.distance_to(was[t]) > 3.0:
+					## Moved this tick: neither end may be on screen.
+					for end: Vector3 in [was[t], t.global_position]:
+						if not spawner._unseen(world.to_local(end), PeopleRig.VISUAL_RANGE_DESKTOP - 10.0):
+							pops += 1
+				was[t] = t.global_position
+		var near := 0
+		for t: Tourist in spawner.living_tourists():
+			var p := world.to_local(t.global_position)
+			if Vector2(p.x - hover.x, p.z - hover.z).length() > 150.0:
+				continue
+			near += 1
+			counted += 1
+			visitors += int(t.citizen_class == CitizenClass.Kind.VISITOR)
+			if t in spawner._roamers:
+				for q: Vector3 in t.path:
+					var at := world.to_local(q)
+					if not paths.walkable(Vector2(at.x, at.z)):
+						bad.append("%s: a stroll crosses unwalkable ground at %s" % [label, at])
+						break
+				if _ped_road_contact(world.traffic_graph, Vector2(p.x, p.z)) \
+						or world.is_water_at(Vector2(p.x, p.z)) \
+						or world.ground_height(t.global_position) > 0.5:
+					bad.append("%s: somebody stands in a road, water or a wall at %s" % [label, p])
+		report.append("%s %d" % [label, near])
+		if near < 4:
+			bad.append("%s: %d people within 150 m" % [label, near])
+		if pops > 0:
+			bad.append("%s: %d jumps on screen" % [label, pops])
+	var share := float(visitors) / maxf(float(counted), 1.0)
+	if share < spawner.visitor_share * 0.5 or share > spawner.visitor_share * 1.6:
+		bad.append("%d of %d near the bird are visitors" % [visitors, counted])
+	## A spent person who has moved on is somebody new.
+	var spent: Tourist = spawner._roamers[0]
+	spent.on_splatted(Vector3.DOWN)
+	var was_spent := spent.splatted_once
+	spent.arrive_as_newcomer(spent.global_position, spent.path)
+	if not was_spent or spent.splatted_once:
+		bad.append("spent=%s, after moving on %s" % [was_spent, spent.splatted_once])
+	var draw_ms: Array[float] = []
+	for _i: int in 60:
+		var t0 := Time.get_ticks_usec()
+		paths.pick(Vector2(spawn.x, spawn.z), 30.0, 120.0, spawner._rng)
+		draw_ms.append(float(Time.get_ticks_usec() - t0) / 1000.0)
+	draw_ms.sort()
+	print("SIM DATA %s: one draw for a spot costs median %.2f ms, worst %.2f ms" % [S, draw_ms[30], draw_ms[59]])
+	print("SIM DATA %s: %s; visitors %.0f%%; %d in sight of the spawn" % [S, ", ".join(report), share * 100.0, seen])
+	_check(S, bad.is_empty(), "; ".join(bad))
+	Game.hunger.set_process(true)
+	Game.hunger.set_physics_process(true)
+	Game.hunger.player = null
+	Game.reset_run()
+	main_game.free()
+
+
 ## (T-344) Keep playing after winning: victory shows ContinueButton, Esc / button
 ## after lockout resumes the exact run (score/favor/hits/hunger intact, unpaused,
 ## PauseMenu unlocked), re-hitting favor_max does not re-open victory, and later
@@ -29632,6 +29948,42 @@ func _scenario_updraft_despawn_cue() -> void:
 		bad.append("strength_sum=%.4f != %d" % [ups.strength_sum(), AmesUpdrafts.ACTIVE_SLOTS])
 	world.free()
 	print("SIM DATA %s: fresh=%.2f mid=%.2f" % [S, w_fresh, w_mid])
+	_check(S, bad.is_empty(), "; ".join(bad))
+
+
+## (T-349) Web load-time quick wins: verifies editor-only MCP addon exclusions
+## (keeping mcp_runtime_probe.gd), slim looping ambience OGGs, HTML preload
+## links for wasm/pck, and precompression sidecars in tools/deploy-web.sh.
+func _scenario_web_load_quick_wins() -> void:
+	const S := "web_load_quick_wins"
+	var bad := PackedStringArray()
+	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
+	if not presets.contains("build/*") \
+			or not presets.contains("addons/godot_mcp/handlers/*") \
+			or not presets.contains("addons/godot_mcp/command_router.gd"):
+		bad.append("export_presets.cfg missing build/* or editor-only godot_mcp exclusions")
+	if presets.contains("mcp_runtime_probe.gd"):
+		bad.append("export_presets.cfg must not exclude MCPRuntimeProbe autoload")
+	for bed_path: String in [
+		"res://assets/third-party/opengameart/traffic_murmur_loop.ogg",
+		"res://assets/third-party/opengameart/distant_chatter_loop.ogg",
+	]:
+		var f := FileAccess.open(bed_path, FileAccess.READ)
+		var sz := f.get_length() if f != null else -1
+		if f != null:
+			f.close()
+		if sz <= 0 or sz > 140 * 1024:
+			bad.append("%s size=%d want 1..143360" % [bed_path, sz])
+		var stream := load(bed_path) as AudioStreamOggVorbis
+		if stream == null or not stream.loop:
+			bad.append("%s did not load as looping AudioStreamOggVorbis" % bed_path)
+	var shell := FileAccess.get_file_as_string("res://tools/web-shell/index.html")
+	if not shell.contains('href="index.wasm" as="fetch"') \
+			or not shell.contains('href="index.pck" as="fetch"'):
+		bad.append("tools/web-shell/index.html missing wasm/pck preload hints")
+	var deploy := FileAccess.get_file_as_string("res://tools/deploy-web.sh")
+	if not deploy.contains("zstd -19") or not deploy.contains("gzip -9"):
+		bad.append("tools/deploy-web.sh missing precompression sidecar step")
 	_check(S, bad.is_empty(), "; ".join(bad))
 
 
@@ -31027,7 +31379,7 @@ func _scenario_parking_boot_speedup() -> void:
 					j += 2
 				if want:
 					rail_near += 1
-				if parking._near_rail(p.x, p.y) != want:
+				if parking.near_rail(p.x, p.y) != want:
 					rail_misses += 1
 		i += 2
 	if rail_misses > 0:

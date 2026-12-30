@@ -1054,6 +1054,12 @@ func _run_candidates(x: float, z: float, half: float) -> PackedInt32Array:
 	return out
 
 
+## (T-281) The runs that may pass within `half` metres of (x, z), ascending:
+## a superset, for a caller that measures each one itself.
+func runs_near(x: float, z: float, half: float) -> PackedInt32Array:
+	return _run_candidates(x, z, half)
+
+
 ## The graph's reach for a query at (x, z): the smallest square half-extent
 ## centered there that contains the whole graph bbox — past it, even the
 ## farthest run's bbox is inside the candidate square, so a query that still

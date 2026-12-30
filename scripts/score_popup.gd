@@ -44,8 +44,11 @@ var _tint: Color = Color(1.0, 1.0, 1.0, 1.0) ## (T-151) The favor tint (white = 
 ## VERBATIM — the caller carries any trailing space, so the empty default
 ## keeps every legacy form byte-identical ("+150", "+150 ×2", "+150 STYLE",
 ## "+150 ×2 STYLE"); the popup says nothing beyond the word it is handed.
+## A hit worth no points is the prefix alone, never "+0".
 static func format_text(points: int, multiplier: int, style: bool = false,
 		prefix: String = "") -> String:
+	if points <= 0:
+		return prefix.strip_edges()
 	var tag := " STYLE" if style else ""
 	if multiplier > 1:
 		return "%s+%d ×%d%s" % [prefix, points, multiplier, tag]

@@ -1,6 +1,6 @@
 # T-285 — Nothing in the town pushes back
 
-- **Status:** proposed (direction decided 2026-12-23) · **Category:** gameplay · **Value (1-5):** 5 · **Risk (1-5):** 4
+- **Status:** proposed (the loss is shown and unpaid; the crowd mix is not started) · **Category:** gameplay · **Value (1-5):** 5 · **Risk (1-5):** 4
 - **Depends on:** T-281, T-284
 - **Refs:** adversarial review 2026-12-23 · `docs/DESIGN.md` · `docs/IDEAS.md`
 
@@ -30,10 +30,26 @@ So the work is to make the cost matter:
 
 - [ ] A crowd usually holds at least one home fan close enough to a visitor to be hit by mistake
 - [ ] Home and visiting fans can be told apart from normal aiming height, not by colour alone
-- [ ] Splatting a home fan lowers favor once, and the HUD shows how much and why
+- [x] Splatting a home fan lowers favor once, and the HUD shows how much and why
+- [x] Splatting a home fan, or their car, earns no score (owner, 2026-12-30)
 - [ ] A careful run can still reach 100 favor (T-284)
 - [ ] The mix is set by exported values
 - [ ] Owner playtest line added: does aiming around home fans feel tense or annoying?
+
+## Record
+
+**2026-12-30, items 3 and the owner's new rule.** "Hitting superfans should not award any
+additional score."
+- A superfan's hit is worth 0 points. It does not lengthen the combo or restart its 20 s clock,
+  because either would be worth score on the next hit. It does not end the combo either.
+- Every hit that costs favor opens with the cost, in red: "-8 favor · Superfan",
+  "-1 favor · Civilian +100". The floating text shows only the cost, because the full line ran off
+  the screen on a close hit; the points are on the HUD. A dive bonus no longer turns it gold. A second hit on the same
+  superfan reads "Superfan · no score".
+- The end screen still counts superfans among the people and cars splatted.
+- Checked by `bad_hits_cost`, which fails with the rule switched off.
+
+Still to do: items 1, 2 and 4.
 
 ## Verification
 

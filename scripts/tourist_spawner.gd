@@ -24,10 +24,31 @@ signal tourist_splatted(tourist: Tourist)
 @export var superfan_share: float = 0.06 ## Share of tourists seeded as cardinal-and-gold HOMETOWN SUPERFANS (T-113).
 @export var finger_share: float = 0.5 ## Share of VISITORS carrying the foam finger; superfans always carry it (T-113).
 
+@export_group("Roaming")
+## (T-281) People beyond the zones' crowds who are always somewhere near the
+## bird: sidewalks, campus walks, lot aisles. They are moved only while nobody
+## can see them go or arrive.
+@export var roam_count: int = 10 ## Each one near the bird costs a skeleton and several draw calls, so no more than the places below need.
+@export var roam_busy: int = 8 ## Wanted within `roam_near` on campus, downtown and by the stadium lots.
+@export var roam_quiet: int = 5 ## ...and everywhere else.
+@export var roam_near: float = 130.0 ## The circle round the bird that is kept peopled (flat, m).
+@export var roam_keep: float = 170.0 ## A roamer farther off than this is free to be moved (flat, m).
+
 ## Tourist splats this run — the autoplay DONE line reports it.
 var splat_count: int = 0
 
 var _tourists: Array[Tourist] = []
+var _roamers: Array[Tourist] = [] ## (T-281) The ones that follow the bird; also in `_tourists`.
+var _roam_paths: AmesRoamPaths = null
+var _free: Array[Tourist] = [] ## Roamers far from the bird, as of the last scan.
+var _calls: Array[Dictionary] = [] ## Places short of people, as of the last scan.
+var _draw_wait := 0
+var _drawn := 0.0 ## How far off a person is still drawn (m).
+
+const ROAM_DRAW_TICKS := 3 ## Physics ticks between two draws for a spot.
+const ROAM_TRIES := 8 ## Draws for one place per scan.
+const ROAM_AHEAD_SPEED := 8.0 ## Flying faster than this, people are also put on the way ahead (m/s).
+const BOOT_IN_VIEW := 4 ## Roamers a new run puts in plain sight of the spawn.
 
 ## The class quotas of the populate in flight (T-113): the class COUNTS are
 ## the share knobs' exact integer rounding at every seed, and the seeded draws
@@ -72,6 +93,9 @@ func _populate() -> void:
 		if is_instance_valid(tourist):
 			tourist.queue_free()
 	_tourists.clear()
+	_roamers.clear()
+	_free.clear()
+	_calls.clear()
 	if city == null or player == null:
 		return
 	_rng.seed = city.seed_value
@@ -110,6 +134,180 @@ func _populate_zones() -> void:
 		for i in zone.cap:
 			_spawn_zone_tourist(zone, i, index)
 			index += 1
+	_populate_roamers(index)
+
+
+## (T-281) The roaming group, seeded round the spawn point: the first few in
+## plain sight of a bird that has just arrived, the rest anywhere near. The
+## loading screen or the restart cut covers it, so nobody is seen appearing.
+func _populate_roamers(index: int) -> void:
+	var world := city as AmesWorld
+	if world == null or world.traffic_graph == null or roam_count <= 0:
+		return
+	_roam_paths = AmesRoamPaths.new(world)
+	_begin_class_quota(roam_count)
+	var eye := world.to_local(city.spawn_point)
+	for i: int in roam_count:
+		var spot := {}
+		for _try: int in 80:
+			var found := _roam_paths.pick(Vector2(eye.x, eye.z), 25.0,
+					90.0 if i < BOOT_IN_VIEW else roam_near, _rng)
+			if found.is_empty():
+				continue
+			spot = found
+			if i >= BOOT_IN_VIEW:
+				break
+			var at: Vector2 = found["at"]
+			## Ahead of the spawn heading (north) and inside a narrow screen's view.
+			if at.y < eye.z and absf(at.x - eye.x) < (eye.z - at.y) * 0.5 \
+					and not _walls_hide(eye, Vector3(at.x, 1.0, at.y)):
+				break
+		if spot.is_empty():
+			continue
+		var tourist: Tourist = tourist_scene.instantiate()
+		_assign_class(tourist)
+		if tourist.citizen_class == CitizenClass.Kind.CIVILIAN:
+			tourist.shirt_color = Tourist.SHIRT_PALETTE[(index + i) % Tourist.SHIRT_PALETTE.size()]
+		tourist.pace = _rng.randf_range(0.85, 1.2)
+		tourist.path_bounce = true
+		tourist.player = player
+		add_child(tourist)
+		_set_down(tourist, spot)
+		tourist.splatted.connect(_on_tourist_splatted)
+		_tourists.append(tourist)
+		_roamers.append(tourist)
+
+
+func _set_down(tourist: Tourist, spot: Dictionary) -> void:
+	var path := PackedVector3Array()
+	for p: Vector2 in spot["path"]:
+		path.append(city.to_global(Vector3(p.x, 0.0, p.y)))
+	var at: Vector2 = spot["at"]
+	tourist.arrive_as_newcomer(city.to_global(Vector3(at.x, 0.0, at.y)), path)
+
+
+## (T-281) Keeps people near the bird: while fewer than the place wants stand
+## within `roam_near` (and, in fast flight, round the point about to come into
+## view), a roamer nobody can see is set down there, where nobody is looking.
+## This scan only counts heads and notes what is missing; `_place_roamer` then
+## makes one draw a tick, so finding a spot never holds up a frame.
+func _scan_roamers() -> void:
+	_calls.clear()
+	if _roamers.is_empty():
+		return
+	var here := _flat_local(player.global_position)
+	_drawn = PeopleRig.VISUAL_RANGE_MOBILE if Game.is_mobile() else PeopleRig.VISUAL_RANGE_DESKTOP
+	var places: Array[Vector2] = [here]
+	var flat := Vector2(player.velocity.x, player.velocity.z)
+	if flat.length() > ROAM_AHEAD_SPEED:
+		places.append(here + flat.normalized() * (_drawn + roam_near * 0.5))
+	_free = _roamers.filter(func(tourist: Tourist) -> bool:
+		if not is_instance_valid(tourist) or tourist.mood != Tourist.Mood.WALK:
+			return false
+		var p := _flat_local(tourist.global_position)
+		return places.all(func(o: Vector2) -> bool: return p.distance_to(o) > roam_keep))
+	if _free.is_empty():
+		return
+	for k: int in places.size():
+		var near := 0
+		var visitors := 0
+		for tourist: Tourist in _tourists:
+			if is_instance_valid(tourist) \
+					and _flat_local(tourist.global_position).distance_to(places[k]) <= roam_near:
+				near += 1
+				visitors += int(tourist.citizen_class == CitizenClass.Kind.VISITOR)
+		var want := _wanted_at(places[k]) if k == 0 else _wanted_at(places[k]) / 2
+		if near < want:
+			_calls.append({"place": places[k], "ahead": k > 0, "near": near, "visitors": visitors,
+					"want": want, "tries": ROAM_TRIES})
+
+
+## One draw for one of the places the scan found short of people.
+func _place_roamer() -> void:
+	if _calls.is_empty() or _free.is_empty():
+		return
+	var call: Dictionary = _calls.pop_front()
+	var here := _flat_local(player.global_position)
+	var spot := _roam_paths.pick(call["place"], 0.0 if call["ahead"] else spawn_min_dist,
+			roam_near * 0.9, _rng, func(at: Vector2) -> bool:
+				return at.distance_to(here) >= spawn_min_dist \
+						and _unseen(Vector3(at.x, 0.0, at.y), _drawn))
+	if not spot.is_empty():
+		## The mix near the bird follows the class shares: whoever is short comes.
+		var short := float(call["visitors"]) < visitor_share * float(int(call["near"]) + 1)
+		var next: Tourist = null
+		for tourist: Tourist in _free:
+			if not is_instance_valid(tourist) or tourist.mood != Tourist.Mood.WALK \
+					or not _unseen(city.to_local(tourist.global_position), _drawn):
+				continue
+			if next == null or (tourist.citizen_class == CitizenClass.Kind.VISITOR) == short:
+				next = tourist
+				if (tourist.citizen_class == CitizenClass.Kind.VISITOR) == short:
+					break
+		if next != null:
+			_free.erase(next)
+			_set_down(next, spot)
+			call["near"] = int(call["near"]) + 1
+			call["visitors"] = int(call["visitors"]) + int(next.citizen_class == CitizenClass.Kind.VISITOR)
+	call["tries"] = int(call["tries"]) - 1
+	if int(call["near"]) < int(call["want"]) and int(call["tries"]) > 0:
+		_calls.append(call)
+
+
+func _physics_process(delta: float) -> void:
+	super(delta)
+	if city != null and player != null and not _calls.is_empty():
+		_draw_wait += 1
+		if _draw_wait >= ROAM_DRAW_TICKS:
+			_draw_wait = 0
+			_place_roamer()
+
+
+func _flat_local(at: Vector3) -> Vector2:
+	var p := city.to_local(at)
+	return Vector2(p.x, p.z)
+
+
+## How many people a place should have about it: crowds on campus, downtown,
+## in Campustown and at the stadium's lots, a few on any other street.
+func _wanted_at(at: Vector2) -> int:
+	var world := city as AmesWorld
+	if world.district_at(world.to_global(Vector3(at.x, 0.0, at.y))) in ["campus", "campustown", "downtown"]:
+		return roam_busy
+	if world.parking != null:
+		for lot: AmesParking.Lot in world.parking.lots:
+			if lot.in_tailgate and lot.aabb.grow(60.0).has_point(at):
+				return roam_busy
+	return roam_quiet
+
+
+## Whether a person at `at` (world-local) can not be on screen: too far to be
+## drawn, outside the camera's view, or behind a building.
+func _unseen(at: Vector3, drawn: float) -> bool:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return true
+	var there := city.to_global(at)
+	var eye := camera.global_position
+	if eye.distance_to(there) > drawn + 5.0:
+		return true
+	var side := (there - eye).cross(Vector3.UP).normalized() * 3.0
+	var in_view := false
+	for p: Vector3 in [there, there + Vector3.UP * 2.0, there + side, there - side]:
+		in_view = in_view or camera.is_position_in_frustum(p)
+	if not in_view:
+		return true
+	return _walls_hide(city.to_local(eye), at) and _walls_hide(city.to_local(eye), at + Vector3.UP * 2.2)
+
+
+## Whether a building stands between two world-local points.
+func _walls_hide(from: Vector3, to: Vector3) -> bool:
+	var steps := ceili(Vector2(from.x - to.x, from.z - to.z).length() / 3.0)
+	for i: int in range(1, steps):
+		var p := from.lerp(to, float(i) / float(steps))
+		if (city as AmesWorld).ground_height(city.to_global(Vector3(p.x, 0.0, p.z))) > p.y:
+			return true
+	return false
 
 
 ## One zone tourist (T-181): path = the zone's sidewalk polyline (global,
@@ -179,6 +377,9 @@ func _zone_mid(zone: AmesPedZones.Zone) -> Vector2:
 ## criterion: reuse, no respawn churn). Outside the city there is nowhere
 ## sensible to put anyone: tourists hold position until the player returns.
 func _recycle_far() -> void:
+	if city.ped_zones != null:
+		_scan_roamers()
+		return
 	var anchor := _anchor_flat()
 	var far: Array[Tourist] = []
 	for tourist in _tourists:

@@ -1517,6 +1517,12 @@ func _ordered_parked_runs(lxz: Vector2, count: int) -> Array[Dictionary]:
 ## least-bad fill ladders as the grid loop.
 func _populate_graph() -> void:
 	_refresh_watched()
+	var ames := city as AmesWorld
+	if ames != null and ames.lot_cars != null: ## (T-282) The lots' cars report here too.
+		ames.lot_cars.player = player
+		ames.lot_cars.reset()
+		if not ames.lot_cars.car_splatted.is_connected(_on_car_splatted):
+			ames.lot_cars.car_splatted.connect(_on_car_splatted)
 	var anchor := _anchor_flat()
 	var made_moving := 0
 	_begin_class_quota(target_moving)

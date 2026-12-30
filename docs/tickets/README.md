@@ -6,7 +6,7 @@ One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gate
 **Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below,
 then T-216, T-218, T-226, T-253, T-259, T-120 and
 the pre-Ames sweep tickets T-149…T-161 (check those against the current game first: T-290).
-T-213 is blocked. Next free ID: **T-346**.
+T-213 is blocked. Next free ID: **T-351**.
 
 ## Adversarial review (2026-12-23)
 
@@ -27,11 +27,11 @@ first, then the game itself, then the code. Severity: **A** broken or badly hurt
 | T-278 | [Restarting mid-run throws away a new high score](T-278-high-score-lost-on-restart.md) | gameplay | A | T-073 | done |
 | T-279 | [A new player who only presses Space sinks or gets stuck on a wall](T-279-space-only-flight-fails-new-players.md) | flight-control | A | T-015, T-133, T-262 | proposed (feel: owner playtest) |
 | T-280 | [Building and ground colours are washed out: sRGB values used as linear](T-280-building-colours-washed-out.md) | visual-design | A | T-237 (same bug, fixed for one landmark) | done |
-| T-281 | [Most of the town is empty: 24 people in 42 square kilometres](T-281-empty-town-people-near-the-bird.md) | gameplay | A | T-181, T-267 | proposed |
-| T-282 | [Thousands of parked cars ignore being pooped on](T-282-lot-cars-ignore-poop.md) | gameplay | A | T-182, T-208 | proposed |
-| T-283 | [One parked car can be farmed forever, and combos never stop growing](T-283-score-farming-and-endless-combo.md) | gameplay | A | T-147, T-160 | proposed |
+| T-281 | [Most of the town is empty: 24 people in 42 square kilometres](T-281-empty-town-people-near-the-bird.md) | gameplay | A | T-181, T-267 | done (owner look in PLAYTEST.md) |
+| T-282 | [Thousands of parked cars ignore being pooped on](T-282-lot-cars-ignore-poop.md) | gameplay | A | T-182, T-208 | done (owner look in PLAYTEST.md) |
+| T-283 | [One parked car can be farmed forever, and combos never stop growing](T-283-score-farming-and-endless-combo.md) | gameplay | A | T-147, T-160 | proposed (combo cap landed with T-282) |
 | T-284 | [Favor and score reward different things, and elders tax you for bread](T-284-favor-and-score-pull-apart.md) | gameplay | B | T-281, T-282, T-283 | proposed |
-| T-285 | [Nothing in the town pushes back](T-285-nothing-pushes-back.md) | gameplay | B | T-281, T-284 | proposed |
+| T-285 | [Nothing in the town pushes back](T-285-nothing-pushes-back.md) | gameplay | B | T-281, T-284 | proposed (the loss is shown and unpaid) |
 | T-286 | [Shift is bound to a boost that does not exist](T-286-boost-does-nothing.md) | flight-control | C | — | proposed |
 | T-287 | [Split ames_world.gd: 10,509 lines doing a dozen jobs](T-287-split-ames-world.md) | code-optimization | B | T-271, T-272, T-280 | proposed |
 | T-288 | [Split sim_test.gd and stop pinning incidental numbers](T-288-split-sim-test-and-pins.md) | dev-tooling | B | — | proposed |
@@ -160,13 +160,13 @@ T-276, T-283 to T-286).
 | T-150 | [Soften the bead juice: dust billows, splat splash flattens](T-150-soften-bead-juice.md) | visual-design | 3 | 1 | proposed |
 | T-151 | [Name the class on every hit readout](T-151-hit-feedback-names-the-class.md) | ui-ux | 4 | 2 | done |
 | T-152 | [Teach the color code where the favor rule already lives](T-152-teach-the-color-code.md) | ui-ux | 3 | 1 | proposed |
-| T-153 | [Attribute the favor delta to its cause](T-153-favor-note-names-the-cause.md) | ui-ux | 3 | 2 | proposed |
+| T-153 | [Attribute the favor delta to its cause](T-153-favor-note-names-the-cause.md) | ui-ux | 3 | 2 | done (owner look in PLAYTEST.md) |
 | T-154 | [Retire the amber civilian shirt — the last gold hue-twin](T-154-retire-amber-civilian-shirt.md) | ui-ux | 3 | 2 | proposed |
 | T-155 | [Floor the skyline-ring haze: inner monoliths must read as backdrop](T-155-skyline-haze-floor.md) | visual-design | 4 | 1 | done |
 | T-156 | [Fog the far field into the sky-horizon color](T-156-far-field-fog.md) | visual-design | 3 | 2 | proposed |
 | T-157 | [Give the splat burst a value that survives white paint](T-157-splat-contrast-on-white-paint.md) | visual-design | 3 | 1 | proposed |
 | T-158 | [Give the poop reticle a target tell: name what the pin is on before the drop](T-158-reticle-target-tell.md) | ui-ux | 4 | 2 | done |
-| T-159 | [The starved game-over screen should carry the favor goal it ignored all run](T-159-starved-screen-favor-line.md) | ui-ux | 3 | 2 | proposed |
+| T-159 | [The starved game-over screen should carry the favor goal it ignored all run](T-159-starved-screen-favor-line.md) | ui-ux | 3 | 2 | superseded (T-346) |
 | T-160 | [Mark a spent target on repeat hits: "favor paid" on the readout](T-160-favor-paid-suffix.md) | ui-ux | 3 | 2 | proposed |
 | T-161 | [Separate the bread crumb from the yellow lane paint — the first verb misreads](T-161-crumb-vs-lane-paint.md) | ui-ux | 3 | 1 | proposed |
 | T-162 | [Mount the car blinkers on the body: the four amber lamps float off the stretched sedan's corners](T-162-blinkers-sit-on-the-body.md) | visual-design | 3 | 2 | done |
@@ -729,3 +729,8 @@ on the basement box (`city_nodes=7,262`, `gi=4,279`, `no_range=184`, `shadow=1,9
 | T-343 | [Roof-top flickering (cornice/parapet slabs & coplanar multi-part roofs)](T-343-roof-top-flicker.md) | visual-design | 5 | 1 | done (owner eyes-on in PLAYTEST.md) |
 | T-344 | [Keep playing after winning ("Keep playing" on victory screen)](T-344-keep-playing-after-win.md) | gameplay | 4 | 1 | done (owner playtest in PLAYTEST.md) |
 | T-345 | [Visual cue when updraft columns are about to despawn](T-345-updraft-despawn-cue.md) | visual-design | 4 | 1 | done (owner look in PLAYTEST.md) |
+| T-346 | [The end screens misreport the run](T-346-honest-end-screens.md) | ui-ux | 3 | 1 | done |
+| T-347 | [The map shows dots on a blank plate](T-347-map-shows-the-town.md) | ui-ux | 4 | 2 | done (owner look in PLAYTEST.md) |
+| T-348 | [Deploy every merge to `main`](T-348-deploy-every-merge-to-main.md) | platform | 4 | 3 | doing (waits for the first real merge) |
+| T-349 | [Web load-time quick wins (PCK diet, ambience OGGs, HTML preloads, precompressed sidecars)](T-349-web-load-time-quick-wins.md) | platform | 5 | 1 | done (owner ears/browser check in PLAYTEST.md) |
+| T-350 | [The "F" beside the controls hint looks like a stray button](T-350-remove-the-f-keycap.md) | ui-ux | 2 | 1 | done |

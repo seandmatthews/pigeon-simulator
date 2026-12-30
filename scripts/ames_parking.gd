@@ -27,9 +27,7 @@ extends RefCounted
 ##    lots beside a building NAMED as a bus depot. Guards: a
 ##    stall past the CORE BOX's edge (T-249), inside a building footprint,
 ##    on street asphalt, inside Lake LaVerne or on the rail ballast drops.
-##    Dressing bodies are SCENERY —
-##    the splat/favor stock stays the T-147 fleet exactly as tuned (the
-##    anti-farm math does not re-derive here; IDEAS.md B-6 stays parked):
+##    Dressing cars are scenery until a drop meets one (`AmesLotCars`, T-282);
 ##    the fleet's parked placement stages REAL cars into the dressing's gap
 ##    slots near the pigeon (`park_spots_near`), so a lot visit pays like a
 ##    curb visit, and the fleet count never moves.
@@ -80,13 +78,12 @@ const STREET_CLEAR := 0.5
 ## A stall within this distance (m) of a rail centerline rides the ballast —
 ## dropped (the T-194 corridor stays clear until it dresses itself).
 const RAIL_CLEAR := 6.0
-## The dressing car silhouette (m): the Car collider's own 1.9 × 1.45 × 4.4
-## body plus a cabin box over it — the two-box parked-car read at dressing
-## distance. Y offsets ride the body collider's center (0.725) and roof.
-const DRESS_BODY_SIZE := Vector3(1.9, 1.45, 4.4)
-const DRESS_BODY_CY := 0.725
-const DRESS_CABIN_SIZE := Vector3(1.7, 0.55, 2.0)
-const DRESS_CABIN_CY := 1.725
+## The two boxes that stop the bird at a lot car (m): the body up to its belt
+## line and the cabin on top, fitted to the drawn car (`AmesLotCars.make_mesh`).
+const DRESS_BODY_SIZE := Vector3(1.44, 0.74, 4.2)
+const DRESS_BODY_CY := 0.37
+const DRESS_CABIN_SIZE := Vector3(1.2, 0.56, 1.9)
+const DRESS_CABIN_CY := 1.02
 
 ## (T-241) THE DEPOT RULE — a lot also dresses when a building NAMED as a
 ## bus depot stands within `DEPOT_REACH` of its bbox, and it then parks a
@@ -515,7 +512,7 @@ func _guarded_stall(x: float, z: float, candidates: Array) -> float:
 			_world.to_global(Vector3(x, 0.0, z)))
 	if ground > GROUND_COVER_MAX:
 		return -1.0 ## Inside a building footprint.
-	if _near_rail(x, z):
+	if near_rail(x, z):
 		return -1.0 ## The rail corridor stays clear.
 	if _near_street(x, z, candidates):
 		return -1.0 ## Off the asphalt; curbs belong to the real fleet.
@@ -666,7 +663,7 @@ static func _under_a_bus(origin: Vector3, buses: Array[Transform3D]) -> bool:
 ## True when (x, z) sits within RAIL_CLEAR of a pack rail centerline.
 ## (T-294) The point's own rail bucket holds every segment that could reach
 ## it; anywhere off the corridor the bucket is simply empty.
-func _near_rail(x: float, z: float) -> bool:
+func near_rail(x: float, z: float) -> bool:
 	var filed: Variant = _rail_buckets.get(
 			Vector2i(floori(x / RAIL_BUCKET), floori(z / RAIL_BUCKET)))
 	if filed == null:
