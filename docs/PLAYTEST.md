@@ -22,6 +22,7 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-254 — the real-size bird: spawn, Lincoln Way, a roof landing, a waddle beside a parked car. Does the town feel right around it?
 - [ ] T-255 — climb, glide, landing approach: is the flap a wingbeat, not a lurch?
 - [ ] T-270 — the new pigeon: does it look like a pigeon standing, waddling, gliding and diving? Do fast landings skid as before?
+- [ ] T-351 — the fatter pigeon: fat enough, or too much?
 - [ ] T-318 — fly into an updraft and let go: does the spiral feel gentle and worth it, and does steering out of it feel natural?
 - [ ] T-329, T-340 — the white spirals: do they read as wind, do you spot the next updraft without looking for it, and is one too bright when you ride inside it?
 - [ ] T-262 — updrafts: visible from a few hundred metres, and the campus-to-downtown crossing is a fair reward rather than a free ride.
