@@ -260,6 +260,19 @@ func recycle_to(pos: Vector3, new_path: PackedVector3Array, new_block: Vector3) 
 	_retarget_nearest_waypoint()
 
 
+## (T-281) A roaming tourist taken from where the bird has left and set down
+## as somebody new: same uniform, but a person who has not been hit yet.
+func arrive_as_newcomer(pos: Vector3, new_path: PackedVector3Array) -> void:
+	splatted_once = false
+	_bounce_dir = 1
+	_cross_committed = false
+	recycle_to(pos, new_path, pos)
+	if new_path.size() >= 2: ## Already strolling, not turning on the spot.
+		var to := new_path[mini(waypoint_index + 1, new_path.size() - 1)] - pos
+		if Vector2(to.x, to.z).length() > 0.1:
+			rotation.y = atan2(-to.x, -to.z)
+
+
 ## Adopts the nearest path point as the current target — after a recycle or a
 ## panic sprint that left the tourist somewhere mid-loop.
 func _retarget_nearest_waypoint() -> void:

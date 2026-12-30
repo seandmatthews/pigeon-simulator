@@ -79,7 +79,8 @@ Climb, keep your speed or reach the bank to get away. Splat a swan and it goes b
 for 60 seconds.
 
 **Town** — people keep to the places they really gather: Welch Avenue, downtown Main,
-Central Campus, Lake LaVerne and the Memorial Union. Cars drive the real streets and park at
+Central Campus, Lake LaVerne and the Memorial Union. A few more are always out walking near
+the bird, most of them on campus, downtown and at the stadium lots. Every parked car is a target. Cars drive the real streets and park at
 curbs and in lots. The map ends 300 m past a turn-back cue, inside fog.
 
 ## Decided, not built yet

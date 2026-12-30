@@ -1,6 +1,6 @@
 # T-281 — Most of the town is empty: 24 people in 42 square kilometres
 
-- **Status:** proposed · **Category:** gameplay · **Value (1-5):** 5 · **Risk (1-5):** 3
+- **Status:** done (owner look in PLAYTEST.md) · **Category:** gameplay · **Value (1-5):** 5 · **Risk (1-5):** 3
 - **Depends on:** T-181, T-267
 - **Refs:** adversarial review 2026-12-23 · `scripts/tourist_spawner.gd` `_populate_zones`, `_recycle_far` · `scripts/ames_ped_zones.gd`
 
@@ -27,12 +27,31 @@ The targets of the game are absent from most of it, including its own spawn poin
 
 ## Acceptance criteria
 
-- [ ] Hovering 10 s over spawn, S Duff, the stadium, Reiman and a north neighborhood, at least 4 people are within 150 m each time
-- [ ] A person is visible from the spawn camera without turning
-- [ ] Nobody appears or vanishes on screen, or stands in water, a building or a road
-- [ ] The visitor/local mix near the bird keeps its intended shares, and fresh visitors arrive so favor stays earnable (T-284)
-- [ ] `density_cpu_budget` and Gate 2 stay green
+- [x] Hovering 10 s over spawn, S Duff, the stadium, Reiman and a north neighborhood, at least 4 people are within 150 m each time
+- [x] A person is visible from the spawn camera without turning
+- [x] Nobody appears or vanishes on screen, or stands in water, a building or a road
+- [x] The visitor/local mix near the bird keeps its intended shares, and fresh visitors arrive so favor stays earnable (T-284)
+- [x] `density_cpu_budget` and Gate 2 stay green
 
 ## Verification
 
 A Gate 1b scenario visits those places; a pilot run looks at them.
+
+## What landed (2026-12-29)
+
+- The five zones keep their 24 people. Sixteen roamers come on top and follow the bird
+  (`TouristSpawner`, `AmesRoamPaths`): sidewalks, campus walks and stadium-lot aisles.
+- Wanted within 130 m of the bird: 13 on campus, downtown, in Campustown and by the stadium
+  lots, 6 elsewhere. In fast flight some are also put beyond drawing distance on the way ahead.
+- Somebody moves only while unseen at both ends: outside the camera's view, behind a building,
+  or too far to be drawn. A moved person counts as somebody new and can pay favor again.
+- Four are placed in plain sight of the spawn.
+- Far from any street there is still nobody; nobody would walk there.
+
+## Evidence
+
+- Gate 1b scenario `people_near_the_bird`, people within 150 m after 10 s: spawn 16, S Duff 6,
+  stadium 10, Reiman Gardens 6, north side 6; 43% visitors; no jump on screen in 50 s.
+- `density_cpu_budget`: 605–672 ms per 100 frames with 40 people, budget 750.
+- Pilot: five people in the first view from the spawn.
+- Not measured on a phone.

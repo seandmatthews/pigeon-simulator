@@ -512,7 +512,7 @@ func _guarded_stall(x: float, z: float, candidates: Array) -> float:
 			_world.to_global(Vector3(x, 0.0, z)))
 	if ground > GROUND_COVER_MAX:
 		return -1.0 ## Inside a building footprint.
-	if _near_rail(x, z):
+	if near_rail(x, z):
 		return -1.0 ## The rail corridor stays clear.
 	if _near_street(x, z, candidates):
 		return -1.0 ## Off the asphalt; curbs belong to the real fleet.
@@ -663,7 +663,7 @@ static func _under_a_bus(origin: Vector3, buses: Array[Transform3D]) -> bool:
 ## True when (x, z) sits within RAIL_CLEAR of a pack rail centerline.
 ## (T-294) The point's own rail bucket holds every segment that could reach
 ## it; anywhere off the corridor the bucket is simply empty.
-func _near_rail(x: float, z: float) -> bool:
+func near_rail(x: float, z: float) -> bool:
 	var filed: Variant = _rail_buckets.get(
 			Vector2i(floori(x / RAIL_BUCKET), floori(z / RAIL_BUCKET)))
 	if filed == null:

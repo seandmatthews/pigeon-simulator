@@ -436,6 +436,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_end_screens_tell_the_truth) ## T-346 — people and cars counted apart, an honest victory note, no HUD behind the screens.
 	await _run_scenario(_scenario_pigeon_map_shows_the_town) ## T-347 — streets, water, lots, legend, names by their dots, live updrafts.
 	await _run_scenario(_scenario_lot_cars_take_hits) ## T-282 — the lots' cars splat, honk and score; bounded favor, bounded cost.
+	await _run_scenario(_scenario_people_near_the_bird) ## T-281 — people within reach wherever the bird is, never popping in view.
 	await _run_scenario(_scenario_updraft_despawn_cue) ## T-345 — updraft columns telegraph despawn via despawn_warn (0 -> 1 over WARN_SECONDS, 1 while fading, 0 on newborns) without breaking 12-column strength conservation.
 	await _run_scenario(_scenario_streamed_chunks_unload) ## T-328 — the web build drops far chunks and takes them back unchanged.
 	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
@@ -648,6 +649,11 @@ func _want_zone_tourists(city: City) -> int:
 		if zone.klass == "tourist":
 			want += zone.cap
 	return want
+
+
+## (T-281) Everybody a populate makes: the zones' crowds and the roamers.
+func _want_tourists(city: City, spawner: TouristSpawner) -> int:
+	return _want_zone_tourists(city) + spawner.roam_count
 
 
 func _want_zone_elders(city: City) -> int:
@@ -9356,7 +9362,7 @@ func _scenario_ames_ped_zones() -> void:
 	var want_counts := {}
 	for zone: AmesPedZones.Zone in zones.zones:
 		want_counts[zone.id] = zone.cap
-	var want_tourists := _want_zone_tourists(_city)
+	var want_tourists := _want_tourists(_city, tourists)
 	var want_elders := _want_zone_elders(_city)
 	var live_counts := {}
 	var living := tourists.living_tourists()
@@ -10164,7 +10170,9 @@ func _scenario_ames_economy_pins() -> void:
 		tourists_total += 1
 	for elder: Elder in spawner.living_elders():
 		elder_counts[elder.zone_id] = int(elder_counts.get(elder.zone_id, 0)) + 1
-	var cluster_ok := tourists_total == tourists_want
+	## (T-281) The roamers come on top, in no zone.
+	var cluster_ok := tourists_total == tourists_want + tourists.roam_count \
+			and int(tourist_counts.get("", 0)) == tourists.roam_count
 	for zone: AmesPedZones.Zone in zones.zones:
 		if zone.klass == "tourist":
 			cluster_ok = cluster_ok \
@@ -22398,7 +22406,7 @@ func _scenario_stepped_boot_pins() -> void:
 	## (T-183 re-pin) The zone-crowd wants read through the harness's ONE law:
 	## tourists = the tourist-klass caps (T-181's clusters, unchanged), elders
 	## = the elder caps plus the FAVOR benches (downtown's two — additive).
-	var want_zone_tourists := _want_zone_tourists(stepped.city)
+	var want_zone_tourists := _want_tourists(stepped.city, stepped.tourist_spawner)
 	var want_zone_elders := _want_zone_elders(stepped.city)
 	var stepped_city_ok: bool = booted and stepped.city.fingerprint == _city.fingerprint \
 		and stepped.tourist_spawner.living_tourists().size() \
@@ -22467,7 +22475,7 @@ func _scenario_stepped_boot_pins() -> void:
 			and int(rig.boot_trace[0].ms) >= 0 \
 			and rig.city.fingerprint == _city.fingerprint \
 			and rig.tourist_spawner.living_tourists().size() \
-					== _want_zone_tourists(rig.city) \
+					== _want_tourists(rig.city, rig.tourist_spawner) \
 			and rig.elder_spawner.living_elders().size() == _want_zone_elders(rig.city)
 	rig.free()
 	Game.hunger.player = null
@@ -24542,7 +24550,7 @@ func _scenario_restart_resets() -> void:
 		reused = reused or old_car_ids.has(car.get_instance_id())
 		if car.mode == Car.Mode.TRAFFIC:
 			moving_reset += 1
-	var spawns_ok := fresh_tourists.size() == _want_zone_tourists(city) \
+	var spawns_ok := fresh_tourists.size() == _want_tourists(city, main_game.tourist_spawner) \
 			and main_game.elder_spawner.living_elders().size() == want_zone_elders \
 			and not reused and moving_reset == main_game.car_spawner.target_moving \
 			and main_game.bread_spawner.living_crumbs().size() == main_game.bread_spawner.target_count
@@ -24739,7 +24747,7 @@ func _scenario_restart_same_seed_skips_rebuild() -> void:
 	for car in fresh_cars:
 		if car.mode == Car.Mode.TRAFFIC:
 			moving_fresh += 1
-	var spawns_ok := fresh_tourists.size() == _want_zone_tourists(main_game.city) \
+	var spawns_ok := fresh_tourists.size() == _want_tourists(main_game.city, main_game.tourist_spawner) \
 			and main_game.elder_spawner.living_elders().size() == _want_zone_elders(main_game.city) \
 			and moving_fresh == main_game.car_spawner.target_moving \
 			and main_game.bread_spawner.living_crumbs().size() == main_game.bread_spawner.target_count \
@@ -28301,7 +28309,7 @@ func _scenario_density_cpu_budget() -> void:
 	## crowd carries the downtown favor benches since the economy scale.
 	var tourists: Array[Tourist] = main_game.tourist_spawner.living_tourists()
 	var cars: Array[Car] = main_game.car_spawner.living_cars()
-	var density_ok := tourists.size() == _want_zone_tourists(main_game.city) \
+	var density_ok := tourists.size() == _want_tourists(main_game.city, main_game.tourist_spawner) \
 			and main_game.elder_spawner.living_elders().size() == _want_zone_elders(main_game.city) \
 			and cars.size() == main_game.car_spawner.target_moving \
 					+ main_game.car_spawner.target_parked \
@@ -29738,6 +29746,110 @@ func _scenario_lot_cars_take_hits() -> void:
 		bad.append("after the bird left: %d awake, first car pays=%s" % [stock.awake_count(), stock.pays_favor(crowd[0])])
 	if not times.is_empty():
 		print("SIM DATA %s: a hit costs median %.2f ms, worst %.2f ms" % [S, times[times.size() / 2], times.back()])
+	_check(S, bad.is_empty(), "; ".join(bad))
+	Game.hunger.set_process(true)
+	Game.hunger.set_physics_process(true)
+	Game.hunger.player = null
+	Game.reset_run()
+	main_game.free()
+
+
+## (T-281) There are people wherever the bird is. Ten seconds over five very
+## different places each find at least four within 150 m, on walkable ground,
+## none of whom came or went in view; the mix keeps its visitors; and a person
+## moved to a new place can be hit for favor again.
+func _scenario_people_near_the_bird() -> void:
+	const S := "people_near_the_bird"
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var bad := PackedStringArray()
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(22500.0, 0.0, 6500.0)
+	add_child(main_game)
+	await _wait_frames(4)
+	var world: AmesWorld = main_game.city
+	var spawner := main_game.tourist_spawner
+	var bird: Player = main_game.player
+	Game.hunger.set_process(false)
+	Game.hunger.set_physics_process(false)
+	var spawn := world.to_local(world.spawn_point)
+	var seen := 0
+	for t: Tourist in spawner._roamers:
+		var p := world.to_local(t.global_position)
+		if p.z < spawn.z and absf(p.x - spawn.x) < spawn.z - p.z \
+				and Vector2(p.x - spawn.x, p.z - spawn.z).length() < 120.0 \
+				and not spawner._walls_hide(spawn, p + Vector3.UP):
+			seen += 1
+	if seen < 1:
+		bad.append("nobody in plain sight of the spawn")
+	var stadium := Vector3.ZERO
+	for poi: Dictionary in AmesDataPack.landmarks():
+		if str(poi.get("id", "")) == "jack_trice_stadium":
+			stadium = Vector3(float(poi["position"][0]), 0.0, float(poi["position"][1]))
+	var spots := {
+		"spawn": Vector3(spawn.x, 0.0, spawn.z),
+		"S Duff": Vector3(3290.0, 0.0, 800.0),
+		"stadium": stadium + Vector3(0.0, 0.0, 190.0),
+		"Reiman Gardens": Vector3(978.0, 0.0, 1356.0),
+		"north side": Vector3(700.0, 0.0, -2300.0),
+	}
+	## Reading who is where every tick catches a jump the moment it happens.
+	var paths := AmesRoamPaths.new(world)
+	var report := PackedStringArray()
+	var visitors := 0
+	var counted := 0
+	for label: String in spots:
+		var hover: Vector3 = spots[label] + Vector3(0.0, 45.0, 0.0)
+		bird.reset_flight(hover)
+		await _wait_frames(2)
+		var was := {}
+		for t: Tourist in spawner._roamers:
+			was[t] = t.global_position
+		var pops := 0
+		for _i: int in 600:
+			bird.reset_flight(hover)
+			await get_tree().physics_frame
+			for t: Tourist in spawner._roamers:
+				if t.global_position.distance_to(was[t]) > 3.0:
+					## Moved this tick: neither end may be on screen.
+					for end: Vector3 in [was[t], t.global_position]:
+						if not spawner._unseen(world.to_local(end), PeopleRig.VISUAL_RANGE_DESKTOP - 10.0):
+							pops += 1
+				was[t] = t.global_position
+		var near := 0
+		for t: Tourist in spawner.living_tourists():
+			var p := world.to_local(t.global_position)
+			if Vector2(p.x - hover.x, p.z - hover.z).length() > 150.0:
+				continue
+			near += 1
+			counted += 1
+			visitors += int(t.citizen_class == CitizenClass.Kind.VISITOR)
+			if t in spawner._roamers:
+				for q: Vector3 in t.path:
+					var at := world.to_local(q)
+					if not paths.walkable(Vector2(at.x, at.z)):
+						bad.append("%s: a stroll crosses unwalkable ground at %s" % [label, at])
+						break
+				if _ped_road_contact(world.traffic_graph, Vector2(p.x, p.z)) \
+						or world.is_water_at(Vector2(p.x, p.z)) \
+						or world.ground_height(t.global_position) > 0.5:
+					bad.append("%s: somebody stands in a road, water or a wall at %s" % [label, p])
+		report.append("%s %d" % [label, near])
+		if near < 4:
+			bad.append("%s: %d people within 150 m" % [label, near])
+		if pops > 0:
+			bad.append("%s: %d jumps on screen" % [label, pops])
+	var share := float(visitors) / maxf(float(counted), 1.0)
+	if share < spawner.visitor_share * 0.5 or share > spawner.visitor_share * 1.6:
+		bad.append("%d of %d near the bird are visitors" % [visitors, counted])
+	## A spent person who has moved on is somebody new.
+	var spent: Tourist = spawner._roamers[0]
+	spent.on_splatted(Vector3.DOWN)
+	var was_spent := spent.splatted_once
+	spent.arrive_as_newcomer(spent.global_position, spent.path)
+	if not was_spent or spent.splatted_once:
+		bad.append("spent=%s, after moving on %s" % [was_spent, spent.splatted_once])
+	print("SIM DATA %s: %s; visitors %.0f%%; %d in sight of the spawn" % [S, ", ".join(report), share * 100.0, seen])
 	_check(S, bad.is_empty(), "; ".join(bad))
 	Game.hunger.set_process(true)
 	Game.hunger.set_physics_process(true)
@@ -31264,7 +31376,7 @@ func _scenario_parking_boot_speedup() -> void:
 					j += 2
 				if want:
 					rail_near += 1
-				if parking._near_rail(p.x, p.y) != want:
+				if parking.near_rail(p.x, p.y) != want:
 					rail_misses += 1
 		i += 2
 	if rail_misses > 0:
