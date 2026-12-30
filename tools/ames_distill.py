@@ -1905,11 +1905,25 @@ TREE_MOVE_STEP_M = 0.5
 TREE_MOVE_BUILDING_M = 1.0
 TREE_MOVE_WATER_M = 1.0
 TREE_MOVE_SPACING_M = 3.0      # to any other tree; relaxed only if nothing fits
+# --- trees that stand in a building (T-356) -----------------------------------
+#
+# The landmarks in scripts/landmarks/ are drawn from photographs and rarely match
+# OSM's outline to the metre, so a tree mapped beside the real wall can stand
+# inside ours. Those move too, far enough that the crown clears the wall.
+TREE_WALL_M = 4.5              # about a crown's reach: a trunk closer to a landmark moves this far off
+LANDMARK_FOOTPRINTS = os.path.join(REPO, "tools", "ames_landmark_footprints.json")
 
 
-def clear_trees_off_streets(trees, others, streets, buildings, water, parking, rail):
-    """`trees` with every one that stands on a street's drawn asphalt moved to
-    the nearest clear spot, in the same order. Returns (trees, moved, farthest).
+def _building_parts(bl):
+    """A building's drawn blocks as (centre x, centre z, width, depth, yaw)."""
+    yaw = bl.get("yaw") or 0.0
+    return [(*q[:4], yaw) for q in bl.get("parts") or [[*bl["centroid"], *bl["bbox_m"]]]]
+
+
+def clear_trees(trees, others, streets, buildings, water, parking, rail, landmarks):
+    """`trees` with every one that stands on a street's drawn asphalt or in a
+    building's walls moved to the nearest clear spot, in the same order. Returns
+    (trees, moved, farthest).
     Deterministic: rings outward, sixteen to ninety-six bearings, first fit."""
     cell = 40.0
     roads, wet, boxes, stood = {}, {}, {}, {}
@@ -1934,9 +1948,10 @@ def clear_trees_off_streets(trees, others, streets, buildings, water, parking, r
     for run in rail["centerlines"] + rail["branch_centerlines"]:
         for a, b in zip(run, run[1:]):
             lay(wet, a, b, 5.0)
+    redrawn = {i for lm in landmarks for i in lm["replaces"]}
     for bl in buildings:
         c = bl.get("centroid")
-        if not c:
+        if not c or bl["id"] in redrawn:  # not drawn: its landmark's plan stands instead
             continue
         bw, bd = bl.get("bbox_m") or [8.0, 8.0]
         hx, hz = bw * 0.5 + TREE_MOVE_BUILDING_M, bd * 0.5 + TREE_MOVE_BUILDING_M
@@ -1949,6 +1964,36 @@ def clear_trees_off_streets(trees, others, streets, buildings, water, parking, r
         return any(_pt_seg_dist(p, a, b) < limit - slack for a, b, limit
                    in table.get((int(p[0] // cell), int(p[1] // cell)), ()))
 
+    # Landmark plans by cell, and the blocks of every other building.
+    plans, blocks = {}, {}
+    for ring in [r for lm in landmarks for r in lm["rings"]]:
+        xs, zs = [p[0] for p in ring], [p[1] for p in ring]
+        for ix in range(int((min(xs) - TREE_WALL_M) // cell),
+                        int((max(xs) + TREE_WALL_M) // cell) + 1):
+            for iz in range(int((min(zs) - TREE_WALL_M) // cell),
+                            int((max(zs) + TREE_WALL_M) // cell) + 1):
+                plans.setdefault((ix, iz), []).append(ring)
+    for bl in buildings:
+        if bl["id"] in redrawn or not bl.get("centroid") or not bl.get("bbox_m"):
+            continue
+        for x, z, w, d, yaw in _building_parts(bl):
+            reach = math.hypot(w, d) * 0.5
+            for ix in range(int((x - reach) // cell), int((x + reach) // cell) + 1):
+                for iz in range(int((z - reach) // cell), int((z + reach) // cell) + 1):
+                    blocks.setdefault((ix, iz), []).append((x, z, w, d, yaw))
+
+    def by_landmark(p, reach):
+        return any(_point_in_ring(p, ring) or _ring_dist(p, ring) < reach for ring
+                   in plans.get((int(p[0] // cell), int(p[1] // cell)), ()))
+
+    def in_block(p):
+        for x, z, w, d, yaw in blocks.get((int(p[0] // cell), int(p[1] // cell)), ()):
+            dx, dz = p[0] - x, p[1] - z
+            c, s = math.cos(yaw), math.sin(yaw)
+            if abs(dx * c - dz * s) < w * 0.5 and abs(dx * s + dz * c) < d * 0.5:
+                return True
+        return False
+
     def crowded(p, reach):
         ix, iz = int(p[0] // cell), int(p[1] // cell)
         return any(math.hypot(p[0] - q[0], p[1] - q[1]) < reach
@@ -1956,7 +2001,7 @@ def clear_trees_off_streets(trees, others, streets, buildings, water, parking, r
                    for q in stood.get((jx, jz), ()))
 
     def clear(p):
-        if hit(roads, p) or hit(wet, p):
+        if hit(roads, p) or hit(wet, p) or by_landmark(p, TREE_WALL_M) or in_block(p):
             return False
         if any(x0 <= p[0] <= x1 and z0 <= p[1] <= z1 for x0, z0, x1, z1
                in boxes.get((int(p[0] // cell), int(p[1] // cell)), ())):
@@ -1969,7 +2014,8 @@ def clear_trees_off_streets(trees, others, streets, buildings, water, parking, r
             + [w.get("polygon") for w in water])
 
     # Only a trunk on the asphalt itself moves; one just past the edge stays.
-    bad = [i for i, t in enumerate(trees) if hit(roads, t, TREE_VERGE_M)]
+    bad = [i for i, t in enumerate(trees) if hit(roads, t, TREE_VERGE_M)
+           or by_landmark(t, TREE_WALL_M) or in_block(t)]
     skip = set(bad)
     for q in [t for i, t in enumerate(trees) if i not in skip] + list(others):
         stood.setdefault((int(q[0] // cell), int(q[1] // cell)), []).append(q)
@@ -1993,7 +2039,7 @@ def clear_trees_off_streets(trees, others, streets, buildings, water, parking, r
             if spot:
                 break
         if spot is None:
-            raise SystemExit(f"tree {i} at ({x}, {z}) stands in a road and has no "
+            raise SystemExit(f"tree {i} at ({x}, {z}) stands in a road or a building and has no "
                              f"clear spot within {TREE_MOVE_MAX_M} m")
         stood.setdefault((int(spot[0] // cell), int(spot[1] // cell)), []).append(spot)
         out[i] = [spot[0], spot[1]]
@@ -4031,10 +4077,12 @@ def main():
                              if e["kind"] == kind) / 1e4, 1) for kind in LANDCOVER_KINDS}
     lc_pack = _lc_pack(landcover)
     # Last, so the overlays above still keep clear of where OSM has each tree.
-    trees, trees_moved, trees_farthest = clear_trees_off_streets(
+    with open(LANDMARK_FOOTPRINTS, encoding="utf-8") as f:
+        landmarks = json.load(f)
+    trees, trees_moved, trees_farthest = clear_trees(
         trees, planted["points"] + street_trees["points"] + highway_trees["points"],
-        streets, buildings, water, parking, rail)
-    print(f"trees moved off a street: {trees_moved}, dropped: 0, "
+        streets, buildings, water, parking, rail, landmarks)
+    print(f"trees moved off a street or out of a building: {trees_moved}, dropped: 0, "
           f"farthest {trees_farthest:.1f} m")
     pois = build_pois(nodes, ways, rels, tagged, rail, streets)
 

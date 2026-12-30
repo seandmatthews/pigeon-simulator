@@ -6,7 +6,7 @@ One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gate
 **Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below,
 then T-216, T-218, T-226, T-253, T-259, T-120 and
 the pre-Ames sweep tickets T-149…T-161 (check those against the current game first: T-290).
-T-213 is blocked. Next free ID: **T-356**.
+T-213 is blocked. Next free ID: **T-357**.
 
 ## Adversarial review (2026-12-23)
 
@@ -739,3 +739,4 @@ on the basement box (`city_nodes=7,262`, `gi=4,279`, `no_range=184`, `shadow=1,9
 | T-353 | [A player still flapping never sees why the run ended](T-353-mashing-skips-the-end-screen.md) | gameplay | 4 | 1 | done |
 | T-354 | [Phones tell the player to press keys](T-354-phones-read-key-names.md) | ui-ux | 4 | 1 | done (phone look in PLAYTEST.md) |
 | T-355 | [One screen that says what to do and what the buttons are](T-355-how-to-play-screen.md) | ui-ux | 4 | 1 | done (phone look in PLAYTEST.md) |
+| T-356 | [Trees grow through the Fisher Theater and other landmarks](T-356-trees-grow-through-buildings.md) | visual-design | 3 | 2 | done |

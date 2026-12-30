@@ -229,6 +229,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_arboretum_planted) ## T-240 — the ISU Arboretum's planted-tree overlay: provenance, keep-outs, spacing, and every point baked with an archetype.
 	await _run_scenario(_scenario_street_trees) ## T-304 — the residential street rows: off the roads, clear of the houses, apart, and on few enough tiles for the draw budget.
 	await _run_scenario(_scenario_no_tree_in_a_road) ## T-311 — no tree of any layer stands on a street's drawn asphalt.
+	await _run_scenario(_scenario_no_tree_in_a_building) ## T-356 — no tree of any layer grows through a landmark's walls or another building's drawn blocks.
 	await _run_scenario(_scenario_woods_where_mapped) ## T-312 — every mapped wood's clump is drawn, on its own wood, clear of streets, rails, lots, lakes and walls; the bird lands on the canopy and takes off again.
 	await _run_scenario(_scenario_ames_bbox_east) ## T-203 — the v2 bbox east: the new consts, Bandshell Park playable inside the core (ground, hero supersede, bread reach), the census re-pins diff-proven against the recorded v1 pins.
 	await _run_scenario(_scenario_ames_extension_north) ## T-205 — the v4 bbox north: the consts, Ada Hayden's twin quarry lakes at data geometry (the twin-lobed ring, the quarry shore), the trail ring walkable-adjacent, The Cafe placed at its true Northridge position, the north parks per data.
@@ -2279,7 +2280,7 @@ func _scenario_ames_tree_canopy() -> void:
 	const S := "ames_tree_canopy"
 	## Today's landing, pinned exactly (re-pinned per re-bake like the filler
 	## row's VARIANT_TOTALS).
-	const ARCHETYPE_TOTALS := {"oak": 5025, "boulevard": 3751, "shore": 115}
+	const ARCHETYPE_TOTALS := {"oak": 5022, "boulevard": 3754, "shore": 115}
 	## The pack v4 pin (`ames_data_integrity` pins the same layer).
 	const PACK_TREES := 8891 ## 6,753 mapped + T-240's 436 planted + T-304's 1,702 street trees
 	## The baker's shore-ring law, transcribed (no-self-test).
@@ -2708,6 +2709,59 @@ func _scenario_no_tree_in_a_road() -> void:
 	print("SIM DATA %s: %d trees checked, %d in a road" % [S, points.size(), in_road])
 	_check(S, in_road == 0 and not points.is_empty(),
 			"%d trees stand in a road: %s" % [in_road, "; ".join(where)])
+
+
+## (T-356) No tree of any layer grows through a building: not through a landmark's
+## walls as its own code builds them now, and not through the blocks drawn for
+## every other building. A landmark whose walls moved since its plan was last
+## baked for the distiller fails here.
+func _scenario_no_tree_in_a_building() -> void:
+	const S := "no_tree_in_a_building"
+	const CELL := 64.0
+	const NAMED := 6 ## The first few offenders go in the failure text.
+	var points: PackedVector2Array = AmesDataPack.trees() + AmesDataPack.trees_planted() \
+			+ AmesDataPack.trees_street() + AmesDataPack.highway_trees()
+	var by_cell: Dictionary = {}
+	for i: int in points.size():
+		var cell := Vector2i((points[i] / CELL).floor())
+		if not by_cell.has(cell):
+			by_cell[cell] = PackedInt32Array()
+		by_cell[cell].append(i)
+	var plans := 0
+	var inside: Dictionary = {} ## tree index -> what it stands in
+	var redrawn: Dictionary = {} ## Building ids a landmark stands in for.
+	for landmark: Script in AmesLandmarks.ALL:
+		var facts := landmark.get_script_constant_map()
+		for id: Variant in facts["REPLACES"]:
+			redrawn[int(id)] = true
+		var kit := LandmarkKit.new()
+		landmark.build(kit)
+		for ring: PackedVector2Array in kit.trunk_blockers():
+			plans += 1
+			var box := Rect2(ring[0], Vector2.ZERO)
+			for p: Vector2 in ring:
+				box = box.expand(p)
+			for i: int in _street_trees_near(by_cell, box, CELL):
+				if Geometry2D.is_point_in_polygon(points[i], ring):
+					inside[i] = facts["NAME"]
+	var blocks := 0
+	for b: Dictionary in AmesDataPack.buildings():
+		if redrawn.has(int(b["id"])) or not b.has("centroid"):
+			continue
+		var shape := AmesBaker._building_shape(b)
+		var frame := Transform2D(-float(shape["yaw"]), Vector2(shape["x"], shape["z"]))
+		for part: Rect2 in shape["parts"]:
+			blocks += 1
+			for i: int in _street_trees_near(by_cell, frame * part, CELL):
+				if part.has_point(frame.affine_inverse() * points[i]):
+					inside[i] = "building %d" % int(b["id"])
+	var where: PackedStringArray = PackedStringArray()
+	for i: int in inside.keys().slice(0, NAMED):
+		where.append("%s in %s" % [points[i], inside[i]])
+	print("SIM DATA %s: %d trees against %d landmark walls and %d blocks, %d inside" % [
+			S, points.size(), plans, blocks, inside.size()])
+	_check(S, inside.is_empty() and plans > 0 and blocks > 0 and not points.is_empty(),
+			"%d trees grow through a building: %s" % [inside.size(), "; ".join(where)])
 
 
 ## (T-312) The woods stand where OSM maps them, and what the pack carries is what
@@ -18051,7 +18105,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT
 	## committed tree — the T-207 v6 bake).
 	const BAKE_SCHEMA := "ames_chunks/v7"
-	const BAKE_SHA256 := "6a364533557df52de3c3c21efe7f7396dd39663e4fc06aeaa6a6768b9b4d20ca" ## (T-310 re-pin: the two big stores on South Duff — the 2 chunks they stand in and the manifest changed, massing +2 / dress +10; T-302 re-pin: brighter ground, streets and shingles, every count unchanged; T-305 re-pin: the two city tanks moved, 4 tiles changed; T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
+	const BAKE_SHA256 := "d2a14130e06a012a1563de174a9e55db1e266ccbd58392e33f676a8f2d3d1bd4" ## (T-356 re-pin: mapped trees moved clear of buildings; T-310 re-pin: the two big stores on South Duff — the 2 chunks they stand in and the manifest changed, massing +2 / dress +10; T-302 re-pin: brighter ground, streets and shingles, every count unchanged; T-305 re-pin: the two city tanks moved, 4 tiles changed; T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
 	const BAKE_TILES := 555
 	const MANIFEST_TOTALS := {
 		"massing": 10785, "roofs": 12870, "dress": 8211, "trees": 8891, ## (T-310) +2 massing, one per store; +10 dress, a parapet on each of their 10 parts (the larger store's outline is nine).
@@ -18071,7 +18125,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	## The canopy join (T-207's pins, walked off the live tree MultiMeshes).
 	const TREE_MM_NODES := 194 ## T-304: +20, one per street-tree tile
 	const TREE_ARCHETYPES := {
-		"TreesOak": 5025, "TreesBoulevard": 3751, "TreesShore": 115, ## T-304: boulevard +1,702 street trees
+		"TreesOak": 5022, "TreesBoulevard": 3754, "TreesShore": 115, ## T-304: boulevard +1,702 street trees
 	}
 	## The tailgate join (T-208's pins, walked off the live dress records).
 	const TG_TIERS := [9, 14, 16]
@@ -18360,7 +18414,7 @@ func _scenario_r5_cutover_ledger() -> void:
 		bad.append("low-hover-over-downtown draws %d > %d" % [hover_draws,
 				POSE_DRAW_BUDGET])
 
-	print("SIM DATA %s: report_keys=%d bake=%s tiles=%d trees=%d tree_mm=%d arch=5025/3751/115 tailgate=%d/%d/%d/%d tiers=%d/%d/%d canopy=%d/%d/%d audit mm_nodes=%d instances=%d buffer_bytes=%d max_mm=%d cruise=%d hover=%d" % [
+	print("SIM DATA %s: report_keys=%d bake=%s tiles=%d trees=%d tree_mm=%d arch=5022/3754/115 tailgate=%d/%d/%d/%d tiers=%d/%d/%d canopy=%d/%d/%d audit mm_nodes=%d instances=%d buffer_bytes=%d max_mm=%d cruise=%d hover=%d" % [
 			S, RING_REPORT.size() + 1, BAKE_SCHEMA, BAKE_TILES, tree_inst,
 			tree_mm, int(report.get("tailgate_tents", -1)),
 			int(report.get("tailgate_rvs", -1)),
