@@ -41,6 +41,7 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-246 — the poop-ready keycap: lit and cooling tell apart at a glance.
 - [ ] T-260 — hands off from spawn, the bread pointer leads to a crumb; past the edge it says "city", and back.
 - [ ] T-221 — with the map open (Tab), a new player can point at the nearest elder park.
+- [ ] T-347 — the redrawn map (Tab): can you tell where you are from the streets, and are the names around Campustown easy to match to their dots?
 - [ ] T-222 — a lunch bench with an eater is visible from spawn, and an eaten crumb returns in about 25 s.
 - [ ] T-230 — menus by keyboard and by pad: focus stays inside panels and Esc/B backs out one level.
 - [ ] T-247 — the town's name on the title, credits and game-over screens, desktop and phone-sized.

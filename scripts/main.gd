@@ -532,6 +532,7 @@ func _boot_stepped() -> void:
 		gaps_ms += int(gap["ms"])
 	print("BOOT phase=total ms=%d phases=%d phases_ms=%d gaps_ms=%d" % [
 			boot_total_ms, boot_trace.size(), phases_ms, gaps_ms])
+	pigeon_map.keep_survey() ## (T-347) The map's ground, before the pack lets it go.
 	if AmesDataPack.is_runtime_pack:
 		AmesDataPack.release_boot_layers() ## (T-325) Free boot-only pack RAM on web.
 	boot_finished.emit()

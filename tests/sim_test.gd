@@ -434,6 +434,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_roof_flicker_stability_pins) ## T-343 — roof-top depth stability: MATTE_CODE cornice/parapet top-face bias, FACADE_CODE per-roof seed bias, alpha-flagged Dress/DowntownFabric cornices, and distinct multi-part q seeds.
 	await _run_scenario(_scenario_continue_after_victory) ## T-344 — victory screen's "Keep playing (Esc)" resumes the run in place, never re-triggers victory, and still allows later starvation and clean restart.
 	await _run_scenario(_scenario_end_screens_tell_the_truth) ## T-346 — people and cars counted apart, an honest victory note, no HUD behind the screens.
+	await _run_scenario(_scenario_pigeon_map_shows_the_town) ## T-347 — streets, water, lots, legend, names by their dots, live updrafts.
 	await _run_scenario(_scenario_updraft_despawn_cue) ## T-345 — updraft columns telegraph despawn via despawn_warn (0 -> 1 over WARN_SECONDS, 1 while fading, 0 on newborns) without breaking 12-column strength conservation.
 	await _run_scenario(_scenario_streamed_chunks_unload) ## T-328 — the web build drops far chunks and takes them back unchanged.
 	await _run_scenario(_scenario_mobile_perf_tier) ## Universal shadow/culling pins + mobile performance tier (3D scale, 1-split ortho shadows, spatial bucketing, citizen LOD).
@@ -29571,6 +29572,56 @@ func _scenario_end_screens_tell_the_truth() -> void:
 	Game.hunger.player = null
 	Game.reset_run()
 	main_game.free()
+
+
+## (T-347) The map shows the town: streets, water, parks and lots as one
+## triangle list, a legend clear of the town or in its corner, every tier-1
+## name near its own dot and over no other name, and the live updrafts.
+func _scenario_pigeon_map_shows_the_town() -> void:
+	const S := "pigeon_map_shows_the_town"
+	var prev_size := _size_window_for_touch()
+	var main_game := await _map_rig(Vector3(18500.0, 0.0, 6500.0))
+	var map: PigeonMap = main_game.pigeon_map
+	var world: AmesWorld = main_game.city
+	var bad := PackedStringArray()
+	map.toggle()
+	await _wait_frames(2)
+	if map._tri_indices.size() < 3000 or map._tri_points.size() != map._tri_colors.size():
+		bad.append("the ground has %d indices" % map._tri_indices.size())
+	for want: Color in [PigeonMap.WATER_FILL, PigeonMap.GREEN_FILL, PigeonMap.LOT_FILL,
+			PigeonMap.CROWD_INK, PigeonMap.HIGHWAY_INK]:
+		if not map._tri_colors.has(want):
+			bad.append("no ink of colour %s" % want.to_html())
+	var spill := map.map_rect.grow_individual(PigeonMap.LABEL_SPILL_PX, 0.0, PigeonMap.LABEL_SPILL_PX, 0.0)
+	if map.legend_rect.size.x <= 0.0 or not map.get_rect().grow(1.0).encloses(map.legend_rect):
+		bad.append("the legend is off the screen: %s" % map.legend_rect)
+	var names := 0
+	for e: Dictionary in map.poi_entries:
+		names += int(e["labeled"])
+	if map.label_rects.size() != names + map.park_entries.size():
+		bad.append("%d names drawn of %d" % [map.label_rects.size(), names + map.park_entries.size()])
+	var rects: Array = map.label_rects.values()
+	for i: int in rects.size():
+		var r: Rect2 = rects[i][0]
+		if not spill.grow(2.0).encloses(r):
+			bad.append("%s lies off the map" % map.label_rects.keys()[i])
+		if r.intersects(map.legend_rect):
+			bad.append("%s lies under the legend" % map.label_rects.keys()[i])
+		for e: Dictionary in map.poi_entries:
+			if r.has_point(map._map_point(e["pos"])):
+				bad.append("%s covers the dot of %s" % [map.label_rects.keys()[i], e["id"]])
+		for j: int in range(i + 1, rects.size()):
+			if r.grow(-0.5).intersects((rects[j][0] as Rect2).grow(-0.5)):
+				bad.append("%s and %s overlap" % [map.label_rects.keys()[i], map.label_rects.keys()[j]])
+	var live := world.updrafts.live_site_array() if world.updrafts != null else PackedVector2Array()
+	if live.is_empty() or map.updraft_sites != live:
+		bad.append("updrafts drawn %d, live %d" % [map.updraft_sites.size(), live.size()])
+	print("SIM DATA %s: %d triangles, %d names, %d updrafts" % [S, map._tri_indices.size() / 3,
+			map.label_rects.size(), map.updraft_sites.size()])
+	_check(S, bad.is_empty(), "; ".join(bad))
+	_restore_window_size(prev_size)
+	await _wait_frames(1)
+	_map_rig_free(main_game)
 
 
 ## (T-344) Keep playing after winning: victory shows ContinueButton, Esc / button
