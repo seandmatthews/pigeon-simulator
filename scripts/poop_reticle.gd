@@ -32,7 +32,7 @@ enum Mode { LIVE, FROZEN }
 
 @export_group("Reticle")
 @export var surface_lift: float = 0.03 ## Offset along the hit normal so the reticle clears z-fighting (m) — the marker's landed value.
-@export var dim_alpha: float = 0.25 ## Albedo alpha while the poop cooldown runs — the same 0.25 as Main.POOP_READY_DIM_ALPHA (the T-077 dim convention, duplicated so the reticle stays decoupled from Main).
+@export var dim_alpha: float = 0.25 ## Albedo alpha while the poop cooldown runs — the one sign on screen that F has to rest a moment (T-350).
 @export var poop_scene: PackedScene = preload("res://scenes/poop.tscn") ## Instantiated-not-added once in _ready, read (g/lifetime), freed — the real exports, never mirrored constants.
 @export var player_path: NodePath ## The pigeon to predict for — Main wires it in main.tscn; empty in bare rigs, where live mode idles and frozen mode still works.
 
@@ -239,7 +239,7 @@ func _point_at(t: float) -> Vector3:
 ## Visibility & brightness (both writes changed-value-guarded — idle frames
 ## touch nothing): grounded hides the reticle entirely (pooping is air-only);
 ## airborne shows it whenever a pin exists, dimmed to `dim_alpha` while the
-## poop cooldown runs (the T-077 dim convention — real sights dim, never
+## poop cooldown runs (real sights dim, never
 ## vanish) and full when rested. No restart-specific code: restart_run() frees
 ## the locked drop, reset_flight returns the player to AIR with a zeroed
 ## cooldown, and the next tick here drives the right state.

@@ -62,7 +62,6 @@ const TIER_REST_COLORS: Array[Color] = [
 ]
 const TIER_PULSE_HZ: Array[float] = [0.0, 0.0, 3.0, 6.0] ## Flash rate per tier — 0 = static color.
 const TIER_PULSE_TO := Color(1.0, 0.85, 0.8) ## The bright end both pulsing tiers breathe toward.
-const POOP_READY_DIM_ALPHA := 0.25 ## (T-077) The F glyph's alpha while the poop cooldown runs — dim, but readable.
 const HOME_NOTE_SECONDS := 2.5 ## (T-087, folded from T-100) Game-time seconds the "home again" note stays up.
 
 @export_group("Juice") ## T-013
@@ -150,8 +149,6 @@ signal boot_finished
 
 @onready var stats_label: Label = %StatsLabel
 @onready var hint_label: Label = %HintLabel
-## The F readiness glyph (T-077) — sits beside the hint line it qualifies.
-@onready var poop_ready_label: Label = %PoopReady
 ## The one persistent poop target (T-105) — the live/frozen reticle that
 ## replaced T-046's per-drop ring. Sibling of Player/City; the player stays
 ## decoupled from it (it reads the player, never the reverse).
@@ -905,7 +902,6 @@ func _process(delta: float) -> void:
 		var beat := 0.5 + 0.5 * sin(_pulse_phase)
 		hunger_bar.modulate = TIER_REST_COLORS[hud_warning_tier].lerp(TIER_PULSE_TO, beat)
 	_update_bread_pointer() ## Wayfinding (T-037) — refreshed alongside the stats line.
-	_update_poop_ready() ## The F readiness glyph (T-077) — same game-time cadence.
 	_update_edge_hint() ## The T-023 turn-back cue past the apron — same game-time cadence.
 	_update_hint() ## The T-060 poop lead coach — owns the slot's steady state, same game-time cadence.
 	if _combo_strip_left > 0.0: ## (T-040) The strip expires in game time like the tier pulse —
@@ -1041,24 +1037,6 @@ func _aim_bread_pointer(target: Vector3, what: String, distance: float) -> void:
 		_pointer_metres = metres
 		bread_pointer.text = "%s %d m" % [what, metres]
 	bread_globe.aim(player.global_transform.basis.inverse() * to_target.normalized())
-
-
-## The F readiness glyph (T-077): the scoring verb fails three silent ways —
-## grounded (by design), mid-cooldown, or both — and the little "F" beside the
-## hint line says which. Hidden while grounded (F cannot answer there), lit at
-## full alpha while airborne with a rested drop, dimmed to a quarter while the
-## cooldown runs. Game time like the rest of _process: pausing stops this
-## method, so the glyph freezes with the world, and restart_run() zeroes the
-## cooldown through reset_flight, so the next tick relights it on its own.
-## Both writes are guarded (the T-035/T-055 redundant-write concern): idle
-## frames touch nothing.
-func _update_poop_ready() -> void:
-	var airborne := not player.is_grounded
-	if poop_ready_label.visible != airborne:
-		poop_ready_label.visible = airborne
-	var want_alpha := 1.0 if player.poop_ready else POOP_READY_DIM_ALPHA
-	if not is_equal_approx(poop_ready_label.modulate.a, want_alpha):
-		poop_ready_label.modulate.a = want_alpha
 
 
 ## The edge-of-world hint (T-023, the T-244 rectangle re-pin): while the cue
