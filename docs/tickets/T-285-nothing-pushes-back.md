@@ -43,7 +43,8 @@ additional score."
 - A superfan's hit is worth 0 points. It does not lengthen the combo or restart its 20 s clock,
   because either would be worth score on the next hit. It does not end the combo either.
 - Every hit that costs favor opens with the cost, in red: "-8 favor · Superfan",
-  "-1 favor · Civilian +100". A dive bonus no longer turns those gold. A second hit on the same
+  "-1 favor · Civilian +100". The floating text shows only the cost, because the full line ran off
+  the screen on a close hit; the points are on the HUD. A dive bonus no longer turns it gold. A second hit on the same
   superfan reads "Superfan · no score".
 - The end screen still counts superfans among the people and cars splatted.
 - Checked by `bad_hits_cost`, which fails with the rule switched off.

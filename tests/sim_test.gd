@@ -29669,8 +29669,8 @@ func _scenario_bad_hits_cost() -> void:
 		["superfan", true, 0, -8, 1, "-8 favor · Superfan", "-8 favor · Superfan", loss],
 		["superfan", false, 0, 0, 1, "Superfan · no score", "Superfan · no score", rest],
 		["superfan car", false, 0, -8, 1, "-8 favor · Superfan car", "-8 favor · Superfan car", loss],
-		["civilian", true, 300, -1, 2, "-1 favor · Civilian +300 ×2 STYLE", "-1 favor · Civilian +300 ×2", loss],
-		["civilian car", false, 90, -2, 3, "-2 favor · Civilian car +90 ×3", "-2 favor · Civilian car +90 ×3", loss],
+		["civilian", true, 300, -1, 2, "-1 favor · Civilian", "-1 favor · Civilian +300 ×2", loss],
+		["civilian car", false, 90, -2, 3, "-2 favor · Civilian car", "-2 favor · Civilian car +90 ×3", loss],
 	]
 	for leg: Array in legs:
 		var who: String = leg[0]

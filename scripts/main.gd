@@ -1252,8 +1252,8 @@ func _spawn_hit_marker(target: Node3D) -> void:
 ## empty kind — the synthetic Game.add_tourist_hit / add_car_hit entries —
 ## composes the bare legacy form claiming no class and no tint. A styled
 ## popup keeps its STYLE gold over the gain tint. A hit that cost favor opens
-## with the cost and stays red: "-1 favor · Civilian +100", and for a superfan,
-## who pays no score at all, "-8 favor · Superfan" (T-285).
+## with the cost and stays red: "-1 favor · Civilian +100" on the strip, and
+## only "-1 favor · Civilian" on the popup (T-285).
 func _on_hit_scored(points: int, multiplier: int, pos: Vector3, style: bool) -> void:
 	var prefix := _last_hit_class_prefix()
 	if _last_hit_favor_delta < 0:
@@ -1269,7 +1269,8 @@ func _on_hit_scored(points: int, multiplier: int, pos: Vector3, style: bool) -> 
 		popup_tint = FAVOR_LOSS_COLOR
 		strip_tint = FAVOR_LOSS_COLOR
 	var popup: ScorePopup = SCORE_POPUP_SCENE.instantiate()
-	popup.setup(points, multiplier, pos, style, prefix, popup_tint, _last_hit_favor_delta < 0)
+	var costly := _last_hit_favor_delta < 0 ## Only the cost floats up: short enough to read, and no prize for a mistake.
+	popup.setup(0 if costly else points, multiplier, pos, style and not costly, prefix, popup_tint)
 	add_child(popup)
 	player.chase_camera.add_shake(hit_shake)
 	combo_strip.text = ScorePopup.format_text(points, multiplier, false, prefix)
