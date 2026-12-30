@@ -149,6 +149,20 @@ func is_mobile() -> bool:
 	return false
 
 
+## Whether on-screen text should name the touch controls instead of keys: phones
+## and tablets, or the desktop preview (`PIGEON_TOUCH=1`). A laptop that merely
+## has a touchscreen keeps its key names.
+func speaks_touch() -> bool:
+	return is_mobile() or OS.get_environment("PIGEON_TOUCH") == "1"
+
+
+## Drops the key name from every button under `root`: "Restart (R)" → "Restart".
+func drop_key_names(root: Node) -> void:
+	var key_name := RegEx.create_from_string(" \\((Esc|Space|R|M|Q|W/S)\\)$")
+	for button: Button in root.find_children("*", "Button", true, false):
+		button.text = key_name.sub(button.text, "")
+
+
 ## Reported device pixel ratio (≥ 1.0) used by the mobile 3D resolution scaler
 ## so high-DPI phones (2×–3× DPR) avoid shading 3M+ pixels per frame while the
 ## 2D HUD and touch controls keep native Retina sharpness.

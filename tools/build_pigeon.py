@@ -71,8 +71,8 @@ def _smin(a, b, k):
 
 
 def body_field(p):
-    d = _ellipsoid(p, V(0, -0.008, 0.153), V(0.079, 0.114, 0.071), 2)
-    d = _smin(d, _ellipsoid(p, V(0, 0.048, 0.148), V(0.075, 0.070, 0.072), 20), 0.03)
+    d = _ellipsoid(p, V(0, -0.008, 0.151), V(0.090, 0.116, 0.076), 2)
+    d = _smin(d, _ellipsoid(p, V(0, 0.048, 0.146), V(0.085, 0.073, 0.077), 20), 0.03)
     d = _smin(d, _ellipsoid(p, V(0, -0.105, 0.168), V(0.037, 0.062, 0.027), -4), 0.030)
     d = _smin(d, _cone(p, V(0, 0.062, 0.178), V(0, 0.112, 0.245), 0.050, 0.029), 0.030)
     d = _smin(d, _ellipsoid(p, V(0, 0.124, 0.264), V(0.0325, 0.0400, 0.0345), -6), 0.016)
@@ -676,7 +676,7 @@ def wing_open(p, lift, sweep=0.0, hand_lift=0.0, hand_sweep=0.0, twist=0.0, fore
     p.both("WingFanB", rz(fan))
 
 
-FOLD = dict(pos=V(0.0574, 0.0371, 0.2029), roll=53.1, toe=-2.1, rake=-1.3, curl=51.9,
+FOLD = dict(pos=V(0.0674, 0.0371, 0.2029), roll=53.1, toe=-2.1, rake=-1.3, curl=51.9,
             hand=(-0.0317, -0.0659, -0.0084), hand_yaw=-86.0, hand_roll=-18.7, hand_tip=16.0,
             fan_a=40.3, fan_b=86.5)
 

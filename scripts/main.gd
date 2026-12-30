@@ -11,6 +11,11 @@ extends Node3D
 
 const HINT_AIR := "W/S pitch · A/D turn · Space flap · F poop · land by bread to eat"
 const HINT_GROUND := "Grounded! W/S waddle · A/D turn · Space flap off · walk into crumbs to eat"
+## The same lines for a phone, where the controls are a stick and two buttons.
+const TOUCH_HINT_AIR := "Stick steers · FLAP · POOP · land by bread to eat"
+const TOUCH_HINT_GROUND := "Grounded! Stick waddles · FLAP to take off · walk into crumbs to eat"
+const TOUCH_RECAP_AIR := "Air: stick steers · FLAP · POOP"
+const TOUCH_RECAP_GROUND := "Ground: stick waddles · FLAP to take off · walk into crumbs to eat"
 ## (T-023) The edge-of-world hint: shown on the same line while airborne past
 ## the apron — the one place with no floor ahead — naming WHY the course keeps
 ## bending home, ahead of the T-042 guard's fall.
@@ -23,6 +28,7 @@ const HINT_UPDRAFT := "Riding the updraft — steer to take over"
 ## sqrt(2·4/12) ≈ 0.82 s of fall at ~20 m/s. Per-run only — reset_run() zeroes
 ## tourist_hits, so a fresh run re-teaches; nothing persists.
 const COACH_POOP := "F poop · release ~15 m early to lead them"
+const TOUCH_COACH_POOP := "Tap POOP ~15 m early to lead them"
 ## (T-079) How long the "landing ended the ×N combo" note stays up after a
 ## landing kills a live combo — game time, like the HUD pulses and the T-040
 ## strip, so it freezes with a paused or ended run.
@@ -236,6 +242,9 @@ var _favor_tint_shown: Color = FAVOR_REST_COLOR ## (T-114) The tint last written
 var boot_failed: bool = false ## True when the spawn area could not be loaded; the run never starts.
 var boot_in_progress: bool = false ## (T-339) True while `_boot_stepped()` is running (CaptureRecorder reports "Boot").
 var title_open: bool = false ## (T-339) True while the title overlay is open over the live paused town.
+var _hint_air: String = HINT_AIR ## The three hint lines in the words of this device.
+var _hint_ground: String = HINT_GROUND
+var _coach_poop: String = COACH_POOP
 var _run_ended: bool = false ## (T-115) The FIRST ending to fire owns the run — starvation and victory both latch once, so this only guards the same-frame double fire.
 var _edge_hinting: bool = false ## (T-023) True while the edge hint owns the hint line — re-evaluated every _process frame, so grounding (including the guard's teleport-then-drop) self-clears it and hands the label back to the steady-state writers (`_update_hint`, and `_on_grounding_changed`'s edge write) instead of the writers fighting.
 ## (T-111) The crumb the bread globe last drew — the flash memory: re-aiming
@@ -279,6 +288,8 @@ func _ready() -> void:
 	_match_light_to_renderer()
 	if Game.world == AmesWorld.WORLD_ID: ## (T-173/T-177) the world flag: always true since the cutover — one world root.
 		_swap_to_ames_world()
+	if Game.speaks_touch():
+		_use_touch_words()
 	_combo_strip_rest_color = combo_strip.get_theme_color("font_color") ## (T-151) The scene's own T-019 fill — the tint the strip restores to.
 	_combo_strip_tint_shown = _combo_strip_rest_color
 	player.grounding_changed.connect(_on_grounding_changed)
@@ -1039,6 +1050,19 @@ func _aim_bread_pointer(target: Vector3, what: String, distance: float) -> void:
 	bread_globe.aim(player.global_transform.basis.inverse() * to_target.normalized())
 
 
+## Names the touch controls wherever the scene names keys: the hint line, the
+## pause menu's recap and buttons, and the score screen's buttons.
+func _use_touch_words() -> void:
+	_hint_air = TOUCH_HINT_AIR
+	_hint_ground = TOUCH_HINT_GROUND
+	_coach_poop = TOUCH_COACH_POOP
+	hint_label.text = _hint_air
+	(%AirControls as Label).text = TOUCH_RECAP_AIR
+	(%GroundControls as Label).text = TOUCH_RECAP_GROUND
+	Game.drop_key_names(pause_menu)
+	Game.drop_key_names(game_over_screen)
+
+
 ## The edge-of-world hint (T-023, the T-244 rectangle re-pin): while the cue
 ## is wired (a non-zero `home_rect_half`) and the pigeon is airborne past the
 ## engage rectangle — the same shared edge test (`past_home_edge()`) the nudge
@@ -1057,7 +1081,7 @@ func _update_edge_hint() -> void:
 		return ## Idle frame — no write.
 	_edge_hinting = past_edge
 	hint_label.text = HINT_EDGE if past_edge \
-			else (HINT_GROUND if player.is_grounded else HINT_AIR)
+			else (_hint_ground if player.is_grounded else _hint_air)
 
 
 ## The hint slot's steady-state owner (T-060): while the T-023 edge hint is up
@@ -1078,8 +1102,8 @@ func _update_hint() -> void:
 		return ## (T-023) The turn-back cue owns the line while it is up.
 	var eligible := not player.is_grounded and Game.tourist_hits == 0 \
 			and _tourist_ahead_within(coach_range)
-	var want := COACH_POOP if eligible \
-			else (HINT_GROUND if player.is_grounded else HINT_AIR)
+	var want := _coach_poop if eligible \
+			else (_hint_ground if player.is_grounded else _hint_air)
 	if player.is_riding_updraft:
 		want = HINT_UPDRAFT
 	if hint_label.text != want:
@@ -1469,7 +1493,7 @@ func _on_grounding_changed(grounded: bool) -> void:
 	## Only the hint write yields; the combo-note read below stays live in both
 	## writers (the load-bearing order note above still holds).
 	if not _edge_hinting:
-		hint_label.text = HINT_GROUND if grounded else HINT_AIR
+		hint_label.text = _hint_ground if grounded else _hint_air
 	if not grounded:
 		return
 	## Read while the streak is still live — see the order note above.

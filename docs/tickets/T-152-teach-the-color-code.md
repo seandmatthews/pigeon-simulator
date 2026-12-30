@@ -1,6 +1,6 @@
 # T-152 — Teach the color code where the favor rule already lives
 
-- **Milestone:** Sweep backlog · **Status:** proposed · **Category:** ui-ux · **Value (1-5):** 3 · **Risk (1-5):** 1
+- **Milestone:** Sweep backlog · **Status:** done · **Category:** ui-ux · **Value (1-5):** 3 · **Risk (1-5):** 1
 - **Depends on:** —
 - **Refs:** T-116 (the win-rule caption — the direct precedent: the win rule
   had the exact same invisibility gap and scene-static copy fixed it) ·
@@ -69,22 +69,18 @@ caption's full text is the bare win rule (`main.gd:132-137` documents it as
 scene-static, no code writer). T-116 is the precedent: the win rule had the
 exact same invisibility gap and was fixed with scene-static copy.
 
+## What landed (2026-12-30)
+
+The owner asked for one sentence on the main screen instead of longer versions of the two existing lines:
+"Splat visitors in gold and black to win the elders' favor; splatting locals costs it." It has its own line above
+the rules footer (`%FavorRule` in `scenes/menu.tscn`), larger and in the title's gold.
+
 ## Acceptance criteria
 
-- [ ] (Gate 1b) `title_screen_teaches_controls`'s `win_rule_ok` requires the
-      new teaching: footer contains `"visitors"` AND `"pay"` AND `"locals"`
-      AND `"cost"` (alongside the favor/town legs) — today's tree FAILS this
-      tightened leg (red-before: the guard only checks favor/town,
-      `sim_test.gd:11741-11742`).
-- [ ] (Gate 1b) `favor_meter_names_the_ceiling`'s caption pin re-pinned to
-      the new text with the clause required (`"pay"` + `"cost"` co-occur);
-      the font 14 / outline 4 / white @ 0.6 / offset legs unchanged.
-- [ ] (Gate 1b) No behavioral code changed: `coach_hint_shows_until_first_hit`
-      green untouched; the full suite green apart from the two copy guards.
-- [ ] (Gate 3) [screenshot] Title screen: the footer renders on ONE line
-      inside 1280 px, nothing clipped at either end.
-- [ ] (Gate 3) [screenshot] HUD: the caption reads as a tidy two-line block
-      under the meter, no overlap with anything below.
+- [x] `title_screen_teaches_controls` requires the sentence: who pays, who costs, visible, above the footer
+- [x] The sentence fits on one line at laptop and phone sizes (screenshots of the testing site)
+- [ ] ~~The footer and the HUD's favor caption gain the clause~~ — replaced by the owner's one sentence
+- [x] No behavior changed
 
 ## Verification
 

@@ -6,7 +6,7 @@ One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gate
 **Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below,
 then T-216, T-218, T-226, T-253, T-259, T-120 and
 the pre-Ames sweep tickets T-149…T-161 (check those against the current game first: T-290).
-T-213 is blocked. Next free ID: **T-351**.
+T-213 is blocked. Next free ID: **T-355**.
 
 ## Adversarial review (2026-12-23)
 
@@ -159,7 +159,7 @@ T-276, T-283 to T-286).
 | T-149 | [Visitor cars get a roof-level tell: the class reads from the dive](T-149-visitor-roof-topper.md) | visual-design | 4 | 2 | proposed |
 | T-150 | [Soften the bead juice: dust billows, splat splash flattens](T-150-soften-bead-juice.md) | visual-design | 3 | 1 | proposed |
 | T-151 | [Name the class on every hit readout](T-151-hit-feedback-names-the-class.md) | ui-ux | 4 | 2 | done |
-| T-152 | [Teach the color code where the favor rule already lives](T-152-teach-the-color-code.md) | ui-ux | 3 | 1 | proposed |
+| T-152 | [Teach the color code where the favor rule already lives](T-152-teach-the-color-code.md) | ui-ux | 3 | 1 | done |
 | T-153 | [Attribute the favor delta to its cause](T-153-favor-note-names-the-cause.md) | ui-ux | 3 | 2 | done (owner look in PLAYTEST.md) |
 | T-154 | [Retire the amber civilian shirt — the last gold hue-twin](T-154-retire-amber-civilian-shirt.md) | ui-ux | 3 | 2 | proposed |
 | T-155 | [Floor the skyline-ring haze: inner monoliths must read as backdrop](T-155-skyline-haze-floor.md) | visual-design | 4 | 1 | done |
@@ -731,6 +731,10 @@ on the basement box (`city_nodes=7,262`, `gi=4,279`, `no_range=184`, `shadow=1,9
 | T-345 | [Visual cue when updraft columns are about to despawn](T-345-updraft-despawn-cue.md) | visual-design | 4 | 1 | done (owner look in PLAYTEST.md) |
 | T-346 | [The end screens misreport the run](T-346-honest-end-screens.md) | ui-ux | 3 | 1 | done |
 | T-347 | [The map shows dots on a blank plate](T-347-map-shows-the-town.md) | ui-ux | 4 | 2 | done (owner look in PLAYTEST.md) |
-| T-348 | [Deploy every merge to `main`](T-348-deploy-every-merge-to-main.md) | platform | 4 | 3 | doing (waits for the first real merge) |
+| T-348 | [Deploy every merge to `main`](T-348-deploy-every-merge-to-main.md) | platform | 4 | 3 | done |
 | T-349 | [Web load-time quick wins (PCK diet, ambience OGGs, HTML preloads, precompressed sidecars)](T-349-web-load-time-quick-wins.md) | platform | 5 | 1 | done (owner ears/browser check in PLAYTEST.md) |
 | T-350 | [The "F" beside the controls hint looks like a stray button](T-350-remove-the-f-keycap.md) | ui-ux | 2 | 1 | done |
+| T-351 | [A slightly fatter pigeon](T-351-slightly-fatter-pigeon.md) | art | 2 | 1 | done (owner look in PLAYTEST.md) |
+| T-352 | [The game cannot start in WebKit: its data file is labelled as an archive](T-352-game-file-labelled-as-archive.md) | platform | 5 | 1 | done (iPhone check in PLAYTEST.md) |
+| T-353 | [A player still flapping never sees why the run ended](T-353-mashing-skips-the-end-screen.md) | gameplay | 4 | 1 | done |
+| T-354 | [Phones tell the player to press keys](T-354-phones-read-key-names.md) | ui-ux | 4 | 1 | done (phone look in PLAYTEST.md) |

@@ -14,6 +14,8 @@ signal closed
 
 
 func _ready() -> void:
+	if Game.speaks_touch():
+		Game.drop_key_names(self)
 	%InvertPitch.set_pressed_no_signal(Game.invert_pitch)
 	%MuteCheck.set_pressed_no_signal(Game.settings_muted)
 	%MasterSlider.set_value_no_signal(Game.volume_master)

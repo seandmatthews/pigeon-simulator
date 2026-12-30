@@ -14,7 +14,8 @@ extends CanvasLayer
 ##
 ## Space is also "flap", so a player is usually mashing or holding it as the run
 ## ends. The screen therefore opens deaf: nothing answers for `input_lockout`
-## seconds, and flap only counts as "fly again" once it has been seen released.
+## seconds, and flap only counts as "fly again" once the player has let it rest
+## for `flap_rest` seconds, however long they mash.
 
 signal continue_requested
 signal restart_requested
@@ -32,6 +33,10 @@ const STARVED_DIM := Color(0.12, 0.02, 0.02, 0.7)
 
 ## Seconds after opening during which no key, pad button or tap is answered.
 @export var input_lockout: float = 0.8
+
+## Seconds flap must go untouched before it can mean "fly again". Longer than
+## the gap between two flaps, so only a player who has stopped can restart.
+@export var flap_rest: float = 0.6
 
 @onready var score_label: Label = %ScoreLabel
 @onready var high_label: Label = %HighLabel
@@ -51,7 +56,8 @@ var is_open: bool = false
 
 var _is_victory: bool = false
 var _lockout_left: float = 0.0 ## Seconds until the screen answers at all.
-var _flap_armed: bool = false ## True once flap was seen released after the lockout.
+var _flap_rested: float = 0.0 ## Seconds since flap was last down.
+var _flap_armed: bool = false ## True once flap has rested and the lockout is over.
 
 
 func _ready() -> void:
@@ -62,14 +68,15 @@ func _ready() -> void:
 
 ## Runs only while the screen is open and still partly deaf. The buttons come
 ## back with the lockout, so a click or tap always works from then on; the
-## focus waits for the flap release, because a focused button answers Space too.
+## focus waits for flap to rest, because a focused button answers Space too.
 func _process(delta: float) -> void:
+	_flap_rested = 0.0 if Input.is_action_pressed("flap") else _flap_rested + delta
 	if _lockout_left > 0.0:
 		_lockout_left -= delta
 		if _lockout_left > 0.0:
 			return
 		_set_buttons_enabled(true)
-	if Input.is_action_pressed("flap"):
+	if _flap_rested < flap_rest:
 		return
 	_flap_armed = true
 	again_button.grab_focus()
@@ -121,6 +128,7 @@ func _open(score: int, high_score: int, people_hits: int, car_hits: int,
 			favor, Game.favor_max]
 	new_record_label.visible = beaten
 	_lockout_left = input_lockout
+	_flap_rested = 0.0
 	_flap_armed = false
 	_set_buttons_enabled(false)
 	set_process(true)
@@ -158,6 +166,8 @@ func close() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_open and event.is_action_pressed("flap"):
+		_flap_rested = 0.0 ## Also catches a tap too short for _process to see.
 	if not is_open or _lockout_left > 0.0:
 		return
 	if _is_victory and (event.is_action_pressed("pause") \

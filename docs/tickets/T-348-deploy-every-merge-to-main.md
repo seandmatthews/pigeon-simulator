@@ -1,6 +1,6 @@
 # T-348 — Deploy every merge to `main`
 
-- **Status:** doing · **Category:** platform · **Value (1-5):** 4 · **Risk (1-5):** 3
+- **Status:** done · **Category:** platform · **Value (1-5):** 4 · **Risk (1-5):** 3
 - **Depends on:** T-313 (the gate's record), T-316 (the deploy guard)
 - **Refs:** `tools/auto-deploy.sh` · `tools/deploy-web.sh` · `.github/workflows/deploy-web.yml`
 
@@ -30,7 +30,7 @@ on the box.
 - [x] A failed build leaves the old site in place and says so in the log
 - [x] The testing site and the trimmed web engine survive a deploy
 - [x] The same `main` is deployed once
-- [ ] The first real merge reaches the public site
+- [x] The first real merge reaches the public site
 
 ## Record (2026-12-30)
 
@@ -45,5 +45,9 @@ on the box.
   A changed import script does not make Godot import again. The first box deploy corrects this.
 - The desktop's ssh route still works with the changed `deploy-web.sh`: an existing build went to a
   scratch folder on the box.
-- **Unproven:** the first real merge.
+- **First real merge (`eccc9ae2`):** noticed in under a minute, gate PASS (241 checks, 58 fps, 41 in
+  the slowest second), live 14.5 minutes after the push. The live page, script, engine and package
+  match the build byte for byte. The build before it is in `~/deploy-backups/pigeon-production-20261230`.
+- The same code was first run from the testing site in Chrome on the box, at laptop and phone size:
+  it booted, flew and opened the map at 60 fps with no script errors.
 - Nothing notifies the owner of a red gate or a failed deploy; `auto-deploy.sh status` tells.

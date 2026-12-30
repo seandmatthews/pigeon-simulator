@@ -369,6 +369,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_game_over_screen)
 	await _run_scenario(_scenario_restart_resets)
 	await _run_scenario(_scenario_score_screen_survives_flap_mash) ## T-277 — flap is also "fly again": mashing or holding it through either ending must not skip the score screen.
+	await _run_scenario(_scenario_phone_names_touch_controls) ## T-354 — no screen of a phone run names a key; a desktop keeps them.
 	await _run_scenario(_scenario_restart_same_seed_skips_rebuild)
 	await _run_scenario(_scenario_hud_bread_pointer_tracks_nearest_crumb) ## T-037, re-armed by T-111 — T-019 window: unpaused tree, no live Main.
 	await _run_scenario(_scenario_hud_bread_pointer_off_city_law) ## T-260 — the pointer's edge is world-owned (the T-244 rectangle on Ames): bread from the whole town, city only past it; same window, owns its Main.
@@ -24438,9 +24439,9 @@ func _scenario_restart_resets() -> void:
 
 ## (T-277) Space, the pad's A and the touch FLAP button all mean "flap", and the
 ## first two also mean "fly again". For both endings and both inputs, through the
-## real event pipeline: mashing through the end leaves the screen up for the whole
-## lockout; holding through the end leaves it up until the button is released;
-## after that one press restarts. On touch, a finger resting on FLAP must not
+## real event pipeline: mashing through the end leaves the screen up for as long
+## as the mashing goes on (T-353), holding leaves it up until the button is
+## released, and once flap has rested one press restarts. On touch, a finger resting on FLAP must not
 ## leave the action stuck down, a tap on the button during the lockout does
 ## nothing, and one after it restarts.
 func _scenario_score_screen_survives_flap_mash() -> void:
@@ -24455,6 +24456,7 @@ func _scenario_score_screen_survives_flap_mash() -> void:
 	await _wait_frames(4)
 	var screen: GameOverScreen = main_game.game_over_screen
 	var lockout_frames := ceili(screen.input_lockout * 60.0)
+	var rest_frames := ceili(screen.flap_rest * 60.0) + 8
 	var endings: Dictionary = {
 		"starved": Game.hunger.game_over,
 		"victory": Game.favor_maxed,
@@ -24470,17 +24472,17 @@ func _scenario_score_screen_survives_flap_mash() -> void:
 		for input: String in inputs:
 			var press: Callable = inputs[input]
 			var leg := "%s/%s" % [ending, input]
-			## Mash: a press every six frames, from before the end to just inside the lockout.
+			## Mash from before the end to three lockouts after it.
 			press.call(true)
 			(endings[ending] as Signal).emit()
-			for i in lockout_frames - 4:
-				press.call(i % 6 >= 3)
+			for i in lockout_frames * 3:
+				press.call(i % 24 >= 18) ## A calm flapping pace: 2.5 a second.
 				await get_tree().process_frame
 			press.call(false)
 			if not screen.is_open:
-				bad.append("%s: mashing closed the screen inside the lockout" % leg)
+				bad.append("%s: mashing closed the screen" % leg)
 				(endings[ending] as Signal).emit()
-			for _i in 8:
+			for _i in rest_frames:
 				await get_tree().process_frame
 			await _press_once(press)
 			if screen.is_open or get_tree().paused:
@@ -24500,8 +24502,10 @@ func _scenario_score_screen_survives_flap_mash() -> void:
 			if not screen.is_open:
 				bad.append("%s: letting go restarted" % leg)
 				(endings[ending] as Signal).emit()
-				for _i in lockout_frames + 4:
+				for _i in lockout_frames:
 					await get_tree().process_frame
+			for _i in rest_frames:
+				await get_tree().process_frame
 			await _press_once(press)
 			if screen.is_open or get_tree().paused:
 				bad.append("%s: one press after the hold did not restart" % leg)
@@ -24536,6 +24540,56 @@ func _scenario_score_screen_survives_flap_mash() -> void:
 	Game.reset_run()
 	get_tree().paused = false ## Never leak a pause into later scenarios.
 	_check("score_screen_survives_flap_mash", bad.is_empty(), "; ".join(bad))
+
+
+## (T-354) A phone run names a stick and two buttons, never a key. Reads every
+## line of text on the title, the HUD, the pause menu, the settings and the score
+## screen, in the air, near a target, and on the ground.
+func _scenario_phone_names_touch_controls() -> void:
+	Game.save_path = SIM_SAVE_PATH
+	Game.reset_run()
+	var vp := get_viewport()
+	var kept := [vp.msaa_3d, vp.scaling_3d_scale, vp.scaling_3d_mode, Engine.max_physics_steps_per_frame]
+	var bad := PackedStringArray()
+	var key_name := RegEx.create_from_string("\\b(Space|Esc|Tab|W/S|A/D|F poop)\\b|\\([A-Z]\\)|controller|pad:")
+	Game.mobile_override = 1
+	var menu: Control = MENU_SCENE.instantiate()
+	add_child(menu)
+	var main_game: MainGame = MAIN_SCENE.instantiate()
+	main_game.position = Vector3(6500.0, 0.0, 6500.0) ## Own space, clear of every other instanced Main.
+	add_child(main_game)
+	await _wait_frames(4)
+	var seen := PackedStringArray()
+	for grounded: bool in [false, true]:
+		main_game._on_grounding_changed(grounded)
+		seen.append(main_game.hint_label.text)
+	seen.append(main_game._coach_poop)
+	for root: Node in [menu, main_game]:
+		for kind: String in ["Label", "Button"]:
+			for node in root.find_children("*", kind, true, false):
+				seen.append(node.get("text"))
+	for text in seen:
+		if key_name.search(text) != null:
+			bad.append("a phone reads '%s'" % text)
+	if not seen.has("Restart") or not seen.has("Fly again"):
+		bad.append("the button labels were not read")
+	menu.free()
+	Game.hunger.player = null ## The autoload's clock outlives this scene instance.
+	Game.reset_run()
+	main_game.free()
+	## A desktop keeps its keys.
+	Game.mobile_override = 0
+	var desk_menu: Control = MENU_SCENE.instantiate()
+	add_child(desk_menu)
+	if not (desk_menu.get_node("%Subtitle") as Label).text.contains("Space"):
+		bad.append("the desktop title lost its key names")
+	desk_menu.free()
+	Game.mobile_override = -1
+	vp.msaa_3d = kept[0]
+	vp.scaling_3d_scale = kept[1]
+	vp.scaling_3d_mode = kept[2]
+	Engine.max_physics_steps_per_frame = kept[3]
+	_check("phone_names_touch_controls", bad.is_empty(), "; ".join(bad))
 
 
 ## One Space key event through the real pipeline.
@@ -26880,6 +26934,12 @@ func _scenario_title_screen_teaches_controls() -> void:
 	## beside the survival and splat-value clauses: "favor" and "town" both named.
 	var win_rule_ok: bool = footer != null \
 			and footer.text.contains("favor") and footer.text.contains("town")
+	## (T-152) One sentence says who to hit and who not to, above the rules line.
+	var favor_rule: Label = menu.get_node("%FavorRule") as Label
+	for word: String in ["visitors", "gold and black", "favor", "locals", "costs"]:
+		win_rule_ok = win_rule_ok and favor_rule.text.contains(word)
+	win_rule_ok = win_rule_ok and favor_rule.is_visible_in_tree() \
+			and favor_rule.offset_bottom <= footer.offset_top
 	## 15 px white @ 0.7, no outline — resolved through the theme stack like the
 	## T-099 recap assert; "no outline" is the absence of a local override AND a
 	## zero effective size.
