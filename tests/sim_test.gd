@@ -230,6 +230,7 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_street_trees) ## T-304 — the residential street rows: off the roads, clear of the houses, apart, and on few enough tiles for the draw budget.
 	await _run_scenario(_scenario_no_tree_in_a_road) ## T-311 — no tree of any layer stands on a street's drawn asphalt.
 	await _run_scenario(_scenario_no_tree_in_a_building) ## T-356 — no tree of any layer grows through a landmark's walls or another building's drawn blocks.
+	await _run_scenario(_scenario_nothing_vanishes_up_close) ## T-359 — no node of the town is past its own draw distance while the bird is beside one of its pieces.
 	await _run_scenario(_scenario_woods_where_mapped) ## T-312 — every mapped wood's clump is drawn, on its own wood, clear of streets, rails, lots, lakes and walls; the bird lands on the canopy and takes off again.
 	await _run_scenario(_scenario_ames_bbox_east) ## T-203 — the v2 bbox east: the new consts, Bandshell Park playable inside the core (ground, hero supersede, bread reach), the census re-pins diff-proven against the recorded v1 pins.
 	await _run_scenario(_scenario_ames_extension_north) ## T-205 — the v4 bbox north: the consts, Ada Hayden's twin quarry lakes at data geometry (the twin-lobed ring, the quarry shore), the trail ring walkable-adjacent, The Cafe placed at its true Northridge position, the north parks per data.
@@ -2762,6 +2763,80 @@ func _scenario_no_tree_in_a_building() -> void:
 			S, points.size(), plans, blocks, inside.size()])
 	_check(S, inside.is_empty() and plans > 0 and blocks > 0 and not points.is_empty(),
 			"%d trees grow through a building: %s" % [inside.size(), "; ".join(where)])
+
+
+## The bench parts drawn under `root`: a seat and two legs each.
+func _bench_pieces(root: Node) -> int:
+	var count := 0
+	for node: Node in root.get_children():
+		if node is MultiMeshInstance3D and node.name.begins_with("Benches_"):
+			count += (node as MultiMeshInstance3D).multimesh.instance_count
+	return count
+
+
+## (T-359) Nothing in the town vanishes as the bird comes near it. The engine
+## measures a node's draw distance from the middle of its bounds, so a node
+## that covers a wide area can be past its range while its own parts are
+## beside the camera. Checked for every node of the town with a draw distance,
+## at the laptop's distances and at the phone's.
+func _scenario_nothing_vanishes_up_close() -> void:
+	const S := "nothing_vanishes_up_close"
+	const NEAR := 50.0 ## A viewer this close to any piece must see it (m).
+	const MOVING := "ReimanButterflyMeshes" ## One garden's swarm: the engine measures it as it flies.
+	var bad: PackedStringArray = PackedStringArray()
+	var kept := Game.mobile_override
+	for phone: bool in [false, true]:
+		Game.mobile_override = 1 if phone else 0
+		var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
+		world.position = AMES_WORLD_OFFSET
+		add_child(world)
+		await get_tree().physics_frame
+		var checked := 0
+		var families: Dictionary = {} ## node name without its cell -> the worst shortfall (m)
+		var unbounded: Dictionary = {} ## The same names, for nodes that cannot be checked.
+		for found: Node in world.find_children("*", "GeometryInstance3D", true, false):
+			var node := found as GeometryInstance3D
+			if node.visibility_range_end <= 0.0 or not node.is_visible_in_tree():
+				continue
+			checked += 1
+			var family := str(world.get_path_to(node)).rstrip("-_0123456789")
+			if family.begins_with(MOVING):
+				continue
+			var box := node.get_aabb()
+			var reach := box.size.length() * 0.5
+			if node is MultiMeshInstance3D:
+				## Without a renderer only what the code set as a whole can be read:
+				## its bounds, and its pieces if they went in as one buffer.
+				var mm := (node as MultiMeshInstance3D).multimesh
+				box = mm.custom_aabb
+				if not box.has_surface():
+					unbounded[family.get_slice("/", family.get_slice_count("/") - 1)] = family
+					continue
+				reach = box.size.length() * 0.5
+				var buffer := mm.buffer
+				var stride := buffer.size() / maxi(mm.instance_count, 1)
+				if stride >= 12:
+					reach = 0.0
+					var middle := box.get_center()
+					for i: int in mm.instance_count:
+						var at := i * stride
+						reach = maxf(reach, middle.distance_to(
+								Vector3(buffer[at + 3], buffer[at + 7], buffer[at + 11])))
+			var short := reach + NEAR - node.visibility_range_end
+			if short > 0.0:
+				if short > float(families.get(family, 0.0)):
+					families[family] = short
+		for family: String in families:
+			bad.append("%s %s is %.0f m past its draw distance" % [
+					"phone" if phone else "laptop", family, families[family]])
+		if checked == 0:
+			bad.append("no node with a draw distance was found")
+		if not unbounded.is_empty():
+			bad.append("no custom_aabb to check on: %s" % ", ".join(unbounded.values()))
+		print("SIM DATA %s: %s, %d nodes checked" % [S, "phone" if phone else "laptop", checked])
+		world.free()
+	Game.mobile_override = kept
+	_check(S, bad.is_empty(), "; ".join(bad))
 
 
 ## (T-312) The woods stand where OSM maps them, and what the pack carries is what
@@ -6931,14 +7006,12 @@ func _scenario_lunch_benches_placed() -> void:
 	## --- the sitters -----------------------------------------------------------
 	var sit_root_node := world.get_node_or_null("LunchBenches/SitBody") \
 			as MultiMeshInstance3D
-	var seats_mm := world.get_node_or_null("LunchBenches/BenchSeats") \
-			as MultiMeshInstance3D
-	if sit_root_node == null or seats_mm == null:
-		bad.append("LunchBenches batch missing (SitBody/BenchSeats)")
+	if sit_root_node == null:
+		bad.append("LunchBenches batch missing (SitBody)")
 	else:
-		if seats_mm.multimesh.instance_count != benches.size():
-			bad.append("bench seats %d != %d"
-					% [seats_mm.multimesh.instance_count, benches.size()])
+		var drawn := _bench_pieces(world.get_node("LunchBenches"))
+		if drawn != benches.size() * 3:
+			bad.append("%d bench pieces drawn for %d benches" % [drawn, benches.size()])
 		var queue: Dictionary = world.lunch_visual_queue("sit_body")
 		var xfs: Array = queue.get("xfs", [])
 		var colors: Array = queue.get("colors", [])
@@ -9519,9 +9592,8 @@ func _scenario_ames_ped_zones() -> void:
 	## (f) The bench furniture: the world's retained queues feed one instance
 	## per slab/leg, and one collider per bench rides layer 1.
 	var bench_props := _city.get_node_or_null("PedZones/BenchProps") as StaticBody3D
-	var seat_mm := _city.get_node_or_null("PedZones/BenchSeats") as MultiMeshInstance3D
-	var bench_ok: bool = bench_props != null and seat_mm != null \
-			and seat_mm.multimesh.instance_count == benches_seen \
+	var bench_ok: bool = bench_props != null \
+			and _bench_pieces(_city.get_node("PedZones")) == benches_seen * 3 \
 			and bench_props.collision_layer == 1 \
 			and bench_props.get_child_count() == benches_seen
 	## (g) The live road-contact sample: 8 s of walking, every walker sampled

@@ -457,11 +457,16 @@ func commit(hero_name: String, chunk_root: Node3D, center: Vector3, body: Static
 		mm.use_custom_data = true
 		mm.mesh = facade_mesh
 		mm.instance_count = walls.size()
+		var piece := facade_mesh.get_aabb()
+		var box := AABB()
 		for i: int in walls.size():
 			var xf: Transform3D = walls[i]["xf"]
-			mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin - center))
+			var at := Transform3D(xf.basis, xf.origin - center)
+			mm.set_instance_transform(i, at)
+			box = at * piece if i == 0 else box.merge(at * piece)
 			mm.set_instance_color(i, walls[i]["color"])
 			mm.set_instance_custom_data(i, walls[i]["custom"])
+		mm.custom_aabb = box
 		var node := MultiMeshInstance3D.new()
 		node.name = "Walls"
 		node.multimesh = mm
