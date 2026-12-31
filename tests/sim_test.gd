@@ -10034,8 +10034,8 @@ func _scenario_ames_economy_pins() -> void:
 	const PIN_FAVOR_MAX := 100
 	const PIN_VISITOR := 6
 	const PIN_VISITOR_CAR := 3
-	const PIN_CIVILIAN := -1
-	const PIN_CIVILIAN_CAR := -2
+	const PIN_CIVILIAN := -2
+	const PIN_CIVILIAN_CAR := -1
 	const PIN_SUPERFAN := -8
 	const PIN_STEAL_TABLE := -1
 	const PIN_STEAL_VISITOR := 1
@@ -10074,11 +10074,14 @@ func _scenario_ames_economy_pins() -> void:
 			or Game.splat_favor_delta(CitizenClass.Kind.CIVILIAN, true) != PIN_CIVILIAN_CAR \
 			or Game.splat_favor_delta(CitizenClass.Kind.SUPERFAN, true) != PIN_SUPERFAN:
 		bad.append("splat_favor_delta table drifted off the exports")
-	## (T-357) A person pays more than a car, in favor and in points.
+	## (T-357, T-360) A person counts for more than a car: in the favor paid, in
+	## the favor a wrong hit costs, and in points.
 	if Game.favor_visitor_splat <= Game.favor_visitor_car_splat \
+			or Game.favor_civilian_splat >= Game.favor_civilian_car_splat \
 			or Game.tourist_points <= Game.car_points:
-		bad.append("a car is worth as much as a person: favor %d/%d, points %d/%d" % [
+		bad.append("a car counts as much as a person: favor %d/%d and %d/%d, points %d/%d" % [
 				Game.favor_visitor_splat, Game.favor_visitor_car_splat,
+				Game.favor_civilian_splat, Game.favor_civilian_car_splat,
 				Game.tourist_points, Game.car_points])
 	var fresh: Elder = ELDER_SCENE.instantiate() as Elder
 	if fresh.proximity_radius != PIN_PROXIMITY \
@@ -30013,8 +30016,8 @@ func _scenario_bad_hits_cost() -> void:
 		["superfan", true, 0, -8, 1, "-8 favor · Superfan", "-8 favor · Superfan", loss],
 		["superfan", false, 0, 0, 1, "Superfan · no score", "Superfan · no score", rest],
 		["superfan car", false, 0, -8, 1, "-8 favor · Superfan car", "-8 favor · Superfan car", loss],
-		["civilian", true, 300, -1, 2, "-1 favor · Civilian", "-1 favor · Civilian +300 ×2", loss],
-		["civilian car", false, 90, -2, 3, "-2 favor · Civilian car", "-2 favor · Civilian car +90 ×3", loss],
+		["civilian", true, 300, -2, 2, "-2 favor · Civilian", "-2 favor · Civilian +300 ×2", loss],
+		["civilian car", false, 90, -1, 3, "-1 favor · Civilian car", "-1 favor · Civilian car +90 ×3", loss],
 	]
 	for leg: Array in legs:
 		var who: String = leg[0]

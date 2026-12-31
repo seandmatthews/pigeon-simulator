@@ -45,8 +45,8 @@ signal favor_maxed ## (T-115) Fired once, the moment favor first reaches favor_m
 @export var favor_max: int = 100 ## The elders' ceiling — reaching it ends the run as a victory (the T-115 ticket carries the one-pass-harvest arithmetic).
 @export var favor_visitor_splat: int = 6 ## Splatting a VISITOR pedestrian: the best target there is.
 @export var favor_visitor_car_splat: int = 3 ## A visitor vehicle: bigger and often parked, so worth less than a person.
-@export var favor_civilian_splat: int = -1 ## Friendly fire on a local pedestrian.
-@export var favor_civilian_car_splat: int = -2 ## Friendly fire on a local car.
+@export var favor_civilian_splat: int = -2 ## Friendly fire on a local pedestrian.
+@export var favor_civilian_car_splat: int = -1 ## Friendly fire on a local car.
 @export var favor_superfan_splat: int = -8 ## The rare loyalist — costs a lot, pedestrian or car.
 @export var favor_steal_table: int = -1 ## Stealing a café tabletop crumb (civilians' bread).
 @export var favor_steal_visitor: int = 1 ## Stealing a tailgate crumb (visitors' bread).

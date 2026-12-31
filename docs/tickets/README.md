@@ -6,7 +6,7 @@ One file per ticket. Workflow and statuses: [`AGENTS.md`](../../AGENTS.md). Gate
 **Open work:** the [adversarial review](#adversarial-review-2026-12-23) tickets below,
 then T-216, T-218, T-226, T-253, T-259, T-120 and
 the pre-Ames sweep tickets T-149…T-161 (check those against the current game first: T-290).
-T-213 is blocked. Next free ID: **T-360**.
+T-213 is blocked. Next free ID: **T-361**.
 
 ## Adversarial review (2026-12-23)
 
@@ -743,3 +743,4 @@ on the basement box (`city_nodes=7,262`, `gi=4,279`, `no_range=184`, `shadow=1,9
 | T-357 | [A person is worth more than a car](T-357-people-worth-more-than-cars.md) | gameplay | 3 | 2 | done (pace in PLAYTEST.md) |
 | T-358 | [The first hit of a run freezes the web build](T-358-first-hit-freezes-the-web-build.md) | performance | 5 | 2 | done (laptop look in PLAYTEST.md) |
 | T-359 | [Benches are invisible when you stand beside them](T-359-benches-vanish-up-close.md) | visual-design | 4 | 2 | done (phone frame rate in PLAYTEST.md) |
+| T-360 | [Hitting a local costs more than hitting their car](T-360-local-people-cost-more-than-cars.md) | gameplay | 2 | 1 | done |
