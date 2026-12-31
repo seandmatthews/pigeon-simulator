@@ -79,7 +79,9 @@ lane: tar `data/ames/chunks` there with `run`, `pull` the archive, unpack it her
 re-distill also `--script tools/bake_pack_cache.gd` the same way (pack → `ames_core.bin` and
 web `ames_runtime.bin`) and `pull` both files. After any chunk bake, or a
 change to a hero building's roof, run `res://tools/bake_chunk_records.tscn` through `box.py
-godot` and `pull` `data/ames/chunk_records.bin`: web placement reads it.
+godot` and `pull` `data/ames/chunk_records.bin`: web placement reads it. After adding a
+landmark or moving its walls, run `res://tools/bake_landmark_footprints.tscn` the same way, `pull`
+`tools/ames_landmark_footprints.json` and re-distill: it keeps trees out of the walls.
 
 `city.gd` / `city.tscn` are the retired procedural city. `AmesWorld extends City` still
 uses them as its interface; add nothing new there.

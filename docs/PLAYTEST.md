@@ -89,3 +89,6 @@ Coordinates are `x,y,z,yaw`, for `{"dev":"teleport",…}` in a pilot session.
 - [ ] T-345 — watch an updraft column in its final 10 seconds before despawn: confirm the sputtering/thinning cool-mist telegraph is easy to read from afar while fresh updrafts stay crisp white.
 - [ ] T-349 — **ears + cold browser load:** verify the slimmed 20 s traffic/chatter ambient loops sound smooth with no audible seam, and confirm a cold load shows a smooth determinate download progress bar (`Content-Length` present on precompressed `.zst`/`.gz` responses).
 - [ ] T-328 — on an iPhone: fly across town and back for ten minutes. Does the page ever reload itself, and is the town whole when you turn round?
+- [ ] T-357 — a visitor on foot now pays +6 favor and a visitor's car +3: does a run to 100 feel too short, too long or right?
+- [ ] T-358 — **web, laptop and phone:** reload the page, start a run and splat a visitor's car first. Is the stall gone?
+- [ ] T-359 — **on a phone:** fly over campus, the woods and Welch. More benches, signs and trees are drawn now: does it stay smooth?

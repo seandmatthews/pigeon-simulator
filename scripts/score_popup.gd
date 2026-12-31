@@ -55,6 +55,19 @@ static func format_text(points: int, multiplier: int, style: bool = false,
 	return "%s+%d%s" % [prefix, points, tag]
 
 
+## Every character a hit popup can show, each once. The boot draws this so the
+## first hit does not have to rasterize its glyphs mid-flight.
+static func alphabet() -> String:
+	var words := "+-0123456789 × STYLE favor · no score car "
+	for kind: CitizenClass.Kind in CitizenClass.Kind.values():
+		words += CitizenClass.label(kind)
+	var out := ""
+	for ch in words:
+		if not out.contains(ch):
+			out += ch
+	return out
+
+
 ## Stores the payload; _ready applies it and runs the float+fade tween.
 ## (T-151) `tint` rides the same hit — the favor gold/red Main composes from
 ## the stashed delta; the no-op white default keeps every un-claimed popup

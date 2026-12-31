@@ -68,7 +68,7 @@ each parking lot pays for two visitors' cars per run.
 
 | Action | Favor |
 | ------ | ----- |
-| Splat a visitor / a visitor's car | +3 / +6 |
+| Splat a visitor / a visitor's car | +6 / +3 |
 | Splat a local / a local's car | −1 / −2 |
 | Splat a superfan or their car | −8 |
 | Steal bread from a visitors' tailgate / a café table | +1 / −1 |

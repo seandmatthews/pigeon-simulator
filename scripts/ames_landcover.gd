@@ -162,6 +162,9 @@ const VARIANTS: Array[Dictionary] = [
 const GROUND_BUCKET_TILES := 4
 ## Number of 256 m tiles merged along each axis per clump/dome MultiMesh bucket (T-332).
 const CLUMP_BUCKET_TILES := 3
+## A phone draws the woods half as far, so its buckets must be smaller too: from
+## any corner of one, the middle has to be nearer than MOBILE_RANGE_END.
+const MOBILE_CLUMP_BUCKET_TILES := 2
 
 var ground_tiles := 0
 var ground_quads := 0
@@ -181,9 +184,7 @@ var _crown_mid := PackedFloat32Array() ## The cylinder's centre height.
 var _meshes: Array[ArrayMesh] = []
 var _dome: ArrayMesh = null
 var _tile_clumps: Dictionary = {} ## Cached `_by_tile()` table (T-322).
-var _tile_aabb := AABB(Vector3(-TILE_M * CLUMP_BUCKET_TILES * 0.5, 0.0,
-		-TILE_M * CLUMP_BUCKET_TILES * 0.5),
-		Vector3(TILE_M * CLUMP_BUCKET_TILES, CLUMP_HEIGHT, TILE_M * CLUMP_BUCKET_TILES))
+var _bucket_aabb := AABB() ## One clump bucket, about its centre.
 
 ## Shared across builds: the quad index pattern (grown to the largest tile
 ## ever built and sliced to size), the palettes as colours, the cylinders and
@@ -404,22 +405,23 @@ func _variant_meshes() -> void:
 ## tree canopy's fade band; the domes fade in where the crowns fade out and
 ## out toward the fog.
 func _build_clumps(root: Node3D) -> void:
-	## (T-332) Merge 256 m tiles into CLUMP_BUCKET_TILES × CLUMP_BUCKET_TILES
-	## (512 m) buckets so woodland MultiMesh draw calls drop by ~70% while
+	## (T-332) Merge 256 m tiles into square buckets of bucket_tiles a side so woodland MultiMesh draw calls drop by ~70% while
 	## keeping per-clump variants, hashes and colliders byte-identical.
 	var by_tile := _by_tile()
+	var mobile := Game.is_mobile()
+	var bucket_tiles := MOBILE_CLUMP_BUCKET_TILES if mobile else CLUMP_BUCKET_TILES
 	var by_bucket: Dictionary = {} ## Vector2i bucket -> Array[int] clump indices
 	for tile: Vector2i in by_tile:
-		var bkey := Vector2i(floori(float(tile.x) / float(CLUMP_BUCKET_TILES)),
-				floori(float(tile.y) / float(CLUMP_BUCKET_TILES)))
+		var bkey := Vector2i(floori(float(tile.x) / float(bucket_tiles)),
+				floori(float(tile.y) / float(bucket_tiles)))
 		if not by_bucket.has(bkey):
 			by_bucket[bkey] = []
 		(by_bucket[bkey] as Array).append_array(by_tile[tile] as Array)
 	var keys: Array = by_bucket.keys()
 	keys.sort_custom(func(u: Vector2i, v: Vector2i) -> bool:
 		return u.x < v.x or (u.x == v.x and u.y < v.y))
-	var mobile := Game.is_mobile()
-	var bucket_m := TILE_M * float(CLUMP_BUCKET_TILES)
+	var bucket_m := TILE_M * float(bucket_tiles)
+	_bucket_aabb = AABB(Vector3(-0.5 * bucket_m, 0.0, -0.5 * bucket_m), Vector3(bucket_m, CLUMP_HEIGHT, bucket_m))
 	for bkey: Vector2i in keys:
 		var indices: Array = by_bucket[bkey]
 		var order: Array[int] = []
@@ -481,7 +483,7 @@ func _mm_node(root: Node3D, node_name: String, mesh: Mesh, centre: Vector3,
 	mm.mesh = mesh
 	mm.instance_count = buf.size() / INSTANCE_FLOATS ## First: a buffer set on an empty MultiMesh is dropped silently.
 	mm.buffer = buf
-	mm.custom_aabb = _tile_aabb
+	mm.custom_aabb = _bucket_aabb
 	var node := MultiMeshInstance3D.new()
 	node.name = node_name
 	node.multimesh = mm

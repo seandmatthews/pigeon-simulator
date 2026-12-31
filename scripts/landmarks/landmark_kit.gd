@@ -26,6 +26,7 @@ var normals := PackedVector3Array()
 var colors := PackedColorArray()
 var solids: Array[Dictionary] = [] ## {shape, xf}
 var tops: Array[Dictionary] = [] ## {ring, top}: standing surfaces.
+var extrusions: Array[Dictionary] = [] ## {ring, low, top}: plans no convex shape records.
 var parts: Array[Dictionary] = [] ## {name, lo, hi}: bounds of each call, for the gates.
 var words: Array[String] = [] ## Every word the block letters drew, in draw order, for the gates.
 var perch := Vector3.INF ## Where the roof crumb lies.
@@ -236,6 +237,7 @@ func extrude(base: Vector3, ring: PackedVector2Array, height: float, wall: Color
 			var w := xf * Vector3(p.x, height, p.y)
 			world_ring.append(Vector2(w.x, w.z))
 		tops.append({"ring": world_ring, "top": base.y + height})
+		extrusions.append({"ring": world_ring, "low": base.y, "top": base.y + height})
 	_note_points("extrude", xf, points)
 
 
@@ -293,6 +295,39 @@ func bounds() -> AABB:
 		var part := AABB(parts[i]["lo"], parts[i]["hi"] - parts[i]["lo"])
 		out = part if i == 0 else out.merge(part)
 	return out
+
+
+## The plan of every solid part a tree would grow through, as world-local rings:
+## anything at least 1 m tall that starts below the crowns. Steps, plazas and
+## bridge decks overhead are left out.
+func trunk_blockers() -> Array[PackedVector2Array]:
+	const LOWEST_TOP := 1.0
+	const CROWN_LEVEL := 8.0
+	var rings: Array[PackedVector2Array] = []
+	for solid: Dictionary in solids:
+		var points := PackedVector3Array()
+		if solid["shape"] is BoxShape3D:
+			var half: Vector3 = (solid["shape"] as BoxShape3D).size * 0.5
+			for i: int in 8:
+				points.append(half * Vector3(1.0 if i & 1 else -1.0, 1.0 if i & 2 else -1.0, 1.0 if i & 4 else -1.0))
+		elif solid["shape"] is ConvexPolygonShape3D:
+			points = (solid["shape"] as ConvexPolygonShape3D).points
+		else:
+			continue ## An extruded outline: its roof ring below is its plan.
+		var plan := PackedVector2Array()
+		var low := INF
+		var high := -INF
+		for p: Vector3 in points:
+			var w: Vector3 = (solid["xf"] as Transform3D) * p
+			plan.append(Vector2(w.x, w.z))
+			low = minf(low, w.y)
+			high = maxf(high, w.y)
+		if high >= LOWEST_TOP and low < CROWN_LEVEL:
+			rings.append(Geometry2D.convex_hull(plan))
+	for part: Dictionary in extrusions:
+		if part["top"] >= LOWEST_TOP and part["low"] < CROWN_LEVEL:
+			rings.append(part["ring"])
+	return rings
 
 
 func _place(at: Vector3, turn: float) -> Transform3D:
@@ -422,11 +457,16 @@ func commit(hero_name: String, chunk_root: Node3D, center: Vector3, body: Static
 		mm.use_custom_data = true
 		mm.mesh = facade_mesh
 		mm.instance_count = walls.size()
+		var piece := facade_mesh.get_aabb()
+		var box := AABB()
 		for i: int in walls.size():
 			var xf: Transform3D = walls[i]["xf"]
-			mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin - center))
+			var at := Transform3D(xf.basis, xf.origin - center)
+			mm.set_instance_transform(i, at)
+			box = at * piece if i == 0 else box.merge(at * piece)
 			mm.set_instance_color(i, walls[i]["color"])
 			mm.set_instance_custom_data(i, walls[i]["custom"])
+		mm.custom_aabb = box
 		var node := MultiMeshInstance3D.new()
 		node.name = "Walls"
 		node.multimesh = mm

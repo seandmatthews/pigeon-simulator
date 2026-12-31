@@ -24,6 +24,10 @@ var probe_names: PackedStringArray = PackedStringArray()
 
 func _init() -> void:
 	name = "ShaderPrewarm"
+	## The rig hangs under the pigeon, which is disabled until the boot ends. A
+	## particle node that cannot process never steps, so its process shader
+	## would not compile until the first real burst.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	position = Vector3(0.0, 0.0, -2.0)
 	scale = Vector3.ONE * 0.01
 	_build_probes()
@@ -62,6 +66,7 @@ func _add_particle_probe(probe_name: String, scene: PackedScene) -> void:
 	particles.amount = 1
 	particles.lifetime = 0.25
 	particles.one_shot = true
+	particles.fixed_fps = 0 ## Step on every drawn frame; the boot only draws a few.
 	particles.explosiveness = 1.0
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	particles.process_material = proc_mat
@@ -94,7 +99,7 @@ func _add_score_popup_probe() -> void:
 	var src := proto.get_node_or_null("Text") as Label3D
 	var label := Label3D.new()
 	label.name = "ScorePopup"
-	label.text = "+0123456789 ×!STYLEVISITORCIVILIANSUPERFAN"
+	label.text = ScorePopup.alphabet()
 	if src != null:
 		label.font = src.font
 		label.font_size = src.font_size

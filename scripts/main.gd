@@ -483,6 +483,7 @@ func _boot_stepped() -> void:
 			return
 	_place_pigeon_on_corridor() ## (T-178 round 1) The bands anchor on the pigeon, not the scene default.
 	_start_shader_prewarm() ## (T-299) Compile lazy VFX/custom shaders while the loader is still up.
+	Sfx.warm_samples()
 	## Spawner batches — cars first (their populate anchors the tailgate crumbs
 	## the bread batch's survivor pass must find — the load-bearing order from
 	## bread_spawner.gd's T-114 note), then tourists, bread, elders, cafes.
@@ -1263,7 +1264,7 @@ func _on_tourist_splatted(tourist: Tourist) -> void:
 ## Car splats feed the Game autoload's table (30 base — the cheap target,
 ## DESIGN pillar 3); the popup spawns from the hit_scored event. Same kind
 ## stash and marker as the tourist path (T-040). (T-114) The car's own class
-## books the vehicle favor delta — the visitor car is the jackpot. (T-147)
+## books the vehicle favor delta. (T-147)
 ## The favor call is ONCE per target: the gate reads the node's own
 ## `splatted_once` — false exactly on the first splat (the flag is set after
 ## the synchronous relay chain returns — the order is the whole gate, see

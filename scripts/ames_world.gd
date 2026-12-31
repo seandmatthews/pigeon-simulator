@@ -219,6 +219,7 @@ const HAZE_CLEARANCE := 200.0
 const FLAT_RANGE_END := HAZE_END + HAZE_CLEARANCE
 const DRESS_RANGE_END := 700.0
 const DRESS_RANGE_FADE := 100.0
+const BENCH_CELL := 256.0 ## Benches this close together share a node.
 const TREE_RANGE_END := 950.0
 const TREE_RANGE_FADE := 150.0
 const LUNCH_SITTER_RANGE_END := 350.0
@@ -226,7 +227,7 @@ const LUNCH_SITTER_RANGE_FADE := 50.0
 ## (T-266) Spatial bucketing cell sizes & horizons for Intersections and Parking
 ## (desktop + mobile alike, culling unseen far-town corners and lots).
 const INTERSECTION_CELL := 1024.0
-const INTERSECTION_RANGE := 750.0
+const INTERSECTION_RANGE := 800.0 ## Past a cell's half diagonal, or corners vanish as the bird reaches them.
 const PARKING_CELL := 512.0
 const PARKING_RANGE := 950.0
 ## Mobile performance tier distances & spatial cell sizes (active only when
@@ -1716,9 +1717,12 @@ func _spawn_corner_family(root: Node3D, node_name: String,
 		return
 	var mm := _new_multimesh(xfs.size(), mesh)
 	var fix_winding := mesh == _flat_quad_mesh
+	var bounds := xfs[0] * mm.mesh.get_aabb()
 	for i in xfs.size():
 		mm.set_instance_transform(i, _ensure_positive_det(xfs[i]) if fix_winding else xfs[i])
 		mm.set_instance_color(i, color)
+		bounds = bounds.merge(xfs[i] * mm.mesh.get_aabb())
+	mm.custom_aabb = bounds
 	var node := MultiMeshInstance3D.new()
 	node.name = node_name
 	node.multimesh = mm
@@ -1736,7 +1740,7 @@ func _spawn_corner_family(root: Node3D, node_name: String,
 ## into ONE MultiMeshInstance3D per spatial cell (writes bulk `mm.buffer`).
 func _spawn_bucketed_merged_families(root: Node3D, base_name: String,
 		groups: Array, cell_size: float, range_end: float,
-		mesh: Mesh = null) -> void:
+		mesh: Mesh = null, cast_shadow: bool = false) -> void:
 	var cells: Dictionary = {} ## Vector2i -> Array of [Transform3D, Color]
 	for grp: Dictionary in groups:
 		var xfs: Array = grp["xfs"]
@@ -1788,7 +1792,8 @@ func _spawn_bucketed_merged_families(root: Node3D, base_name: String,
 		var node := MultiMeshInstance3D.new()
 		node.name = "%s_%d_%d" % [base_name, cell.x, cell.y]
 		node.multimesh = mm
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not cast_shadow:
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visibility_range_end = range_end
 		root.add_child(node)
 
@@ -1894,13 +1899,7 @@ func _build_ped_zones() -> void:
 	var root := Node3D.new()
 	root.name = "PedZones"
 	add_child(root)
-	var mobile := Game.is_mobile()
-	var bench_end := 500.0 if mobile else LUNCH_RANGE_END
-	var bench_fade := 60.0 if mobile else LUNCH_RANGE_FADE
-	_spawn_corner_family(root, "BenchSeats", seats, AmesPedZones.BENCH_WOOD,
-			bench_end, bench_fade, not mobile)
-	_spawn_corner_family(root, "BenchLegs", legs, AmesPedZones.BENCH_METAL,
-			bench_end, bench_fade, false)
+	_spawn_benches(root, seats, legs)
 	## One merged world body: every bench's box, one shape per bench (the
 	## retired bench collider recipe), on layer 1 `world`.
 	var body := StaticBody3D.new()
@@ -1916,6 +1915,17 @@ func _build_ped_zones() -> void:
 		shape.transform = ground * Transform3D(
 				Basis.IDENTITY, Vector3(0.0, 0.275, 0.0))
 		body.add_child(shape)
+
+
+## Draws a set of benches, one node per 256 m of town. The engine measures a
+## node's draw distance from the middle of its bounds, so one node for the whole
+## set would vanish beside every bench that stands far from that middle.
+func _spawn_benches(root: Node3D, seats: Array[Transform3D], legs: Array[Transform3D]) -> void:
+	var mobile := Game.is_mobile()
+	_spawn_bucketed_merged_families(root, "Benches", [
+		{"xfs": seats, "color": AmesPedZones.BENCH_WOOD},
+		{"xfs": legs, "color": AmesPedZones.BENCH_METAL},
+	], BENCH_CELL, MOBILE_DRESS_RANGE_END if mobile else DRESS_RANGE_END, null, not mobile)
 
 
 ## --- T-183 the favor-bench bread spots ---------------------------------------
@@ -2028,19 +2038,6 @@ const LUNCH_SCAN_START := 30.0
 ## lunch bench must not double a zone bench (furniture or favor elder seat)
 ## or a lunch bench already placed.
 const LUNCH_MIN_SEPARATION := 30.0
-## The batch's draw band (m, − fade): the whole set lives within ~530 m of the
-## PACK ORIGIN (the SW quadrant — campus axes, the MU walk, the shore ring),
-## and Godot 4 measures visibility range from the NODE origin, which for these
-## one-node-per-part families IS the pack origin — so 1000 m keeps every bench
-## drawn for any player near any bench (worst case ~530 m + margin) and culls
-## the six families out of the main pass AND the directional shadow pass
-## whenever the bird is genuinely far from all of them. The entry-hardware
-## margin is 1 fps (T-215's canary) and the autoplay pilot roams the whole
-## core chasing ground crumbs, so the batch pays a real distance law, not the
-## massing's town-scale one (a bench past 500 m is sub-pixel; the T-207 trees
-## keep the 1800 m band their skyline role needs).
-const LUNCH_RANGE_END := 1000.0
-const LUNCH_RANGE_FADE := 250.0
 ## The sitter count rule — the café batch's even/odd law on the bench index
 ## (even benches seat two, odd one). The T-222 decision stands: STATIC sitters
 ## (the baked sitting pose, one MultiMesh per part) in the civilian shirt
@@ -2433,12 +2430,7 @@ func _build_lunch_bench_visuals() -> void:
 				Basis.from_scale(Vector3(0.1, 0.5, 0.44)),
 				Vector3(0.75, 0.25, 0.0)))
 	var mobile := Game.is_mobile()
-	var lunch_end := 220.0 if mobile else LUNCH_RANGE_END
-	var lunch_fade := 40.0 if mobile else LUNCH_RANGE_FADE
-	_spawn_corner_family(root, "BenchSeats", seats, AmesPedZones.BENCH_WOOD,
-			lunch_end, lunch_fade, not mobile)
-	_spawn_corner_family(root, "BenchLegs", legs, AmesPedZones.BENCH_METAL,
-			lunch_end, lunch_fade, false)
+	_spawn_benches(root, seats, legs)
 	## One merged world body: every lunch bench's box, one shape per bench
 	## (the retired bench collider recipe), on layer 1 `world` — the bird can
 	## land and eat like on any zone bench.
@@ -2496,7 +2488,7 @@ func _build_lunch_bench_visuals() -> void:
 	## (T-322) Emit one local-origin MultiMesh per 256 m area bucket so mobile's
 	## 220 m range culls distant bench clusters instead of drawing all 15 sitters
 	## across town. First bucket keeps the canonical name (`SitBody`, etc.) so
-	## `LunchBenches/SitBody` and `LunchBenches/BenchSeats` stay intact.
+	## `LunchBenches/SitBody` stays intact.
 	var b_cells: Array = bucket_queues.keys()
 	b_cells.sort_custom(func(u: Vector2i, v: Vector2i) -> bool:
 		return u.x < v.x or (u.x == v.x and u.y < v.y))
@@ -2517,27 +2509,29 @@ func _build_lunch_bench_visuals() -> void:
 			mm.use_colors = key == "sit_body"
 			mm.mesh = sit_meshes.get(key)
 			mm.instance_count = xfs.size()
+			var box := AABB()
 			for i: int in xfs.size():
 				var xf: Transform3D = xfs[i]
-				mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin - centroid))
+				var at := Transform3D(xf.basis, xf.origin - centroid)
+				mm.set_instance_transform(i, at)
+				if mm.mesh != null:
+					box = at * mm.mesh.get_aabb() if i == 0 else box.merge(at * mm.mesh.get_aabb())
 				if mm.use_colors:
 					mm.set_instance_color(i, (data.colors as Array)[i] as Color)
+			mm.custom_aabb = box
 			var node := MultiMeshInstance3D.new()
 			var base_name := key.to_pascal_case()
 			node.name = base_name if bi == 0 else "%s_%d_%d" % [base_name, cell.x, cell.y]
 			node.position = centroid
 			node.multimesh = mm
-			## (T-222 gate-box follow-up) The batch rides its own draw band — see
-			## LUNCH_RANGE_END for why 1000 m and not the massing's 1800 m: past
-			## the band the set leaves the main pass AND the directional shadow
-			## pass, and the autoplay pilot's far roams pay none of it.
+			## The sitters leave both the main and the shadow pass well before the benches do.
 			node.visibility_range_end = 220.0 if mobile else LUNCH_SITTER_RANGE_END
 			node.visibility_range_end_margin = 40.0 if mobile else LUNCH_SITTER_RANGE_FADE
 			node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			## The SITTERS cast no shadow: the figures sit under/behind the bench
 			## slab, their own cast shadow lands inside the bench's and reads as
 			## dirt at any gameplay distance — four families × the shadow splits
-			## for nothing. The BENCH (slab + legs, `_spawn_corner_family` above)
+			## for nothing. The BENCH (slab + legs, `_spawn_benches`)
 			## keeps its shadow; the furniture is what the eye reads.
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(node)
@@ -5565,7 +5559,8 @@ func _build_lot_markings(root: Node3D, lots: Array[PackedVector2Array],
 	node.name = "LotMarkings"
 	node.multimesh = mm
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.visibility_range_end = MOBILE_MASSING_RANGE_END if Game.is_mobile() else MASSING_RANGE_END
+	node.visibility_range_end = (MOBILE_MASSING_RANGE_END if Game.is_mobile() else MASSING_RANGE_END) \
+			+ mm.custom_aabb.size.length() * 0.5 ## One node for every lot: reach out to its far corner.
 	root.add_child(node)
 
 

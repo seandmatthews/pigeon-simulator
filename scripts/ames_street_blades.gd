@@ -272,7 +272,9 @@ static func _spawn_hardware_buckets(root: Node3D, cells: Dictionary) -> void:
 		node.name = "BladeHardware_%d_%d" % [cell.x, cell.y]
 		node.multimesh = mm
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_end = vis_range
+		## The distance is measured from the middle of the bounds; the reach out to
+		## their corner keeps every sign drawn for a bird within vis_range of it.
+		node.visibility_range_end = vis_range + mm.custom_aabb.size.length() * 0.5
 		root.add_child(node)
 
 

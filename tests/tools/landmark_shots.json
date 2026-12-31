@@ -207,5 +207,9 @@
 	{"id": "updraft_mid", "at": [700, 70, -200], "from": 250, "dist": 400, "eye": 50, "fov": 72, "updraft": [700, -200]},
 	{"id": "updraft_far", "at": [700, 60, -200], "from": 250, "dist": 850, "eye": 60, "fov": 72, "updraft": [700, -200]},
 	{"id": "updraft_above", "at": [700, 0, -200], "from": 250, "dist": 260, "eye": 240, "fov": 72, "updraft": [700, -200]},
-	{"id": "updraft_inside", "at": [760, 75, -200], "from": 270, "dist": 76, "eye": 70, "fov": 72, "updraft": [700, -200]}
+	{"id": "updraft_inside", "at": [760, 75, -200], "from": 270, "dist": 76, "eye": 70, "fov": 72, "updraft": [700, -200]},
+	{"id": "bench_welch", "at": [9, 1, 87], "from": 290, "dist": 9, "eye": 3},
+	{"id": "bench_downtown", "at": [2695, 1, -243], "from": 20, "dist": 9, "eye": 3},
+	{"id": "bench_campus", "at": [349, 1, -213], "from": 200, "dist": 10, "eye": 3},
+	{"id": "bench_shore", "at": [79, 1, -99], "from": 80, "dist": 9, "eye": 3}
 ]

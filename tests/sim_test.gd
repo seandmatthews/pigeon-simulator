@@ -229,6 +229,8 @@ func _run_scenarios() -> void:
 	await _run_scenario(_scenario_arboretum_planted) ## T-240 — the ISU Arboretum's planted-tree overlay: provenance, keep-outs, spacing, and every point baked with an archetype.
 	await _run_scenario(_scenario_street_trees) ## T-304 — the residential street rows: off the roads, clear of the houses, apart, and on few enough tiles for the draw budget.
 	await _run_scenario(_scenario_no_tree_in_a_road) ## T-311 — no tree of any layer stands on a street's drawn asphalt.
+	await _run_scenario(_scenario_no_tree_in_a_building) ## T-356 — no tree of any layer grows through a landmark's walls or another building's drawn blocks.
+	await _run_scenario(_scenario_nothing_vanishes_up_close) ## T-359 — no node of the town is past its own draw distance while the bird is beside one of its pieces.
 	await _run_scenario(_scenario_woods_where_mapped) ## T-312 — every mapped wood's clump is drawn, on its own wood, clear of streets, rails, lots, lakes and walls; the bird lands on the canopy and takes off again.
 	await _run_scenario(_scenario_ames_bbox_east) ## T-203 — the v2 bbox east: the new consts, Bandshell Park playable inside the core (ground, hero supersede, bread reach), the census re-pins diff-proven against the recorded v1 pins.
 	await _run_scenario(_scenario_ames_extension_north) ## T-205 — the v4 bbox north: the consts, Ada Hayden's twin quarry lakes at data geometry (the twin-lobed ring, the quarry shore), the trail ring walkable-adjacent, The Cafe placed at its true Northridge position, the north parks per data.
@@ -2279,7 +2281,7 @@ func _scenario_ames_tree_canopy() -> void:
 	const S := "ames_tree_canopy"
 	## Today's landing, pinned exactly (re-pinned per re-bake like the filler
 	## row's VARIANT_TOTALS).
-	const ARCHETYPE_TOTALS := {"oak": 5025, "boulevard": 3751, "shore": 115}
+	const ARCHETYPE_TOTALS := {"oak": 5022, "boulevard": 3754, "shore": 115}
 	## The pack v4 pin (`ames_data_integrity` pins the same layer).
 	const PACK_TREES := 8891 ## 6,753 mapped + T-240's 436 planted + T-304's 1,702 street trees
 	## The baker's shore-ring law, transcribed (no-self-test).
@@ -2708,6 +2710,133 @@ func _scenario_no_tree_in_a_road() -> void:
 	print("SIM DATA %s: %d trees checked, %d in a road" % [S, points.size(), in_road])
 	_check(S, in_road == 0 and not points.is_empty(),
 			"%d trees stand in a road: %s" % [in_road, "; ".join(where)])
+
+
+## (T-356) No tree of any layer grows through a building: not through a landmark's
+## walls as its own code builds them now, and not through the blocks drawn for
+## every other building. A landmark whose walls moved since its plan was last
+## baked for the distiller fails here.
+func _scenario_no_tree_in_a_building() -> void:
+	const S := "no_tree_in_a_building"
+	const CELL := 64.0
+	const NAMED := 6 ## The first few offenders go in the failure text.
+	var points: PackedVector2Array = AmesDataPack.trees() + AmesDataPack.trees_planted() \
+			+ AmesDataPack.trees_street() + AmesDataPack.highway_trees()
+	var by_cell: Dictionary = {}
+	for i: int in points.size():
+		var cell := Vector2i((points[i] / CELL).floor())
+		if not by_cell.has(cell):
+			by_cell[cell] = PackedInt32Array()
+		by_cell[cell].append(i)
+	var plans := 0
+	var inside: Dictionary = {} ## tree index -> what it stands in
+	var redrawn: Dictionary = {} ## Building ids a landmark stands in for.
+	for landmark: Script in AmesLandmarks.ALL:
+		var facts := landmark.get_script_constant_map()
+		for id: Variant in facts["REPLACES"]:
+			redrawn[int(id)] = true
+		var kit := LandmarkKit.new()
+		landmark.build(kit)
+		for ring: PackedVector2Array in kit.trunk_blockers():
+			plans += 1
+			var box := Rect2(ring[0], Vector2.ZERO)
+			for p: Vector2 in ring:
+				box = box.expand(p)
+			for i: int in _street_trees_near(by_cell, box, CELL):
+				if Geometry2D.is_point_in_polygon(points[i], ring):
+					inside[i] = facts["NAME"]
+	var blocks := 0
+	for b: Dictionary in AmesDataPack.buildings():
+		if redrawn.has(int(b["id"])) or not b.has("centroid"):
+			continue
+		var shape := AmesBaker._building_shape(b)
+		var frame := Transform2D(-float(shape["yaw"]), Vector2(shape["x"], shape["z"]))
+		for part: Rect2 in shape["parts"]:
+			blocks += 1
+			for i: int in _street_trees_near(by_cell, frame * part, CELL):
+				if part.has_point(frame.affine_inverse() * points[i]):
+					inside[i] = "building %d" % int(b["id"])
+	var where: PackedStringArray = PackedStringArray()
+	for i: int in inside.keys().slice(0, NAMED):
+		where.append("%s in %s" % [points[i], inside[i]])
+	print("SIM DATA %s: %d trees against %d landmark walls and %d blocks, %d inside" % [
+			S, points.size(), plans, blocks, inside.size()])
+	_check(S, inside.is_empty() and plans > 0 and blocks > 0 and not points.is_empty(),
+			"%d trees grow through a building: %s" % [inside.size(), "; ".join(where)])
+
+
+## The bench parts drawn under `root`: a seat and two legs each.
+func _bench_pieces(root: Node) -> int:
+	var count := 0
+	for node: Node in root.get_children():
+		if node is MultiMeshInstance3D and node.name.begins_with("Benches_"):
+			count += (node as MultiMeshInstance3D).multimesh.instance_count
+	return count
+
+
+## (T-359) Nothing in the town vanishes as the bird comes near it. The engine
+## measures a node's draw distance from the middle of its bounds, so a node
+## that covers a wide area can be past its range while its own parts are
+## beside the camera. Checked for every node of the town with a draw distance,
+## at the laptop's distances and at the phone's.
+func _scenario_nothing_vanishes_up_close() -> void:
+	const S := "nothing_vanishes_up_close"
+	const NEAR := 50.0 ## A viewer this close to any piece must see it (m).
+	const MOVING := "ReimanButterflyMeshes" ## One garden's swarm: the engine measures it as it flies.
+	var bad: PackedStringArray = PackedStringArray()
+	var kept := Game.mobile_override
+	for phone: bool in [false, true]:
+		Game.mobile_override = 1 if phone else 0
+		var world := AMES_WORLD_SCENE.instantiate() as AmesWorld
+		world.position = AMES_WORLD_OFFSET
+		add_child(world)
+		await get_tree().physics_frame
+		var checked := 0
+		var families: Dictionary = {} ## node name without its cell -> the worst shortfall (m)
+		var unbounded: Dictionary = {} ## The same names, for nodes that cannot be checked.
+		for found: Node in world.find_children("*", "GeometryInstance3D", true, false):
+			var node := found as GeometryInstance3D
+			if node.visibility_range_end <= 0.0 or not node.is_visible_in_tree():
+				continue
+			checked += 1
+			var family := str(world.get_path_to(node)).rstrip("-_0123456789")
+			if family.begins_with(MOVING):
+				continue
+			var box := node.get_aabb()
+			var reach := box.size.length() * 0.5
+			if node is MultiMeshInstance3D:
+				## Without a renderer only what the code set as a whole can be read:
+				## its bounds, and its pieces if they went in as one buffer.
+				var mm := (node as MultiMeshInstance3D).multimesh
+				box = mm.custom_aabb
+				if not box.has_surface():
+					unbounded[family.get_slice("/", family.get_slice_count("/") - 1)] = family
+					continue
+				reach = box.size.length() * 0.5
+				var buffer := mm.buffer
+				var stride := buffer.size() / maxi(mm.instance_count, 1)
+				if stride >= 12:
+					reach = 0.0
+					var middle := box.get_center()
+					for i: int in mm.instance_count:
+						var at := i * stride
+						reach = maxf(reach, middle.distance_to(
+								Vector3(buffer[at + 3], buffer[at + 7], buffer[at + 11])))
+			var short := reach + NEAR - node.visibility_range_end
+			if short > 0.0:
+				if short > float(families.get(family, 0.0)):
+					families[family] = short
+		for family: String in families:
+			bad.append("%s %s is %.0f m past its draw distance" % [
+					"phone" if phone else "laptop", family, families[family]])
+		if checked == 0:
+			bad.append("no node with a draw distance was found")
+		if not unbounded.is_empty():
+			bad.append("no custom_aabb to check on: %s" % ", ".join(unbounded.values()))
+		print("SIM DATA %s: %s, %d nodes checked" % [S, "phone" if phone else "laptop", checked])
+		world.free()
+	Game.mobile_override = kept
+	_check(S, bad.is_empty(), "; ".join(bad))
 
 
 ## (T-312) The woods stand where OSM maps them, and what the pack carries is what
@@ -6877,14 +7006,12 @@ func _scenario_lunch_benches_placed() -> void:
 	## --- the sitters -----------------------------------------------------------
 	var sit_root_node := world.get_node_or_null("LunchBenches/SitBody") \
 			as MultiMeshInstance3D
-	var seats_mm := world.get_node_or_null("LunchBenches/BenchSeats") \
-			as MultiMeshInstance3D
-	if sit_root_node == null or seats_mm == null:
-		bad.append("LunchBenches batch missing (SitBody/BenchSeats)")
+	if sit_root_node == null:
+		bad.append("LunchBenches batch missing (SitBody)")
 	else:
-		if seats_mm.multimesh.instance_count != benches.size():
-			bad.append("bench seats %d != %d"
-					% [seats_mm.multimesh.instance_count, benches.size()])
+		var drawn := _bench_pieces(world.get_node("LunchBenches"))
+		if drawn != benches.size() * 3:
+			bad.append("%d bench pieces drawn for %d benches" % [drawn, benches.size()])
 		var queue: Dictionary = world.lunch_visual_queue("sit_body")
 		var xfs: Array = queue.get("xfs", [])
 		var colors: Array = queue.get("colors", [])
@@ -9465,9 +9592,8 @@ func _scenario_ames_ped_zones() -> void:
 	## (f) The bench furniture: the world's retained queues feed one instance
 	## per slab/leg, and one collider per bench rides layer 1.
 	var bench_props := _city.get_node_or_null("PedZones/BenchProps") as StaticBody3D
-	var seat_mm := _city.get_node_or_null("PedZones/BenchSeats") as MultiMeshInstance3D
-	var bench_ok: bool = bench_props != null and seat_mm != null \
-			and seat_mm.multimesh.instance_count == benches_seen \
+	var bench_ok: bool = bench_props != null \
+			and _bench_pieces(_city.get_node("PedZones")) == benches_seen * 3 \
 			and bench_props.collision_layer == 1 \
 			and bench_props.get_child_count() == benches_seen
 	## (g) The live road-contact sample: 8 s of walking, every walker sampled
@@ -9906,8 +10032,8 @@ func _scenario_ames_economy_pins() -> void:
 	const S := "ames_economy_pins"
 	## --- (a) the M2 favor pins, diff-proven ------------------------------------
 	const PIN_FAVOR_MAX := 100
-	const PIN_VISITOR := 3
-	const PIN_VISITOR_CAR := 6
+	const PIN_VISITOR := 6
+	const PIN_VISITOR_CAR := 3
 	const PIN_CIVILIAN := -1
 	const PIN_CIVILIAN_CAR := -2
 	const PIN_SUPERFAN := -8
@@ -9948,6 +10074,12 @@ func _scenario_ames_economy_pins() -> void:
 			or Game.splat_favor_delta(CitizenClass.Kind.CIVILIAN, true) != PIN_CIVILIAN_CAR \
 			or Game.splat_favor_delta(CitizenClass.Kind.SUPERFAN, true) != PIN_SUPERFAN:
 		bad.append("splat_favor_delta table drifted off the exports")
+	## (T-357) A person pays more than a car, in favor and in points.
+	if Game.favor_visitor_splat <= Game.favor_visitor_car_splat \
+			or Game.tourist_points <= Game.car_points:
+		bad.append("a car is worth as much as a person: favor %d/%d, points %d/%d" % [
+				Game.favor_visitor_splat, Game.favor_visitor_car_splat,
+				Game.tourist_points, Game.car_points])
 	var fresh: Elder = ELDER_SCENE.instantiate() as Elder
 	if fresh.proximity_radius != PIN_PROXIMITY \
 			or fresh.trust_fill_rate != PIN_FILL \
@@ -18051,7 +18183,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	## The bake identity (re-pinned per re-bake; the hash pins the EXACT
 	## committed tree — the T-207 v6 bake).
 	const BAKE_SCHEMA := "ames_chunks/v7"
-	const BAKE_SHA256 := "6a364533557df52de3c3c21efe7f7396dd39663e4fc06aeaa6a6768b9b4d20ca" ## (T-310 re-pin: the two big stores on South Duff — the 2 chunks they stand in and the manifest changed, massing +2 / dress +10; T-302 re-pin: brighter ground, streets and shingles, every count unchanged; T-305 re-pin: the two city tanks moved, 4 tiles changed; T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
+	const BAKE_SHA256 := "d2a14130e06a012a1563de174a9e55db1e266ccbd58392e33f676a8f2d3d1bd4" ## (T-356 re-pin: mapped trees moved clear of buildings; T-310 re-pin: the two big stores on South Duff — the 2 chunks they stand in and the manifest changed, massing +2 / dress +10; T-302 re-pin: brighter ground, streets and shingles, every count unchanged; T-305 re-pin: the two city tanks moved, 4 tiles changed; T-258 re-pin: the mitered creek and trail joints — 87 tiles changed, every count unchanged, +115 bytes; T-240 re-pin: the ISU Arboretum's 436 planted trees and its 14 mapped trail runs — 5 west tiles changed, +436 tree instances / +136 trail quads / 4 new tree MultiMeshes; T-239 re-pin: the lifted mid/dark shingles and the big-roof weathered head — 329 tiles recolored, every count unchanged; before it, T-236 re-pin: the South Skunk River's bank polygon — 538 water triangles + a 538-quad bank band over 21 tiles, two of them new; T-235's blue lakes 3a27c012 before it.)
 	const BAKE_TILES := 555
 	const MANIFEST_TOTALS := {
 		"massing": 10785, "roofs": 12870, "dress": 8211, "trees": 8891, ## (T-310) +2 massing, one per store; +10 dress, a parapet on each of their 10 parts (the larger store's outline is nine).
@@ -18071,7 +18203,7 @@ func _scenario_r5_cutover_ledger() -> void:
 	## The canopy join (T-207's pins, walked off the live tree MultiMeshes).
 	const TREE_MM_NODES := 194 ## T-304: +20, one per street-tree tile
 	const TREE_ARCHETYPES := {
-		"TreesOak": 5025, "TreesBoulevard": 3751, "TreesShore": 115, ## T-304: boulevard +1,702 street trees
+		"TreesOak": 5022, "TreesBoulevard": 3754, "TreesShore": 115, ## T-304: boulevard +1,702 street trees
 	}
 	## The tailgate join (T-208's pins, walked off the live dress records).
 	const TG_TIERS := [9, 14, 16]
@@ -18360,7 +18492,7 @@ func _scenario_r5_cutover_ledger() -> void:
 		bad.append("low-hover-over-downtown draws %d > %d" % [hover_draws,
 				POSE_DRAW_BUDGET])
 
-	print("SIM DATA %s: report_keys=%d bake=%s tiles=%d trees=%d tree_mm=%d arch=5025/3751/115 tailgate=%d/%d/%d/%d tiers=%d/%d/%d canopy=%d/%d/%d audit mm_nodes=%d instances=%d buffer_bytes=%d max_mm=%d cruise=%d hover=%d" % [
+	print("SIM DATA %s: report_keys=%d bake=%s tiles=%d trees=%d tree_mm=%d arch=5022/3754/115 tailgate=%d/%d/%d/%d tiers=%d/%d/%d canopy=%d/%d/%d audit mm_nodes=%d instances=%d buffer_bytes=%d max_mm=%d cruise=%d hover=%d" % [
 			S, RING_REPORT.size() + 1, BAKE_SCHEMA, BAKE_TILES, tree_inst,
 			tree_mm, int(report.get("tailgate_tents", -1)),
 			int(report.get("tailgate_rvs", -1)),
@@ -24278,7 +24410,7 @@ func _scenario_game_over_screen() -> void:
 ## Windrow fleet (the relay's own machine home is R2·calm-port's; the
 ## splat_favor chain pins beside the favor rows retired with it). What this
 ## scenario still pins END TO END is the victory register itself: favor
-## staged 2 under the ceiling, ONE jackpot booking through the REAL autoload
+## staged one visitor car under the ceiling, ONE booking through the REAL autoload
 ## entry Main's relay feeds (`Game.splat_favor(VISITOR, true)` — the same
 ## function the retired relay called last) — favor reads EXACTLY `favor_max`
 ## (the clamp in the real chain), the tree pauses, the score screen opens in
@@ -24307,10 +24439,10 @@ func _scenario_favor_max_ends_run_victory() -> void:
 	await _wait_frames(6)
 	var maxed_cb := func() -> void: _favor_maxed_fires += 1
 	Game.favor_maxed.connect(maxed_cb)
-	Game.favor = Game.favor_max - Game.favor_visitor_car_splat ## Two under the ceiling: one jackpot wins.
+	Game.favor = Game.favor_max - Game.favor_visitor_car_splat ## One visitor car short of winning.
 	var screen: GameOverScreen = main_game.game_over_screen
 	var pause_menu: PauseMenu = main_game.get_node("PauseMenu")
-	## The jackpot booking through the REAL autoload entry — the same call the
+	## The booking through the REAL autoload entry — the same call the
 	## retired car relay ended in (T-177 re-pin; see the doc above).
 	var booked: int = Game.splat_favor(CitizenClass.Kind.VISITOR, true)
 	pause_menu.toggle() ## Esc on a dead run must be refused.
@@ -29877,7 +30009,7 @@ func _scenario_bad_hits_cost() -> void:
 	var rest := main_game._combo_strip_rest_color
 	## who, dive bonus, points, favor, combo after, popup text, HUD text, HUD tint
 	var legs := [
-		["visitor", false, 100, 3, 1, "Visitor +100", "Visitor +100", gain],
+		["visitor", false, 100, Game.favor_visitor_splat, 1, "Visitor +100", "Visitor +100", gain],
 		["superfan", true, 0, -8, 1, "-8 favor · Superfan", "-8 favor · Superfan", loss],
 		["superfan", false, 0, 0, 1, "Superfan · no score", "Superfan · no score", rest],
 		["superfan car", false, 0, -8, 1, "-8 favor · Superfan car", "-8 favor · Superfan car", loss],
@@ -31993,6 +32125,29 @@ func _scenario_shader_prewarm() -> void:
 		var gp := rig.get_node_or_null(pname) as GPUParticles3D
 		if gp == null or gp.process_material == null or gp.draw_pass_1 == null or not gp.emitting:
 			bad.append("%s particle probe incomplete" % pname)
+	## (T-358) A disabled parent must not stop the particle probes: one that
+	## cannot process never compiles its process shader.
+	var frozen := Node3D.new()
+	frozen.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(frozen)
+	frozen.add_child(rig)
+	for pname: String in ["SplatBurst", "FeatherPoof", "DustPuff", "HitMarker"]:
+		var gp := rig.get_node_or_null(pname) as GPUParticles3D
+		if gp != null and (not gp.can_process() or gp.fixed_fps != 0):
+			bad.append("%s particle probe never steps under the frozen pigeon" % pname)
+	frozen.remove_child(rig)
+	frozen.free()
+	## (T-358) Every character a hit can float up is drawn during the boot.
+	var popups: PackedStringArray = PackedStringArray()
+	for kind: CitizenClass.Kind in CitizenClass.Kind.values():
+		for word: String in ["%s ", "%s car "]:
+			popups.append(ScorePopup.format_text(1234567890, 2, true, word % CitizenClass.label(kind)))
+			popups.append("-1 favor · " + word % CitizenClass.label(kind))
+			popups.append(word % CitizenClass.label(kind) + "· no score")
+	for text: String in popups:
+		for ch: String in text:
+			if not ScorePopup.alphabet().contains(ch):
+				bad.append("popup character '%s' is not drawn at boot" % ch)
 	var popup_probe := rig.get_node_or_null("ScorePopup") as Label3D
 	if popup_probe == null or popup_probe.font_size != 96 or popup_probe.outline_size != 28 \
 			or popup_probe.billboard != BaseMaterial3D.BILLBOARD_ENABLED:
